@@ -1,0 +1,23 @@
+slice_name: LLM spend
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 7__table
+  viz_type: big_number_total
+  time_range: No filter
+  adhoc_filters: []
+  y_axis_format: $,.2f
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM(spend)
+    label: USD
+  subheader: USD, all aliases
+query_context: null
+cache_timeout: null
+uuid: 8696901f-f448-48f2-b75c-7e2149fbf922
+version: 1.0.0
+dataset_uuid: 9c78a66c-68ae-4bd5-b121-f27f71e81c39

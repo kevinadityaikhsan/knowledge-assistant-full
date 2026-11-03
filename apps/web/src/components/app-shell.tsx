@@ -1,0 +1,184 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, FileText, KeyRound, Lightbulb, LogOut, MessageSquare, Network, ShieldCheck, UserRound, Users } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { useEffect } from "react";
+
+import { Avatar, Logo } from "@/components/brand";
+import { DocumentViewerProvider } from "@/components/document-viewer";
+import { documentsPath } from "@/components/documents/views";
+import { THEMES } from "@/components/theme";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
+import { useAuth, useMe } from "@/lib/auth";
+import type { KnowledgeDocument, Page, User } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+interface NavItem {
+  href: string;
+  label: string;
+  short: string;
+  icon: React.ComponentType<{ className?: string }>;
+  match?: string;
+}
+
+const NAV: NavItem[] = [
+  { href: "/chat", label: "Chat", short: "Chat", icon: MessageSquare },
+  { href: "/documents", label: "Documents", short: "Documents", icon: FileText, match: "/document" },
+  { href: "/graph/finance", label: "Knowledge graph", short: "Graph", icon: Network, match: "/graph" },
+];
+const USERS: NavItem = { href: "/admin/users", label: "Users", short: "Users", icon: Users };
+const INSIGHTS: NavItem = { href: "/admin/insights", label: "Insights", short: "Insights", icon: Lightbulb };
+// Phones keep five tabs: one leads to the admin pages, which switch between users and insights.
+const ADMIN: NavItem = { href: "/admin/users", label: "Admin", short: "Admin", icon: ShieldCheck, match: "/admin" };
+const ACCOUNT: NavItem = { href: "/account", label: "Account", short: "Account", icon: UserRound };
+
+function UserMenu({ user }: { user: User }) {
+  const { logout } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const router = useRouter();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-sm transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-expanded:bg-muted"
+        aria-label={`Account menu for ${user.name}`}>
+        <Avatar name={user.name} />
+        <span className="hidden max-w-40 truncate font-medium md:inline">{user.name}</span>
+        <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="grid gap-0.5 px-2 py-1.5">
+            <span className="truncate text-sm font-medium text-foreground">{user.name}</span>
+            <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push("/account")}><UserRound /> Account and usage</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push("/change-password")}><KeyRound /> Change password</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Theme</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={(value) => setTheme(String(value))}>
+            {THEMES.map(({ value, label, icon: Icon }) => (
+              <DropdownMenuRadioItem key={value} value={value}><Icon /> {label}</DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => logout()}><LogOut /> Log out</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ReviewCount({ count, className }: { count: number; className?: string }) {
+  return (
+    <span className={cn("rounded-full px-1.5 text-xs font-semibold tabular-nums", className)} aria-label={`${count} waiting for review`}>
+      {count}
+    </span>
+  );
+}
+
+/** Signed-in frame: navigation, plus redirects to login or to the required password change. */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { status } = useAuth();
+  const me = useMe();
+  const router = useRouter();
+  const pathname = usePathname();
+  const admin = me.data?.user.role === "admin";
+  const pending = useQuery({
+    queryKey: ["documents", "pending-count"],
+    queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["pending_review"], pageSize: 1 })),
+    enabled: admin,
+    refetchInterval: 60_000,
+  });
+
+  useEffect(() => {
+    if (status === "signed-out") router.replace("/login");
+    if (me.data?.user.must_change_password) router.replace("/change-password");
+  }, [status, me.data, router]);
+
+  if (status !== "signed-in" || !me.data || me.data.user.must_change_password) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Skeleton className="h-8 w-48" />
+      </div>
+    );
+  }
+
+  const nav: NavItem[] = admin ? [...NAV, USERS, INSIGHTS] : NAV;
+  const phoneNav: NavItem[] = admin ? [...NAV, ADMIN] : NAV;
+  const reviews = pending.data?.total ?? 0;
+  const current = (item: NavItem) => pathname.startsWith(item.match ?? item.href);
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <header className="hidden h-14 shrink-0 items-center gap-2 border-b bg-card px-4 sm:flex">
+        <Link href="/chat" className="mr-3 flex items-center gap-2 rounded-md font-semibold tracking-tight">
+          <Logo /> <span className="hidden lg:inline">Knowledge Assistant</span>
+        </Link>
+        <nav aria-label="Main" className="flex flex-1 items-center gap-1">
+          {nav.map((item) => {
+            const { href, label, icon: Icon } = item;
+            const active = current(item);
+            return (
+              <Link key={href} href={href} aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
+                )}>
+                <Icon className="size-4" />
+                {label}
+                {href === "/documents" && reviews > 0 && (
+                  <ReviewCount count={reviews} className="bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300" />
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+        <UserMenu user={me.data.user} />
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <DocumentViewerProvider>{children}</DocumentViewerProvider>
+      </div>
+      {/* Phones navigate with a tab bar at the thumb; the account tab holds the menu's actions. */}
+      <nav aria-label="Main" className="grid shrink-0 auto-cols-fr grid-flow-col border-t bg-card sm:hidden">
+        {[...phoneNav, ACCOUNT].map((item) => {
+          const { href, short, icon: Icon } = item;
+          const active = current(item);
+          return (
+            <Link key={href} href={href} aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center gap-1 pt-2 pb-2.5 text-[11px] font-medium text-muted-foreground",
+                active && "text-foreground",
+              )}>
+              <span className={cn("relative flex h-7 w-14 items-center justify-center rounded-full transition-colors",
+                active && "bg-accent text-accent-foreground")}>
+                <Icon className="size-5" />
+                {href === "/documents" && reviews > 0 && (
+                  <ReviewCount count={reviews} className="absolute -top-1 right-1.5 min-w-4 bg-amber-500 px-1 text-[10px] leading-4 text-amber-950" />
+                )}
+              </span>
+              {short}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

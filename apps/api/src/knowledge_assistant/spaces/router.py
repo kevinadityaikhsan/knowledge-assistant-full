@@ -1,0 +1,290 @@
+"""Knowledge spaces and their entity graph: what a space holds, its graph or an entity's
+neighbourhood, entity search, and an entity with the facts the active documents state about it."""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from knowledge_assistant.auth.deps import CurrentUser
+from knowledge_assistant.chatrooms.service import chat_language
+from knowledge_assistant.clients.embedding import embed_query
+from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.clients.neo4j import rows
+from knowledge_assistant.retrieval.search import lucene_words
+from knowledge_assistant.shared.errors import not_found
+from knowledge_assistant.spaces.catalog import SPACES, SpaceId
+from knowledge_assistant.spaces.facts import ENDS, FACT_FIELDS
+from knowledge_assistant.spaces.questions import about_entity, starters
+
+router = APIRouter(tags=["spaces"])
+
+NEIGHBOURS = 40
+SEARCH_CANDIDATES = 50
+SEARCH_LIMIT = 20
+SHARED = 8
+# Facts that make a useful "did you know": who decides, what is required, by when and how much.
+NOTABLE = ["approves", "requires", "responsible_for", "has_deadline", "has_limit"]
+
+# The graph shows what active documents say: their chunks carry the Chunk label and their facts the
+# Fact label. A document filter keeps the facts and mentions of one document.
+DEGREE = """COUNT { (e)<-[:SUBJECT|OBJECT]-(f:Fact)
+                    WHERE $document_id IS NULL OR f.document_id = $document_id }"""
+MENTIONED = """EXISTS { MATCH (c:Chunk)-[:MENTIONS]->(e)
+                        WHERE $document_id IS NULL OR c.document_id = $document_id }"""
+NODE_FIELDS = f"""e.id AS id, e.name AS name, e.type AS type, {DEGREE} AS degree,
+COLLECT {{ MATCH (c:Chunk)-[:MENTIONS]->(e) RETURN DISTINCT c.document_id }} AS document_ids"""
+
+OVERVIEW_QUERY = f"""MATCH (e:Entity {{space_id: $space_id}})
+WHERE {MENTIONED}
+RETURN {NODE_FIELDS}
+ORDER BY degree DESC, name
+LIMIT $limit"""
+
+NEIGHBOURS_QUERY = """UNWIND $ids AS id
+MATCH (:Entity {id: id})<-[:SUBJECT|OBJECT]-(f:Fact)-[:SUBJECT|OBJECT]->(n:Entity)
+WHERE NOT n.id IN $ids AND ($document_id IS NULL OR f.document_id = $document_id)
+RETURN n.id AS id, count(DISTINCT f) AS facts
+ORDER BY facts DESC
+LIMIT $limit"""
+
+NODES_QUERY = f"""UNWIND $ids AS id
+MATCH (e:Entity {{id: id, space_id: $space_id}})
+WHERE {MENTIONED}
+RETURN {NODE_FIELDS}"""
+
+EDGES_QUERY = """MATCH (s:Entity)<-[:SUBJECT]-(f:Fact)-[:OBJECT]->(o:Entity)
+WHERE s.id IN $ids AND o.id IN $ids AND ($document_id IS NULL OR f.document_id = $document_id)
+RETURN s.id AS source, o.id AS target, collect(DISTINCT f.predicate) AS predicates,
+       count(f) AS facts"""
+
+DOCUMENT_NAMES_QUERY = """MATCH (c:Chunk)
+WHERE c.document_id IN $ids
+RETURN c.document_id AS id, min(c.filename) AS filename
+ORDER BY filename"""
+
+SEARCH_QUERY = """CALL db.index.fulltext.queryNodes('entity_names', $query, {limit: $candidates})
+YIELD node AS e, score
+WHERE e.space_id = $space_id AND EXISTS { (:Chunk)-[:MENTIONS]->(e) }
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases
+ORDER BY score DESC
+LIMIT $limit"""
+
+NEAR_QUERY = """CYPHER 25
+MATCH (e:Entity)
+SEARCH e IN (VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $limit)
+WHERE EXISTS { (:Chunk)-[:MENTIONS]->(e) }
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases"""
+
+LIST_QUERY = """MATCH (e:Entity {space_id: $space_id})
+WHERE EXISTS { (:Chunk)-[:MENTIONS]->(e) }
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases,
+       COUNT { (e)<-[:SUBJECT|OBJECT]-(:Fact) } AS degree
+ORDER BY degree DESC, name
+LIMIT $limit"""
+
+ENTITY_QUERY = """MATCH (e:Entity {id: $entity_id, space_id: $space_id})
+WHERE EXISTS { (:Chunk)-[:MENTIONS]->(e) }
+RETURN e {.id, .name, .type, .space_id, .aliases} AS entity"""
+
+FACTS_QUERY = f"""MATCH (:Entity {{id: $entity_id}})<-[:SUBJECT|OBJECT]-(f:Fact)
+MATCH (c:Chunk)-[:STATES]->(f)
+WHERE $document_id IS NULL OR c.document_id = $document_id
+{ENDS}
+RETURN {FACT_FIELDS}
+ORDER BY predicate, filename, page"""
+
+MENTIONS_QUERY = """MATCH (c:Chunk)-[m:MENTIONS]->(:Entity {id: $entity_id})
+WHERE $document_id IS NULL OR c.document_id = $document_id
+RETURN c.document_id AS document_id, c.filename AS filename, c.page_start AS page,
+       m.description AS description
+ORDER BY filename, page"""
+
+COUNTS_QUERY = """MATCH (c:Chunk {space_id: $space_id})
+WITH c.document_id AS id, sum(COUNT { (c)-[:STATES]->(:Fact) }) AS facts
+RETURN id, facts,
+       COUNT { MATCH (:Chunk {document_id: id})-[:MENTIONS]->(e:Entity) RETURN DISTINCT e }
+         AS entities"""
+
+ENTITY_COUNT_QUERY = """MATCH (e:Entity {space_id: $space_id})
+WHERE EXISTS { (:Chunk)-[:MENTIONS]->(e) }
+RETURN count(e) AS entities"""
+
+SHARED_QUERY = """MATCH (e:Entity {space_id: $space_id})
+WITH e, COLLECT { MATCH (c:Chunk)-[:MENTIONS]->(e) RETURN DISTINCT c.document_id } AS document_ids
+WHERE size(document_ids) > 1
+RETURN e.id AS id, e.name AS name, e.type AS type, document_ids,
+       COUNT { (e)<-[:SUBJECT|OBJECT]-(:Fact) } AS degree
+ORDER BY degree DESC, name
+LIMIT $limit"""
+
+NOTABLE_QUERY = f"""MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f:Fact)
+WHERE f.predicate IN $predicates AND (f.value IS NOT NULL OR f.condition IS NOT NULL)
+  AND (size($document_ids) = 0 OR c.document_id IN $document_ids)
+WITH c, f
+ORDER BY rand()
+LIMIT 1
+{ENDS}
+RETURN {FACT_FIELDS}"""
+
+
+@router.get("/spaces")
+async def list_spaces(_: CurrentUser) -> list[dict]:
+    pipeline = [
+        {"$match": {"status": "indexed"}},
+        {"$group": {"_id": "$space_id", "count": {"$sum": 1}}},
+    ]
+    counts = {row["_id"]: row["count"] async for row in await documents.aggregate(pipeline)}
+    return [
+        {"id": space_id, **meta, "indexed_documents": counts.get(space_id, 0)}
+        for space_id, meta in SPACES.items()
+    ]
+
+
+async def _notable_fact(space_id: str, document_ids: list[str]) -> dict | None:
+    """A random notable fact, from `document_ids` when one of them has one."""
+    params = {"space_id": space_id, "predicates": NOTABLE}
+    found = await rows(NOTABLE_QUERY, document_ids=document_ids, **params)
+    if not found and document_ids:
+        found = await rows(NOTABLE_QUERY, document_ids=[], **params)
+    return found[0] if found else None
+
+
+@router.get("/spaces/{space_id}/overview")
+async def space_overview(space_id: SpaceId, user: CurrentUser) -> dict:
+    """What a space holds: its active documents, the entities they share, a notable fact and
+    questions to start with, in or from documents in the language of the user's latest chat."""
+    language = await chat_language(user["_id"])
+    active = (
+        await documents.find(
+            {"space_id": space_id, "status": "indexed"},
+            {"filename": 1, "summary": 1, "language": 1},
+        )
+        .sort("filename", 1)
+        .to_list()
+    )
+    counts = {row["id"]: row for row in await rows(COUNTS_QUERY, space_id=space_id)}
+    in_language = [str(d["_id"]) for d in active if d.get("language") == language]
+    entities = await rows(ENTITY_COUNT_QUERY, space_id=space_id)
+    items = [
+        {
+            "id": str(d["_id"]),
+            "filename": d["filename"],
+            "summary": d["summary"],
+            "facts": counts.get(str(d["_id"]), {}).get("facts", 0),
+            "entities": counts.get(str(d["_id"]), {}).get("entities", 0),
+        }
+        for d in active
+    ]
+    return {
+        "language": language,
+        "documents": items,
+        "facts": sum(item["facts"] for item in items),
+        "entities": entities[0]["entities"],
+        "shared": await rows(SHARED_QUERY, space_id=space_id, limit=SHARED),
+        "fact": await _notable_fact(space_id, in_language),
+        "questions": await starters(space_id, language),
+    }
+
+
+@router.get("/spaces/{space_id}/graph")
+async def space_graph(
+    space_id: SpaceId,
+    _: CurrentUser,
+    limit: Annotated[int, Query(ge=1, le=300)] = 80,
+    entity: Annotated[str | None, Query(max_length=40)] = None,
+    depth: Annotated[int, Query(ge=1, le=2)] = 1,
+    document_id: Annotated[str | None, Query(max_length=40)] = None,
+) -> dict:
+    """The most connected entities, or an entity with its neighbours up to `depth` facts away,
+    with the documents that mention them."""
+    params = {"space_id": space_id, "document_id": document_id}
+    if entity is None:
+        nodes = await rows(OVERVIEW_QUERY, limit=limit, **params)
+    else:
+        ids = [entity]
+        for _ in range(depth):
+            found = await rows(NEIGHBOURS_QUERY, ids=ids, limit=NEIGHBOURS, **params)
+            ids += [row["id"] for row in found]
+        nodes = await rows(NODES_QUERY, ids=ids, **params)
+        if not any(node["id"] == entity for node in nodes):
+            raise not_found()
+    ids = [node["id"] for node in nodes]
+    edges = await rows(EDGES_QUERY, ids=ids, document_id=document_id)
+    mentioned = {doc_id for node in nodes for doc_id in node["document_ids"]}
+    shown = [document_id] if document_id else list(mentioned)
+    names = await rows(DOCUMENT_NAMES_QUERY, ids=shown)
+    return {"nodes": nodes, "edges": edges, "documents": names}
+
+
+@router.get("/spaces/{space_id}/entities")
+async def search_entities(
+    space_id: SpaceId,
+    _: CurrentUser,
+    q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 8,
+) -> list[dict]:
+    """Entities whose name or alias matches the words of `q`, then those closest in meaning, each
+    marked with how it matched; without `q`, every entity, the most connected first."""
+    if q is None:
+        found = await rows(LIST_QUERY, space_id=space_id, limit=limit)
+        return [{**row, "aliases": row["aliases"] or []} for row in found]
+    limit = min(limit, SEARCH_LIMIT)
+    matches: dict[str, dict] = {}
+    if query := lucene_words(q):
+        hits = await rows(
+            SEARCH_QUERY,
+            query=query,
+            space_id=space_id,
+            candidates=SEARCH_CANDIDATES,
+            limit=limit,
+        )
+        matches = {row["id"]: {**row, "match": "name"} for row in hits}
+    if len(matches) < limit:
+        near = await rows(NEAR_QUERY, vector=await embed_query(q), space_id=space_id, limit=limit)
+        for row in near:
+            matches.setdefault(row["id"], {**row, "match": "meaning"})
+    return [{**row, "aliases": row["aliases"] or []} for row in list(matches.values())[:limit]]
+
+
+def _by_document(mentions: list[dict]) -> list[dict]:
+    """The documents that mention an entity, with their pages and what each says about it."""
+    by_document: dict[str, dict] = {}
+    for mention in mentions:
+        item = by_document.setdefault(
+            mention["document_id"],
+            {
+                "document_id": mention["document_id"],
+                "filename": mention["filename"],
+                "pages": [],
+                "descriptions": [],
+            },
+        )
+        if mention["page"] not in item["pages"]:
+            item["pages"].append(mention["page"])
+        if mention["description"] and mention["description"] not in item["descriptions"]:
+            item["descriptions"].append(mention["description"])
+    return list(by_document.values())
+
+
+@router.get("/spaces/{space_id}/entities/{entity_id}")
+async def space_entity(
+    space_id: SpaceId,
+    entity_id: str,
+    user: CurrentUser,
+    document_id: Annotated[str | None, Query(max_length=24)] = None,
+) -> dict:
+    """With `document_id`, what that document says about the entity; otherwise every active
+    document."""
+    found = await rows(ENTITY_QUERY, entity_id=entity_id, space_id=space_id)
+    if not found:
+        raise not_found()
+    entity = found[0]["entity"]
+    params = {"entity_id": entity_id, "document_id": document_id}
+    language = await chat_language(user["_id"])
+    return {
+        **entity,
+        "aliases": entity["aliases"] or [],
+        "facts": await rows(FACTS_QUERY, **params),
+        "documents": _by_document(await rows(MENTIONS_QUERY, **params)),
+        "questions": await about_entity(space_id, entity_id, language, document_id),
+    }

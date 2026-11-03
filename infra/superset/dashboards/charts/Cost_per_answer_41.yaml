@@ -1,0 +1,23 @@
+slice_name: Cost per answer
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 8__table
+  viz_type: big_number_total
+  time_range: No filter
+  adhoc_filters: []
+  y_axis_format: $,.4f
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  metric:
+    expressionType: SQL
+    sqlExpression: AVG(cost_usd)
+    label: USD
+  subheader: USD per answer
+query_context: null
+cache_timeout: null
+uuid: 3d568611-474b-4121-8584-e4631c358066
+version: 1.0.0
+dataset_uuid: ac08b2bd-31ef-492a-9c36-6b308bb15a27

@@ -1,0 +1,73 @@
+"""FastAPI application: routers, middleware, error handling and startup."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI
+from prometheus_fastapi_instrumentator import Instrumentator
+
+from knowledge_assistant import health, tracing
+from knowledge_assistant.auth.router import router as auth_router
+from knowledge_assistant.chatrooms.router import router as chatrooms_router
+from knowledge_assistant.clients import mongo, neo4j, storage
+from knowledge_assistant.clients.redis import redis
+from knowledge_assistant.documents.router import router as documents_router
+from knowledge_assistant.insights.router import router as insights_router
+from knowledge_assistant.settings import settings
+from knowledge_assistant.shared.errors import install_error_handlers
+from knowledge_assistant.shared.logging import RequestIdMiddleware, setup_logging
+from knowledge_assistant.spaces.facts import router as facts_router
+from knowledge_assistant.spaces.router import router as spaces_router
+from knowledge_assistant.users.router import router as users_router
+from knowledge_assistant.users.service import seed_first_admin
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if not settings.jwt_secret:
+        raise RuntimeError("JWT_SECRET must be set")
+    await mongo.ensure_indexes()
+    await neo4j.ensure_schema()
+    await storage.ensure_bucket()
+    await seed_first_admin()
+    tracing.setup()
+    yield
+    await mongo.client.close()
+    await neo4j.driver.close()
+    await redis.aclose()
+
+
+def create_app() -> FastAPI:
+    setup_logging()
+    docs = settings.is_development
+    app = FastAPI(
+        title="Knowledge Assistant API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if docs else None,
+    )
+    install_error_handlers(app)
+    Instrumentator(excluded_handlers=["/metrics", "/api/v1/health.*"]).instrument(app).expose(
+        app, include_in_schema=False
+    )
+    app.add_middleware(RequestIdMiddleware)
+
+    api = APIRouter(prefix="/api/v1")
+    for router in (
+        health.router,
+        auth_router,
+        users_router,
+        spaces_router,
+        facts_router,
+        chatrooms_router,
+        documents_router,
+        insights_router,
+    ):
+        api.include_router(router)
+    app.include_router(api)
+    return app
+
+
+app = create_app()

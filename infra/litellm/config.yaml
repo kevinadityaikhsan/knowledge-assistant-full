@@ -1,0 +1,46 @@
+# Model aliases. gpt-6.1-sol writes the answers, extracts the knowledge graph's facts, writes the
+# questions each document answers and grades the evaluation; gpt-6-luna analyses questions,
+# transcribes pages, judges entity merges, reviews new versions and possible conflicts, checks how
+# much of a question the documents covered, and writes summaries and chat titles.
+# Each alias carries the reasoning effort of its task; an answer request carries the effort chosen
+# for its question.
+x-sol: &sol
+  model: openai/gpt-6.1-sol
+  api_key: os.environ/OPENAI_API_KEY
+
+x-luna: &luna
+  model: openai/gpt-6-luna
+  api_key: os.environ/OPENAI_API_KEY
+
+model_list:
+  - model_name: chat
+    litellm_params: { <<: *sol, reasoning_effort: low }
+  - model_name: analyze
+    litellm_params: { <<: *luna, reasoning_effort: none }
+  - model_name: ocr
+    litellm_params: { <<: *luna, reasoning_effort: none }
+  - model_name: extract
+    litellm_params: { <<: *sol, reasoning_effort: low, timeout: 600 }
+  - model_name: merge
+    litellm_params: { <<: *luna, reasoning_effort: medium }
+  - model_name: suggest
+    litellm_params: { <<: *sol, reasoning_effort: low }
+  - model_name: review
+    litellm_params: { <<: *luna, reasoning_effort: medium }
+  - model_name: coverage
+    litellm_params: { <<: *luna, reasoning_effort: low }
+  - model_name: summarize
+    litellm_params: { <<: *luna, reasoning_effort: low }
+  - model_name: title
+    litellm_params: { <<: *luna, reasoning_effort: none }
+  - model_name: judge
+    litellm_params: { <<: *sol, reasoning_effort: high, service_tier: flex, timeout: 900 }
+
+litellm_settings:
+  num_retries: 3
+  request_timeout: 120
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL

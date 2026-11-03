@@ -1,0 +1,9 @@
+# Python packages added to the Superset image.
+# To connect a new database type directly from Superset, add its driver here:
+# https://superset.apache.org/docs/configuration/databases
+
+# Metadata database (PostgreSQL); also enables PostgreSQL data sources.
+psycopg2-binary==2.9.13
+
+# Trino data sources.
+trino==0.340.0

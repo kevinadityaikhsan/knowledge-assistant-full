@@ -1,0 +1,311 @@
+dashboard_title: Knowledge Assistant
+description: null
+css: ''
+slug: knowledge-assistant
+certified_by: ''
+certification_details: ''
+published: true
+uuid: 4eee32c9-4722-4d49-b04e-52edaaf9d5c4
+position:
+  DASHBOARD_VERSION_KEY: v2
+  ROOT_ID:
+    type: ROOT
+    id: ROOT_ID
+    children:
+    - GRID_ID
+  GRID_ID:
+    type: GRID
+    id: GRID_ID
+    children:
+    - ROW-1
+    - ROW-2
+    - ROW-3
+    - ROW-4
+    parents:
+    - ROOT_ID
+  HEADER_ID:
+    id: HEADER_ID
+    type: HEADER
+    meta:
+      text: Knowledge Assistant
+  ROW-1:
+    type: ROW
+    id: ROW-1
+    children:
+    - CHART-25
+    - CHART-32
+    - CHART-41
+    - CHART-34
+    - CHART-38
+    - CHART-42
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-25:
+    type: CHART
+    id: CHART-25
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 25
+      uuid: fc4b4af4-a202-49b3-8039-e08edc10cf9e
+      width: 2
+      height: 22
+      sliceName: Answers
+  CHART-32:
+    type: CHART
+    id: CHART-32
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 32
+      uuid: 8696901f-f448-48f2-b75c-7e2149fbf922
+      width: 2
+      height: 22
+      sliceName: LLM spend
+  CHART-41:
+    type: CHART
+    id: CHART-41
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 41
+      uuid: 3d568611-474b-4121-8584-e4631c358066
+      width: 2
+      height: 22
+      sliceName: Cost per answer
+  CHART-34:
+    type: CHART
+    id: CHART-34
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 34
+      uuid: b6690db2-54f9-48ec-aea5-cffce184c6e4
+      width: 2
+      height: 22
+      sliceName: Pages indexed
+  CHART-38:
+    type: CHART
+    id: CHART-38
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 38
+      uuid: 0dadd594-85d4-41ed-9c93-c4a6f9e4da69
+      width: 2
+      height: 22
+      sliceName: Thumbs up rate
+  CHART-42:
+    type: CHART
+    id: CHART-42
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-1
+    meta:
+      chartId: 42
+      uuid: 9fe80a37-a4da-4e77-b7fd-1603f27661be
+      width: 2
+      height: 22
+      sliceName: In Indonesian
+  ROW-2:
+    type: ROW
+    id: ROW-2
+    children:
+    - CHART-27
+    - CHART-33
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-27:
+    type: CHART
+    id: CHART-27
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 27
+      uuid: dab602ea-1d39-4719-8719-21b0fbc558d4
+      width: 6
+      height: 50
+      sliceName: Answers per day
+  CHART-33:
+    type: CHART
+    id: CHART-33
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-2
+    meta:
+      chartId: 33
+      uuid: 1e825026-0684-4e3b-a7bb-2c0cdf47b4f7
+      width: 6
+      height: 50
+      sliceName: LLM spend per day
+  ROW-3:
+    type: ROW
+    id: ROW-3
+    children:
+    - CHART-35
+    - COLUMN-3-1
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-35:
+    type: CHART
+    id: CHART-35
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    meta:
+      chartId: 35
+      uuid: 5761f3c7-b7a9-4b61-9378-10733d8b0a35
+      width: 6
+      height: 52
+      sliceName: Time to first token
+  CHART-37:
+    type: CHART
+    id: CHART-37
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    - COLUMN-3-1
+    meta:
+      chartId: 37
+      uuid: 89f06fd5-3252-40c8-a807-a111eaeca6ab
+      width: 6
+      height: 30
+      sliceName: Answers by reasoning effort
+  CHART-31:
+    type: CHART
+    id: CHART-31
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    - COLUMN-3-1
+    meta:
+      chartId: 31
+      uuid: 72da5329-128c-498d-9cc9-dd832f5b55a1
+      width: 6
+      height: 22
+      sliceName: Indexing time by format
+  COLUMN-3-1:
+    type: COLUMN
+    id: COLUMN-3-1
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-3
+    children:
+    - CHART-37
+    - CHART-31
+    meta:
+      width: 6
+      background: BACKGROUND_TRANSPARENT
+  ROW-4:
+    type: ROW
+    id: ROW-4
+    children:
+    - CHART-36
+    - CHART-40
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    meta:
+      background: BACKGROUND_TRANSPARENT
+  CHART-36:
+    type: CHART
+    id: CHART-36
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-4
+    meta:
+      chartId: 36
+      uuid: 973b712b-55d3-4b8c-b9b3-1809766d0c69
+      width: 6
+      height: 40
+      sliceName: Usage per user
+  CHART-40:
+    type: CHART
+    id: CHART-40
+    children: []
+    parents:
+    - ROOT_ID
+    - GRID_ID
+    - ROW-4
+    meta:
+      chartId: 40
+      uuid: a2816db5-e549-42ac-bc81-5632edf3042d
+      width: 6
+      height: 40
+      sliceName: Documents by space and status
+metadata:
+  refresh_frequency: 0
+  color_scheme: supersetColors
+  cross_filters_enabled: true
+  label_colors:
+    completed: '#0ca30c'
+    refused: '#898781'
+    failed: '#d03b3b'
+    indexed: '#0ca30c'
+    inactive: '#6250d6'
+    pending_review: '#fab219'
+    queued: '#898781'
+    processing: '#2a78d6'
+    rejected: '#ec835a'
+    chat: '#2a78d6'
+    analyze: '#eb6834'
+    ocr: '#1baf7a'
+    extract: '#eda100'
+    merge: '#e87ba4'
+    judge: '#008300'
+    summarize: '#6250d6'
+    title: '#e34948'
+    low: '#86b6ef'
+    medium: '#2a78d6'
+    high: '#184f95'
+    none: '#898781'
+    Mean (s): '#2a78d6'
+    p95 (s): '#eb6834'
+    Seconds: '#2a78d6'
+  timed_refresh_immune_slices: []
+  expanded_slices: {}
+  shared_label_colors: []
+  map_label_colors: {}
+  color_scheme_domain: []
+theme_uuid: null
+version: 1.0.0

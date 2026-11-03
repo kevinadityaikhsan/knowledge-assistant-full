@@ -1,0 +1,152 @@
+apiVersion: 1
+
+# Each rule: query A (Prometheus, instant) and threshold B. No data means healthy: no traffic, no alert.
+groups:
+  - orgId: 1
+    name: knowledge-assistant
+    folder: knowledge-assistant
+    interval: 1m
+    rules:
+      - uid: knowledge-target-down
+        title: Target down
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} is not answering Prometheus scrapes."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: up }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+
+      - uid: knowledge-api-errors
+        title: API errors
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: More than 5% of API requests fail with a server error.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(rate(http_requests_total{job="api",status="5xx"}[5m])) / sum(rate(http_requests_total{job="api"}[5m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+
+      - uid: knowledge-slow-answers
+        title: Slow answers
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: The 95th percentile time to first token of low-effort answers is above 10 seconds.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1200, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: histogram_quantile(0.95, sum by (le) (rate(knowledge_chat_first_token_seconds_bucket{effort="low"}[10m])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [10] } }]
+
+      - uid: knowledge-llm-errors
+        title: LLM errors
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: More than 10% of LLM calls fail.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(rate(knowledge_llm_errors_total[5m])) / sum(rate(knowledge_llm_call_seconds_count[5m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.1] } }]
+
+      - uid: knowledge-indexing-stuck
+        title: Indexing stuck
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: Documents are queued but none finished indexing in 30 minutes.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 2400, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: max(knowledge_documents_queued) > 0 and on() (sum(increase(knowledge_documents_processed_total[30m])) or vector(0)) == 0
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+
+      - uid: knowledge-spend-spike
+        title: Spend spike
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: LLM cost in the last hour is above USD 1.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: "sum(increase(knowledge_llm_cost_usd_total[1h]))" }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1] } }]

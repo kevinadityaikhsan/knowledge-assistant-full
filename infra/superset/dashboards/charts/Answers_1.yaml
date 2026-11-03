@@ -1,0 +1,23 @@
+slice_name: Answers
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 8__table
+  viz_type: big_number_total
+  time_range: No filter
+  adhoc_filters: []
+  y_axis_format: SMART_NUMBER
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  metric:
+    expressionType: SQL
+    sqlExpression: COUNT(*)
+    label: Answers
+  subheader: assistant answers
+query_context: null
+cache_timeout: null
+uuid: fc4b4af4-a202-49b3-8039-e08edc10cf9e
+version: 1.0.0
+dataset_uuid: ac08b2bd-31ef-492a-9c36-6b308bb15a27

@@ -1,0 +1,204 @@
+"""Indexing pipeline for one claimed document. Each stage records its timing, tokens and cost,
+also when it fails. The document's graph data is written unsearchable and published when it is
+marked indexed."""
+
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+from itertools import batched
+
+from bson import ObjectId
+
+from knowledge_assistant import tracing
+from knowledge_assistant.clients import storage
+from knowledge_assistant.clients.embedding import embed
+from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents.service import (
+    KNOWLEDGE_STATUSES,
+    WORKER,
+    change_status,
+    indexed_versions,
+    retire,
+)
+from knowledge_assistant.indexing.changes import write_changes
+from knowledge_assistant.indexing.chunking import chunk_pages
+from knowledge_assistant.indexing.conflicts import check_new_document
+from knowledge_assistant.indexing.extract import extract
+from knowledge_assistant.indexing.graph_store import (
+    remove_document,
+    set_searchable,
+    write_document,
+)
+from knowledge_assistant.indexing.knowledge import build_knowledge, context
+from knowledge_assistant.indexing.ocr import split_pages, transcribe
+from knowledge_assistant.indexing.suggest import write_questions
+from knowledge_assistant.indexing.summary import describe
+from knowledge_assistant.metrics import INDEXING_STAGE
+from knowledge_assistant.shared.time import now
+from knowledge_assistant.usage.tracker import UsageTracker
+
+EMBED_BATCH = 8
+
+Progress = Callable[[int], Awaitable[None]]
+
+
+async def run_stage[T](
+    document: dict,
+    name: str,
+    total: int | None,
+    work: Callable[[UsageTracker, Progress], Awaitable[T]],
+) -> T:
+    """Runs one stage, showing its progress and recording duration and usage on the document; a
+    stage that fails is recorded with its error and the usage its finished calls returned."""
+    document_id: ObjectId = document["_id"]
+    progress_value = {"done": 0, "total": total} if total else None
+    await documents.update_one(
+        {"_id": document_id},
+        {"$set": {"processing.stage": name, "processing.progress": progress_value}},
+    )
+
+    async def progress(step: int) -> None:
+        await documents.update_one(
+            {"_id": document_id}, {"$inc": {"processing.progress.done": step}}
+        )
+
+    tracker = UsageTracker()
+    stage: dict = {"name": name, "attempt": document["processing"]["attempts"], "started_at": now()}
+    clock = time.perf_counter()
+    try:
+        result = await work(tracker, progress)
+    except Exception as error:
+        stage["error"] = f"{type(error).__name__}: {error}"[:300]
+        raise
+    else:
+        INDEXING_STAGE.labels(name).observe(time.perf_counter() - clock)
+        return result
+    finally:
+        usage = tracker.totals()
+        stage |= {"duration_ms": round((time.perf_counter() - clock) * 1000), **usage}
+        await documents.update_one(
+            {"_id": document_id},
+            {
+                "$push": {"processing.stages": stage},
+                "$inc": {f"usage.{key}": value for key, value in usage.items()},
+            },
+        )
+
+
+async def _embed_chunks(chunks: list[dict], filename: str, progress: Progress) -> None:
+    for batch in batched(chunks, EMBED_BATCH, strict=False):
+        titles = [f"{filename} · {c['section']}" if c["section"] else filename for c in batch]
+        vectors = await embed("document", [c["text"] for c in batch], titles)
+        for chunk, vector in zip(batch, vectors, strict=True):
+            chunk["embedding"] = vector
+        await progress(len(batch))
+
+
+async def _finalize(document: dict, older: list[dict]) -> None:
+    """Publishes this document's graph data and marks it indexed, then retires the older versions
+    with the same name, so a failure never leaves the name without a working version."""
+    await set_searchable(str(document["_id"]), True)
+    finished = now()
+    started = document["processing"]["started_at"]
+    await change_status(
+        document,
+        ("processing",),
+        "indexed",
+        WORKER,
+        extra={
+            "processing.stage": None,
+            "processing.progress": None,
+            "processing.error": None,
+            "processing.finished_at": finished,
+            "processing.duration_ms": round((finished - started).total_seconds() * 1000),
+        },
+    )
+    for version in older:
+        await retire(
+            version,
+            KNOWLEDGE_STATUSES,
+            "replaced",
+            WORKER,
+            extra={"replaced_by": document["_id"], "replaced_at": now()},
+        )
+
+
+async def index_document(document: dict) -> None:
+    document_id = str(document["_id"])
+    with tracing.document_trace(document_id):
+        # A previous attempt may have left partial graph data behind.
+        await remove_document(document_id)
+        pages = split_pages(await storage.get_pdf(document_id))
+
+        async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
+            return await transcribe(pages, tracker, progress)
+
+        texts = await run_stage(document, "ocr", len(pages), ocr)
+
+        async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
+            summary = await describe(document["filename"], texts, tracker)
+            await documents.update_one({"_id": document["_id"]}, {"$set": {"summary": summary}})
+            return summary
+
+        described = {
+            **document,
+            "summary": await run_stage(document, "summarize", None, summarize_stage),
+        }
+
+        async def chunk(_: UsageTracker, __: Progress) -> list[dict]:
+            return [{**c, "id": uuid.uuid4().hex} for c in chunk_pages(texts)]
+
+        chunks = await run_stage(document, "chunk", None, chunk)
+
+        async def embed_stage(_: UsageTracker, progress: Progress) -> None:
+            await _embed_chunks(chunks, document["filename"], progress)
+
+        await run_stage(document, "embed", len(chunks), embed_stage)
+
+        async def extract_stage(tracker: UsageTracker, progress: Progress) -> list:
+            return await extract(chunks, context(described), tracker, progress)
+
+        extractions = await run_stage(document, "extract", len(chunks), extract_stage)
+
+        async def merge_stage(tracker: UsageTracker, _: Progress) -> dict:
+            knowledge = await build_knowledge(described, chunks, extractions, tracker)
+            await documents.update_one(
+                {"_id": document["_id"]}, {"$set": {"knowledge": knowledge["stats"]}}
+            )
+            return knowledge
+
+        knowledge = await run_stage(document, "merge", None, merge_stage)
+
+        async def write_stage(_: UsageTracker, __: Progress) -> None:
+            await write_document(document, chunks, knowledge, active=False)
+
+        await run_stage(document, "write", None, write_stage)
+
+        async def suggest_stage(tracker: UsageTracker, _: Progress) -> None:
+            title = context(described)["title"]
+            await write_questions(document["_id"], title, knowledge["facts"], tracker)
+
+        await run_stage(document, "suggest", None, suggest_stage)
+        await _review_and_finalize(document, chunks)
+
+
+async def _review_and_finalize(document: dict, chunks: list[dict]) -> None:
+    """What changed since the version this one replaces, conflicts with the space's other
+    documents, then the switch to the new version."""
+    older = await indexed_versions(document["space_id"], document["filename_key"], document["_id"])
+
+    async def compare_stage(tracker: UsageTracker, _: Progress) -> None:
+        await write_changes(document, older[0], chunks, tracker)
+
+    if older:
+        await run_stage(document, "compare", None, compare_stage)
+
+    async def conflicts_stage(tracker: UsageTracker, _: Progress) -> None:
+        await check_new_document(document, older, tracker)
+
+    await run_stage(document, "conflicts", None, conflicts_stage)
+
+    async def finalize_stage(_: UsageTracker, __: Progress) -> None:
+        await _finalize(document, older)
+
+    await run_stage(document, "finalize", None, finalize_stage)

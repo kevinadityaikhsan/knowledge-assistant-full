@@ -1,0 +1,323 @@
+export type SpaceId = "finance" | "hr" | "marketing";
+/** The language of a user's latest chat, which suggestions follow. */
+export type Language = "en" | "id";
+export type ReasoningEffort = "low" | "medium" | "high";
+export type Role = "user" | "admin";
+
+export interface Usage {
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  department: SpaceId;
+  role: Role;
+  must_change_password: boolean;
+  created_at: string;
+}
+
+export interface AdminUser extends User {
+  is_active: boolean;
+  usage_today: { cost_usd: number };
+  usage_total: Usage;
+}
+
+export interface Me {
+  user: User;
+  quota: {
+    active_chatrooms: number;
+    max_chatrooms: number;
+    pending_uploads: number;
+    max_pending_uploads: number | null;
+  };
+  usage_today: { cost_usd: number; limit_usd: number; resets_at: string };
+  usage_total: Usage;
+  chat_language: Language;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: User;
+}
+
+export interface Space {
+  id: SpaceId;
+  name: string;
+  description: string;
+  indexed_documents: number;
+}
+
+export interface Chatroom {
+  id: string;
+  title: string;
+  space_ids: SpaceId[];
+  /** Documents the answers are limited to; empty for the whole of the spaces. */
+  documents: { id: string; filename: string; space_id: SpaceId }[];
+  usage: Usage;
+  created_at: string;
+  updated_at: string;
+  last_message_at: string | null;
+}
+
+export type DocumentStatus =
+  | "pending_review"
+  | "queued"
+  | "processing"
+  | "indexed"
+  | "inactive"
+  | "failed"
+  | "rejected"
+  | "replaced"
+  | "deleted";
+
+export interface Citation {
+  n: number;
+  document_id: string;
+  filename: string;
+  page_start: number;
+  page_end: number;
+  snippet: string;
+  document_status: DocumentStatus;
+}
+
+export interface Message {
+  id: string;
+  chatroom_id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+  status?: "completed" | "refused" | "failed";
+  space_ids?: SpaceId[];
+  language?: "en" | "id";
+  citations?: Citation[];
+  usage?: Usage;
+  latency?: { first_token_ms: number; total_ms: number };
+  reasoning_effort?: ReasoningEffort | null;
+  feedback?: { rating: "up" | "down"; reason: FeedbackReason | null; comment: string | null; at: string } | null;
+  /** Questions to ask next, from the cited documents. */
+  suggestions?: string[];
+}
+
+export type FeedbackReason = "wrong" | "incomplete" | "outdated" | "off_topic";
+
+export interface Actor {
+  user_id: string | null;
+  name: string;
+}
+
+export interface DocumentRef {
+  id: string;
+  filename: string;
+  status: DocumentStatus;
+  uploaded_by: Actor;
+  indexed_at: string | null;
+}
+
+export interface Stage {
+  name: string;
+  attempt: number;
+  started_at: string;
+  duration_ms: number;
+  /** Why the stage failed; null for a stage that finished. */
+  error: string | null;
+  input_tokens?: number;
+  output_tokens?: number;
+  cost_usd?: number;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  space_id: SpaceId;
+  filename: string;
+  source_format: string;
+  size_bytes: number;
+  page_count: number;
+  summary: string | null;
+  /** The language the document's facts are written in. */
+  language: Language | "other" | null;
+  /** Questions the document answers, in both languages. */
+  questions: { en: string; id: string; entities: string[] }[] | null;
+  /** What indexing put into the knowledge graph, and what its checks rejected. */
+  knowledge: {
+    entities: number;
+    facts: number;
+    merged: number;
+    rejected: Record<string, number>;
+  } | null;
+  status: DocumentStatus;
+  status_history: { status: DocumentStatus; at: string; by: Actor; note: string | null }[];
+  uploaded_by: Actor;
+  uploaded_at: string;
+  reviewed_by: Actor | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  replaced_by: string | null;
+  replaced_at: string | null;
+  would_replace: DocumentRef[];
+  /** Older versions this document replaced, newest first. */
+  previous_versions?: DocumentRef[];
+  /** What changed since the version this document replaced. */
+  changes: DocumentChanges | null;
+  processing: {
+    stage: string | null;
+    progress: { done: number; total: number } | null;
+    queue_position: number | null;
+    attempts: number;
+    queued_at: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+    duration_ms: number | null;
+    error: string | null;
+    stages: Stage[];
+  };
+  usage?: Usage;
+}
+
+export interface DocumentChange {
+  kind: "added" | "removed" | "changed";
+  summary: string;
+  before: string | null;
+  after: string | null;
+  page: number;
+}
+
+export interface DocumentChanges {
+  previous: { id: string; filename: string; indexed_at: string | null };
+  items: DocumentChange[];
+  compared_at: string;
+}
+
+export interface KnowledgeGap {
+  question: string;
+  kind: "partial" | "none" | "outside";
+  missing: string | null;
+  space_ids: SpaceId[];
+  count: number;
+  last_at: string;
+}
+
+export interface RatedDown {
+  message_id: string;
+  question: string;
+  answer: string;
+  citations: Citation[];
+  reason: FeedbackReason | null;
+  comment: string | null;
+  at: string;
+  space_ids: SpaceId[];
+}
+
+export interface Conflict {
+  id: string;
+  space_id: SpaceId;
+  entity: { id: string; name: string };
+  predicate: string;
+  statements: { statement: string; quote: string; document_id: string; filename: string; page: number }[];
+  explanation: string;
+  status: "open" | "dismissed";
+  found_at: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface GraphNode {
+  id: string;
+  name: string;
+  type: string;
+  /** Facts the node takes part in. */
+  degree: number;
+  /** The active documents that mention it. */
+  document_ids: string[];
+}
+
+export interface GraphDocument {
+  id: string;
+  filename: string;
+}
+
+export interface GraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  documents: GraphDocument[];
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  predicates: string[];
+  facts: number;
+}
+
+export interface EntityRef {
+  id: string;
+  name: string;
+  type: string;
+}
+
+export interface EntityMatch extends EntityRef {
+  aliases: string[];
+  /** Search results only: whether the name or an alias matched, or the meaning came close. */
+  match?: "name" | "meaning";
+}
+
+export interface EntityListItem extends EntityMatch {
+  degree: number;
+}
+
+export interface Fact {
+  id: string;
+  predicate: string;
+  value: string | null;
+  condition: string | null;
+  statement: string;
+  quote: string;
+  document_id: string;
+  filename: string;
+  page: number;
+  subject: EntityRef;
+  object: EntityRef | null;
+}
+
+export interface FactPath {
+  /** The entities in order; facts[i] links entities[i] and entities[i + 1]. */
+  entities: EntityRef[];
+  facts: Fact[];
+}
+
+export interface PathResult {
+  source: EntityRef;
+  target: EntityRef;
+  paths: FactPath[];
+}
+
+export interface SpaceOverview {
+  language: Language;
+  documents: { id: string; filename: string; summary: string | null; facts: number; entities: number }[];
+  facts: number;
+  entities: number;
+  /** Entities that more than one document mentions. */
+  shared: (EntityRef & { document_ids: string[]; degree: number })[];
+  fact: Fact | null;
+  /** Questions the space's documents answer, in the user's chat language. */
+  questions: string[];
+}
+
+export interface Entity extends EntityRef {
+  space_id: SpaceId;
+  aliases: string[];
+  facts: Fact[];
+  documents: { document_id: string; filename: string; pages: number[]; descriptions: string[] }[];
+  /** Questions the documents answer about it, in the user's chat language. */
+  questions: string[];
+}

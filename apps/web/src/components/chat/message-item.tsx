@@ -1,0 +1,236 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Brain, Copy, CornerDownRight, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { AnswerMarkdown, CitationList } from "@/components/chat/answer";
+import type { EntityMatcher } from "@/components/chat/entity-links";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
+import { post, remove } from "@/lib/api";
+import { formatDuration, formatPages, formatUsd } from "@/lib/format";
+import type { FeedbackReason, Message, ReasoningEffort } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const REASONS: { value: FeedbackReason; label: string }[] = [
+  { value: "wrong", label: "Wrong or inaccurate" },
+  { value: "incomplete", label: "Something is missing" },
+  { value: "outdated", label: "Out of date" },
+  { value: "off_topic", label: "Didn't answer my question" },
+];
+
+export function UserBubble({ content }: { content: string }) {
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[80%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground">
+        {content}
+      </div>
+    </div>
+  );
+}
+
+export function AssistantAvatar() {
+  return (
+    <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+      <Sparkles className="size-3.5" />
+    </span>
+  );
+}
+
+/** Thumbs up at once; thumbs down asks what was wrong, so the admins' report can say why. Pressing
+ * the chosen thumb again takes the rating back. */
+function Feedback({ message }: { message: Message }) {
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["messages", message.chatroom_id] });
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<FeedbackReason | null>(message.feedback?.reason ?? null);
+  const [comment, setComment] = useState("");
+  const rate = useMutation({
+    mutationFn: (body: { rating: "up" | "down"; reason?: FeedbackReason | null; comment?: string }) =>
+      post(`/messages/${message.id}/feedback`, body),
+    onSuccess: (_, body) => {
+      setOpen(false);
+      toast.success(body.rating === "up" ? "Thanks for the feedback." : "Thanks. This helps improve the answers.");
+      return refresh();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const clear = useMutation({
+    mutationFn: () => remove(`/messages/${message.id}/feedback`),
+    onSuccess: () => {
+      setReason(null);
+      toast.success("Your rating is removed.");
+      return refresh();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const rating = message.feedback?.rating;
+  const busy = rate.isPending || clear.isPending;
+
+  return (
+    <div className="flex gap-0.5">
+      <Button variant="ghost" size="icon-xs" aria-label={rating === "up" ? "Remove “helpful”" : "Helpful"}
+        aria-pressed={rating === "up"} disabled={busy}
+        className={cn(rating === "up" && "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-400")}
+        onClick={() => (rating === "up" ? clear.mutate() : rate.mutate({ rating: "up" }))}>
+        <ThumbsUp className={cn(rating === "up" && "fill-current")} />
+      </Button>
+      {rating === "down" ? (
+        <Button variant="ghost" size="icon-xs" aria-label="Remove “not helpful”" aria-pressed disabled={busy}
+          className="bg-red-50 text-red-700 dark:bg-red-400/10 dark:text-red-400" onClick={() => clear.mutate()}>
+          <ThumbsDown className="fill-current" />
+        </Button>
+      ) : (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Not helpful" aria-pressed={false} disabled={busy} />}>
+          <ThumbsDown />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-72 gap-3">
+          <PopoverTitle>What was wrong with this answer?</PopoverTitle>
+          <div role="radiogroup" aria-label="Reason" className="flex flex-wrap gap-1.5">
+            {REASONS.map((item) => (
+              <button key={item.value} type="button" role="radio" aria-checked={reason === item.value}
+                onClick={() => setReason(item.value)}
+                className={cn("rounded-full border px-2.5 py-1 text-xs transition-colors hover:bg-accent pointer-coarse:py-1.5",
+                  reason === item.value && "border-primary/50 bg-primary/10 font-medium text-primary dark:text-indigo-300")}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <Textarea aria-label="Anything to add" placeholder="Anything to add? (optional)" rows={2} maxLength={1000}
+            value={comment} onChange={(event) => setComment(event.target.value)} />
+          <Button size="sm" className="w-fit" disabled={rate.isPending}
+            onClick={() => rate.mutate({ rating: "down", reason, comment: comment.trim() || undefined })}>
+            Send feedback
+          </Button>
+        </PopoverContent>
+      </Popover>
+      )}
+    </div>
+  );
+}
+
+/** The questions to ask next, in a list that opens from its button, on hover with a mouse and on a
+ * tap on touch screens, so the answer above stays where the reader left it. The list spans the
+ * conversation's width, from `column`, just above the button. */
+function AskNext({ suggestions, onAsk, column }: {
+  suggestions: string[];
+  onAsk: (question: string) => void;
+  column: React.RefObject<HTMLElement | null>;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const anchor = useMemo(() => ({
+    getBoundingClientRect: () => {
+      const across = column.current?.getBoundingClientRect();
+      const button = trigger.current?.getBoundingClientRect();
+      return across && button ? new DOMRect(across.left, button.top, across.width, button.height) : new DOMRect();
+    },
+    get contextElement() {
+      return trigger.current ?? undefined;
+    },
+  }), [column]);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger ref={trigger} openOnHover delay={150} render={<Button variant="soft" size="xs" />}>
+        <CornerDownRight /> Ask next
+      </PopoverTrigger>
+      <PopoverContent anchor={anchor} side="top" align="start" className="w-(--anchor-width) gap-1 p-1.5">
+        <PopoverTitle className="px-2 pt-1 text-xs font-medium text-muted-foreground">Ask next</PopoverTitle>
+        <ul className="grid gap-0.5">
+          {suggestions.map((suggestion) => (
+            <li key={suggestion}>
+              <button type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onAsk(suggestion);
+                }}
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent pointer-coarse:py-2.5">
+                <CornerDownRight aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                {suggestion}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The answer as plain text with its sources, for pasting elsewhere. */
+function plainText(message: Message): string {
+  const sources = (message.citations ?? []).map(
+    (citation) => `[${citation.n}] ${citation.filename}, ${formatPages(citation.page_start, citation.page_end)}`,
+  );
+  return sources.length ? `${message.content}\n\nSources:\n${sources.join("\n")}` : message.content;
+}
+
+export function AssistantMessage({ message, question, latest = false, entities = null, onAsk }: {
+  message: Message;
+  /** The question this message answers. */
+  question?: string;
+  /** The newest answer, which offers questions to ask next. */
+  latest?: boolean;
+  entities?: EntityMatcher | null;
+  onAsk?: (question: string, effort?: ReasoningEffort) => void;
+}) {
+  const citations = message.citations ?? [];
+  const effort = message.reasoning_effort;
+  const completed = message.status === "completed";
+  const suggestions = latest && completed ? (message.suggestions ?? []) : [];
+  const row = useRef<HTMLDivElement>(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(plainText(message));
+      toast.success("The answer is copied.");
+    } catch {
+      toast.error("The answer couldn't be copied.");
+    }
+  }
+
+  return (
+    <div ref={row} className="flex gap-3">
+      <AssistantAvatar />
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className={cn(message.status === "refused" && "rounded-lg bg-muted/60 px-3 py-1")}>
+          <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
+        </div>
+        <CitationList citations={citations} />
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {message.status === "failed" && (
+            <span className="rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-700 dark:bg-red-400/10 dark:text-red-400">Failed</span>
+          )}
+          {message.status === "refused" && (
+            <span className="rounded-full bg-muted px-2 py-0.5 font-medium">Outside the knowledge spaces</span>
+          )}
+          {effort && (
+            <span title="How much the model reasoned before answering"
+              className={cn("flex items-center gap-1",
+                effort !== "low" && "rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-400/10 dark:text-violet-300")}>
+              <Brain aria-hidden className="size-3" /> Reasoning: {effort}
+            </span>
+          )}
+          {message.latency && <span>{formatDuration(message.latency.total_ms)}</span>}
+          {message.usage && message.usage.cost_usd > 0 && <span>{formatUsd(message.usage.cost_usd)}</span>}
+          {completed && (
+            <span className="flex items-center gap-0.5">
+              <Button variant="ghost" size="icon-xs" aria-label="Copy the answer" title="Copy the answer" onClick={copy}><Copy /></Button>
+              {question && onAsk && effort !== "high" && (
+                <Button variant="ghost" size="xs" title="Ask the same question again, with the most reasoning"
+                  onClick={() => onAsk(question, "high")}>
+                  <Brain /> <span className="max-sm:sr-only">Think harder</span>
+                </Button>
+              )}
+              <Feedback message={message} />
+            </span>
+          )}
+          {suggestions.length > 0 && onAsk && <AskNext suggestions={suggestions} onAsk={onAsk} column={row} />}
+        </div>
+      </div>
+    </div>
+  );
+}

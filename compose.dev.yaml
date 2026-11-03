@@ -1,0 +1,25 @@
+# Local development: api reloads on source changes; restart the worker to pick them up.
+# docker compose -f compose.yaml -f compose.dev.yaml up -d
+
+services:
+  api:
+    command:
+      - uvicorn
+      - knowledge_assistant.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+      - --reload
+      - --reload-dir=/app/src
+    environment:
+      # File events from a Windows or macOS host don't reach the container, so changes are polled
+      # once a second.
+      WATCHFILES_FORCE_POLLING: "true"
+      WATCHFILES_POLL_DELAY_MS: "1000"
+    volumes:
+      - ./apps/api/src:/app/src:ro
+
+  worker:
+    volumes:
+      - ./apps/api/src:/app/src:ro

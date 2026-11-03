@@ -1,0 +1,25 @@
+slice_name: Indexing time by format
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 9__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: status IN ('indexed', 'inactive')
+  x_axis: source_format
+  metrics:
+  - expressionType: SQL
+    sqlExpression: AVG(indexing_seconds)
+    label: Seconds
+  groupby: []
+  row_limit: 1000
+query_context: null
+cache_timeout: null
+uuid: 72da5329-128c-498d-9cc9-dd832f5b55a1
+version: 1.0.0
+dataset_uuid: 05e40051-0ed6-447b-93c6-ab78a77f3fe1

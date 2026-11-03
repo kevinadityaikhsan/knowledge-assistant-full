@@ -1,0 +1,44 @@
+from knowledge_assistant.chat.citations import build_citations, cited_numbers, drop_invalid_markers
+
+SOURCES = [
+    {
+        "chunk_id": "c1",
+        "document_id": "d1",
+        "filename": "Policy.pdf",
+        "page_start": 1,
+        "page_end": 1,
+        "text": "First source.",
+    },
+    {
+        "chunk_id": "c2",
+        "document_id": "d2",
+        "filename": "Form.pdf",
+        "page_start": 3,
+        "page_end": 4,
+        "text": "Second   source\nwith spacing.",
+    },
+]
+
+
+def test_cited_numbers_keep_first_appearance_order() -> None:
+    assert cited_numbers("A [2] B [1][2] C [3]") == [2, 1, 3]
+
+
+def test_markers_without_a_source_are_dropped() -> None:
+    assert drop_invalid_markers("Yes [1] and [7].", 2) == "Yes [1] and ."
+
+
+def test_citations_point_to_the_numbered_sources() -> None:
+    citations = build_citations("See [2], not [9].", SOURCES)
+
+    assert citations == [
+        {
+            "n": 2,
+            "document_id": "d2",
+            "filename": "Form.pdf",
+            "page_start": 3,
+            "page_end": 4,
+            "chunk_id": "c2",
+            "snippet": "Second source with spacing.",
+        }
+    ]

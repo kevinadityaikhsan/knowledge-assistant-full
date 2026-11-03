@@ -1,0 +1,28 @@
+slice_name: LLM spend per day
+description: null
+certified_by: null
+certification_details: null
+viz_type: echarts_timeseries_bar
+params:
+  datasource: 7__table
+  viz_type: echarts_timeseries_bar
+  time_range: No filter
+  adhoc_filters: []
+  time_grain_sqla: P1D
+  row_limit: 10000
+  show_legend: true
+  rich_tooltip: true
+  x_axis: starttime
+  metrics:
+  - expressionType: SQL
+    sqlExpression: SUM(spend)
+    label: USD
+  groupby:
+  - alias
+  stack: Stack
+  y_axis_format: $,.3f
+query_context: null
+cache_timeout: null
+uuid: 1e825026-0684-4e3b-a7bb-2c0cdf47b4f7
+version: 1.0.0
+dataset_uuid: 9c78a66c-68ae-4bd5-b121-f27f71e81c39

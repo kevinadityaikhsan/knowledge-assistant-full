@@ -1,0 +1,171 @@
+from knowledge_assistant.indexing.extract import (
+    ExtractedEntity,
+    ExtractedFact,
+    Extraction,
+    canonical,
+    check,
+    entity_id,
+    group,
+    identity_key,
+)
+from knowledge_assistant.indexing.graph_store import _entity_row
+from knowledge_assistant.indexing.resolve import _document_pairs, _find, _join
+
+CHUNK = {
+    "id": "c1",
+    "text": (
+        "## 3. Expense claims and approval\n"
+        "Claims are submitted with the Expense Claim Form (EC-01) within 14 calendar days after "
+        "returning.\n\n| Grade | Domestic allowance (IDR/day)\n| Manager | 600,000"
+    ),
+}
+
+
+def entity(name: str, surface: str, type_: str) -> ExtractedEntity:
+    return ExtractedEntity(name=name, surface=surface, type=type_, description=f"About {name}.")
+
+
+def fact(subject: str, predicate: str, quote: str, **fields: str | None) -> ExtractedFact:
+    values = {"object": None, "value": None, "condition": None} | fields
+    return ExtractedFact(
+        subject=subject, predicate=predicate, statement="A statement.", quote=quote, **values
+    )
+
+
+EXTRACTION = Extraction(
+    entities=[
+        entity("Expense claim", "Claims", "process"),
+        entity("Expense Claim Form (EC-01)", "Expense Claim Form (EC-01)", "form"),
+        entity("Manager", "Manager", "role"),
+        entity("Ghost", "Ghost entity", "concept"),
+        entity("Travel and Expense Policy", "Travel and Expense Policy", "policy"),
+    ],
+    facts=[
+        fact(
+            "Expense claim",
+            "uses",
+            "Claims are submitted with the Expense Claim Form (EC-01)",
+            object="Expense Claim Form (EC-01)",
+        ),
+        fact(
+            "Expense claim",
+            "has_deadline",
+            "within 14 calendar days after returning",
+            value="within 14 calendar days after returning",
+        ),
+        fact(
+            "Manager",
+            "has_limit",
+            "| Manager | 600,000",
+            value="600,000 IDR/day",
+            condition="Domestic allowance",
+        ),
+        fact("Manager", "has_limit", "| Manager | 600,000", value="650,000 IDR/day"),
+        fact("Manager", "approves", "Claims are submitted", object="Expense claim"),
+        fact("Expense claim", "approves", "Claims are submitted", object="Manager"),
+        fact("Ghost", "requires", "Claims are submitted", object="Expense claim"),
+        fact("Expense claim", "requires", "Claims are paid weekly", object="Manager"),
+        fact("Expense claim", "requires", "Claims are submitted"),
+        fact(
+            "expense claim",
+            "uses",
+            "Claims are submitted with the Expense Claim Form (EC-01)",
+            object="EC-01 form",
+        ),
+    ],
+)
+
+
+def test_identity_keys_ignore_case_dashes_articles_and_plurals() -> None:
+    assert canonical("The Directors") == canonical("director")
+    assert canonical("Laporan Rugi-Laba") == canonical("laporan rugi – laba")
+    assert canonical("Process") == "process" and canonical("Kas") == "kas"
+    assert identity_key("Expense Claim Form (EC-01)") == identity_key("ec-01") == "code:EC-01"
+    assert identity_key("form PC-01") != identity_key("form PC-02")
+    assert entity_id("finance", "petty cash") != entity_id("hr", "petty cash")
+
+
+def test_check_keeps_what_the_chunk_shows() -> None:
+    mentions, facts, rejected = check(CHUNK, EXTRACTION, "Travel and Expense Policy")
+
+    assert sorted(m["name"] for m in mentions) == [
+        "Expense Claim Form (EC-01)",
+        "Expense claim",
+        "Manager",
+    ]
+    assert dict(rejected) == {
+        "entity_not_in_text": 1,
+        "this_document": 1,
+        "number_not_in_quote": 1,
+        "unknown_entity": 2,
+        "quote_not_in_text": 1,
+        "no_object_or_value": 1,
+    }
+    found = {(f["subject"], f["predicate"], f["object"], f["value"]) for f in facts}
+    assert found == {
+        ("expense claim", "uses", "code:EC-01", None),
+        ("expense claim", "has_deadline", None, "within 14 calendar days after returning"),
+        ("manager", "has_limit", None, "600,000 IDR/day"),
+        ("manager", "approves", "expense claim", None),
+        # Only a role or a department approves; another subject relates instead.
+        ("expense claim", "related_to", "manager", None),
+    }
+
+
+def test_mentions_group_by_identity_key() -> None:
+    mentions = [
+        {"key": "director", "name": "Directors", "type": "role", "aliases": []},
+        {"key": "director", "name": "Director", "type": "role", "aliases": ["Dir."]},
+        {"key": "code:EC-01", "name": "EC-01", "type": "form", "aliases": []},
+        {"key": "code:EC-01", "name": "Expense Claim Form (EC-01)", "type": "form", "aliases": []},
+    ]
+    groups = {g["key"]: g for g in group(mentions)}
+
+    assert groups["director"]["name"] == "Directors"
+    assert groups["director"]["aliases"] == ["Dir.", "Director"]
+    assert groups["director"]["keys"] == ["dir", "director"]
+    assert groups["code:EC-01"]["name"] == "Expense Claim Form (EC-01)"
+
+
+def test_only_near_names_of_one_type_go_to_the_judge() -> None:
+    def item(name: str, type_: str, vector: list[float]) -> dict:
+        return {"key": name.casefold(), "name": name, "type": type_, "embedding": vector}
+
+    hr = item("HR", "department", [1.0, 0.0])
+    human = item("Human resource", "department", [0.96, 0.28])
+    desk = item("IT desk", "department", [0.0, 1.0])
+    portal = item("HR portal", "system", [1.0, 0.0])
+    pc01 = item("Form PC-01", "form", [0.0, 1.0])
+    pc02 = item("Form PC-02", "form", [0.0, 1.0])
+    groups = [hr, human, desk, portal, pc01, pc02]
+    parent = {g["key"]: g["key"] for g in groups}
+
+    pairs = _document_pairs(groups, parent)
+    # Same type and close, but different codes: never one form.
+    assert [(a["key"], b["key"]) for a, b in pairs] == [("hr", "human resource")]
+
+    existing: dict[str, str] = {}
+    _join(parent, existing, hr, human)
+    _join(parent, existing, human, {"id": "ent_known", "existing": True})
+    assert _find(parent, "human resource") == _find(parent, "hr") == "hr"
+    assert existing == {"hr": "ent_known"}
+    assert _document_pairs(groups, parent) == []
+
+
+def test_an_entity_is_derived_from_its_mentions() -> None:
+    record = {
+        "id": "ent_1",
+        "documents": ["d1", "d2"],
+        "mentions": [
+            {"name": "HR portal", "surface": "HR portal", "aliases": [], "type": "system"},
+            {"name": "portal HR", "surface": "portal HR", "aliases": ["HR"], "type": "system"},
+            {"name": "HR portal", "surface": "the HR portal", "aliases": [], "type": "concept"},
+        ],
+    }
+    row = _entity_row(record)
+
+    assert row["name"] == "HR portal" and row["type"] == "system"
+    assert row["aliases"] == ["HR", "portal HR"]
+    assert row["keys"] == ["hr", "hr portal", "portal hr"]
+    assert row["documents"] == ["d1", "d2"]
+    assert _entity_row({"id": "ent_2", "documents": [], "mentions": []}) is None

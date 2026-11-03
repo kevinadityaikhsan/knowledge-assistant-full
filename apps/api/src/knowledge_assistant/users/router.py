@@ -1,0 +1,193 @@
+"""The signed-in user's account, and account management for admins."""
+
+import re
+from typing import Annotated, Literal
+
+from bson import ObjectId
+from bson.errors import InvalidId
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, Field, field_validator
+
+from knowledge_assistant.auth.deps import AdminUser, CurrentUser
+from knowledge_assistant.auth.passwords import hash_password, temporary_password, verify_password
+from knowledge_assistant.auth.sessions import revoke_sessions, start_session
+from knowledge_assistant.auth.tokens import password_stamp
+from knowledge_assistant.chatrooms.service import chat_language
+from knowledge_assistant.clients.mongo import users
+from knowledge_assistant.documents.service import pending_uploads
+from knowledge_assistant.settings import settings
+from knowledge_assistant.shared.errors import ApiError, not_found
+from knowledge_assistant.shared.pagination import Page
+from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight, now
+from knowledge_assistant.spaces.catalog import SpaceId
+from knowledge_assistant.usage.totals import usage_by_user, usage_today
+from knowledge_assistant.users.service import create_user
+from knowledge_assistant.users.views import user_admin_out, user_out
+
+router = APIRouter(tags=["users"])
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+Role = Literal["user", "admin"]
+
+
+class PasswordChange(BaseModel):
+    current_password: str | None = None
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class UserCreate(BaseModel):
+    email: str
+    name: str = Field(min_length=1, max_length=100)
+    department: SpaceId
+    role: Role = "user"
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        if not EMAIL.match(value.strip()):
+            raise ValueError("Must be a valid email address.")
+        return value.strip().lower()
+
+
+class UserUpdate(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=100)
+    department: SpaceId | None = None
+    role: Role | None = None
+    is_active: bool | None = None
+
+
+async def _find_user(user_id: str) -> dict:
+    try:
+        user = await users.find_one({"_id": ObjectId(user_id)})
+    except InvalidId:
+        user = None
+    if user is None:
+        raise not_found()
+    return user
+
+
+@router.get("/me")
+async def me(user: CurrentUser) -> dict:
+    total = (await usage_by_user([user["_id"]]))[user["_id"]]
+    today = await usage_today(user["_id"])
+    is_admin = user["role"] == "admin"
+    return {
+        "user": user_out(user),
+        "quota": {
+            "active_chatrooms": user["chatroom_count"],
+            "max_chatrooms": settings.max_chatrooms,
+            "pending_uploads": await pending_uploads(user["_id"]),
+            "max_pending_uploads": None if is_admin else settings.max_pending_uploads,
+        },
+        "usage_today": {
+            "cost_usd": today["cost_usd"],
+            "limit_usd": settings.user_daily_cost_limit_usd,
+            "resets_at": iso(jakarta_next_midnight()),
+        },
+        "usage_total": total,
+        "chat_language": await chat_language(user["_id"]),
+    }
+
+
+def _signed_in_with_temporary_password(user: dict, request: Request) -> bool:
+    """The token was issued under the current, temporary password, so it signed in with it."""
+    return user["must_change_password"] and request.state.password_stamp == password_stamp(user)
+
+
+@router.post("/me/password", status_code=204)
+async def change_password(
+    body: PasswordChange, user: CurrentUser, request: Request, response: Response
+) -> None:
+    """A session that signed in with a temporary password sets the new one without repeating it."""
+    if not _signed_in_with_temporary_password(user, request) and not verify_password(
+        body.current_password or "", user["password_hash"]
+    ):
+        raise ApiError(401, "INVALID_CREDENTIALS", "The current password is wrong.")
+    changed = {
+        "password_hash": hash_password(body.new_password),
+        "password_changed_at": now(),
+        "must_change_password": False,
+        "updated_at": now(),
+    }
+    # The write applies only to the password this request was checked against, so a reset that
+    # lands meanwhile wins.
+    written = await users.update_one(
+        {"_id": user["_id"], "password_changed_at": user["password_changed_at"]}, {"$set": changed}
+    )
+    if not written.matched_count:
+        raise ApiError(401, "SESSION_EXPIRED", "Your password was just reset. Log in again.")
+    # Every session ends with the old password; this browser gets a new one.
+    await revoke_sessions(user["_id"])
+    await start_session({**user, **changed}, response)
+
+
+@router.get("/users")
+async def list_users(
+    _: AdminUser,
+    page: Annotated[Page, Depends()],
+    q: Annotated[str | None, Query(max_length=100)] = None,
+) -> dict:
+    query: dict = {}
+    if q:
+        pattern = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query = {"$or": [{"name": pattern}, {"email": pattern}]}
+    total = await users.count_documents(query)
+    cursor = users.find(query).sort("created_at", -1).skip(page.skip).limit(page.page_size)
+    found = await cursor.to_list()
+    ids = [u["_id"] for u in found]
+    today = await usage_by_user(ids, jakarta_day_start())
+    all_time = await usage_by_user(ids)
+    items = [user_admin_out(u, today[u["_id"]], all_time[u["_id"]]) for u in found]
+    return page.result(items, total)
+
+
+@router.post("/users", status_code=201)
+async def add_user(body: UserCreate, admin: AdminUser) -> dict:
+    password = temporary_password()
+    user = await create_user(
+        email=body.email,
+        name=body.name,
+        department=body.department,
+        role=body.role,
+        password=password,
+        must_change_password=True,
+        created_by=admin["_id"],
+    )
+    return {"user": {**user_out(user), "is_active": True}, "temporary_password": password}
+
+
+@router.patch("/users/{user_id}")
+async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
+    user = await _find_user(user_id)
+    changes = body.model_dump(exclude_none=True)
+    if user["_id"] == admin["_id"] and (
+        changes.get("is_active") is False or changes.get("role") == "user"
+    ):
+        raise ApiError(409, "INVALID_STATE", "You can't disable or demote your own account.")
+    if changes:
+        await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
+    if changes.get("is_active") is False:
+        await revoke_sessions(user["_id"])
+    return {
+        **user_out({**user, **changes}),
+        "is_active": changes.get("is_active", user["is_active"]),
+    }
+
+
+@router.post("/users/{user_id}/reset-password")
+async def reset_password(user_id: str, _: AdminUser) -> dict:
+    user = await _find_user(user_id)
+    password = temporary_password()
+    await users.update_one(
+        {"_id": user["_id"]},
+        {
+            "$set": {
+                "password_hash": hash_password(password),
+                "password_changed_at": now(),
+                "must_change_password": True,
+                "updated_at": now(),
+            }
+        },
+    )
+    await revoke_sessions(user["_id"])
+    return {"temporary_password": password}

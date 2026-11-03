@@ -1,0 +1,26 @@
+slice_name: Pages indexed
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 9__table
+  viz_type: big_number_total
+  time_range: No filter
+  adhoc_filters:
+  - expressionType: SQL
+    clause: WHERE
+    sqlExpression: status = 'indexed'
+  y_axis_format: SMART_NUMBER
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM(page_count)
+    label: Pages
+  subheader: in active documents
+query_context: null
+cache_timeout: null
+uuid: b6690db2-54f9-48ec-aea5-cffce184c6e4
+version: 1.0.0
+dataset_uuid: 05e40051-0ed6-447b-93c6-ab78a77f3fe1

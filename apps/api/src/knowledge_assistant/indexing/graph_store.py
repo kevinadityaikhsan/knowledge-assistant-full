@@ -1,0 +1,243 @@
+"""Neo4j writes for a document: its chunks, the entities they mention and the facts they state;
+switching a document in and out of search; and removing what it contributed.
+
+An entity holds no text of its own. Its name, type, aliases and documents are derived from the
+mentions that current chunks make of it, so removing a document's chunks removes exactly what that
+document said.
+"""
+
+from collections import Counter
+from itertools import batched
+
+from neo4j import AsyncManagedTransaction
+
+from knowledge_assistant.clients.embedding import embed
+from knowledge_assistant.clients.neo4j import driver
+from knowledge_assistant.indexing.extract import canonical, identity_key, pick_name
+
+WRITE_CHUNKS = """MERGE (d:Document {{id: $document_id}})
+SET d.space_id = $space_id, d.filename = $filename
+WITH d
+UNWIND $chunks AS chunk
+CREATE (c:{chunk} {{
+  id: chunk.id, space_id: $space_id, document_id: $document_id, filename: $filename,
+  page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text
+}})
+CREATE (c)-[:PART_OF]->(d)
+WITH c, chunk
+CALL db.create.setNodeVectorProperty(c, 'embedding', chunk.embedding)"""
+
+WRITE_ENTITIES = """UNWIND $entities AS entity
+MERGE (e:Entity {id: entity.id})
+ON CREATE SET e.space_id = $space_id, e.name = entity.name, e.type = entity.type"""
+
+WRITE_MENTIONS = """UNWIND $mentions AS m
+MATCH (c:{chunk} {{id: m.chunk_id}}), (e:Entity {{id: m.entity_id}})
+CREATE (c)-[:MENTIONS {{name: m.name, surface: m.surface, aliases: m.aliases, type: m.type,
+                        description: m.description}}]->(e)"""
+
+WRITE_FACTS = """UNWIND $facts AS fact
+MATCH (c:{chunk} {{id: fact.chunk_id}}), (s:Entity {{id: fact.subject}})
+CREATE (f:{fact} {{
+  id: fact.id, space_id: $space_id, document_id: $document_id, chunk_id: fact.chunk_id,
+  predicate: fact.predicate, value: fact.value, condition: fact.condition,
+  statement: fact.statement, quote: fact.quote
+}})
+CREATE (c)-[:STATES]->(f), (f)-[:SUBJECT]->(s)
+WITH f, fact
+CALL db.create.setNodeVectorProperty(f, 'embedding', fact.embedding)
+WITH f, fact WHERE fact.object IS NOT NULL
+MATCH (o:Entity {{id: fact.object}})
+CREATE (f)-[:OBJECT]->(o)"""
+
+MENTIONED = """UNWIND $ids AS id
+MATCH (e:Entity {id: id})
+OPTIONAL MATCH (c)-[m:MENTIONS]->(e) WHERE c:Chunk OR c:InactiveChunk
+RETURN e.id AS id, collect(m {.name, .surface, .aliases, .type}) AS mentions,
+       collect(DISTINCT c.document_id) AS documents"""
+
+UPDATE_ENTITIES = """UNWIND $rows AS row
+MATCH (e:Entity {id: row.id})
+SET e.name = row.name, e.type = row.type, e.aliases = row.aliases, e.keys = row.keys,
+    e.alias_text = row.alias_text, e.document_ids = row.documents
+WITH e, row
+CALL db.create.setNodeVectorProperty(e, 'embedding', row.embedding)"""
+
+DROP_ENTITIES = "UNWIND $ids AS id MATCH (e:Entity {id: id}) DETACH DELETE e"
+
+TOUCHED = """CALL () {
+  MATCH (:Chunk {document_id: $document_id})-[:MENTIONS]->(e) RETURN e
+  UNION
+  MATCH (:InactiveChunk {document_id: $document_id})-[:MENTIONS]->(e) RETURN e
+}
+RETURN collect(e.id) AS ids"""
+
+REMOVE_KNOWLEDGE = [
+    "MATCH (f:Fact {document_id: $document_id}) DETACH DELETE f",
+    "MATCH (f:InactiveFact {document_id: $document_id}) DETACH DELETE f",
+    "MATCH (:Chunk {document_id: $document_id})-[m:MENTIONS]->() DELETE m",
+    "MATCH (:InactiveChunk {document_id: $document_id})-[m:MENTIONS]->() DELETE m",
+]
+
+REMOVE_CHUNKS = [
+    "MATCH (c:Chunk {document_id: $document_id}) DETACH DELETE c",
+    "MATCH (c:InactiveChunk {document_id: $document_id}) DETACH DELETE c",
+    "MATCH (d:Document {id: $document_id}) DETACH DELETE d",
+]
+
+CHUNKS = """CALL () {
+  MATCH (c:Chunk {document_id: $document_id}) RETURN c, true AS active
+  UNION
+  MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c, false AS active
+}
+RETURN c.id AS id, c.text AS text, c.page_start AS page_start, c.page_end AS page_end,
+       c.section AS section, active
+ORDER BY page_start"""
+
+PAGES = """CALL () {
+  MATCH (c:Chunk {document_id: $document_id}) RETURN c
+  UNION
+  MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c
+}
+RETURN c.page_start AS page, c.text AS text
+ORDER BY page"""
+
+
+def labels(active: bool) -> dict[str, str]:
+    return (
+        {"chunk": "Chunk", "fact": "Fact"}
+        if active
+        else {"chunk": "InactiveChunk", "fact": "InactiveFact"}
+    )
+
+
+def _entity_row(record: dict) -> dict | None:
+    """An entity's name, type, aliases and keys from its mentions; None when nothing mentions it."""
+    mentions = [m for m in record["mentions"] if m]
+    if not mentions:
+        return None
+    name = pick_name([m["name"] for m in mentions])
+    aliases: dict[str, str] = {}
+    for m in mentions:
+        for alias in [m["name"], m["surface"], *m["aliases"]]:
+            if alias and canonical(alias) != canonical(name):
+                aliases.setdefault(canonical(alias), alias)
+    names = sorted(aliases.values())
+    return {
+        "id": record["id"],
+        "name": name,
+        "type": Counter(m["type"] for m in mentions).most_common(1)[0][0],
+        "aliases": names,
+        "keys": sorted({identity_key(n) for n in [name, *names]}),
+        "alias_text": " · ".join(names),
+        "documents": record["documents"],
+    }
+
+
+async def refresh_entities(ids: list[str]) -> None:
+    """Derives the entities from their current mentions and deletes those no chunk mentions."""
+    if not ids:
+        return
+    async with driver.session() as session:
+        result = await session.run(MENTIONED, ids=ids)
+        records = [record.data() async for record in result]
+    rows = [row for row in map(_entity_row, records) if row]
+    gone = [record["id"] for record in records if not any(record["mentions"])]
+    for batch in batched(rows, 8, strict=False):
+        vectors = await embed(
+            "document",
+            [", ".join([row["name"], *row["aliases"]]) for row in batch],
+            [row["type"] for row in batch],
+        )
+        for row, vector in zip(batch, vectors, strict=True):
+            row["embedding"] = vector
+    async with driver.session() as session:
+        await session.run(UPDATE_ENTITIES, rows=rows)
+        await session.run(DROP_ENTITIES, ids=gone)
+
+
+async def write_knowledge(document: dict, knowledge: dict, active: bool = True) -> None:
+    """Writes the entities, mentions and facts of a document whose chunks are stored."""
+    params = {"document_id": str(document["_id"]), "space_id": document["space_id"]}
+    names = labels(active)
+
+    async def work(tx: AsyncManagedTransaction) -> None:
+        await tx.run(WRITE_ENTITIES, entities=knowledge["entities"], **params)
+        await tx.run(WRITE_MENTIONS.format(**names), mentions=knowledge["mentions"])
+        await tx.run(WRITE_FACTS.format(**names), facts=knowledge["facts"], **params)
+
+    async with driver.session() as session:
+        await session.execute_write(work)
+    await refresh_entities([entity["id"] for entity in knowledge["entities"]])
+
+
+async def write_document(
+    document: dict, chunks: list[dict], knowledge: dict, active: bool = True
+) -> None:
+    params = {
+        "document_id": str(document["_id"]),
+        "space_id": document["space_id"],
+        "filename": document["filename"],
+    }
+    async with driver.session() as session:
+        await session.run(WRITE_CHUNKS.format(**labels(active)), chunks=chunks, **params)
+    await write_knowledge(document, knowledge, active)
+
+
+async def document_chunks(document_id: str) -> tuple[list[dict], bool]:
+    """A stored document's chunks, and whether they are active."""
+    async with driver.session() as session:
+        result = await session.run(CHUNKS, document_id=document_id)
+        rows = [record.data() async for record in result]
+    return rows, all(row["active"] for row in rows)
+
+
+async def document_pages(document_id: str) -> list[str]:
+    """The document's text per page, from its chunks."""
+    pages: dict[int, list[str]] = {}
+    async with driver.session() as session:
+        result = await session.run(PAGES, document_id=document_id)
+        async for record in result:
+            pages.setdefault(record["page"], []).append(record["text"])
+    return ["\n".join(texts) for _, texts in sorted(pages.items())]
+
+
+async def set_searchable(document_id: str, searchable: bool) -> None:
+    """Moves a document's chunks and facts between the labels that search covers (Chunk, Fact) and
+    the inactive ones."""
+    old, new = labels(not searchable), labels(searchable)
+
+    async def work(tx: AsyncManagedTransaction) -> None:
+        for kind in ("chunk", "fact"):
+            await tx.run(
+                f"MATCH (n:{old[kind]} {{document_id: $document_id}}) "
+                f"REMOVE n:{old[kind]} SET n:{new[kind]}",
+                document_id=document_id,
+            )
+
+    # Chunks and facts switch together, so search never sees one without the other.
+    async with driver.session() as session:
+        await session.execute_write(work)
+
+
+async def _remove(document_id: str, statements: list[str]) -> None:
+    async with driver.session() as session:
+        result = await session.run(TOUCHED, document_id=document_id)
+        touched = (await result.single())["ids"]
+
+        async def work(tx: AsyncManagedTransaction) -> None:
+            for statement in statements:
+                await tx.run(statement, document_id=document_id)
+
+        await session.execute_write(work)
+    await refresh_entities(touched)
+
+
+async def remove_knowledge(document_id: str) -> None:
+    """Removes a document's facts and mentions and keeps its chunks."""
+    await _remove(document_id, REMOVE_KNOWLEDGE)
+
+
+async def remove_document(document_id: str) -> None:
+    """Removes a document's chunks with everything they mention and state."""
+    await _remove(document_id, REMOVE_KNOWLEDGE + REMOVE_CHUNKS)

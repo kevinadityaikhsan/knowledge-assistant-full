@@ -1,0 +1,271 @@
+"""One chat answer as Server-Sent Events: guard, graph run, citations, and saving the result.
+
+The chat title is written alongside the answer when one is due, and the conversation memory is
+folded in the background once the answer is saved.
+"""
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import AsyncIterator
+
+import anyio
+from bson import ObjectId
+
+from knowledge_assistant import tracing
+from knowledge_assistant.chat.citations import build_citations, drop_invalid_markers
+from knowledge_assistant.chat.coverage import check_coverage
+from knowledge_assistant.chat.graph import graph
+from knowledge_assistant.chat.memory import fold, recall
+from knowledge_assistant.chat.titles import TITLE_CHARS, retitle
+from knowledge_assistant.chatrooms import guard
+from knowledge_assistant.chatrooms.service import (
+    DEFAULT_TITLE,
+    keep_answer_lock,
+    release_answer_lock,
+)
+from knowledge_assistant.chatrooms.views import citation_out
+from knowledge_assistant.clients.llm import is_budget_error
+from knowledge_assistant.clients.mongo import chatrooms, messages
+from knowledge_assistant.metrics import CHAT_ANSWER, CHAT_ANSWERS, CHAT_FIRST_TOKEN, CHAT_STREAMS
+from knowledge_assistant.shared.time import now
+from knowledge_assistant.spaces.questions import next_questions
+from knowledge_assistant.usage.tracker import UsageTracker
+
+logger = logging.getLogger(__name__)
+
+TITLE_WAIT_SECONDS = 5
+SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+
+
+def sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def failure(error: Exception) -> dict:
+    """The `error` event for a failed answer; a spent LLM budget gets its own code."""
+    if is_budget_error(error):
+        return {
+            "code": "LLM_BUDGET_EXCEEDED",
+            "message": "The assistant has used up its LLM budget. Contact an admin.",
+        }
+    return {"code": "UPSTREAM_ERROR", "message": "The answer failed. Try again."}
+
+
+_background: set[asyncio.Task] = set()
+
+
+def _in_background(work: object) -> None:
+    task = asyncio.ensure_future(work)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _title(task: asyncio.Task | None) -> str | None:
+    """The new title, or None when none was due or it didn't arrive in time."""
+    if task is None:
+        return None
+    try:
+        return await asyncio.wait_for(task, TITLE_WAIT_SECONDS)
+    except Exception:
+        logger.warning("Titling the chat failed", exc_info=True)
+        return None
+
+
+class AnswerRun:
+    """State of one answer while it streams, saved when the stream ends."""
+
+    def __init__(
+        self, chatroom: dict, user: dict, question: str, effort_override: str | None
+    ) -> None:
+        self.chatroom = chatroom
+        self.user = user
+        self.question = question
+        # The question as the analysis rewrote it to stand on its own, once the graph has run.
+        self.standalone: str | None = None
+        self.answer = ""
+        # The input guard answered instead of the model, e.g. for an empty or repeated question.
+        self.guarded = False
+        self.effort_override = effort_override
+        self.effort: str | None = None
+        self.started = time.perf_counter()
+        self.first_token_at: float | None = None
+        self.parts: list[str] = []
+        self.sources: list[dict] = []
+        self.status = "failed"
+        self.language = "en"
+        self.trace_id: str | None = None
+        self.tracker = UsageTracker()
+
+    def token(self, text: str) -> str:
+        if self.first_token_at is None:
+            self.first_token_at = time.perf_counter()
+            CHAT_FIRST_TOKEN.labels(self.effort or "none").observe(
+                self.first_token_at - self.started
+            )
+        self.parts.append(text)
+        return sse("token", {"text": text})
+
+    async def graph_events(self, memory: str, history: list[tuple[str, str]]) -> AsyncIterator[str]:
+        state = {
+            "question": self.question,
+            "memory": memory,
+            "history": history,
+            "space_ids": self.chatroom["space_ids"],
+            "document_ids": [d["id"] for d in self.chatroom.get("documents", [])] or None,
+            "document_names": [d["filename"] for d in self.chatroom.get("documents", [])] or None,
+            "effort_override": self.effort_override,
+        }
+        tags = {
+            "user_id": str(self.user["_id"]),
+            "chatroom_id": str(self.chatroom["_id"]),
+            "space_ids": ",".join(self.chatroom["space_ids"]),
+        }
+        final: dict = {}
+        with tracing.chat_trace(tags) as trace_id:
+            self.trace_id = trace_id
+            async for mode, chunk in graph.astream(
+                state,
+                stream_mode=["custom", "messages", "values"],
+                config={"callbacks": [self.tracker]},
+            ):
+                if mode == "custom" and chunk["event"] == "token":
+                    yield self.token(chunk["data"]["text"])
+                elif mode == "custom":
+                    self.effort = chunk["data"].get("effort", self.effort)
+                    yield sse(chunk["event"], chunk["data"])
+                elif mode == "messages" and chunk[1].get("langgraph_node") == "generate":
+                    if text := chunk[0].text:
+                        yield self.token(text)
+                elif mode == "values":
+                    final = chunk
+            if self.effort:
+                tracing.tag_trace({"reasoning_effort": self.effort})
+        self.status = final.get("status", "failed")
+        self.sources = final.get("sources", [])
+        if analysis := final.get("analysis"):
+            self.language = analysis.language
+            self.standalone = analysis.question
+
+    async def next_questions(self, citations: list[dict]) -> list[str]:
+        """Questions to ask next, from the cited documents; none when picking them fails."""
+        if self.status != "completed":
+            return []
+        found = messages.find({"chatroom_id": self.chatroom["_id"], "role": "user"}, {"content": 1})
+        asked = [message["content"] async for message in found]
+        try:
+            return await next_questions(citations, asked, self.language)
+        except Exception:
+            logger.warning("Picking the next questions failed", exc_info=True)
+            return []
+
+    async def save(self, title: str | None) -> str:
+        answer = drop_invalid_markers("".join(self.parts), len(self.sources))
+        self.answer = answer
+        citations = build_citations(answer, self.sources)
+        usage = self.tracker.totals()
+        finished = time.perf_counter()
+        first_token = self.first_token_at or finished
+        result = await messages.insert_one(
+            {
+                "chatroom_id": self.chatroom["_id"],
+                "user_id": self.user["_id"],
+                "role": "assistant",
+                "content": answer,
+                "question": self.question,
+                "standalone": self.standalone,
+                "guarded": self.guarded,
+                "created_at": now(),
+                "status": self.status,
+                "space_ids": self.chatroom["space_ids"],
+                "language": self.language,
+                "citations": citations,
+                "suggestions": await self.next_questions(citations),
+                "usage": usage,
+                "latency": {
+                    "first_token_ms": round((first_token - self.started) * 1000),
+                    "total_ms": round((finished - self.started) * 1000),
+                },
+                "feedback": None,
+                "reasoning_effort": self.effort,
+                "trace_id": self.trace_id,
+            }
+        )
+        updates: dict = {"updated_at": now(), "last_message_at": now()}
+        if title:
+            updates["title"] = title
+        elif self.chatroom["title"] == DEFAULT_TITLE:
+            updates["title"] = self.question.strip()[:TITLE_CHARS]
+        await chatrooms.update_one(
+            {"_id": self.chatroom["_id"]},
+            {
+                "$set": updates,
+                "$inc": {f"usage.{key}": value for key, value in usage.items()},
+            },
+        )
+        CHAT_ANSWERS.labels(self.status).inc()
+        CHAT_ANSWER.labels(self.effort or "none").observe(finished - self.started)
+        return str(result.inserted_id)
+
+
+async def answer_events(
+    chatroom: dict, user: dict, question: str, lock: str, effort_override: str | None = None
+) -> AsyncIterator[str]:
+    """Streams status, token, citations, done (or error) events for one question, holding the
+    chatroom's answer lock (`lock`, its token) until the answer is saved."""
+    run = AnswerRun(chatroom, user, question, effort_override)
+    user_message_id = ""
+    title_task: asyncio.Task | None = None
+    keeper = asyncio.create_task(keep_answer_lock(chatroom["_id"], lock))
+    CHAT_STREAMS.inc()
+    try:
+        memory, history = await recall(chatroom)
+        inserted = await messages.insert_one(
+            {
+                "chatroom_id": chatroom["_id"],
+                "user_id": user["_id"],
+                "role": "user",
+                "content": question,
+                "created_at": now(),
+            }
+        )
+        user_message_id = str(inserted.inserted_id)
+        canned = guard.format_problem(question) or await guard.repeat_problem(
+            chatroom["_id"], question
+        )
+        if canned:
+            run.status = "refused"
+            run.guarded = True
+            yield run.token(canned)
+        else:
+            current = None if chatroom["title"] == DEFAULT_TITLE else chatroom["title"]
+            title_task = asyncio.create_task(retitle(chatroom, current, run.tracker))
+            async for event in run.graph_events(memory, history):
+                yield event
+            citations = build_citations("".join(run.parts), run.sources)
+            if citations:
+                yield sse("citations", {"citations": [citation_out(c) for c in citations]})
+    except asyncio.CancelledError:
+        run.status = "failed"
+        raise
+    except Exception as error:
+        logger.exception("Chat answer failed")
+        run.status = "failed"
+        yield sse("error", failure(error))
+    finally:
+        # Shielded from cancellation so an answer cut off by a disconnecting client is still saved.
+        with anyio.CancelScope(shield=True):
+            try:
+                message_id = await run.save(await _title(title_task))
+            finally:
+                keeper.cancel()
+                await release_answer_lock(chatroom["_id"], lock)
+        _in_background(fold(chatroom["_id"]))
+        if run.status == "completed":
+            question = run.standalone or run.question
+            checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
+            _in_background(checked)
+        CHAT_STREAMS.dec()
+    done = {"user_message_id": user_message_id, "message_id": message_id, "status": run.status}
+    yield sse("done", done)

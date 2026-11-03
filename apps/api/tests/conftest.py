@@ -1,0 +1,14 @@
+"""Settings for unit tests; nothing here connects to a real service."""
+
+import os
+
+os.environ.update(
+    {
+        "MONGODB_URI": "mongodb://localhost:1/?serverSelectionTimeoutMS=100",
+        "NEO4J_PASSWORD": "test",
+        "S3_ACCESS_KEY": "test",
+        "S3_SECRET_KEY": "test",
+        "LITELLM_API_KEY": "test",
+        "JWT_SECRET": "unit-test-secret-0123456789abcdef0123456789",
+    }
+)

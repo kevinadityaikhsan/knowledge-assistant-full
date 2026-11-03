@@ -1,0 +1,24 @@
+slice_name: Thumbs up rate
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  datasource: 8__table
+  viz_type: big_number_total
+  time_range: No filter
+  adhoc_filters: []
+  y_axis_format: .0%
+  header_font_size: 0.4
+  subheader_font_size: 0.2
+  metric:
+    expressionType: SQL
+    sqlExpression: CAST(count_if(rating = 'up') AS DOUBLE) / nullif(count_if(rating
+      <> 'none'), 0)
+    label: Thumbs up
+  subheader: of rated answers
+query_context: null
+cache_timeout: null
+uuid: 0dadd594-85d4-41ed-9c93-c4a6f9e4da69
+version: 1.0.0
+dataset_uuid: ac08b2bd-31ef-492a-9c36-6b308bb15a27

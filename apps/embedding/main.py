@@ -1,0 +1,74 @@
+"""Embedding service: EmbeddingGemma 2 text encoder on CPU.
+
+Queries use the search-query prompt; documents use the "title: ... | text: ..." format, both as
+recommended by the model card. Vectors are L2-normalized, 768 dimensions.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Literal, Self
+
+import torch
+from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
+from prometheus_fastapi_instrumentator import Instrumentator
+from pydantic import BaseModel, Field, model_validator
+from sentence_transformers import SentenceTransformer
+
+MODEL_ID = "google/embeddinggemma-2"
+QUERY_PROMPT = "task: search result | query: "
+
+model: SentenceTransformer | None = None
+
+
+class EmbedRequest(BaseModel):
+    type: Literal["query", "document"]
+    inputs: list[str] = Field(min_length=1, max_length=64)
+    titles: list[str | None] | None = None
+
+    @model_validator(mode="after")
+    def titles_match_inputs(self) -> Self:
+        if self.titles is not None and len(self.titles) != len(self.inputs):
+            raise ValueError("titles must have one entry per input")
+        return self
+
+    def texts(self) -> list[str]:
+        if self.type == "query":
+            return [QUERY_PROMPT + text for text in self.inputs]
+        titles = self.titles or [None] * len(self.inputs)
+        return [
+            f"title: {title or 'none'} | text: {text}"
+            for title, text in zip(titles, self.inputs, strict=True)
+        ]
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    global model
+    # Loads the text encoder only.
+    model = SentenceTransformer(
+        MODEL_ID,
+        device="cpu",
+        config_kwargs={"vision_config": None, "audio_config": None},
+        model_kwargs={"torch_dtype": torch.float32},
+    )
+    yield
+
+
+app = FastAPI(title="Knowledge Assistant embedding", lifespan=lifespan)
+Instrumentator(excluded_handlers=["/metrics", "/health"]).instrument(app).expose(
+    app, include_in_schema=False
+)
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"status": "ok", "model": MODEL_ID}
+
+
+@app.post("/embed")
+async def embed(request: EmbedRequest) -> dict:
+    vectors = await run_in_threadpool(
+        model.encode, request.texts(), normalize_embeddings=True, batch_size=8
+    )
+    return {"vectors": vectors.tolist()}

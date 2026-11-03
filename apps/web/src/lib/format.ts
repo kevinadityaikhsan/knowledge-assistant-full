@@ -1,0 +1,86 @@
+import type { DocumentStatus, SpaceId } from "@/lib/types";
+
+export const SPACES: { id: SpaceId; name: string }[] = [
+  { id: "finance", name: "Finance" },
+  { id: "hr", name: "HR" },
+  { id: "marketing", name: "Marketing" },
+];
+
+export const SPACE_NAMES: Record<SpaceId, string> = { finance: "Finance", hr: "HR", marketing: "Marketing" };
+
+export const STATUS_LABELS: Record<DocumentStatus, string> = {
+  pending_review: "Pending review",
+  queued: "Queued",
+  processing: "Processing",
+  indexed: "Active",
+  inactive: "Inactive",
+  failed: "Failed",
+  rejected: "Rejected",
+  replaced: "Replaced",
+  deleted: "Deleted",
+};
+
+export const ACCEPTED_FILES = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg";
+
+const dateTime = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Jakarta",
+});
+
+export function formatDate(value: string | null | undefined): string {
+  return value ? `${dateTime.format(new Date(value))} WIB` : "–";
+}
+
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 31_536_000],
+  ["month", 2_592_000],
+  ["week", 604_800],
+  ["day", 86_400],
+  ["hour", 3_600],
+  ["minute", 60],
+];
+
+/** "3 days ago", "in 5 minutes", or "just now" within a minute. */
+export function formatRelative(value: string | null | undefined): string {
+  if (!value) return "–";
+  const seconds = (new Date(value).getTime() - Date.now()) / 1000;
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
+}
+
+export function formatPageCount(pages: number): string {
+  return `${pages} ${pages === 1 ? "page" : "pages"}`;
+}
+
+export function initials(name: string): string {
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
+  return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+}
+
+export function formatUsd(value: number | undefined): string {
+  if (value === undefined) return "–";
+  return `$${value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2)}`;
+}
+
+export function formatTokens(value: number | undefined): string {
+  return value === undefined ? "–" : value.toLocaleString("en-US");
+}
+
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return "–";
+  if (ms < 1000) return `${ms} ms`;
+  const seconds = ms / 1000;
+  return seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+}
+
+export function formatBytes(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export function formatPages(start: number, end: number): string {
+  return start === end ? `p. ${start}` : `pp. ${start}–${end}`;
+}

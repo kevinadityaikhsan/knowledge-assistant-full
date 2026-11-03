@@ -1,0 +1,51 @@
+"""Usage totals per user from assistant messages, and the daily cost cap."""
+
+from datetime import datetime
+
+from bson import ObjectId
+
+from knowledge_assistant.clients.mongo import messages
+from knowledge_assistant.metrics import RATE_LIMITED
+from knowledge_assistant.settings import settings
+from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight
+from knowledge_assistant.usage.pricing import zero_usage
+
+
+async def usage_by_user(user_ids: list[ObjectId], since: datetime | None = None) -> dict:
+    """Returns {user_id: {input_tokens, output_tokens, cost_usd}}, including deleted chatrooms."""
+    match: dict = {"user_id": {"$in": user_ids}, "role": "assistant"}
+    if since:
+        match["created_at"] = {"$gte": since}
+    pipeline = [
+        {"$match": match},
+        {
+            "$group": {
+                "_id": "$user_id",
+                "input_tokens": {"$sum": "$usage.input_tokens"},
+                "output_tokens": {"$sum": "$usage.output_tokens"},
+                "cost_usd": {"$sum": "$usage.cost_usd"},
+            }
+        },
+    ]
+    totals = {user_id: zero_usage() for user_id in user_ids}
+    async for row in await messages.aggregate(pipeline):
+        user_id = row.pop("_id")
+        totals[user_id] = {**row, "cost_usd": round(row["cost_usd"], 6)}
+    return totals
+
+
+async def usage_today(user_id: ObjectId) -> dict:
+    return (await usage_by_user([user_id], jakarta_day_start()))[user_id]
+
+
+async def check_daily_cap(user: dict) -> None:
+    limit = settings.user_daily_cost_limit_usd
+    if (await usage_today(user["_id"]))["cost_usd"] >= limit:
+        RATE_LIMITED.labels(scope="daily_cost").inc()
+        raise ApiError(
+            429,
+            "DAILY_COST_LIMIT_REACHED",
+            "Daily limit reached. It resets at 00:00 WIB.",
+            {"limit_usd": limit, "resets_at": iso(jakarta_next_midnight())},
+        )

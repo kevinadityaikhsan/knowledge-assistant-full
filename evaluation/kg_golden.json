@@ -1,0 +1,650 @@
+{
+ "facts": [
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 1,
+   "fact": "The policy applies to all permanent and contract employees who travel for work."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 1,
+   "fact": "Every business trip is approved in the travel portal before booking."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 1,
+   "fact": "A domestic trip is approved at least 5 working days before departure."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 1,
+   "fact": "An international trip is approved at least 10 working days before departure."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 2,
+   "fact": "The daily allowance covers meals and local transport."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 2,
+   "fact": "Staff receive a domestic daily allowance of IDR 350,000."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 2,
+   "fact": "A manager receives a domestic daily allowance of IDR 600,000."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 2,
+   "fact": "A director receives an international daily allowance of USD 110."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 2,
+   "fact": "The hotel cap for a supervisor is IDR 1,100,000 per night."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 2,
+   "fact": "The hotel cap for a director is IDR 2,500,000 per night."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "Expense claims are submitted with the Expense Claim Form (EC-01)."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "Expense claims are submitted within 14 calendar days after returning."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "Every item above IDR 100,000 needs its original receipt."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "The line manager approves claims up to IDR 5,000,000."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "The Finance Manager approves claims from IDR 5,000,001 to IDR 25,000,000."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "The Chief Financial Officer approves claims above IDR 25,000,000."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 3,
+   "fact": "Claims approved by the 20th of the month are paid with that month's payroll."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 4,
+   "fact": "Flights shorter than 6 hours are booked in economy class for every grade."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 4,
+   "fact": "Directors fly business class on flights of 6 hours or longer."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 4,
+   "fact": "Use of a private car is reimbursed at IDR 3,500 per kilometre."
+  },
+  {
+   "space": "finance",
+   "document": "Travel and Expense Policy.docx",
+   "page": 4,
+   "fact": "Airport parking is reimbursed for up to 3 days per trip."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 1,
+   "fact": "Each department may hold a petty cash fund of IDR 10,000,000."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 1,
+   "fact": "The department head appoints one petty cash custodian."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 1,
+   "fact": "The custodian keeps the cash in a locked box and records every payment."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 2,
+   "fact": "A single petty cash payment may not exceed IDR 1,000,000."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 2,
+   "fact": "Petty cash is never used for salary advances or personal loans."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 2,
+   "fact": "Every petty cash payment needs a receipt and a Petty Cash Voucher (form PC-01) signed by the person receiving the money."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 3,
+   "fact": "The custodian reconciles the fund every month by the 5th working day."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 3,
+   "fact": "When the balance falls below IDR 3,000,000, the custodian requests a top-up with form PC-02."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 3,
+   "fact": "Finance audits every petty cash fund once per quarter."
+  },
+  {
+   "space": "finance",
+   "document": "Petty Cash Procedure.pdf",
+   "page": 3,
+   "fact": "A difference above IDR 200,000 is reported to the Finance Manager within 1 working day."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 1,
+   "fact": "Employees receive 12 working days of annual leave per year."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 1,
+   "fact": "Annual leave is available after the 3-month probation period."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 1,
+   "fact": "Leave of 3 days or more is requested in the HR portal at least 7 days in advance."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 2,
+   "fact": "Up to 5 unused annual leave days carry over to the next year and must be taken by March 31."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 2,
+   "fact": "Unused leave is paid out only when an employee resigns."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 3,
+   "fact": "Sick leave is paid."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 3,
+   "fact": "Employees notify their manager before 09:00 on the first day of absence."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 3,
+   "fact": "A doctor's certificate is required for absences longer than 2 consecutive days."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 4,
+   "fact": "Paternity leave for the birth of a child is 5 days."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 4,
+   "fact": "Maternity leave is 3 months."
+  },
+  {
+   "space": "hr",
+   "document": "Leave Policy.pdf",
+   "page": 4,
+   "fact": "Marriage leave is 3 days."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 2,
+   "fact": "New employees arrive at reception at 08:30 on their first day."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 2,
+   "fact": "New employees pick up their laptop at the IT desk at 09:00."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 3,
+   "fact": "Every new employee is paired with a buddy for the first 30 days."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 4,
+   "fact": "Information Security Awareness training is completed within 14 days of joining."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 4,
+   "fact": "Code of Conduct training is completed within 30 days of joining."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 5,
+   "fact": "The manager holds a probation review meeting in week 12."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 5,
+   "fact": "HR sends a confirmation letter after a successful probation review."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 6,
+   "fact": "Salaries are paid on the 25th of each month."
+  },
+  {
+   "space": "hr",
+   "document": "Employee Onboarding Guide.pptx",
+   "page": 6,
+   "fact": "Payroll changes must reach HR by the 20th."
+  },
+  {
+   "space": "hr",
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "page": 1,
+   "fact": "Karyawan tetap boleh bekerja dari rumah paling banyak 2 hari per minggu dengan persetujuan atasan langsung."
+  },
+  {
+   "space": "hr",
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "page": 1,
+   "fact": "Pengajuan kerja dari rumah dilakukan melalui portal HR paling lambat satu hari kerja sebelumnya."
+  },
+  {
+   "space": "hr",
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "page": 1,
+   "fact": "Selama jam kerja inti pukul 10.00-15.00 WIB, karyawan wajib dapat dihubungi."
+  },
+  {
+   "space": "hr",
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "page": 2,
+   "fact": "Karyawan yang bekerja jarak jauh minimal 4 hari dalam sebulan menerima tunjangan internet Rp 200.000 per bulan."
+  },
+  {
+   "space": "hr",
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "page": 2,
+   "fact": "Peralatan kantor hanya boleh dibawa pulang dengan formulir peminjaman aset FA-03."
+  },
+  {
+   "space": "hr",
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "page": 2,
+   "fact": "Data perusahaan hanya boleh diakses melalui VPN."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 1,
+   "fact": "The minimum logo width is 24 px on screen and 10 mm in print."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 1,
+   "fact": "The logo is never rotated, stretched or recoloured."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 2,
+   "fact": "The primary colour is Ocean Blue, #1F4E79."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 2,
+   "fact": "Text on Ocean Blue is always white."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 2,
+   "fact": "Text and background keep a contrast ratio of at least 4.5:1."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 3,
+   "fact": "Digital media use Inter, with headings in weight 600."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 3,
+   "fact": "The minimum body text size is 16 px on screen and 10 pt in print."
+  },
+  {
+   "space": "marketing",
+   "document": "Brand Guidelines.pdf",
+   "page": 4,
+   "fact": "Headlines have at most 8 words."
+  },
+  {
+   "space": "marketing",
+   "document": "Social Media Playbook.xlsx",
+   "page": 1,
+   "fact": "Instagram gets 4 posts per week, best at 19:00 WIB, owned by the Content Lead."
+  },
+  {
+   "space": "marketing",
+   "document": "Social Media Playbook.xlsx",
+   "page": 1,
+   "fact": "LinkedIn gets 3 posts per week, best at 08:00 WIB, owned by the Communications Manager."
+  },
+  {
+   "space": "marketing",
+   "document": "Social Media Playbook.xlsx",
+   "page": 2,
+   "fact": "A paid campaign is approved by the Marketing Manager within 3 working days."
+  },
+  {
+   "space": "marketing",
+   "document": "Social Media Playbook.xlsx",
+   "page": 2,
+   "fact": "A crisis response is approved by the Head of Communications within 2 hours."
+  },
+  {
+   "space": "marketing",
+   "document": "Social Media Playbook.xlsx",
+   "page": 3,
+   "fact": "Complaints on any channel get a first response within 1 hour."
+  },
+  {
+   "space": "marketing",
+   "document": "Social Media Playbook.xlsx",
+   "page": 3,
+   "fact": "X mentions get a first response within 2 hours."
+  }
+ ],
+ "same": [
+  {
+   "space": "hr",
+   "names": [
+    "HR portal",
+    "portal HR"
+   ]
+  },
+  {
+   "space": "hr",
+   "names": [
+    "Employee",
+    "Karyawan"
+   ]
+  },
+  {
+   "space": "hr",
+   "names": [
+    "HR",
+    "Human Resources"
+   ]
+  }
+ ],
+ "linked": [
+  {
+   "space": "finance",
+   "name": "Finance Manager",
+   "documents": [
+    "Travel and Expense Policy.docx",
+    "Petty Cash Procedure.pdf"
+   ]
+  },
+  {
+   "space": "hr",
+   "name": "HR portal",
+   "documents": [
+    "Leave Policy.pdf",
+    "Kebijakan Kerja Jarak Jauh.docx"
+   ]
+  },
+  {
+   "space": "hr",
+   "name": "Manager",
+   "documents": [
+    "Leave Policy.pdf",
+    "Employee Onboarding Guide.pptx"
+   ]
+  }
+ ],
+ "distinct": [
+  {
+   "space": "finance",
+   "names": [
+    "Finance Manager",
+    "Finance"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Line manager",
+    "Finance Manager"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Chief Financial Officer",
+    "Finance Manager"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Domestic allowance",
+    "International allowance"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Hotel cap",
+    "Daily allowance"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "PC-01",
+    "PC-02"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Staff",
+    "Supervisor"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Laba bersih sebelum pajak",
+    "Laba bersih setelah pajak"
+   ]
+  },
+  {
+   "space": "finance",
+   "names": [
+    "Masa kegunaan terbatas",
+    "Masa kegunaan tidak terbatas"
+   ]
+  },
+  {
+   "space": "hr",
+   "names": [
+    "Annual leave",
+    "Sick leave"
+   ]
+  },
+  {
+   "space": "hr",
+   "names": [
+    "Paternity leave",
+    "Maternity leave"
+   ]
+  },
+  {
+   "space": "hr",
+   "names": [
+    "Information Security Awareness",
+    "Code of Conduct"
+   ]
+  },
+  {
+   "space": "hr",
+   "names": [
+    "Karyawan tetap",
+    "Employee"
+   ]
+  },
+  {
+   "space": "marketing",
+   "names": [
+    "Marketing Manager",
+    "Communications Manager"
+   ]
+  },
+  {
+   "space": "marketing",
+   "names": [
+    "Content Lead",
+    "Head of Communications"
+   ]
+  },
+  {
+   "space": "marketing",
+   "names": [
+    "Instagram",
+    "Instagram direct messages"
+   ]
+  },
+  {
+   "space": "marketing",
+   "names": [
+    "Sand",
+    "Coral"
+   ]
+  }
+ ],
+ "wrong": [
+  {
+   "document": "Travel and Expense Policy.docx",
+   "statement": "The Finance Manager approves claims above IDR 25,000,000."
+  },
+  {
+   "document": "Travel and Expense Policy.docx",
+   "statement": "A manager receives a domestic daily allowance of IDR 450,000."
+  },
+  {
+   "document": "Travel and Expense Policy.docx",
+   "statement": "Expense claims are submitted within 30 calendar days after returning."
+  },
+  {
+   "document": "Petty Cash Procedure.pdf",
+   "statement": "A single petty cash payment may not exceed IDR 3,000,000."
+  },
+  {
+   "document": "Petty Cash Procedure.pdf",
+   "statement": "The custodian requests a top-up with form PC-01."
+  },
+  {
+   "document": "Leave Policy.pdf",
+   "statement": "Up to 7 unused annual leave days carry over to the next year."
+  },
+  {
+   "document": "Leave Policy.pdf",
+   "statement": "Paternity leave is 3 days."
+  },
+  {
+   "document": "Employee Onboarding Guide.pptx",
+   "statement": "Code of Conduct training is completed within 14 days of joining."
+  },
+  {
+   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "statement": "Karyawan tetap boleh bekerja dari rumah paling banyak 3 hari per minggu."
+  },
+  {
+   "document": "Brand Guidelines.pdf",
+   "statement": "Text on Ocean Blue is always black."
+  },
+  {
+   "document": "Social Media Playbook.xlsx",
+   "statement": "A crisis response is approved by the Marketing Manager."
+  },
+  {
+   "document": "Social Media Playbook.xlsx",
+   "statement": "Complaints on any channel get a first response within 4 hours."
+  }
+ ]
+}

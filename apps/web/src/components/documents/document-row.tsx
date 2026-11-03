@@ -1,0 +1,175 @@
+"use client";
+
+import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Eye, Maximize2, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { toast } from "sonner";
+
+import { useDocumentViewer } from "@/components/document-viewer";
+import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { post } from "@/lib/api";
+import { useMe } from "@/lib/auth";
+import { SPACE_NAMES, formatPageCount, formatRelative } from "@/lib/format";
+import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
+
+const VERBS: Partial<Record<DocumentStatus, string>> = {
+  inactive: "deactivated",
+  failed: "failed",
+  rejected: "rejected",
+  replaced: "replaced",
+  deleted: "deleted",
+};
+
+export function documentEvent(document: KnowledgeDocument): string {
+  switch (document.status) {
+    case "pending_review":
+      return `uploaded ${formatRelative(document.uploaded_at)}`;
+    case "queued":
+    case "processing":
+      return stageText(document);
+    case "indexed":
+      return `indexed ${formatRelative(document.processing.finished_at)}`;
+    default:
+      return `${VERBS[document.status]} ${formatRelative(document.status_history.at(-1)?.at)}`;
+  }
+}
+
+export function invalidateDocuments(queryClient: QueryClient) {
+  return Promise.all(
+    [["documents"], ["document"], ["spaces"], ["graph"], ["me"]].map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey }),
+    ),
+  );
+}
+
+export function ActiveSwitch({ document, withLabel = false }: { document: KnowledgeDocument; withLabel?: boolean }) {
+  const queryClient = useQueryClient();
+  const active = document.status === "indexed";
+  const toggle = useMutation({
+    mutationFn: (on: boolean) => post<KnowledgeDocument>(`/documents/${document.id}/${on ? "activate" : "deactivate"}`),
+    onSuccess: async (_, on) => {
+      await invalidateDocuments(queryClient);
+      toast.success(
+        on ? `${document.filename} is active again.` : `${document.filename} is inactive. Answers no longer use it.`,
+        { action: { label: "Undo", onClick: () => toggle.mutate(!on) } },
+      );
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  return (
+    <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+      <Switch
+        checked={active}
+        disabled={toggle.isPending}
+        onCheckedChange={(checked) => toggle.mutate(checked)}
+        aria-label={`Use ${document.filename} in answers`}
+        className="data-checked:bg-emerald-600"
+      />
+      {withLabel && <span className={active ? "text-emerald-700 dark:text-emerald-400" : undefined}>{active ? "Active" : "Inactive"}</span>}
+    </label>
+  );
+}
+
+function RetryButton({ document }: { document: KnowledgeDocument }) {
+  const queryClient = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => post(`/documents/${document.id}/retry`),
+    onSuccess: async () => {
+      await invalidateDocuments(queryClient);
+      toast.success(`${document.filename} is queued again.`);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>
+      <RotateCcw /> Retry
+    </Button>
+  );
+}
+
+function ViewButton({ document }: { document: KnowledgeDocument }) {
+  const view = useDocumentViewer();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button size="icon-sm" variant="ghost" aria-label={`View ${document.filename}`}
+            onClick={() => view({ documentId: document.id, filename: document.filename })} />
+        }
+      >
+        <Eye />
+      </TooltipTrigger>
+      <TooltipContent>View PDF</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function PageButton({ document }: { document: KnowledgeDocument }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link href={`/document/${document.id}`} aria-label={`Open the page of ${document.filename}`}
+            className={buttonVariants({ size: "icon-sm", variant: "ghost" })} />
+        }
+      >
+        <Maximize2 />
+      </TooltipTrigger>
+      <TooltipContent>Open full page</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function RowActions({ document, onOpen }: { document: KnowledgeDocument; onOpen: () => void }) {
+  const me = useMe();
+  const admin = me.data?.user.role === "admin";
+  const searchable = document.status === "indexed" || document.status === "inactive";
+  if (admin && document.status === "pending_review") {
+    return <Button size="sm" variant="soft" onClick={onOpen}>Review</Button>;
+  }
+  if (admin && document.status === "failed") return <RetryButton document={document} />;
+  return (
+    <>
+      {searchable && <ViewButton document={document} />}
+      <PageButton document={document} />
+      {searchable && admin && <ActiveSwitch document={document} />}
+    </>
+  );
+}
+
+interface DocumentRowProps {
+  document: KnowledgeDocument;
+  onOpen: (id: string) => void;
+  showStatus?: boolean;
+  showSpace?: boolean;
+}
+
+export function DocumentRow({ document, onOpen, showStatus = false, showSpace = true }: DocumentRowProps) {
+  const meta = [
+    showSpace && SPACE_NAMES[document.space_id],
+    formatPageCount(document.page_count),
+    document.uploaded_by.name,
+    documentEvent(document),
+  ].filter(Boolean);
+
+  return (
+    <li className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
+      <FileIcon format={document.source_format} />
+      <div className="min-w-0 flex-1">
+        <button type="button" onClick={() => onOpen(document.id)}
+          className="block max-w-full truncate text-left text-sm font-medium hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none">
+          {document.filename}
+        </button>
+        <p className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</p>
+      </div>
+      {showStatus && <StatusBadge status={document.status} />}
+      <div className="flex shrink-0 items-center gap-2">
+        <RowActions document={document} onOpen={() => onOpen(document.id)} />
+      </div>
+    </li>
+  );
+}

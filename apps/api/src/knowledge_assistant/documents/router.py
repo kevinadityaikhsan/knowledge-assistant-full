@@ -1,0 +1,348 @@
+"""Document upload, list, review, activation, deletion and citation file links."""
+
+import re
+from datetime import timedelta
+from pathlib import PurePath
+from typing import Annotated, Literal
+from urllib.parse import quote
+
+from bson import ObjectId
+from fastapi import APIRouter, Depends, Form, Query, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from pymongo import ASCENDING, DESCENDING
+
+from knowledge_assistant.auth.deps import AdminUser, CurrentUser
+from knowledge_assistant.auth.tokens import file_token, read_file_token
+from knowledge_assistant.clients import storage
+from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents.conversion import (
+    check_format,
+    clean_filename,
+    filename_key,
+    page_count,
+    to_pdf,
+)
+from knowledge_assistant.documents.service import (
+    PDF_STATUSES,
+    actor,
+    change_status,
+    document_view,
+    get_document,
+    get_visible_document,
+    indexed_versions,
+    invalid_state,
+    pending_uploads,
+    retire,
+    visible_to,
+)
+from knowledge_assistant.documents.views import document_ref
+from knowledge_assistant.indexing.graph_store import set_searchable
+from knowledge_assistant.settings import settings
+from knowledge_assistant.shared import rate_limit
+from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.pagination import Page
+from knowledge_assistant.shared.time import iso, now
+from knowledge_assistant.spaces.catalog import SpaceId
+from knowledge_assistant.usage.pricing import zero_usage
+
+router = APIRouter(tags=["documents"])
+
+Status = Literal[
+    "pending_review",
+    "queued",
+    "processing",
+    "indexed",
+    "inactive",
+    "failed",
+    "rejected",
+    "replaced",
+    "deleted",
+]
+
+# Each status lists in the order it is worked through: queues oldest first, the rest newest first.
+ORDER = {
+    "pending_review": ("uploaded_at", ASCENDING),
+    "queued": ("processing.queued_at", ASCENDING),
+    "processing": ("processing.queued_at", ASCENDING),
+    "indexed": ("processing.finished_at", DESCENDING),
+    "inactive": ("processing.finished_at", DESCENDING),
+    "failed": ("processing.started_at", DESCENDING),
+    "rejected": ("reviewed_at", DESCENDING),
+    "replaced": ("replaced_at", DESCENDING),
+    "deleted": ("deleted_at", DESCENDING),
+}
+
+
+class ApproveBody(BaseModel):
+    replace_confirmed: bool = False
+
+
+class RejectBody(BaseModel):
+    note: str = Field(min_length=1, max_length=1000)
+
+
+def _new_document(
+    document_id: ObjectId, user: dict, space_id: str, filename: str, file_format: str, size: int
+) -> dict:
+    return {
+        "_id": document_id,
+        "space_id": space_id,
+        "filename": filename,
+        "filename_key": filename_key(filename),
+        "source_format": file_format,
+        "size_bytes": size,
+        "page_count": 0,
+        "status": "pending_review",
+        "status_history": [],
+        "uploaded_by": actor(user),
+        "uploaded_at": now(),
+        "reviewed_by": None,
+        "reviewed_at": None,
+        "review_note": None,
+        "replaced_by": None,
+        "replaced_at": None,
+        "summary": None,
+        "knowledge": None,
+        "language": None,
+        "questions": None,
+        "changes": None,
+        "processing": {
+            "stage": None,
+            "progress": None,
+            "attempts": 0,
+            "queued_at": None,
+            "started_at": None,
+            "finished_at": None,
+            "duration_ms": None,
+            "error": None,
+            "stages": [],
+        },
+        "usage": zero_usage(),
+        "deleted_at": None,
+        "deleted_by": None,
+    }
+
+
+async def _check_upload_slots(user: dict) -> None:
+    # Simultaneous uploads by one user can pass this check together.
+    if await pending_uploads(user["_id"]) >= settings.max_pending_uploads:
+        raise ApiError(
+            409,
+            "UPLOAD_SLOTS_FULL",
+            f"{settings.max_pending_uploads} of your uploads are waiting for review. "
+            "Withdraw one or wait for an admin.",
+            {"max_pending_uploads": settings.max_pending_uploads},
+        )
+
+
+@router.post("/documents", status_code=201)
+async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceId, Form()]) -> dict:
+    if user["role"] != "admin":
+        await _check_upload_slots(user)
+    data = await file.read(settings.max_upload_bytes + 1)
+    if len(data) > settings.max_upload_bytes:
+        raise ApiError(
+            413,
+            "FILE_TOO_LARGE",
+            "The file is larger than 20 MB.",
+            {"max_bytes": settings.max_upload_bytes},
+        )
+    filename = clean_filename(file.filename or "document")
+    file_format = check_format(filename, data)
+    pdf = await to_pdf(filename, file_format, data)
+    pages = page_count(pdf)
+    if pages > settings.max_pages:
+        raise ApiError(
+            422,
+            "TOO_MANY_PAGES",
+            f"The document has {pages} pages; the limit is {settings.max_pages}.",
+            {"pages": pages, "max_pages": settings.max_pages},
+        )
+
+    document_id = ObjectId()
+    document = _new_document(document_id, user, space_id, filename, file_format, len(data))
+    document["page_count"] = pages
+    # An admin upload skips review unless it would replace an indexed version.
+    direct = user["role"] == "admin" and not await indexed_versions(
+        space_id, document["filename_key"]
+    )
+    status = "queued" if direct else "pending_review"
+    document["status"] = status
+    document["status_history"] = [{"status": status, "at": now(), "by": actor(user), "note": None}]
+    if direct:
+        document |= {"reviewed_by": actor(user), "reviewed_at": now()}
+        document["processing"]["queued_at"] = now()
+
+    await storage.put_pdf(str(document_id), pdf)
+    await documents.insert_one(document)
+    return await document_view(document, user)
+
+
+def _sort(statuses: list[str]) -> list[tuple[str, int]]:
+    """The statuses' shared order, or newest upload first."""
+    orders = {ORDER[status] for status in statuses}
+    first = orders.pop() if len(orders) == 1 else ("uploaded_at", DESCENDING)
+    return [first, ("_id", first[1])]
+
+
+@router.get("/documents")
+async def list_documents(
+    user: CurrentUser,
+    page: Annotated[Page, Depends()],
+    space_id: SpaceId | None = None,
+    status: Annotated[list[Status] | None, Query()] = None,
+    mine: bool = False,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+) -> dict:
+    """Without `status`, every document the user may see except deleted ones."""
+    query: dict = {"status": {"$in": status}} if status else {"status": {"$ne": "deleted"}}
+    if space_id:
+        query["space_id"] = space_id
+    if mine:
+        query["uploaded_by.user_id"] = user["_id"]
+    if q:
+        query["filename"] = {"$regex": re.escape(q.strip()), "$options": "i"}
+    query |= visible_to(user)
+    total = await documents.count_documents(query)
+    cursor = documents.find(query).sort(_sort(status or [])).skip(page.skip).limit(page.page_size)
+    items = [await document_view(d, user) for d in await cursor.to_list()]
+    return page.result(items, total)
+
+
+@router.get("/documents/{document_id}")
+async def read_document(document_id: str, user: CurrentUser) -> dict:
+    return await document_view(await get_visible_document(document_id, user), user)
+
+
+@router.post("/documents/{document_id}/approve")
+async def approve(document_id: str, body: ApproveBody, admin: AdminUser) -> dict:
+    document = await get_document(document_id)
+    if document["status"] == "pending_review" and not body.replace_confirmed:
+        older = await indexed_versions(document["space_id"], document["filename_key"])
+        if older:
+            raise ApiError(
+                409,
+                "REPLACE_CONFIRMATION_REQUIRED",
+                "Approving replaces an indexed document.",
+                {"replaces": [document_ref(d) for d in older]},
+            )
+    updated = await change_status(
+        document,
+        ("pending_review",),
+        "queued",
+        actor(admin),
+        extra={"reviewed_by": actor(admin), "reviewed_at": now(), "processing.queued_at": now()},
+    )
+    return await document_view(updated, admin)
+
+
+@router.post("/documents/{document_id}/reject")
+async def reject(document_id: str, body: RejectBody, admin: AdminUser) -> dict:
+    document = await get_document(document_id)
+    updated = await retire(
+        document,
+        ("pending_review",),
+        "rejected",
+        actor(admin),
+        note=body.note,
+        extra={"reviewed_by": actor(admin), "reviewed_at": now(), "review_note": body.note},
+    )
+    return await document_view(updated, admin)
+
+
+@router.post("/documents/{document_id}/retry")
+async def retry(document_id: str, admin: AdminUser) -> dict:
+    document = await get_document(document_id)
+    updated = await change_status(
+        document,
+        ("failed",),
+        "queued",
+        actor(admin),
+        extra={
+            "processing.attempts": 0,
+            "processing.error": None,
+            "processing.queued_at": now(),
+        },
+    )
+    return await document_view(updated, admin)
+
+
+async def _set_active(document_id: str, admin: dict, active: bool) -> dict:
+    document = await get_document(document_id)
+    current, target = ("inactive", "indexed") if active else ("indexed", "inactive")
+    if document["status"] != current:
+        raise invalid_state(document)
+    # The graph changes first: if it fails, the status still matches what answers can use.
+    await set_searchable(document_id, active)
+    updated = await change_status(document, (current,), target, actor(admin))
+    return await document_view(updated, admin)
+
+
+@router.post("/documents/{document_id}/deactivate")
+async def deactivate(document_id: str, admin: AdminUser) -> dict:
+    """Keeps an indexed document out of answers and the graph view; its knowledge stays stored."""
+    return await _set_active(document_id, admin, active=False)
+
+
+@router.post("/documents/{document_id}/activate")
+async def activate(document_id: str, admin: AdminUser) -> dict:
+    return await _set_active(document_id, admin, active=True)
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+async def delete(document_id: str, user: CurrentUser) -> None:
+    """Admins delete any document; uploaders withdraw their own while it waits for review."""
+    document = await get_visible_document(document_id, user)
+    if user["role"] == "admin":
+        allowed = ("pending_review", "queued", "indexed", "inactive", "failed")
+    elif document["uploaded_by"]["user_id"] == user["_id"]:
+        allowed = ("pending_review",)
+    else:
+        raise ApiError(403, "FORBIDDEN", "Only admins can delete other users' documents.")
+    await retire(
+        document,
+        allowed,
+        "deleted",
+        actor(user),
+        extra={"deleted_at": now(), "deleted_by": actor(user)},
+    )
+
+
+@router.get("/documents/{document_id}/file-link")
+async def file_link(
+    document_id: str, user: CurrentUser, page: Annotated[int, Query(ge=1)] = 1
+) -> dict:
+    await rate_limit.hit("file_link", str(user["_id"]), 60, 60)
+    document = await get_visible_document(document_id, user)
+    if document["status"] == "replaced":
+        raise ApiError(
+            410,
+            "DOCUMENT_REPLACED",
+            "This document was replaced by a newer version.",
+            {"replaced_by": str(document["replaced_by"])},
+        )
+    if document["status"] not in PDF_STATUSES:
+        raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
+    expires = now() + timedelta(minutes=settings.file_link_minutes)
+    return {
+        "url": f"/api/v1/files/{file_token(document_id)}#page={page}",
+        "expires_at": iso(expires),
+    }
+
+
+@router.get("/files/{token}")
+async def open_file(token: str) -> Response:
+    document = await get_document(read_file_token(token))
+    if document["status"] not in PDF_STATUSES:
+        raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
+    pdf = await storage.get_pdf(str(document["_id"]))
+    name = quote(f"{PurePath(document['filename']).stem}.pdf")
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{name}",
+            "Cache-Control": "private, max-age=300",
+        },
+    )

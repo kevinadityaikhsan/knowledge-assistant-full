@@ -1,0 +1,47 @@
+from knowledge_assistant.indexing.chunking import CHUNK_SIZE, chunk_pages
+
+
+def test_short_document_is_one_chunk_on_its_page() -> None:
+    chunks = chunk_pages(["# Policy\n\nClaims are submitted within 30 days."])
+    assert chunks == [
+        {
+            "text": "# Policy\n\nClaims are submitted within 30 days.",
+            "page_start": 1,
+            "page_end": 1,
+            "section": "Policy",
+        }
+    ]
+
+
+def _page(name: str) -> str:
+    paragraph = (f"{name} paragraph sentence. " * 15).strip()
+    return "\n\n".join([paragraph] * 12)
+
+
+def test_short_pages_stay_separate_chunks() -> None:
+    chunks = chunk_pages(["# Leave\n\nAnnual leave is 12 days.", "Sick leave needs a note."])
+
+    assert [(c["page_start"], c["page_end"]) for c in chunks] == [(1, 1), (2, 2)]
+
+
+def test_long_pages_split_with_overlap_within_the_page() -> None:
+    chunks = chunk_pages([_page("One"), _page("Two"), _page("Three")])
+
+    assert all(c["page_start"] == c["page_end"] for c in chunks)
+    assert [c["page_start"] for c in chunks] == sorted(c["page_start"] for c in chunks)
+    assert len([c for c in chunks if c["page_start"] == 1]) > 1
+    assert all(len(c["text"]) <= CHUNK_SIZE for c in chunks)
+    assert chunks[0]["text"][-50:] in chunks[1]["text"]
+
+
+def test_section_is_the_nearest_heading_above_even_on_an_earlier_page() -> None:
+    pages = [
+        "# Travel\n\n" + "Flights are booked by HR. " * 150,
+        "Hotels are booked by Finance. " * 20,
+        "## Hotels\n\n" + "Hotel caps apply per night. " * 150,
+    ]
+    chunks = chunk_pages(pages)
+
+    assert chunks[0]["section"] == "Travel"
+    assert next(c for c in chunks if c["page_start"] == 2)["section"] == "Travel"
+    assert chunks[-1]["section"] == "Hotels"

@@ -1,0 +1,392 @@
+"use client";
+
+import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { ArrowLeft, ChevronRight, Route } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+
+import { documentsPath } from "@/components/documents/views";
+import { FAMILIES, familyOf, useGraphPalette } from "@/components/graph/colors";
+import { EntityPanel } from "@/components/graph/entity-panel";
+import { EntitySearch } from "@/components/graph/entity-search";
+import { useNodeIcons } from "@/components/graph/icons";
+import type { GraphMode, HubInfo } from "@/components/graph/knowledge-graph";
+import { ConnectButton, PathPanel, usePaths } from "@/components/graph/path-finder";
+import { RuleTables, type TableKind } from "@/components/graph/rule-tables";
+import { StartHere } from "@/components/graph/start-here";
+import { TypeDot } from "@/components/graph/type-dot";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { api } from "@/lib/api";
+import { SPACES } from "@/lib/format";
+import type { EntityRef, GraphData, GraphEdge, GraphNode, KnowledgeDocument, Page, PathResult, SpaceId, SpaceOverview } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const KnowledgeGraph = dynamic(() => import("@/components/graph/knowledge-graph"), { ssr: false });
+const SPACE_TABS = SPACES.map((space) => ({ value: space.id, label: space.name }));
+const VIEWS = [
+  { value: "map", label: "Map" },
+  { value: "roles", label: "Roles" },
+  { value: "rules", label: "Rules" },
+] as const;
+type View = "map" | TableKind;
+const DEPTHS = [
+  { value: "1", label: "Neighbours" },
+  { value: "2", label: "2 steps" },
+];
+const PHONE = "(max-width: 767px)";
+// Phones show the map and its details one at a time, so they join the views as one more choice.
+const PHONE_VIEWS = [
+  { value: "map", label: "Map" },
+  { value: "details", label: "Details" },
+  { value: "roles", label: "Roles" },
+  { value: "rules", label: "Rules" },
+] as const;
+type Pane = "map" | "details";
+const TRAIL = 4;
+const EMPTY: GraphData = { nodes: [], edges: [], documents: [] };
+
+/** Phones open on the tables, which read better than a network on a small screen. */
+function usePhone(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const media = window.matchMedia(PHONE);
+      media.addEventListener("change", onChange);
+      return () => media.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(PHONE).matches,
+    () => false,
+  );
+}
+
+function merge(parts: GraphData[]): GraphData {
+  const nodes = new Map<string, GraphNode>();
+  const edges = new Map<string, GraphEdge>();
+  const documents = new Map<string, GraphData["documents"][number]>();
+  for (const part of parts) {
+    part.nodes.forEach((node) => nodes.set(node.id, node));
+    part.edges.forEach((edge) => edges.set(`${edge.source}>${edge.target}`, edge));
+    part.documents.forEach((doc) => documents.set(doc.id, doc));
+  }
+  return { nodes: [...nodes.values()], edges: [...edges.values()], documents: [...documents.values()] };
+}
+
+/** The expanded neighbourhoods as one graph; TanStack keeps the result stable while they are. */
+function combineExpansions(results: UseQueryResult<GraphData>[]): GraphData {
+  return merge(results.map((result) => result.data ?? EMPTY));
+}
+
+/** The entities and facts of the found paths as a graph. */
+function pathGraph(result: PathResult | undefined): GraphData {
+  if (!result) return EMPTY;
+  const nodes = new Map<string, GraphNode>();
+  const edges = new Map<string, GraphEdge>();
+  for (const path of result.paths) {
+    path.entities.forEach((entity) => nodes.set(entity.id, { ...entity, degree: 0, document_ids: [] }));
+    for (const fact of path.facts) {
+      if (!fact.object) continue;
+      const key = `${fact.subject.id}>${fact.object.id}`;
+      const edge = edges.get(key) ?? { source: fact.subject.id, target: fact.object.id, predicates: [], facts: 0 };
+      if (!edge.predicates.includes(fact.predicate)) edge.predicates.push(fact.predicate);
+      edge.facts += 1;
+      edges.set(key, edge);
+    }
+  }
+  return { nodes: [...nodes.values()], edges: [...edges.values()], documents: [] };
+}
+
+/** What pressing a legend family does, for its tooltip. */
+function legendHint(name: string, picked: boolean, only: Set<string>): string {
+  if (!only.size) return `Show only ${name}`;
+  if (!picked) return `Also show ${name}`;
+  return only.size === 1 ? "Show every family again" : `Stop showing ${name}`;
+}
+
+/** The legend's families double as a filter: the picked families show alone, and with none picked
+ * every family shows. */
+function Legend({ nodes, only, hubs, onPick }: {
+  nodes: GraphNode[];
+  only: Set<string>;
+  hubs: boolean;
+  onPick: (family: string) => void;
+}) {
+  const counts = new Map<string, number>();
+  nodes.forEach((node) => counts.set(familyOf(node.type).id, (counts.get(familyOf(node.type).id) ?? 0) + 1));
+  return (
+    // Phones give the legend its own scrolling row, so it never covers the graph.
+    <div role="group" aria-label="Show only these entity families"
+      className="z-10 flex shrink-0 gap-0.5 overflow-x-auto border-b p-1 text-xs md:absolute md:top-3 md:left-3 md:max-w-[calc(100%-1.5rem)] md:flex-wrap md:rounded-lg md:border md:bg-card/90 md:shadow-xs md:backdrop-blur">
+      {hubs && (
+        <span className="flex shrink-0 items-center gap-1.5 px-2 py-1 whitespace-nowrap text-muted-foreground pointer-coarse:py-1.5">
+          <span aria-hidden className="size-2.5 rounded-full bg-foreground/80" /> Documents
+        </span>
+      )}
+      {FAMILIES.filter(({ id }) => counts.has(id)).map(({ id, label, types }) => {
+        const picked = only.has(id);
+        return (
+          <button key={id} type="button" aria-pressed={picked} onClick={() => onPick(id)}
+            title={`${legendHint(label.toLowerCase(), picked, only)} (${types.join(", ")})`}
+            className={cn("flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 whitespace-nowrap transition-colors hover:bg-muted pointer-coarse:py-1.5",
+              picked && "bg-accent text-accent-foreground ring-1 ring-primary/30 hover:bg-accent",
+              only.size > 0 && !picked && "text-muted-foreground opacity-70")}>
+            <TypeDot type={types[0]} />
+            {label} <span className="text-muted-foreground tabular-nums">{counts.get(id)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function DocumentFilter({ spaceId, value, onChange }: {
+  spaceId: SpaceId;
+  value: string | null;
+  onChange: (documentId: string | null) => void;
+}) {
+  const active = useQuery({
+    queryKey: ["documents", "graph-filter", spaceId],
+    queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], space: spaceId, pageSize: 100 })),
+  });
+  const items = active.data?.items ?? [];
+  const names: Record<string, string> = { all: "All documents", ...Object.fromEntries(items.map((d) => [d.id, d.filename])) };
+  return (
+    <Select value={value ?? "all"} items={names} onValueChange={(next) => onChange(!next || next === "all" ? null : String(next))}>
+      <SelectTrigger aria-label="Show one document" className="min-w-38 flex-1 max-sm:order-2 sm:w-64 sm:flex-none"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All documents</SelectItem>
+        {items.map((document) => <SelectItem key={document.id} value={document.id}>{document.filename}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function GraphPage() {
+  const { spaceId } = useParams<{ spaceId: SpaceId }>();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const phone = usePhone();
+  const focus = searchParams.get("entity");
+  const selected = searchParams.get("with");
+  const highlight = searchParams.get("fact");
+  const documentId = searchParams.get("document");
+  const from = searchParams.get("from");
+  const to = searchParams.get("to");
+  const depth = searchParams.get("depth") ?? "1";
+  const expanded = useMemo(() => (searchParams.get("expand") ?? "").split(",").filter(Boolean), [searchParams]);
+  const mode: GraphMode = from && to ? "path" : focus ? "focus" : "overview";
+  // Phones start on the tables; an entity or a connection in the link opens the map.
+  const view = (searchParams.get("view") as View | null) ?? (phone && mode === "overview" ? "rules" : "map");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [trail, setTrail] = useState<EntityRef[]>([]);
+  // The connection an entity was opened from, so the trail leads back to it.
+  const [origin, setOrigin] = useState<{ from: string; to: string; label: string } | null>(null);
+  // Phones show the map or the details, each at full height; details first once something is open.
+  const [chosenPane, setChosenPane] = useState<{ key: string; pane: Pane } | null>(null);
+  const palette = useGraphPalette();
+  const icons = useNodeIcons();
+
+  const navigate = useCallback(
+    (changes: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams);
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) params.set(key, value);
+        else params.delete(key);
+      }
+      router.push(`/graph/${spaceId}${params.size ? `?${params}` : ""}`);
+    },
+    [router, searchParams, spaceId],
+  );
+
+  const overview = useQuery({
+    queryKey: ["space-overview", spaceId],
+    queryFn: () => api<SpaceOverview>(`/spaces/${spaceId}/overview`),
+  });
+  const graph = useQuery({
+    queryKey: ["graph", spaceId, focus, depth, documentId],
+    queryFn: () => {
+      const params = new URLSearchParams(focus ? { entity: focus, depth } : {});
+      if (documentId) params.set("document_id", documentId);
+      return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
+    },
+    enabled: mode !== "path",
+  });
+  const expansion = useQueries({
+    combine: combineExpansions,
+    queries: expanded.map((id) => ({
+      queryKey: ["graph", spaceId, id, "1", documentId],
+      queryFn: () => {
+        const params = new URLSearchParams({ entity: id, depth: "1" });
+        if (documentId) params.set("document_id", documentId);
+        return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
+      },
+      enabled: mode === "focus",
+    })),
+  });
+  const paths = usePaths(spaceId, from, to, documentId);
+
+  const data = useMemo(
+    () => (mode === "path" ? pathGraph(paths.data) : merge([graph.data ?? EMPTY, expansion])),
+    [mode, paths.data, graph.data, expansion],
+  );
+  const families = useMemo(() => new Set<string>(data.nodes.map((node) => familyOf(node.type).id)), [data.nodes]);
+  // The families picked in the legend that this graph has; with none, every family shows.
+  const only = useMemo(() => new Set(picked.filter((id) => families.has(id))), [picked, families]);
+  const shown = useMemo(() => {
+    if (!only.size) return data;
+    const nodes = data.nodes.filter((node) => node.id === focus || only.has(familyOf(node.type).id));
+    const ids = new Set(nodes.map((node) => node.id));
+    return { ...data, nodes, edges: data.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)) };
+  }, [data, focus, only]);
+  const hubs = useMemo(
+    () => Object.fromEntries((overview.data?.documents ?? []).map((doc) => [doc.id, { filename: doc.filename, summary: doc.summary, facts: doc.facts } satisfies HubInfo])),
+    [overview.data],
+  );
+  const centre = data.nodes.find((node) => node.id === focus);
+  const paneKey = `${mode}:${focus}:${from}:${to}`;
+  const pane: Pane = chosenPane?.key === paneKey ? chosenPane.pane : mode === "overview" ? "map" : "details";
+  const showMap = !phone || pane === "map";
+  const showDetails = !phone || pane === "details";
+
+  const [connecting, setConnecting] = useState(false);
+
+  /** Opens an entity in the lanes; the one left behind joins the trail. */
+  function open(id: string) {
+    if (mode === "path" && from && to) {
+      setOrigin({ from, to, label: paths.data ? `${paths.data.source.name} → ${paths.data.target.name}` : "Connection" });
+    } else if (mode === "overview") {
+      setOrigin(null);
+    }
+    if (!focus) setTrail([]);
+    else if (centre && centre.id !== id) {
+      setTrail((current) => [...current.filter((entity) => entity.id !== centre.id && entity.id !== id), centre].slice(-TRAIL));
+    }
+    navigate({ entity: id, with: null, fact: null, expand: null, from: null, to: null, view: "map" });
+  }
+  const select = (id: string | null) => navigate({ with: id });
+  const expand = (id: string) => navigate({ expand: [...new Set([...expanded, id])].join(","), with: null });
+  const showDocument = (id: string | null) =>
+    navigate({ document: id, entity: null, with: null, fact: null, expand: null, from: null, to: null });
+  function find(source: string, target: string) {
+    setConnecting(false);
+    navigate({ from: source, to: target, entity: null, with: null, expand: null, view: "map" });
+  }
+
+  function pick(family: string) {
+    const next = only.has(family) ? [...only].filter((id) => id !== family) : [...only, family];
+    // Every family picked shows the same as none picked, so the legend starts over.
+    setPicked(next.length === families.size ? [] : next);
+  }
+
+  const loading = mode === "path" ? paths.isLoading : graph.isLoading;
+  const failed = mode === "path" ? paths.error : graph.error;
+
+  return (
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:gap-3 sm:px-6">
+        <SegmentedControl label="Space" options={SPACE_TABS} value={spaceId} onChange={(value) => router.push(`/graph/${value}`)} />
+        <DocumentFilter spaceId={spaceId} value={documentId} onChange={showDocument} />
+        <EntitySearch spaceId={spaceId} onSelect={(entity) => open(entity.id)}
+          onFact={(fact) => navigate({ entity: fact.subject.id, fact: fact.id, with: null, expand: null, from: null, to: null, view: "map" })}
+          className="w-auto min-w-40 flex-1 max-sm:order-2 sm:w-80 sm:flex-none" />
+        {/* Phones keep "Connect" beside the spaces, so the filter and the search share the next row. */}
+        <ConnectButton spaceId={spaceId} from={centre ?? null} open={connecting} onOpenChange={setConnecting} onFind={find}
+          className="max-sm:order-1 max-sm:ml-auto" />
+      </div>
+
+      <nav aria-label="Graph position" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-card px-4 py-2 text-sm sm:px-6">
+        {phone ? (
+          <SegmentedControl label="View" options={[...PHONE_VIEWS]} value={view === "map" ? pane : view}
+            onChange={(value) => {
+              if (value === "map" || value === "details") setChosenPane({ key: paneKey, pane: value });
+              navigate({ view: value === "details" ? "map" : value });
+            }} />
+        ) : (
+          <SegmentedControl label="View" options={[...VIEWS]} value={view} onChange={(value) => navigate({ view: value })} />
+        )}
+        {view === "map" && mode !== "overview" && (
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 max-md:order-last max-md:basis-full">
+            <button type="button" onClick={() => navigate({ entity: null, with: null, fact: null, expand: null, from: null, to: null })}
+              className="flex items-center gap-1 rounded-md text-muted-foreground hover:text-foreground pointer-coarse:py-1.5">
+              <ArrowLeft aria-hidden className="size-3.5" /> Overview
+            </button>
+            {mode === "focus" && origin && (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <button type="button" title="Back to this connection"
+                  onClick={() => navigate({ from: origin.from, to: origin.to, entity: null, with: null, fact: null, expand: null })}
+                  className="flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground pointer-coarse:py-1.5">
+                  <Route aria-hidden className="size-3.5 shrink-0" />
+                  <span className="max-w-56 truncate">{origin.label}</span>
+                </button>
+              </span>
+            )}
+            {mode === "focus" && trail.map((entity) => (
+              <span key={entity.id} className="flex min-w-0 items-center gap-1.5">
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <button type="button" onClick={() => open(entity.id)} className="max-w-36 truncate text-muted-foreground hover:text-foreground">
+                  {entity.name}
+                </button>
+              </span>
+            ))}
+            <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <span aria-current="page" className="min-w-0 truncate font-medium">
+              {mode === "path" ? "Connection" : (centre?.name ?? "…")}
+            </span>
+          </span>
+        )}
+        {view === "map" && mode === "focus" && showMap && (
+          <SegmentedControl label="Show" options={DEPTHS} value={depth} onChange={(value) => navigate({ depth: value === "1" ? null : value })} />
+        )}
+      </nav>
+
+      {/* Wide screens put the map and the details side by side; tables take the whole width. */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-card", view === "map" && !showMap && "hidden")}>
+          {view !== "map" ? (
+            <RuleTables spaceId={spaceId} documentId={documentId} kind={view} onOpen={open} />
+          ) : !showMap ? null : shown.nodes.length > 0 ? (
+            <>
+              <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />
+              <div className="relative min-h-0 flex-1">
+                <KnowledgeGraph data={shown} palette={palette} icons={icons} mode={mode} focus={focus} selected={selected}
+                  paths={paths.data?.paths ?? []} hubs={hubs} compact={phone} onOpen={open} onSelect={select} onDocument={showDocument} />
+                {mode === "focus" && centre && shown.nodes.length === 1 && (
+                  <p className="pointer-events-none absolute inset-x-4 bottom-20 text-center text-sm text-muted-foreground">
+                    {data.nodes.length > 1 ? "The families picked in the legend hide its links." : `${centre.name} isn't linked to other entities.`}
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="p-10 text-center text-sm text-muted-foreground">
+              {loading
+                ? "Loading…"
+                : failed
+                  ? "This entity isn't in the active documents of this space."
+                  : mode === "path"
+                    ? documentId ? "No chain of facts links these two in this document." : "No chain of facts links these two."
+                    : documentId
+                      ? "This document has no entities in the graph."
+                      : "No entities yet. They appear once documents in this space are indexed."}
+            </p>
+          )}
+        </div>
+        {view === "map" && showDetails && (
+          // Positioned, so the panel's screen-reader text scrolls with it instead of lengthening the page.
+          <aside className="relative min-h-0 flex-1 overflow-y-auto bg-sidebar p-4 md:w-96 md:flex-none md:border-l">
+            {mode === "path" && from && to ? (
+              <PathPanel spaceId={spaceId} from={from} to={to} documentId={documentId} onOpen={open} onClear={() => navigate({ from: null, to: null })} />
+            ) : focus ? (
+              <EntityPanel spaceId={spaceId} entityId={focus} documentId={documentId} selected={selected} highlight={highlight}
+                onOpen={open} onSelect={select} onExpand={expand} onConnect={() => setConnecting(true)} />
+            ) : (
+              <StartHere spaceId={spaceId} overview={overview.data} nodes={data.nodes} documentId={documentId}
+                onDocument={showDocument} onOpen={open} />
+            )}
+          </aside>
+        )}
+      </div>
+    </main>
+  );
+}
