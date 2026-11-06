@@ -1,0 +1,201 @@
+"""Chat routing, question preparation, fallbacks, and semantic refusals."""
+
+import json
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+from bson import ObjectId
+
+from knowledge_assistant.chat import graph as chat_graph
+from knowledge_assistant.chat import stream
+from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
+from knowledge_assistant.clients import llm
+from knowledge_assistant.clients.mock_llm import decision_response, respond
+from knowledge_assistant.usage.tracker import UsageTracker
+
+STATE = {
+    "question": "What is the deadline for this form?",
+    "space_ids": ["finance"],
+    "memory": "The user is a Grade M2 manager.",
+    "history": [("human", "I use the EC-01 expense form.")],
+    "document_names": ["Travel Policy.pdf"],
+    "document_ids": ["doc-1"],
+}
+SOURCE = {
+    "filename": "Travel Policy.pdf",
+    "page_start": 1,
+    "page_end": 1,
+    "text": "Claims must be submitted within 30 days.",
+    "space_id": "finance",
+}
+
+
+def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99) -> None:
+    answer = raw["answers"][name]
+    count = len(answer["probabilities"])
+    top = confidence * (1 - 1 / count) + 1 / count
+    answer.update(
+        choice=selected,
+        confidence=confidence,
+        probabilities={
+            key: top if key == selected else (1 - top) / (count - 1)
+            for key in answer["probabilities"]
+        },
+    )
+
+
+@pytest.fixture
+def retrieval(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    search = AsyncMock(return_value=[SOURCE])
+    monkeypatch.setattr(chat_graph, "search", search)
+    monkeypatch.setattr(chat_graph, "catalog_sources", AsyncMock(return_value=[SOURCE]))
+    return search
+
+
+def task(request: httpx.Request, payload: dict) -> str:
+    """The alias of a chat request, or the System One task of a decision request."""
+    return "decide" if request.url.path.endswith("/systemone") else payload["model"]
+
+
+@pytest.mark.parametrize("intent", ["knowledge", "catalog"])
+async def test_accepted_decisions_prepare_only_text_and_preserve_context(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, intent: str
+) -> None:
+    requests = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append({**payload, "model": task(request, payload)})
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            change_choice(raw, "language", "id")
+            change_choice(raw, "intent", intent)
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    tracker = UsageTracker()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke(STATE, config={"callbacks": [tracker]})
+    assert final["status"] == "completed" and final["analysis"].language == "id"
+    assert [r["model"] for r in requests] == ["decide", "analyze", "chat"]
+    context = requests[0]["state"]
+    assert context["memory"] == STATE["memory"]
+    assert context["selected_documents"] == STATE["document_names"]
+    assert context["enabled_spaces"] == "Finance"
+    assert context["history"][0][1] == STATE["history"][0][1]
+    schema = requests[1]["response_format"]["json_schema"]["schema"]
+    assert set(schema["properties"]) == set(PreparedQuestion.model_fields)
+    assert tracker.input_tokens == 150 and tracker.output_tokens == 60
+    if intent == "knowledge":
+        assert retrieval.await_args.args[2:] == (["finance"], ["doc-1"])
+    else:
+        assert not retrieval.called
+
+
+@pytest.mark.parametrize("unsafe", [False, True])
+async def test_confident_refusals_skip_preparation_and_retrieval(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, unsafe: bool
+) -> None:
+    calls = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append(task(request, payload))
+        raw = decision_response(payload).json()
+        raw["answers"]["in_scope"]["noul"] = 0.01
+        raw["answers"]["unsafe"]["noul"] = 0.99 if unsafe else 0.01
+        change_choice(raw, "language", "id")
+        change_choice(raw, "reasoning_effort", "high", confidence=0.1)
+        return httpx.Response(200, json=raw)
+
+    room = {"_id": ObjectId(), "space_ids": ["finance"]}
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "A request", None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        events = [event async for event in run.graph_events("", [])]
+    assert run.status == "refused" and run.guarded is unsafe
+    assert run.language == "id" and any("Saya" in event for event in events)
+    assert calls == ["decide"] and not retrieval.called
+    assert run.tracker.input_tokens == 50
+
+
+@pytest.mark.parametrize("ambiguous", [*QUESTIONS, "malformed", "unavailable"])
+async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
+) -> None:
+    requests = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append({**payload, "model": task(request, payload)})
+        if task(request, payload) == "decide":
+            if ambiguous == "unavailable":
+                return httpx.Response(401, json={"error": "Invalid credentials"})
+            raw = decision_response(payload).json()
+            if ambiguous == "malformed":
+                raw["answers"] = {}
+            elif ambiguous in {"in_scope", "unsafe"}:
+                raw["answers"][ambiguous]["noul"] = 0.5
+            else:
+                answer = raw["answers"][ambiguous]
+                change_choice(raw, ambiguous, answer["choice"], confidence=0.1)
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    tracker = UsageTracker()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke(STATE, config={"callbacks": [tracker]})
+    assert final["status"] == "completed"
+    schema = requests[1]["response_format"]["json_schema"]["schema"]
+    assert set(schema["properties"]) == set(chat_graph.Analysis.model_fields)
+    assert "unsafe" in schema["required"]
+    assert tracker.input_tokens == (100 if ambiguous == "unavailable" else 150)
+
+
+async def test_exhausted_key_budget_never_falls_back_to_luna(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
+) -> None:
+    calls = []
+
+    def reject(request: httpx.Request) -> httpx.Response:
+        calls.append(task(request, json.loads(request.content)))
+        message = "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0"
+        error = {"message": message, "type": "budget_exceeded", "param": None, "code": "400"}
+        return httpx.Response(400, json={"error": error})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        with pytest.raises(httpx.HTTPStatusError):
+            await chat_graph.graph.ainvoke(STATE)
+    assert calls == ["decide"] and not retrieval.called
+
+
+async def test_user_effort_override_wins_over_uncertain_model_effort(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
+) -> None:
+    requests = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append({**payload, "model": task(request, payload)})
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            change_choice(raw, "reasoning_effort", "low", confidence=0.1)
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke({**STATE, "effort_override": "high"})
+    assert final["reasoning_effort"] == "high"
+    assert requests[-1]["reasoning_effort"] == "high"
+    assert set(requests[1]["response_format"]["json_schema"]["schema"]["properties"]) == set(
+        PreparedQuestion.model_fields
+    )

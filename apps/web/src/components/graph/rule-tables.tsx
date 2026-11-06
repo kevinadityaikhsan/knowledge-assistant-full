@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { useState } from "react";
 
 import { EntityChip, SourceChip } from "@/components/graph/chips";
+import { QueryError } from "@/components/query-error";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -57,27 +58,27 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
   const rows = [...roles.values()].sort((a, b) => a.role.name.localeCompare(b.role.name));
   if (!rows.length) return <Empty />;
   return (
-    <table className="w-full text-sm max-md:block md:table-fixed">
+    <table className="w-full text-sm max-lg:block lg:table-fixed">
       <caption className="sr-only">Who approves and is responsible for what</caption>
-      <thead className="max-md:hidden">
+      <thead className="max-lg:hidden">
         <tr className="border-b text-left text-xs text-muted-foreground">
           <th scope="col" className="w-52 py-2 pr-4 font-medium">Role</th>
           {ROLE_RELATIONS.map(({ title }) => <th key={title} scope="col" className="py-2 pr-4 font-medium">{title}</th>)}
         </tr>
       </thead>
-      <tbody className="max-md:grid max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3">
+      <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
         {rows.map(({ role, facts: items }) => (
-          <tr key={role.id} className="border-b align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3 max-md:rounded-lg max-md:border max-md:p-3">
-            <th scope="row" className="py-3 pr-4 text-left font-medium max-md:p-0">
+          <tr key={role.id} className="border-b align-top max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3 max-lg:rounded-lg max-lg:border max-lg:p-3">
+            <th scope="row" className="py-3 pr-4 text-left font-medium max-lg:p-0">
               <EntityChip entity={role} onOpen={onOpen} className="text-sm" />
             </th>
             {ROLE_RELATIONS.map(({ predicate, title }) => {
               const own = items.filter((fact) => fact.predicate === predicate);
               return (
-                <td key={predicate} className="py-3 pr-4 max-md:p-0">
-                  {own.length > 0 && <span className="mb-1 block text-xs font-medium text-muted-foreground md:hidden">{title}</span>}
+                <td key={predicate} className="py-3 pr-4 max-lg:p-0">
+                  {own.length > 0 && <span className="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{title}</span>}
                   <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">{own.map((fact) => <RoleItem key={fact.id} fact={fact} onOpen={onOpen} />)}</ul>
-                  {own.length === 0 && <span className="text-muted-foreground max-md:hidden">–</span>}
+                  {own.length === 0 && <span className="text-muted-foreground max-lg:hidden">–</span>}
                 </td>
               );
             })}
@@ -103,9 +104,9 @@ function RulesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
           <h3 className="text-sm font-semibold">
             {section.title} <span className="font-normal text-muted-foreground tabular-nums">{section.facts.length}</span>
           </h3>
-          <table className="w-full text-sm max-md:block md:table-fixed">
+          <table className="w-full text-sm max-lg:block lg:table-fixed">
             <caption className="sr-only">{section.title}</caption>
-            <thead className="max-md:hidden">
+            <thead className="max-lg:hidden">
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th scope="col" className="w-56 py-2 pr-4 font-medium">About</th>
                 <th scope="col" className="py-2 pr-4 font-medium">Rule</th>
@@ -113,21 +114,21 @@ function RulesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
                 <th scope="col" className="w-64 py-2 font-medium">Source</th>
               </tr>
             </thead>
-            <tbody className="max-md:grid max-md:grid-cols-[minmax(0,1fr)] max-md:gap-3">
+            <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
               {section.facts.map((fact) => (
-                <tr key={fact.id} className="border-b align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)] max-md:gap-2 max-md:rounded-lg max-md:border max-md:p-3">
-                  <td className="py-2.5 pr-4 max-md:p-0">
+                <tr key={fact.id} className="border-b align-top max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-2 max-lg:rounded-lg max-lg:border max-lg:p-3">
+                  <td className="py-2.5 pr-4 max-lg:p-0">
                     <span className="flex flex-wrap gap-1">
                       <EntityChip entity={fact.subject} onOpen={onOpen} />
                       {fact.object && <EntityChip entity={fact.object} onOpen={onOpen} />}
                     </span>
                   </td>
-                  <td className="py-2.5 pr-4 leading-relaxed max-md:p-0">
+                  <td className="py-2.5 pr-4 leading-relaxed max-lg:p-0">
                     {fact.statement}
                     {fact.condition && <span className="block text-xs text-muted-foreground">{fact.condition}</span>}
                   </td>
-                  <td className="py-2.5 pr-4 font-medium max-md:p-0">{fact.value ?? <span className="text-muted-foreground max-md:hidden">–</span>}</td>
-                  <td className="py-2.5 max-md:p-0">
+                  <td className="py-2.5 pr-4 font-medium max-lg:p-0">{fact.value ?? <span className="text-muted-foreground max-lg:hidden">–</span>}</td>
+                  <td className="py-2.5 max-lg:p-0">
                     <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
                   </td>
                 </tr>
@@ -144,7 +145,7 @@ function Empty() {
   return <p className="py-10 text-center text-sm text-muted-foreground">Nothing here matches.</p>;
 }
 
-/** Who does what, and the deadlines, limits and requirements, as tables beside the map. */
+/** Responsibilities and rules as tables or compact cards. */
 export function RuleTables({ spaceId, documentId, kind, onOpen }: {
   spaceId: SpaceId;
   documentId: string | null;
@@ -171,12 +172,15 @@ export function RuleTables({ spaceId, documentId, kind, onOpen }: {
           <Input aria-label={kind === "roles" ? "Filter roles" : "Filter rules"} placeholder="Filter…" value={filter}
             onChange={(event) => setFilter(event.target.value)} className="pl-8" />
         </div>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{facts.length} facts</span>
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {query.data ? `${facts.length} facts` : query.error ? "Unavailable" : "Loading…"}
+        </span>
       </div>
       <div className="px-4 py-4 sm:px-6">
+        {query.error && <div className="mb-4"><QueryError error={query.error} retry={() => void query.refetch()} /></div>}
         {query.isLoading ? (
           <div className="grid gap-2">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-12" />)}</div>
-        ) : kind === "roles" ? (
+        ) : !query.data ? null : kind === "roles" ? (
           <RolesTable facts={facts} onOpen={onOpen} />
         ) : (
           <RulesTable facts={facts} onOpen={onOpen} />

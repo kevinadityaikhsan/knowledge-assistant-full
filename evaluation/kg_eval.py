@@ -26,6 +26,7 @@ Run with the app and the observability profile up:
 import argparse
 import json
 import re
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -259,6 +260,7 @@ def structure(entities: list[dict], facts: dict[str, int]) -> dict[str, float]:
 
 
 def main(load=load_graph) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--label", default="current", help="names the MLflow run")
     parser.add_argument(
@@ -294,7 +296,7 @@ def main(load=load_graph) -> None:
     mlflow.set_tracking_uri("http://localhost:5000")
     mlflow.set_experiment("knowledge-assistant-kg")
     with mlflow.start_run(run_name=time.strftime(f"kg-{args.label}-%Y%m%d-%H%M")):
-        mlflow.log_param("label", args.label)
+        mlflow.log_params({"label": args.label, "judge_effort": "high", "judge_tier": "flex"})
         mlflow.log_metrics(metrics)
     for name, value in metrics.items():
         print(f"{name:40} {value:.3f}" if isinstance(value, float) else f"{name:40} {value}")

@@ -1,0 +1,35 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">06 / Evidence reads</p>
+    <h2 id="evidence">Retrieval, citations, and graph views</h2>
+    <p class="lead">Chat and graph exploration read the same page-linked knowledge through different projections and ranking rules.</p>
+  </header>
+  <figure>
+    {{diagram:evidence-model}}
+    <figcaption>Neo4j stores the evidence relationships. A fact's quote and its chunk's page bounds connect a graph statement to the PDF used for transcription and viewing. Object entities are optional when the fact has a literal value.</figcaption>
+  </figure>
+  <h3>Rank and fuse evidence</h3>
+  <p><code>rankings()</code> embeds the standalone question, then queries several evidence views in the enabled spaces. A keyword vector adds entity-based coverage when analysis supplies keywords. <code>search()</code> filters candidates to MongoDB indexed records, then deduplicates and fuses their ranks using reciprocal rank fusion with <code>k=60</code>.</p>
+  <table>
+    <thead><tr><th>Ranking</th><th>Candidate path</th></tr></thead>
+    <tbody>
+      <tr><td>Chunk vectors</td><td>Nearest page passages to the question; top 20 candidates.</td></tr>
+      <tr><td>Full-text</td><td>Lucene-escaped question; 100 initial hits and up to 20 matching chunks.</td></tr>
+      <tr><td>Fact vectors</td><td>Top 20 fact matches mapped back to the chunks that state them.</td></tr>
+      <tr><td>Entity graph</td><td>Up to 10 keyword-related entities; chunks ranked by distinct matched entities, up to 20.</td></tr>
+    </tbody>
+  </table>
+  <p>The fused result supplies at most 12 numbered sources to generation. A room limited to selected documents uses exact chunk/fact cosine rankings within those documents, a wider 500-hit full-text search, and scoped graph evidence. The catalog follows the same selected-document boundary.</p>
+  <h3>Turn markers into page access</h3>
+  <p>Generation writes numbered source markers. Citation handling removes nonexistent markers and records sources in first-use order, including document ID, filename, page bounds, and a passage snippet. Marker validation checks source references; semantic answer correctness is measured by evaluation.</p>
+  <p>The browser requests <code>GET /documents/{id}/file-link?page=N</code>. The API checks visibility and returns a relative URL carrying a five-minute, file-purpose JWT and page fragment. The file route checks document serving state and returns PDF bytes. Desktop uses the PDF dialog; touch devices can use their native viewer. Inactive PDFs remain viewable. Retired documents keep their message citations and lifecycle records, while PDF access returns 410.</p>
+  <h3>Project evidence into an explorable graph</h3>
+  <p><code>published_ids()</code> obtains the active MongoDB document set. Graph routes constrain facts, mentions, names, counts, and paths to that evidence. Public entity names, aliases, and types are derived from eligible mentions. A document filter narrows the map, entity facts, questions, and connection paths together.</p>
+  <p>The map defaults to 80 entities, with up to 40 neighbours per expansion step. Document hubs link the entities they mention. A filtered graph returns related active documents separately through <code>related_documents</code>, keeping the filtered node/fact evidence restricted to the selected document. Connections return up to five shortest paths of at most six facts.</p>
+  <p>Roles projects approvals and responsibilities; Rules projects deadlines, limits, and requirements. Overview icons use a configured node-size threshold of 7, so small nodes are circles and focused nodes use larger pictograms. Below 1024 pixels the graph opens on Rules and separates Map/Details; labels fit the available canvas.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/retrieval/search.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/retrieval/search.py">retrieval/search.py: rankings(), search(), fuse()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/citations.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/citations.py">chat/citations.py: marker and citation handling</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/spaces/evidence.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/spaces/evidence.py">spaces/evidence.py: published_ids(), entity_metadata()</a> · <a data-source="apps/web/src/components/graph/graph-page.tsx" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/components/graph/graph-page.tsx">graph/graph-page.tsx: view and URL state</a></p>
+  </div>
+</section>

@@ -35,9 +35,7 @@ const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sho
 const shortTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
 
-/** How indexing went: its time and cost, opening to each stage of the latest attempt as a bar filled
- * to its share of the longest stage, with the stage's name and time inside, and the cost of a stage
- * that called a model beside it, under the total. */
+/** Show the latest attempt, with duration bars normalized to its longest stage. */
 export function IndexingStages({ document }: { document: KnowledgeDocument }) {
   const { stages } = document.processing;
   if (!stages.length) return null;

@@ -7,64 +7,25 @@ custom stream events {"event": ..., "data": ...} and return state; the caller sa
 """
 
 from collections import Counter
-from typing import Literal, TypedDict
+from typing import TypedDict
 
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from pydantic import BaseModel, Field
 
+from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question
 from knowledge_assistant.chat.prompts import (
-    ANALYZE_SYSTEM,
     CATALOG_SYSTEM,
     GENERATE_SYSTEM,
+    GUARD_REFUSALS,
     LANGUAGES,
-    MEMORY,
     REFUSALS,
-    SCOPE,
     format_sources,
 )
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.retrieval.catalog import catalog_sources, space_counts
 from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.spaces.catalog import SPACES
-
-Effort = Literal["low", "medium", "high"]
-
-
-class Analysis(BaseModel):
-    in_scope: bool = Field(
-        description="True for a work question the knowledge spaces could answer."
-    )
-    language: Literal["id", "en"] = Field(
-        description="'id' when the user writes in Indonesian, otherwise 'en'."
-    )
-    intent: Literal["knowledge", "catalog"] = Field(
-        description=(
-            "catalog: which documents exist, how many, or whether one covers a topic, e.g. "
-            "'Is there a document about petty cash?'. knowledge: what the documents say."
-        )
-    )
-    catalog_topic: str = Field(
-        description="For catalog: the topic asked about; empty when asking about every document."
-    )
-    question: str = Field(description="The latest user message rewritten as a standalone question.")
-    entity_keywords: list[str] = Field(
-        description="Up to 5 specific names, terms, forms or systems in the question."
-    )
-    theme_keywords: list[str] = Field(description="Up to 3 broader topics of the question.")
-    reasoning_effort: Effort = Field(
-        description=(
-            "Reasoning the answer needs. "
-            "low: one fact or definition, e.g. 'What is the deadline for this form?'. "
-            "medium: one rule applied to the user's case, one calculation or one comparison, "
-            "e.g. 'Does a purchase of this amount need approval?' or 'How much do I get for "
-            "four days?'. "
-            "high: two or more rules or documents combined, where one result feeds the next or a "
-            "condition decides the outcome, e.g. 'Which of my costs are covered, and who must "
-            "approve the total?'."
-        )
-    )
 
 
 class ChatState(TypedDict, total=False):
@@ -81,6 +42,7 @@ class ChatState(TypedDict, total=False):
     reasoning_effort: Effort
     answer: str
     status: str
+    guarded: bool
 
 
 def _space_names(space_ids: list[str]) -> str:
@@ -97,35 +59,22 @@ def _counts(counts: dict[str, int], space_ids: list[str]) -> str:
 
 async def analyze(state: ChatState) -> dict:
     get_stream_writer()({"event": "status", "data": {"step": "analyzing"}})
-    model = chat_model("analyze").with_structured_output(Analysis, method="json_schema")
-    memory = MEMORY.format(summary=state["memory"]) if state.get("memory") else ""
-    names = state.get("document_names")
-    scope = SCOPE.format(documents=", ".join(names)) if names else ""
-    system = ANALYZE_SYSTEM.format(
-        spaces=_space_names(state["space_ids"]), scope=scope, memory=memory
-    )
-    prompt = [
-        ("system", system),
-        *state["history"],
-        ("human", state["question"]),
-    ]
-    analysis: Analysis = await model.ainvoke(prompt)
-    if not analysis.question.strip():
-        analysis = analysis.model_copy(update={"question": state["question"]})
-    return {"analysis": analysis}
+    return {"analysis": await analyze_question(state)}
 
 
 def route(state: ChatState) -> str:
     analysis = state["analysis"]
-    if not analysis.in_scope:
+    if not analysis.in_scope or analysis.unsafe:
         return "refuse"
     return "catalog" if analysis.intent == "catalog" else "retrieve"
 
 
 async def refuse(state: ChatState) -> dict:
-    text = REFUSALS[state["analysis"].language]
+    analysis = state["analysis"]
+    replies = GUARD_REFUSALS if analysis.unsafe else REFUSALS
+    text = replies[analysis.language]
     get_stream_writer()({"event": "token", "data": {"text": text}})
-    return {"answer": text, "status": "refused", "sources": []}
+    return {"answer": text, "status": "refused", "sources": [], "guarded": analysis.unsafe}
 
 
 async def retrieve(state: ChatState) -> dict:

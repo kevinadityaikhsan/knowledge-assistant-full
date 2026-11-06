@@ -5,7 +5,6 @@ from datetime import timedelta
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
-from knowledge_assistant.auth.deps import client_ip
 from knowledge_assistant.auth.passwords import verify_password
 from knowledge_assistant.auth.sessions import (
     COOKIE_NAME,
@@ -32,9 +31,10 @@ class LoginBody(BaseModel):
 
 
 @router.post("/login")
-async def login(body: LoginBody, request: Request, response: Response) -> dict:
+async def login(body: LoginBody, response: Response) -> dict:
     email = body.email.strip().lower()
-    await rate_limit.hit("login", f"{client_ip(request)}:{email}", 5, 60)
+    # Counted per account, since the client address is the web server's behind its proxy.
+    await rate_limit.hit("login", email, 5, 60)
     user = await users.find_one({"email": email})
     if not verify_password(body.password, user["password_hash"] if user else None):
         LOGIN_FAILURES.inc()

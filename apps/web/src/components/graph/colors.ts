@@ -1,9 +1,7 @@
 import { useTheme } from "next-themes";
 
 /**
- * Entity types in two color families plus gray for concepts, shared by the graph canvas and the
- * lists beside it. Any two nodes can sit side by side, so the hues stay few enough to be told apart
- * by color-blind readers.
+ * Entity types use two color families plus gray for concepts across the graph canvas and lists.
  */
 export const FAMILIES = [
   { id: "people", label: "People", types: ["role", "department"] },
@@ -11,8 +9,8 @@ export const FAMILIES = [
   { id: "other", label: "Concepts", types: ["concept"] },
 ] as const;
 
-// Each theme's family steps are validated against its card surface (#ffffff, #0f172b); `dim` greys
-// out what a hovered or selected entity isn't connected to. Documents are hubs in near-ink slate,
+// Theme palettes use card surfaces #ffffff and #0f172b; `dim` fades unrelated entities.
+// Documents are hubs in near-ink slate,
 // apart from every family by lightness, with the icon colour that reads on them. `halo` is the card
 // surface, drawn around labels so nodes and edges behind them never blur the text.
 const PALETTES = {

@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Knowledge Assistant architecture, execution flows, data consistency, and code navigation.">
+  <title>Knowledge Assistant | Technical Documentation</title>
+  <style>
+:root {
+  color-scheme: light;
+  --ink: #172033;
+  --muted: #536174;
+  --accent: #4338ca;
+  --line: #dce2ec;
+  --soft: #f5f6fb;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 2rem; }
+body {
+  margin: 0;
+  background: #edf0f6;
+  color: var(--ink);
+  font: 16px/1.65 Arial, Helvetica, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+a { color: var(--accent); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.skip {
+  position: absolute;
+  top: -100px;
+  left: 1rem;
+  z-index: 10;
+  padding: .5rem 1rem;
+  background: white;
+}
+.skip:focus { top: 1rem; }
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 2.5rem;
+  border-bottom: 1px solid var(--line);
+  background: white;
+  font-size: .85rem;
+}
+.masthead strong { letter-spacing: -.02em; }
+.layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 920px);
+  gap: 2rem;
+  justify-content: center;
+  align-items: start;
+  max-width: 1300px;
+  margin: 2rem auto;
+  padding: 0 1.5rem 3rem;
+}
+.sidebar { position: sticky; top: 1.5rem; padding: .75rem 0; }
+.sidebar .label { margin: 0 0 .8rem; }
+.sidebar ol { margin: 0; padding-left: 1.4rem; }
+.sidebar li { margin: 0 0 .7rem; padding-left: .25rem; color: var(--muted); }
+.sidebar a { color: var(--muted); text-decoration: none; font-size: .84rem; }
+.sidebar a:hover { color: var(--accent); text-decoration: underline; }
+.sidebar .reference { margin-top: 1.75rem; font-size: .8rem; }
+main { min-width: 0; background: white; box-shadow: 0 2px 20px #1720330a; }
+.cover { padding: 4.2rem 3.4rem 3rem; border-bottom: 1px solid var(--line); }
+.label, .chapter-number {
+  color: var(--accent);
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+h1, h2, h3, h4 { line-height: 1.2; letter-spacing: -.025em; color: #15203a; }
+h1 { max-width: 640px; margin: .8rem 0 1rem; font-size: 3.6rem; }
+.subtitle { margin: 0 0 1.5rem; color: var(--accent); font-size: 1.3rem; }
+.lead { font-size: 1.08rem; color: var(--muted); }
+.cover .lead { max-width: 620px; }
+.cover dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 2rem;
+  margin: 2.5rem 0;
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+dt { color: var(--muted); font-size: .78rem; }
+dd { margin: .2rem 0 0; font-size: .92rem; }
+.cover-note { color: var(--muted); font-size: .85rem; }
+.print-contents { display: none; }
+.chapter { padding: 2.8rem 3.4rem; border-bottom: 1px solid var(--line); }
+.chapter-header { margin-bottom: 1.6rem; }
+.chapter-number { margin: 0 0 .5rem; }
+h2 { margin: 0 0 .8rem; font-size: 2rem; scroll-margin-top: 2rem; }
+h3 { margin: 1.7rem 0 .65rem; font-size: 1.15rem; }
+h4 { margin: 1.2rem 0 .5rem; font-size: 1rem; }
+p { margin: .6rem 0 1rem; }
+ul, ol { padding-left: 1.35rem; }
+li { margin-bottom: .45rem; }
+li::marker { color: var(--accent); }
+strong { font-weight: 700; }
+code, pre { font-family: Consolas, "Liberation Mono", monospace; }
+code {
+  padding: .08em .25em;
+  border-radius: 3px;
+  background: #f0f2f8;
+  font-size: .86em;
+  overflow-wrap: anywhere;
+}
+pre {
+  margin: 1.1rem 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 5px;
+  background: #f8f9fc;
+  font-size: .81rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+pre code { padding: 0; background: none; font-size: inherit; }
+.code-label { margin: 1.2rem 0 -.5rem; font-size: .75rem; color: var(--muted); }
+.callout {
+  margin: 1.3rem 0;
+  padding: .85rem 1.1rem;
+  border-left: 3px solid var(--accent);
+  background: #f0f0ff;
+  font-size: .93rem;
+}
+.callout p { margin: .25rem 0; }
+.callout strong { color: #3730a3; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.card { padding: 1rem; border: 1px solid var(--line); border-radius: 6px; }
+.card h3, .card h4 { margin: 0 0 .45rem; }
+.card p { margin-bottom: 0; font-size: .9rem; }
+table {
+  width: 100%;
+  margin: 1rem 0 1.4rem;
+  border-collapse: collapse;
+  font-size: .86rem;
+}
+th, td { padding: .65rem .7rem; text-align: left; vertical-align: top; }
+th { background: var(--soft); color: #34405a; font-weight: 700; }
+td { border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+td:first-child { font-weight: 600; }
+td code { font-size: .91em; }
+figure { margin: 1.4rem 0; padding: 1rem; border: 1px solid var(--line); border-radius: 6px; }
+figure svg { display: block; width: 100%; height: auto; }
+figcaption { margin-top: .75rem; font-size: .78rem; color: var(--muted); }
+.sources {
+  margin-top: 1.6rem;
+  padding-top: .8rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .76rem;
+}
+.sources p { margin: .25rem 0; }
+.sources a { color: var(--muted); overflow-wrap: anywhere; }
+.footer { padding: 1.3rem 3.4rem; font-size: .78rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+@media (max-width: 1050px) {
+  .layout { grid-template-columns: minmax(0, 840px); }
+  .sidebar { position: static; padding: 1rem; border: 1px solid var(--line); border-radius: 6px; }
+  .sidebar ol { columns: 2; }
+  .sidebar li { break-inside: avoid; }
+  .sidebar .reference { display: none; }
+}
+@media (max-width: 600px) {
+  body { font-size: 15px; }
+  .masthead { padding: .9rem 1rem; }
+  .masthead a { max-width: 50%; text-align: right; }
+  .layout { margin-top: 1rem; padding: 0 .7rem 1rem; gap: 1rem; }
+  .sidebar ol { columns: 1; }
+  .cover, .chapter { padding: 2rem 1.3rem; }
+  h1 { font-size: 2.65rem; }
+  h2 { font-size: 1.7rem; }
+  .cards { grid-template-columns: 1fr; }
+  th, td { padding: .55rem .4rem; }
+  figure { padding: .5rem; }
+  .footer { padding: 1rem 1.3rem; }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 16mm 15mm 18mm;
+  @bottom-left {
+    content: "KNOWLEDGE ASSISTANT  /  TECHNICAL DOCUMENTATION";
+    color: #64748b;
+    font: 7pt Arial, Helvetica, sans-serif;
+  }
+  @bottom-right {
+    content: counter(page);
+    color: #475569;
+    font: 8pt Arial, Helvetica, sans-serif;
+  }
+}
+@media print {
+  html { scroll-behavior: auto; }
+  body { background: white; font-size: 10pt; line-height: 1.5; }
+  .masthead, .sidebar, .skip, .footer { display: none; }
+  .layout { display: block; max-width: none; padding: 0; margin: 0; }
+  main { width: auto; box-shadow: none; }
+  .cover {
+    min-height: 248mm;
+    padding: 22mm 0 0;
+    border: 0;
+    break-after: page;
+  }
+  .cover h1 { font-size: 39pt; max-width: 145mm; margin-top: 9mm; }
+  .subtitle { font-size: 19pt; margin-bottom: 10mm; }
+  .lead { font-size: 11pt; }
+  .cover dl { gap: 6mm 10mm; margin: 15mm 0 10mm; padding: 8mm 0; }
+  dt { font-size: 8pt; }
+  dd { font-size: 10pt; }
+  .cover-note { font-size: 9pt; }
+  .print-contents { display: block; padding-top: 10mm; break-after: page; }
+  .print-contents h2 { font-size: 23pt; margin-bottom: 9mm; }
+  .print-contents ol { padding-left: 7mm; }
+  .print-contents li { padding: 3mm 0 3mm 2mm; border-bottom: 1px solid var(--line); }
+  .print-contents a { text-decoration: none; color: var(--ink); font-size: 11pt; }
+  .chapter { padding: 0; border: 0; }
+  .chapter + .chapter { margin-top: 9mm; padding-top: 7mm; border-top: 1px solid var(--line); }
+  .chapter-header { margin-bottom: 5mm; break-inside: avoid; break-after: avoid; }
+  .chapter-number, .label { font-size: 8pt; }
+  h2 { font-size: 23pt; margin: 0 0 5mm; }
+  h3 { font-size: 12.5pt; margin: 6mm 0 2.5mm; }
+  h4 { font-size: 10.5pt; }
+  h2, h3, h4, .code-label { break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  p { margin: 2.3mm 0 3mm; }
+  li { margin-bottom: 2mm; }
+  ul { break-inside: avoid; }
+  pre { padding: 3mm 3.5mm; font-size: 8.2pt; line-height: 1.5; }
+  pre, figure, .card, .callout { break-inside: avoid; }
+  figure { padding: 3mm; margin: 5mm 0; }
+  figcaption { font-size: 8pt; margin-top: 2mm; }
+  table { font-size: 8.8pt; margin: 4mm 0; break-inside: avoid; }
+  th, td { padding: 2.3mm 2.5mm; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  .callout { padding: 3mm 4mm; font-size: 9.3pt; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; }
+  .card { padding: 3mm; }
+  .card p { font-size: 9pt; }
+  .sources { font-size: 8pt; margin-top: 5mm; padding-top: 2.5mm; break-inside: avoid; break-before: avoid; }
+  .sources a { text-decoration: none; }
+  a { color: inherit; }
+}
+
+  </style>
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="masthead">
+    <strong>Knowledge Assistant</strong>
+    <a href="../architecture.md">Architecture reference</a>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav aria-label="Contents">
+        <p class="label">In this guide</p>
+<ol>
+<li><a href="#system">Runtime and ownership</a></li>
+<li><a href="#identity">Identity and browser state</a></li>
+<li><a href="#documents">Upload, review, and versions</a></li>
+<li><a href="#indexing">The indexing pipeline</a></li>
+<li><a href="#chat">From a question to an answer</a></li>
+<li><a href="#evidence">Retrieval, citations, and graph views</a></li>
+<li><a href="#models">Gateway, embeddings, and accounting</a></li>
+<li><a href="#consistency">Publication and recoverable state</a></li>
+<li><a href="#operation">Start, observe, and maintain</a></li>
+<li><a href="#code-and-tests">Navigate and verify the code</a></li>
+</ol>
+      </nav>
+      <p class="reference">Source links identify the modules that own each flow.</p>
+    </aside>
+    <main id="guide">
+      <header class="cover">
+        <p class="label">Engineering guide</p>
+        <h1>Knowledge<br>Assistant</h1>
+        <p class="subtitle">Technical documentation</p>
+        <p class="lead">How documents become knowledge, how questions become cited answers, and how the application coordinates its services.</p>
+        <dl>
+          <div><dt>Application</dt><dd>Document chatbot and knowledge graph</dd></div>
+          <div><dt>Knowledge spaces</dt><dd>Finance, HR, Marketing</dd></div>
+          <div><dt>Runtime</dt><dd>Next.js, FastAPI, indexing worker</dd></div>
+          <div><dt>Deployment</dt><dd>Local Docker Compose with optional HTTPS access</dd></div>
+        </dl>
+        <p class="cover-note">This guide follows the execution paths, state transitions, and code boundaries of the repository. The architecture reference contains detailed settings and limits; the Postman collection defines request and response examples.</p>
+      </header>
+      <nav class="print-contents" aria-label="Printed contents">
+        <p class="label">Reading map</p>
+        <h2>Contents</h2>
+<ol>
+<li><a href="#system">Runtime and ownership</a></li>
+<li><a href="#identity">Identity and browser state</a></li>
+<li><a href="#documents">Upload, review, and versions</a></li>
+<li><a href="#indexing">The indexing pipeline</a></li>
+<li><a href="#chat">From a question to an answer</a></li>
+<li><a href="#evidence">Retrieval, citations, and graph views</a></li>
+<li><a href="#models">Gateway, embeddings, and accounting</a></li>
+<li><a href="#consistency">Publication and recoverable state</a></li>
+<li><a href="#operation">Start, observe, and maintain</a></li>
+<li><a href="#code-and-tests">Navigate and verify the code</a></li>
+</ol>
+      </nav>
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">01 / System map</p>
+    <h2 id="system">Runtime and ownership</h2>
+    <p class="lead">The application separates browser interaction, request handling, document processing, and evidence storage.</p>
+  </header>
+  <p>Knowledge Assistant answers questions from shared Finance, HR, and Marketing documents. Each answer can carry page citations, and the same evidence supplies a graph of entities, responsibilities, requirements, limits, and deadlines. English and Indonesian questions use the corresponding answer language.</p>
+  <figure>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 405" role="img" aria-labelledby="runtime-title runtime-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+  <title id="runtime-title">Runtime components and processing boundaries</title>
+  <desc id="runtime-description">The browser calls Next.js, which forwards API requests to FastAPI. The API writes document records to MongoDB; the worker claims them. Gotenberg converts uploads. Neo4j, embedding, RustFS and LiteLLM serve the API and worker.</desc>
+  <defs><marker id="runtime-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
+  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#runtime-arrow)">
+    <path d="M195 66H240"/><path d="M410 66H455"/><path d="M540 100V155"/>
+    <path d="M655 190H625"/><path d="M455 90L373 155"/>
+  </g>
+  <g font-size="16" text-anchor="middle">
+    <rect x="20" y="32" width="175" height="68" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="107" y="61" font-weight="700">Browser</text><text x="107" y="83" font-size="14">HTTP</text>
+    <rect x="240" y="32" width="170" height="68" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="325" y="61" font-weight="700">Next.js</text><text x="325" y="83" font-size="14">Pages + API proxy</text>
+    <rect x="455" y="32" width="170" height="68" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="540" y="61" font-weight="700">FastAPI</text><text x="540" y="83" font-size="14">REST + chat + SSE</text>
+    <rect x="455" y="155" width="170" height="68" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="540" y="184" font-weight="700">MongoDB</text><text x="540" y="206" font-size="14">Records + queue</text>
+    <rect x="655" y="155" width="165" height="68" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="737" y="184" font-weight="700">Worker</text><text x="737" y="206" font-size="14">Index + maintenance</text>
+    <rect x="240" y="155" width="170" height="68" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="325" y="184" font-weight="700">Gotenberg</text><text x="325" y="206" font-size="14">Office / image to PDF</text>
+  </g>
+  <g font-size="14" fill="#536174"><text x="552" y="135">records</text><text x="667" y="143">claims and heartbeats</text><text x="373" y="128">conversion</text></g>
+  <path d="M20 263H820" stroke="#dce2ec"/>
+  <text x="20" y="288" font-size="14" fill="#536174">Shared service clients used by the API and indexing worker</text>
+  <g text-anchor="middle" font-size="16">
+    <rect x="20" y="310" width="180" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="110" y="339" font-weight="700">Neo4j</text><text x="110" y="361" font-size="14">Graph + search indexes</text>
+    <rect x="225" y="310" width="180" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="315" y="339" font-weight="700">Embedding service</text><text x="315" y="361" font-size="14">CPU text vectors</text>
+    <rect x="430" y="310" width="180" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="520" y="339" font-weight="700">RustFS</text><text x="520" y="361" font-size="14">PDFs + MLflow artifacts</text>
+    <rect x="635" y="310" width="185" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="727" y="339" font-weight="700">LiteLLM</text><text x="727" y="361" font-size="14">OpenAI + TypeSafe</text>
+  </g>
+</svg>
+
+    <figcaption>The browser uses one origin. MongoDB coordinates indexing through document records; shared service clients supply graph evidence, vectors, objects, and inference. Redis holds rate counters, repetition guards, and answer locks.</figcaption>
+  </figure>
+  <h3>Three application processes</h3>
+  <p><strong>Next.js</strong> renders the interface and forwards <code>/api/:path*</code> to FastAPI. The browser uses the same origin for JSON requests, streamed answers, uploads, and signed PDF links. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
+  <table>
+    <thead><tr><th>Store or service</th><th>Owned data or work</th></tr></thead>
+    <tbody>
+      <tr><td>MongoDB</td><td>Accounts, sessions, rooms, messages, document lifecycle, queue, usage, conflicts.</td></tr>
+      <tr><td>Neo4j</td><td>Documents, page-bound chunks, entity mentions, facts, full-text indexes, vector indexes.</td></tr>
+      <tr><td>RustFS</td><td>PDF objects and MLflow artifacts through the S3 API.</td></tr>
+      <tr><td>Redis</td><td>Fixed-window limits, repeat detection, answer leases.</td></tr>
+      <tr><td>Gotenberg / embedding</td><td>Upload conversion to PDF / normalized text vectors on CPU.</td></tr>
+      <tr><td>LiteLLM</td><td>Task aliases for OpenAI models, a pass-through route to TypeSafe, virtual keys with daily budgets, and a spend log in Postgres.</td></tr>
+      <tr><td>MLflow, Prometheus, Grafana</td><td>Traces and evaluation runs; metrics, dashboard and alerts (observability profile).</td></tr>
+      <tr><td>Superset, Trino</td><td>Usage and cost dashboards over MongoDB and LiteLLM's spend log (analytics profile).</td></tr>
+    </tbody>
+  </table>
+  <h3>Where a request enters the code</h3>
+  <p><code>create_app()</code> mounts route families under <code>/api/v1</code>, installs error handling and request-ID middleware, and attaches startup initialization. Its lifespan creates indexes and graph schema, ensures the storage bucket, seeds the configured first admin, and initializes tracing. Service readiness checks are separate from model inference.</p>
+  <div class="callout"><p><strong>Data boundaries:</strong> MongoDB determines document eligibility and ownership. Neo4j provides searchable evidence. RustFS provides the PDF bytes. A document record, graph state, and PDF object represent different parts of one lifecycle.</p></div>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/main.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/main.py">main.py: create_app(), lifespan()</a> · <a data-source="apps/web/next.config.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/next.config.ts">next.config.ts: API rewrite</a> · <a data-source="compose.yaml" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/compose.yaml">compose.yaml: services and volumes</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">02 / Request boundary</p>
+    <h2 id="identity">Identity and browser state</h2>
+    <p class="lead">The browser restores a session before authenticated pages request user data. Every API action then checks the account and resource boundary.</p>
+  </header>
+  <h3>Sign-in and refresh</h3>
+  <ol>
+    <li><code>POST /auth/login</code> normalizes the email, applies its five-attempt minute limit, verifies the Argon2id password hash, and checks account state. Unknown accounts use a dummy hash.</li>
+    <li>The response returns a 15-minute access JWT and sets a rotating HttpOnly refresh cookie. The browser keeps the access token in memory; MongoDB stores only the refresh token's hash.</li>
+    <li>On page load, <code>AuthProvider</code> calls refresh, obtains an access token, and loads the profile. <code>apiFetch()</code> attaches the Bearer token and coordinates renewal on <code>TOKEN_EXPIRED</code>.</li>
+    <li>Refresh work is shared by concurrent requests and coordinated across tabs. The cookie is restricted to <code>/api/v1/auth</code>, with <code>SameSite=Strict</code> and Secure enabled for HTTPS.</li>
+  </ol>
+  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. An account disable or password reset revokes renewable sessions; the API also reads the active account on authenticated requests. Password changes use a timestamp condition so an overlapping admin reset takes precedence.</p>
+  <h3>Roles, spaces, and ownership</h3>
+  <div class="cards">
+    <div class="card"><h4>Admin</h4><p>Creates and manages accounts; reviews uploads; retries, activates, deactivates, and retires documents; reads insights and account usage.</p></div>
+    <div class="card"><h4>User</h4><p>Reads shared knowledge, owns private chatrooms, uploads proposals, withdraws pending uploads, and rates their answers.</p></div>
+  </div>
+  <p>Every account can read shared knowledge in all three spaces. Department chooses the initial chat space. A room must keep at least one space or can use up to five selected active documents. Chatrooms and messages are owner-scoped. Unshared uploads are visible to their uploader and admins; another user's unshared record returns 404.</p>
+  <h3>Rendering and invalidation</h3>
+  <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
+  <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. A failed request displays a retryable error, while cached rows remain visible when a refresh fails.</p>
+  <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
+  <pre><code>Browser action
+  → apiFetch() or streamAnswer()
+  → Next.js /api rewrite
+  → CurrentUser / AdminUser dependency
+  → owner and document-visibility checks
+  → route handler and service operation</code></pre>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/web/src/lib/auth.tsx" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/auth.tsx">lib/auth.tsx: AuthProvider</a> · <a data-source="apps/web/src/lib/api.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/api.ts">lib/api.ts: refreshAccessToken(), apiFetch(), upload()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/auth/deps.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/auth/deps.py">auth/deps.py: current_user(), require_admin()</a> · <a data-source="apps/api/src/knowledge_assistant/auth/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/auth/router.py">auth/router.py: login(), refresh()</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">03 / Document intake</p>
+    <h2 id="documents">Upload, review, and versions</h2>
+    <p class="lead">Upload establishes a readable PDF and a lifecycle record. Approval determines when the worker can turn that PDF into searchable evidence.</p>
+  </header>
+  <h3>From a browser file to stored work</h3>
+  <p>The uploader chooses a space and submits multipart data to <code>POST /documents</code>. The API checks authentication and a regular user's pending-upload count, reads at most the configured upload limit plus one byte, and validates the extension and leading bytes. The accepted formats are PDF, Word, Excel/CSV, PowerPoint, PNG, and JPEG.</p>
+  <p>Office and image inputs pass through Gotenberg. CSV is validated as UTF-8 text. Spreadsheet conversion uses one PDF page per worksheet. The API counts the converted pages, stores the PDF at <code>documents/&lt;id&gt;.pdf</code> in RustFS, and inserts a MongoDB document record. Limits are 20 MiB of uploaded content and 100 PDF pages.</p>
+  <figure>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 335" role="img" aria-labelledby="states-title states-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+  <title id="states-title">Review, indexing, retries and active state</title>
+  <desc id="states-description">Pending review leads to queued, processing and indexed. New admin documents enter the queue directly. Processing failures retry while attempts remain, then fail. Admin retry returns failed work to the queue. Indexed documents can be inactive and reactivated.</desc>
+  <defs><marker id="states-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
+  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#states-arrow)">
+    <path d="M190 107H225"/><path d="M395 107H430"/><path d="M600 107H635"/>
+    <path d="M515 74V31H310V74"/>
+    <path d="M105 140V249"/><path d="M515 140V249"/>
+    <path d="M430 280H310V140"/><path d="M705 140V249"/><path d="M735 249V140"/>
+  </g>
+  <g text-anchor="middle" font-size="16">
+    <rect x="20" y="74" width="170" height="66" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="105" y="104" font-weight="700">pending_review</text><text x="105" y="125" font-size="14">Upload proposal</text>
+    <rect x="225" y="74" width="170" height="66" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="310" y="104" font-weight="700">queued</text><text x="310" y="125" font-size="14">Approved work</text>
+    <rect x="430" y="74" width="170" height="66" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="515" y="104" font-weight="700">processing</text><text x="515" y="125" font-size="14">Worker claim</text>
+    <rect x="635" y="74" width="170" height="66" rx="8" fill="#edf7f3" stroke="#aacdbd"/>
+    <text x="720" y="104" font-weight="700">indexed</text><text x="720" y="125" font-size="14">Active knowledge</text>
+    <rect x="20" y="249" width="170" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="105" y="275" font-weight="700">rejected / deleted</text><text x="105" y="296" font-size="14">Reject or withdraw</text>
+    <rect x="430" y="249" width="170" height="62" rx="8" fill="#fff6ed" stroke="#e2c4a0"/>
+    <text x="515" y="275" font-weight="700">failed</text><text x="515" y="296" font-size="14">Three failed attempts</text>
+    <rect x="635" y="249" width="170" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="720" y="275" font-weight="700">inactive</text><text x="720" y="296" font-size="14">Stored, outside retrieval</text>
+  </g>
+  <g font-size="14" fill="#536174">
+    <text x="20" y="60">Review required</text><text x="225" y="60">New admin upload</text>
+    <text x="349" y="19">Automatic retry</text><text x="43" y="203">Review decision</text>
+    <text x="326" y="235">Admin retry</text><text x="528" y="203">Attempts exhausted</text>
+    <text x="662" y="193">Off</text><text x="752" y="193">On</text>
+  </g>
+</svg>
+
+    <figcaption>Main review and indexing states. The worker also returns a document to review when its predecessor needs fresh confirmation. Replacement and deletion are retirement operations.</figcaption>
+  </figure>
+  <h3>Who approves the document</h3>
+  <p>A regular user's upload enters <code>pending_review</code>. Admin uploads enter <code>queued</code> automatically when there is no matching indexed, inactive, queued, or processing version in that space. Otherwise, they enter review. Admins inspect the PDF and metadata, approve indexing, or reject the upload with a note. The uploader can withdraw their own pending proposal.</p>
+  <p>The five-slot pending limit is checked before conversion. Concurrent requests can observe the same count; upload slots do not use an atomic reservation. Approval, rejection, and withdrawal remove a document from the pending count.</p>
+  <h3>Replacement is consent to specific predecessors</h3>
+  <p>A version key is the normalized filename stem within one space: lower-case text with collapsed whitespace, independent of extension. <code>Policy.docx</code> and <code>Policy.pdf</code> therefore share a version identity. Review responses expose indexed/inactive predecessors in <code>would_replace</code>.</p>
+  <p class="code-label">Approval body for a displayed predecessor</p>
+  <pre><code>{
+  "replace_confirmed": true,
+  "replacement_ids": ["&lt;displayed-predecessor-id&gt;"]
+}</code></pre>
+  <p>A partial unique MongoDB index admits one queued/processing version per space and filename key. If another version occupies that reservation, approval returns <code>DOCUMENT_VERSION_IN_PROGRESS</code>. If current predecessors are missing from the confirmed IDs, it returns <code>REPLACE_CONFIRMATION_REQUIRED</code> with fresh replacement details. The interface refreshes the record and clears a stale confirmation.</p>
+  <p>The worker checks the confirmed predecessor set before model calls and before publication. Successful publication retires only those predecessors. A replacement becomes indexed before its predecessor retires, preserving a usable version when preparation fails.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/router.py">documents/router.py: upload(), approve(), reject()</a> · <a data-source="apps/api/src/knowledge_assistant/documents/conversion.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/conversion.py">documents/conversion.py: format and PDF validation</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/service.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/service.py">documents/service.py: confirmed_versions(), change_status()</a> · <a data-source="apps/api/src/knowledge_assistant/clients/mongo.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/clients/mongo.py">clients/mongo.py: one_indexing_version index</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">04 / Knowledge creation</p>
+    <h2 id="indexing">The indexing pipeline</h2>
+    <p class="lead">The worker builds page evidence, validates extracted knowledge, resolves identities, and publishes the document after the core stages complete.</p>
+  </header>
+  <h3>Claiming and tracking work</h3>
+  <p><code>claim()</code> atomically changes the oldest eligible queued record to <code>processing</code>, increments its attempt count, and records timestamps. The configured deployment runs one worker. It polls every three seconds when idle and records claim heartbeats every 30 seconds during indexing.</p>
+  <p><code>index_document()</code> removes graph data left by a prior attempt, loads the PDF, and runs named stages. <code>run_stage()</code> writes progress and records duration, returned tokens, cost, and errors, including when the stage raises. Three failed attempts produce <code>failed</code>; an admin retry resets the attempt allowance.</p>
+  <table>
+    <thead><tr><th>Stages</th><th>Transformation</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>ocr → summarize</td><td>Split the PDF in memory, transcribe pages to Markdown, sample page text for a description.</td><td>Page text and a document summary.</td></tr>
+      <tr><td>chunk → embed</td><td>Split inside each page using Markdown-aware separators; embed in batches of eight.</td><td>Page-bound chunks with section context and vectors.</td></tr>
+      <tr><td>extract → merge</td><td>Extract structured mentions/facts, validate them, resolve identities, embed graph evidence.</td><td>Entities, mentions, facts, and rejection statistics.</td></tr>
+      <tr><td>write</td><td>Persist chunks and facts under inactive labels; recompute supported entity metadata.</td><td>Stored evidence that is not yet public.</td></tr>
+      <tr><td>suggest → compare → conflicts</td><td>Generate bilingual questions; compare a predecessor when present; review candidate contradictions.</td><td>Optional document questions, changes, and conflicts.</td></tr>
+      <tr><td>finalize</td><td>Activate graph evidence, mark the document indexed, and retire confirmed predecessors.</td><td>Published knowledge and retained lifecycle history.</td></tr>
+    </tbody>
+  </table>
+  <h3>Pages remain the citation boundary</h3>
+  <p>Chunking uses a 3,000-character target and 400-character overlap. Each chunk belongs to one PDF page and retains its start/end page, section, filename, and document ID. A heading from a preceding page can supply section context. Chunk embedding titles combine filename and section.</p>
+  <h3>Extraction is followed by deterministic checks</h3>
+  <p>The model proposes entities and facts. Code checks source-backed entity names or surfaces, nonempty normalized quotes, known subject/object references, and the numeric tokens in values and conditions. Numeric signs and decimal/grouping separators are preserved. Rejected items are counted by reason.</p>
+  <p>Entities use the types role, department, process, policy, form, system, document, and concept. A fact links a subject to an object or literal value, with a predicate, condition, statement, and quote. Amounts, dates, durations, and ratios are values. The source document itself is not extracted as its own entity.</p>
+  <pre><code>extract(chunks)
+  → check() each proposed mention and fact
+  → group() mentions by identity
+  → embed_groups() and resolve() within the space
+  → attach resolved entity IDs and fact embeddings
+  → write_document(..., active=False)
+  → finalize publication</code></pre>
+  <h3>Identity and optional output</h3>
+  <p>An explicit single form/document code takes precedence as the identity key; otherwise, a canonical name is used. IDs are space-scoped. Shared keys merge directly. Other candidates use up to three nearby comparable names of the same type and a similarity threshold of 0.78; Jev then answers one yes-or-no question per pair, and a pair merges at a probability of 0.95 or more. A failed Jev call fails the stage, and the attempt is retried. Different codes/numbers and uncertain matches stay separate.</p>
+  <p>Suggested questions, version comparison, and conflict review use <code>run_optional_stage()</code>. A failure records the stage error and returned usage while core publication continues. Questions cite supporting fact IDs and contain English and Indonesian forms. Later startup backfill handles documents with missing questions.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/worker.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/worker.py">worker.py: claim(), heartbeat(), handle_failure()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/pipeline.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/pipeline.py">indexing/pipeline.py: index_document(), run_stage(), _finalize()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/indexing/knowledge.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/knowledge.py">indexing/knowledge.py: build_knowledge()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/extract.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/extract.py">indexing/extract.py: check()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/resolve.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/resolve.py">indexing/resolve.py: resolve()</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">05 / Answer execution</p>
+    <h2 id="chat">From a question to an answer</h2>
+    <p class="lead">The route admits one answer per room. The stream coordinator owns persistence, while LangGraph owns analysis, evidence selection, and generation.</p>
+  </header>
+  <h3>Admission and the answer lease</h3>
+  <p><code>send_message()</code> loads the caller's room, checks the chat rate and daily cost cap, and acquires a Redis ownership-token lock. The lease lasts 60 seconds and renews every 20 seconds. A concurrent answer receives <code>MESSAGE_IN_PROGRESS</code>. Lost ownership or a renewal failure stops the generation path.</p>
+  <p><code>answer_events()</code> recalls room memory, saves the user message, and applies the format/repetition guard. Empty or non-alphanumeric text, questions over 2,000 characters, and the third normalized repeat within ten minutes receive a canned response without inference. Accepted questions enter the graph, with a title task running alongside the answer when due.</p>
+  <figure>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 445" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+  <title id="chat-title">LangGraph routes and answer persistence</title>
+  <desc id="chat-description">Analysis, Jev's decisions with Luna's rewrite, routes an out-of-scope or unsafe question to refusal, a document discovery question to the catalog, and a knowledge question to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator saves either response before emitting done.</desc>
+  <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
+  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#chat-arrow)">
+    <path d="M340 88L130 148"/><path d="M420 88V148"/><path d="M500 88L710 148"/>
+    <path d="M420 210V237H580V267"/><path d="M710 210V237H580V267"/>
+    <path d="M130 210V398H300"/><path d="M580 329L463 367"/>
+  </g>
+  <g text-anchor="middle" font-size="17">
+    <rect x="300" y="23" width="240" height="65" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="420" y="51" font-weight="700">analyze</text><text x="420" y="74" font-size="14">Jev decisions + Luna rewrite</text>
+    <rect x="20" y="148" width="220" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="130" y="176" font-weight="700">refuse</text><text x="130" y="198" font-size="14">Fixed or guard response</text>
+    <rect x="310" y="148" width="220" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="420" y="176" font-weight="700">catalog</text><text x="420" y="198" font-size="14">Document cards + first pages</text>
+    <rect x="600" y="148" width="220" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="710" y="176" font-weight="700">retrieve</text><text x="710" y="198" font-size="14">Rank and fuse evidence passages</text>
+    <rect x="460" y="267" width="240" height="62" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="580" y="295" font-weight="700">generate</text><text x="580" y="317" font-size="14">Stream text + source markers</text>
+    <rect x="300" y="367" width="240" height="62" rx="8" fill="#edf7f3" stroke="#aacdbd"/>
+    <text x="420" y="395" font-weight="700">Persist, then emit done</text><text x="420" y="417" font-size="14">Answer, citations, usage, status</text>
+  </g>
+  <g font-size="14" fill="#536174"><text x="45" y="116">Out of scope or unsafe</text><text x="432" y="125">Document discovery</text><text x="634" y="116">Document knowledge</text></g>
+</svg>
+
+    <figcaption>LangGraph selects refuse, catalog, or retrieve after analysis. The API's stream coordinator surrounds these nodes with guard checks, lock renewal, persistence, and terminal events.</figcaption>
+  </figure>
+  <h3>Analyze intent before choosing evidence</h3>
+  <p><code>analyze_question()</code> first asks Jev, TypeSafe's System One model, five typed questions in one call: whether the message is in scope, its language, its intent, the reasoning effort it needs, and whether it tries to override the assistant's instructions or obtain internal instructions or credentials. Jev receives the selected spaces, document names, room summary, and recent messages as data. Code applies thresholds to the returned probabilities: scope accepts at 0.90 and refuses at 0.10, the guard refuses at 0.95 and passes at 0.10, language and intent need a confidence of 0.80, and effort 0.50.</p>
+  <p>Accepted decisions leave <code>gpt-6-luna</code> only the standalone question and keywords, and a confident refusal needs no further call. An uncertain or invalid answer, a timeout, or a provider error falls back to Luna's full structured analysis, which decides all five itself; an exhausted budget stops the answer. The rewrite resolves references such as a grade, date, or “this document” from the user's conversation.</p>
+  <p><code>route()</code> sends an out-of-scope or unsafe question to a fixed English/Indonesian refusal; the guard's refusal is saved as guarded and left out of knowledge-gap insights. Document-discovery questions use <code>catalog_sources()</code>: descriptions, formats, page counts, and first-page citations. Knowledge questions use hybrid retrieval. Both evidence routes feed <code>generate()</code>.</p>
+  <table>
+    <thead><tr><th>Effort</th><th>Routing meaning</th></tr></thead>
+    <tbody>
+      <tr><td>low</td><td>One fact or definition; also the catalog default.</td></tr>
+      <tr><td>medium</td><td>One rule applied to a case, a calculation, or a comparison.</td></tr>
+      <tr><td>high</td><td>Dependent reasoning across rules, conditions, or documents.</td></tr>
+    </tbody>
+  </table>
+  <p>A supplied <code>reasoning_effort</code> overrides the generated answer's default. The selected effort appears in the writing event, persisted message, and trace. An in-scope question without supporting information can produce a completed no-information answer without citations; coverage is assessed separately.</p>
+  <h3>Stream, then persist the result</h3>
+  <p><code>AnswerRun.graph_events()</code> forwards graph status events and text from the generation node. After generation, citations are built from valid numbered markers. <code>save()</code> records the assistant text, status, source references, effort, language, latency, returned usage, and next questions. Automatic title writes condition on the room's starting title/source, preserving a concurrent manual rename.</p>
+  <p class="code-label">Representative event sequence; identifiers and text are illustrative</p>
+  <pre><code>event: status
+data: {"step":"writing","effort":"low"}
+
+event: token
+data: {"text":"Submit the claim within 14 calendar days [1]."}
+
+event: citations
+data: {"citations":[{"n":1,"document_id":"…","filename":"Policy.pdf","page_start":3,"page_end":3,"snippet":"…","document_status":"indexed"}]}
+
+event: done
+data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></pre>
+  <h3>Memory and background work</h3>
+  <p>Analysis receives at most ten recent messages after the memory cursor; assistant excerpts omit markers and are limited to 800 characters. After five unsummarized turns, a background fold summarizes all but the last two into at most 120 words. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed answers also schedule coverage classification.</p>
+  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Background memory and coverage costs accrue to the room.</p>
+  <h3>Suggestions, feedback, and insights</h3>
+  <p>Completed answers select up to three next questions from the cited documents' stored bilingual questions, without another model call. Selection follows the answer language, prioritizes related entities and citation order, and excludes questions already asked in either language.</p>
+  <p>Feedback belongs to the owner of the assistant message and can be removed. A thumbs-down can include a reason and comment. Admins see anonymous rated-down answers. Coverage gaps are grouped by question with frequency and missing information. Conflict insights show active-document statements that review judged contradictory; admins can dismiss or reopen them.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/chatrooms/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chatrooms/router.py">chatrooms/router.py: send_message()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/stream.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/stream.py">chat/stream.py: AnswerRun, answer_events()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/chat/graph.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/graph.py">chat/graph.py: analyze(), route(), generate()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/memory.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/memory.py">chat/memory.py: recall(), fold()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/spaces/questions.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/spaces/questions.py">spaces/questions.py: stored question selection</a> · <a data-source="apps/api/src/knowledge_assistant/insights/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/insights/router.py">insights/router.py: gaps, ratings, and conflicts</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">06 / Evidence reads</p>
+    <h2 id="evidence">Retrieval, citations, and graph views</h2>
+    <p class="lead">Chat and graph exploration read the same page-linked knowledge through different projections and ranking rules.</p>
+  </header>
+  <figure>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 355" role="img" aria-labelledby="evidence-title evidence-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+  <title id="evidence-title">Page evidence and graph relationships</title>
+  <desc id="evidence-description">A chunk is part of a document, mentions entities and states facts. A fact connects a subject entity to an object entity or a literal value, and retains its source quote. The chunk's page bounds connect graph evidence to the stored PDF.</desc>
+  <defs><marker id="evidence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
+  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#evidence-arrow)">
+    <path d="M315 113H210"/><path d="M525 113H630"/><path d="M420 161V281H630"/><path d="M735 161V233"/>
+  </g>
+  <g text-anchor="middle" font-size="18">
+    <rect x="20" y="65" width="190" height="96" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="115" y="96" font-weight="700">Document</text><text x="115" y="122" font-size="14">id, space, filename</text><text x="115" y="143" font-size="14">PDF in RustFS</text>
+    <rect x="315" y="65" width="210" height="96" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="420" y="96" font-weight="700">Chunk</text><text x="420" y="122" font-size="14">text, section, page bounds</text><text x="420" y="143" font-size="14">embedding</text>
+    <rect x="630" y="65" width="190" height="96" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="725" y="96" font-weight="700">Fact</text><text x="725" y="122" font-size="14">predicate, value, condition</text><text x="725" y="143" font-size="14">statement, quote, embedding</text>
+    <rect x="630" y="233" width="190" height="96" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="725" y="264" font-weight="700">Entity</text><text x="725" y="290" font-size="14">space-scoped identity</text><text x="725" y="311" font-size="14">name, type, aliases</text>
+  </g>
+  <g font-size="14" fill="#536174"><text x="230" y="102">PART_OF</text><text x="550" y="102">STATES</text><text x="446" y="269">MENTIONS</text><text x="724" y="201" text-anchor="end">SUBJECT / OBJECT</text></g>
+</svg>
+
+    <figcaption>Neo4j stores the evidence relationships. A fact's quote and its chunk's page bounds connect a graph statement to the PDF used for transcription and viewing. Object entities are optional when the fact has a literal value.</figcaption>
+  </figure>
+  <h3>Rank and fuse evidence</h3>
+  <p><code>rankings()</code> embeds the standalone question, then queries several evidence views in the enabled spaces. A keyword vector adds entity-based coverage when analysis supplies keywords. <code>search()</code> filters candidates to MongoDB indexed records, then deduplicates and fuses their ranks using reciprocal rank fusion with <code>k=60</code>.</p>
+  <table>
+    <thead><tr><th>Ranking</th><th>Candidate path</th></tr></thead>
+    <tbody>
+      <tr><td>Chunk vectors</td><td>Nearest page passages to the question; top 20 candidates.</td></tr>
+      <tr><td>Full-text</td><td>Lucene-escaped question; 100 initial hits and up to 20 matching chunks.</td></tr>
+      <tr><td>Fact vectors</td><td>Top 20 fact matches mapped back to the chunks that state them.</td></tr>
+      <tr><td>Entity graph</td><td>Up to 10 keyword-related entities; chunks ranked by distinct matched entities, up to 20.</td></tr>
+    </tbody>
+  </table>
+  <p>The fused result supplies at most 12 numbered sources to generation. A room limited to selected documents uses exact chunk/fact cosine rankings within those documents, a wider 500-hit full-text search, and scoped graph evidence. The catalog follows the same selected-document boundary.</p>
+  <h3>Turn markers into page access</h3>
+  <p>Generation writes numbered source markers. Citation handling removes nonexistent markers and records sources in first-use order, including document ID, filename, page bounds, and a passage snippet. Marker validation checks source references; semantic answer correctness is measured by evaluation.</p>
+  <p>The browser requests <code>GET /documents/{id}/file-link?page=N</code>. The API checks visibility and returns a relative URL carrying a five-minute, file-purpose JWT and page fragment. The file route checks document serving state and returns PDF bytes. Desktop uses the PDF dialog; touch devices can use their native viewer. Inactive PDFs remain viewable. Retired documents keep their message citations and lifecycle records, while PDF access returns 410.</p>
+  <h3>Project evidence into an explorable graph</h3>
+  <p><code>published_ids()</code> obtains the active MongoDB document set. Graph routes constrain facts, mentions, names, counts, and paths to that evidence. Public entity names, aliases, and types are derived from eligible mentions. A document filter narrows the map, entity facts, questions, and connection paths together.</p>
+  <p>The map defaults to 80 entities, with up to 40 neighbours per expansion step. Document hubs link the entities they mention. A filtered graph returns related active documents separately through <code>related_documents</code>, keeping the filtered node/fact evidence restricted to the selected document. Connections return up to five shortest paths of at most six facts.</p>
+  <p>Roles projects approvals and responsibilities; Rules projects deadlines, limits, and requirements. Overview icons use a configured node-size threshold of 7, so small nodes are circles and focused nodes use larger pictograms. Below 1024 pixels the graph opens on Rules and separates Map/Details; labels fit the available canvas.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/retrieval/search.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/retrieval/search.py">retrieval/search.py: rankings(), search(), fuse()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/citations.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/citations.py">chat/citations.py: marker and citation handling</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/spaces/evidence.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/spaces/evidence.py">spaces/evidence.py: published_ids(), entity_metadata()</a> · <a data-source="apps/web/src/components/graph/graph-page.tsx" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/components/graph/graph-page.tsx">graph/graph-page.tsx: view and URL state</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">07 / Model services</p>
+    <h2 id="models">Gateway, embeddings, and accounting</h2>
+    <p class="lead">Application code requests task aliases. LiteLLM maps each alias to a provider model with its effort, enforces each service key's budget, and logs every call's spend.</p>
+  </header>
+  <h3>One task interface for application calls</h3>
+  <p><code>chat_model(alias)</code> builds a LangChain OpenAI-compatible client for LiteLLM's base URL. It sends the alias as the model name and authenticates with the process's virtual key; the API and the worker each have their own. The OpenAI and TypeSafe keys are held by LiteLLM.</p>
+  <table>
+    <thead><tr><th>Task aliases</th><th>Provider model</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td>chat</td><td><code>gpt-6.1-terra</code></td><td>Cited answers with per-question effort.</td></tr>
+      <tr><td>extract, suggest</td><td><code>gpt-6.1-terra</code></td><td>Structured knowledge and bilingual questions.</td></tr>
+      <tr><td>decide, merge</td><td><code>jev-1.14.0</code></td><td>Request decisions and entity identity, as probabilities.</td></tr>
+      <tr><td>analyze, ocr, title</td><td><code>gpt-6-luna</code></td><td>Question preparation and fallback analysis, page transcription, titles.</td></tr>
+      <tr><td>review, coverage, summarize</td><td><code>gpt-6-luna</code></td><td>Meaningful changes, contradictions, answer coverage, descriptions, memory.</td></tr>
+      <tr><td>judge</td><td><code>gpt-6.1-terra</code></td><td>Evaluation with high effort and Flex tier.</td></tr>
+    </tbody>
+  </table>
+  <p>Each alias carries its reasoning effort and timeout in the LiteLLM configuration: 120 seconds normally, 600 seconds for extraction, and 900 seconds for judging. LiteLLM retries rate limits and server errors up to three times, so the client sends each call once. Budget/credit exhaustion is terminal, and a partially emitted answer is not restarted. Failed groups cancel and await unfinished sibling calls.</p>
+  <h3>System One decisions through a pass-through route</h3>
+  <p>Jev answers typed questions: a probability, or a choice with its distribution and confidence. <code>decide()</code> posts the questions to LiteLLM's <code>/typesafe/v1/systemone</code> route with the process's virtual key, so that key's budget covers Jev too. The route forwards the body unchanged, so the request names the model. A call times out after 10 seconds and is retried once for transient failures. Responses are validated against the questions, and usage returned with an invalid response still counts.</p>
+  <h3>Key budgets and traces</h3>
+  <p><code>litellm-init</code> creates the <code>api</code>, <code>worker</code>, and <code>evaluation</code> virtual keys, each with a USD 10 daily budget. The LiteLLM configuration carries Terra's and Jev's prices, which its own price list lacks, so the budgets and the spend log in Postgres count every call; Superset charts that log per alias.</p>
+  <p>LangChain/LangGraph calls are grouped under application root spans such as <code>chat_answer</code> and <code>index_document</code>, and Jev decisions add spans with their questions, distributions, and usage. Traces and evaluation runs go to MLflow while the observability profile runs, with artifacts in RustFS. Prometheus counts calls, tokens, cost, and errors per alias or System One task.</p>
+  <h3>Embedding is a local CPU operation</h3>
+  <p>The embedding service loads the text encoder of <code>google/embeddinggemma-2</code> in float32 on CPU. It returns 768-dimensional, L2-normalized vectors. Queries use the search-query prefix; document inputs use a title/text format. The service validates batch and title lengths and encodes with batch size eight.</p>
+  <p>A dedicated single-thread executor serializes model work. Cancelling an HTTP caller does not allow a second encode to overlap the CPU work still running. Weights remain cached in the <code>models</code> volume. The same vectors support chunk, entity, and fact similarity searches.</p>
+  <h3>Application cost and gateway spend have different scopes</h3>
+  <p>Application estimates use returned tokens, cache usage, and model coefficients. Assistant-message costs enforce the user's daily chat cap at midnight Asia/Jakarta, including messages in deleted rooms. Background memory/coverage increments room totals; indexing increments document/stage totals. Users see their own usage and upload costs; admins can view all account/document costs.</p>
+  <p><code>LLM_MODE=mock</code> supplies deterministic responses, Jev's decisions included, through a local transport for flow tests. Live mode routes inference through LiteLLM. The readiness endpoint checks that LiteLLM serves every alias without making a model request.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/clients/llm.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/clients/llm.py">clients/llm.py: chat_model(), gather_calls()</a> · <a data-source="apps/api/src/knowledge_assistant/clients/decisions.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/clients/decisions.py">clients/decisions.py: decide()</a> · <a data-source="infra/litellm/config.yaml" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/infra/litellm/config.yaml">infra/litellm/config.yaml: aliases and prices</a></p>
+    <p><a data-source="apps/embedding/main.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/embedding/main.py">embedding/main.py: embed()</a> · <a data-source="apps/api/src/knowledge_assistant/usage/totals.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/usage/totals.py">usage/totals.py: user accounting</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">08 / Failure boundaries</p>
+    <h2 id="consistency">Publication and recoverable state</h2>
+    <p class="lead">MongoDB and Neo4j have separate transactions. The application combines eligibility checks, ordered writes, revision guards, and retained maintenance work.</p>
+  </header>
+  <h3>Publication is an ordered operation</h3>
+  <p>Indexing writes chunks and facts under <code>InactiveChunk</code>/<code>InactiveFact</code> labels. Finalization makes the graph evidence searchable, changes MongoDB from processing to indexed, and then retires confirmed predecessors. Public reads require MongoDB indexed eligibility as well as active evidence, so graph data from an unpublished or retired record cannot independently qualify.</p>
+  <p>If the process stops after publication but before predecessor retirement, maintenance identifies the confirmed older versions and completes retirement. An unconfirmed predecessor is retained. Core indexing retries remove their own partial graph data before rebuilding it.</p>
+  <h3>Activation and deactivation use revisions</h3>
+  <pre><code>MongoDB:
+  save target status
+  increment search_revision
+  set search_sync_pending
+
+Neo4j transaction:
+  lock the document
+  ignore older revisions
+  switch chunk and fact labels together
+
+MongoDB:
+  clear pending only if status/revision still match</code></pre>
+  <p>Deactivation removes MongoDB eligibility immediately. If graph synchronization fails, the API returns HTTP 503 <code>SEARCH_SYNC_PENDING</code> while retaining the requested state. The interface refreshes the record and shows the error. Maintenance retries the latest revision; an older request cannot overwrite a newer graph state.</p>
+  <h3>Retirement separates history from evidence removal</h3>
+  <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data and the PDF. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Unsupported entities are removed.</p>
+  <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it frees an active-room slot while retaining messages and usage.</p>
+  <table>
+    <thead><tr><th>Failure boundary</th><th>Persisted state and recovery</th></tr></thead>
+    <tbody>
+      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain.</td></tr>
+      <tr><td>Predecessor changed</td><td>Worker returns the proposal to review before unconfirmed replacement.</td></tr>
+      <tr><td>Graph state update fails</td><td>Desired MongoDB status/revision stay saved; maintenance retries synchronization.</td></tr>
+      <tr><td>Cleanup or metadata repair fails</td><td>Pending work and affected entity IDs remain available for retry.</td></tr>
+      <tr><td>Answer lock fails or client disconnects</td><td>Generation stops; finalization attempts to preserve a failed/partial answer and release its own lease.</td></tr>
+      <tr><td>Optional indexing output fails</td><td>Core publication continues with an error recorded on the optional stage.</td></tr>
+    </tbody>
+  </table>
+  <h3>Rebuild prepares before switching</h3>
+  <p>The rebuild command requires an empty indexing queue at startup. It reads stored chunks, extracts and resolves replacement knowledge, and switches facts/mentions in one document-locked Neo4j transaction. Preparation failure leaves working knowledge intact; a failed transaction rolls back. The current graph active state is retained, including for inactive documents.</p>
+  <p>Rebuild proceeds in document order. Earlier committed replacements remain if a later document fails. Questions and open conflicts are regenerated, dismissed conflicts are retained, and returned preparation usage is recorded. Long indexing jobs can delay the between-job maintenance cycle.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/service.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/service.py">documents/service.py: sync_search_state(), retire(), clean_up()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/graph_store.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/graph_store.py">graph_store.py: set_searchable(), replace_knowledge(), repair_entities()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/worker.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/worker.py">worker.py: maintain(), retire_superseded()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/rebuild.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/rebuild.py">indexing/rebuild.py: rebuild_document()</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">09 / Local operation</p>
+    <h2 id="operation">Start, observe, and maintain</h2>
+    <p class="lead">Docker Compose defines the application runtime. Configuration and named volumes carry credentials and persistent state across container recreation.</p>
+  </header>
+  <h3>Start the stack</h3>
+  <pre><code>python scripts/configure_env.py
+# Set OPENAI_API_KEY and TYPESAFE_API_KEY in the generated .env.
+docker compose up -d --build
+docker compose --profile observability --profile analytics up -d
+docker compose ps</code></pre>
+  <p>The configuration script fills missing settings and generates local secrets while preserving existing values. Compose starts dependencies through health checks. The API initializes schema/bucket/admin state; <code>litellm-init</code> creates the virtual keys, and the worker starts once it has. The embedding service loads its cached model or downloads weights on first use.</p>
+  <p>Open the application at <code>http://localhost:3000</code>. Sign in with the configured first-admin credentials. The application and management ports bind to loopback. Redis, Gotenberg, embedding inference, and RustFS S3 traffic use the internal Compose network. The production web container starts the Next.js standalone server with its traced dependencies.</p>
+  <table>
+    <thead><tr><th>Persistent volume</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td>mongodb-data</td><td>Application accounts, records, messages, queue, and lifecycle history.</td></tr>
+      <tr><td>neo4j-data</td><td>Graph entities/evidence and search indexes.</td></tr>
+      <tr><td>rustfs-data</td><td>PDF objects and MLflow artifacts.</td></tr>
+      <tr><td>postgres-data</td><td>LiteLLM keys and spend log; MLflow and Superset metadata.</td></tr>
+      <tr><td>prometheus-data, grafana-data</td><td>Metrics for 15 days; Grafana state.</td></tr>
+      <tr><td>models</td><td>Embedding model weights.</td></tr>
+    </tbody>
+  </table>
+  <p>The project namespace is <code>knowledge-assistant</code>, for containers, volumes and images. <code>docker compose down</code> retains named volumes. Credentials must remain consistent with persisted data. A different project namespace selects different default volume names.</p>
+  <h3>Observe the right boundary</h3>
+  <p><code>GET /api/v1/health</code> reports API liveness. <code>/health/ready</code> checks MongoDB, Neo4j, Redis, storage, Gotenberg, embedding, and the LiteLLM aliases without inference. The worker has a separate processing heartbeat. JSON application logs carry request IDs; MLflow holds model traces and evaluation artifacts. Prometheus scrapes the API, worker, embedding service, and cAdvisor; Grafana shows the dashboard and alerts, and Superset the usage and cost.</p>
+  <p>For a document issue, inspect status, attempts, latest-stage error, progress, and retained maintenance markers. For an answer issue, inspect request ID, saved answer status, effort, citations, usage, and its internal trace. An exhausted key budget or provider credit is surfaced as <code>LLM_BUDGET_EXCEEDED</code>.</p>
+  <h3>Maintenance commands</h3>
+  <pre><code>docker compose logs api worker litellm
+docker compose exec worker python -m knowledge_assistant.indexing.rebuild --space finance
+docker compose exec worker python -m knowledge_assistant.indexing.conflicts --space finance</code></pre>
+  <p>Rebuild and conflict review can consume provider credits. Development source mounts and API reload are available through <code>compose.dev.yaml</code>; worker code is loaded when its process starts.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="scripts/configure_env.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/scripts/configure_env.py">scripts/configure_env.py: local settings</a> · <a data-source="apps/api/src/knowledge_assistant/health.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/health.py">health.py: readiness checks</a> · <a data-source="apps/api/src/knowledge_assistant/tracing.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/tracing.py">tracing.py: application spans</a></p>
+  </div>
+</section>
+
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">10 / Engineering map</p>
+    <h2 id="code-and-tests">Navigate and verify the code</h2>
+    <p class="lead">Follow a user action through its frontend component, route handler, domain service, and storage/model client. Tests exercise the same boundaries with controlled failure cases.</p>
+  </header>
+  <h3>Module responsibilities</h3>
+  <p>Frontend component paths below are relative to <code>apps/web/src</code>. Python domain paths are relative to <code>apps/api/src/knowledge_assistant</code>; infrastructure and evaluation paths are relative to the repository root.</p>
+  <table>
+    <thead><tr><th>Area</th><th>Start here</th><th>Follow into</th></tr></thead>
+    <tbody>
+      <tr><td>Browser/session</td><td><code>apps/web/src/lib/</code></td><td>Auth context, API refresh, SSE decoding, typed DTOs.</td></tr>
+      <tr><td>Chat UI</td><td><code>components/chat/</code></td><td>Room scope, event handling, Markdown, citations, feedback.</td></tr>
+      <tr><td>Documents UI</td><td><code>components/documents/</code></td><td>Upload progress, review confirmation, state controls, history.</td></tr>
+      <tr><td>Graph UI</td><td><code>components/graph/</code></td><td>URL state, map layouts, Rules/Roles, entity evidence and paths.</td></tr>
+      <tr><td>API domains</td><td><code>auth/</code>, <code>chatrooms/</code>, <code>documents/</code></td><td>Route models, authorization, transitions, API representations.</td></tr>
+      <tr><td>Answer engine</td><td><code>chat/</code>, <code>retrieval/</code></td><td>Analysis/routing, ranking fusion, streaming, memory, markers.</td></tr>
+      <tr><td>Knowledge engine</td><td><code>worker.py</code>, <code>indexing/</code></td><td>Queue claims, stage orchestration, identity, graph publication.</td></tr>
+      <tr><td>Integrations</td><td><code>clients/</code>, <code>infra/litellm/</code></td><td>Model aliases and prices, System One decisions, storage, conversion, vectors, key budgets.</td></tr>
+    </tbody>
+  </table>
+  <h3>Tests by dependency boundary</h3>
+  <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests start a local web server with intercepted API responses.</p>
+  <pre><code># apps/api
+uv run ruff check
+uv run ruff format --check
+uv run pytest
+
+# apps/web
+npm run lint
+npx tsc --noEmit
+npm test
+npm run build</code></pre>
+  <p>Native document-state checks create a unique MongoDB database and graph namespace, use fixture vectors, and clean that namespace. The encoder check substitutes model work and verifies serialization after cancellation. LiteLLM client tests replace the transport and check the aliases, the virtual key, and that retries stay with LiteLLM.</p>
+  <h3>Evaluate answers and graph quality</h3>
+  <p>Seven fictional English documents cover PDF, DOCX, PPTX, and XLSX. Source text and golden references are maintained with the corpus generator. The answer runner submits questions through the API and measures page/document evidence, status, correctness, language, effort, latency, and cost. Graph evaluation measures supported facts, identities, document links, and structure against the independent source text.</p>
+  <h3>Deployment constraints that affect code changes</h3>
+  <ul>
+    <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>
+    <li>Worker claims have heartbeats but no ownership tokens. Multiple workers and stalled claims require a stronger ownership boundary. Heartbeats report liveness separately from stage progress.</li>
+    <li>Pending-upload counts are checked before conversion. The document selector filters the first 100 active documents returned by the API.</li>
+    <li>MongoDB and Neo4j changes rely on eligibility filters and retryable maintenance. Their updates are not one distributed transaction.</li>
+  </ul>
+  <div class="callout"><p><strong>Documentation ownership:</strong> the architecture Markdown holds detailed settings and contracts. This guide follows execution paths. Chapter sources, SVG diagrams, and shared styles assemble into the portable HTML with one standard-library Python command.</p></div>
+  <div class="sources">
+    <p><strong>Supporting source and contracts</strong></p>
+    <p><a data-source="apps/api/tests/conftest.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/tests/conftest.py">API test settings</a> · <a data-source="apps/web/tests/knowledge.spec.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/tests/knowledge.spec.ts">Browser regressions</a> · <a data-source="evaluation/run.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/run.py">Answer evaluation</a> · <a data-source="evaluation/kg_eval.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/kg_eval.py">Graph evaluation</a></p>
+    <p><a data-source="postman/knowledge-assistant.postman_collection.json" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/postman/knowledge-assistant.postman_collection.json">Postman API collection</a> · <a href="../architecture.md">Architecture reference</a></p>
+  </div>
+</section>
+
+      <footer class="footer">Knowledge Assistant · System design and execution flows</footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -18,13 +18,12 @@ let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 let sessionEnded: (() => void) | null = null;
 
-/** Called when the session can't go on, such as a spent refresh cookie or a disabled account, so the
- * app signs out. */
+/** Register the sign-out handler for expired, revoked, or disabled sessions. */
 export function onSessionEnded(handler: (() => void) | null) {
   sessionEnded = handler;
 }
 
-/** Tabs refresh one at a time, so each sends the cookie the previous refresh set. */
+/** Use Web Locks to serialize refresh-cookie rotation across tabs when supported. */
 async function oneTabAtATime<T>(work: () => Promise<T>): Promise<T> {
   if (typeof navigator === "undefined" || !navigator.locks) return work();
   return await navigator.locks.request("knowledge-refresh", work);

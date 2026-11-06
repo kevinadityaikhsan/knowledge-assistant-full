@@ -17,7 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { api, post, remove } from "@/lib/api";
+import { ApiError, api, post, remove } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import {
   SPACE_NAMES,
@@ -74,7 +74,10 @@ function useDocumentAction(document: KnowledgeDocument, onDone?: () => void) {
       await invalidateDocuments(queryClient);
       onDone?.();
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      toast.error(error.message);
+      if (error instanceof ApiError && error.status === 409) void invalidateDocuments(queryClient);
+    },
   });
 }
 
@@ -109,7 +112,9 @@ function ReviewActions({ document }: { document: KnowledgeDocument }) {
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="destructive" onClick={() => setRejecting(true)}><X /> Reject…</Button>
         <Button disabled={run.isPending || (replaces && !confirmReplace)}
-          onClick={() => run.mutate(() => post(`/documents/${document.id}/approve`, { replace_confirmed: confirmReplace }), {
+          onClick={() => run.mutate(() => post(`/documents/${document.id}/approve`, {
+            replace_confirmed: confirmReplace, replacement_ids: document.would_replace.map((version) => version.id),
+          }), {
             onSuccess: () => toast.success(`${document.filename} is approved and queued for indexing.`),
           })}>
           <Check /> Approve
@@ -205,7 +210,8 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
             </>
           )}
         </div>
-        {admin && document.status === "pending_review" && <ReviewActions key={document.id} document={document} />}
+        {admin && document.status === "pending_review" && <ReviewActions
+          key={`${document.id}:${document.would_replace.map((version) => version.id).join(",")}`} document={document} />}
         {admin && (document.status === "indexed" || document.status === "inactive") && (
           <div className="rounded-lg border px-3 py-1.5"><ActiveSwitch document={document} withLabel /></div>
         )}

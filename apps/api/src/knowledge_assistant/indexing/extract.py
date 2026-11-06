@@ -72,7 +72,7 @@ Predicate = Literal[
     "defined_as",
     "related_to",
 ]
-# A dense table takes the extraction model minutes to turn into facts.
+# Dense tables need a longer extraction timeout than interactive chat.
 EXTRACT_TIMEOUT = 600
 VALUE_PREDICATES = {"has_limit", "has_deadline", "has_value"}
 ACTOR_PREDICATES = {"approves", "responsible_for"}
@@ -119,7 +119,7 @@ SYMBOLS = str.maketrans(
 # Table pipes and Markdown emphasis, which the transcribed pages carry and quotes may leave out.
 MARKUP = re.compile(r"[|*#`_>]")
 CODE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d[A-Za-z0-9]*\b")
-NUMBER = re.compile(r"\d[\d.,]*")
+NUMBER = re.compile(r"[+-]?\d[\d.,]*")
 ARTICLES = {"the", "a", "an"}
 
 
@@ -152,8 +152,9 @@ def entity_id(space_id: str, key: str) -> str:
     return "ent_" + hashlib.sha1(f"{space_id}:{key}".encode()).hexdigest()[:16]
 
 
-def digits(text: str) -> set[str]:
-    return {re.sub(r"\D", "", number) for number in NUMBER.findall(text)}
+def numeric_tokens(text: str) -> set[str]:
+    """Keep decimal and grouping separators; extracted numbers must use the source's format."""
+    return {number.rstrip(".,") for number in NUMBER.findall(squash(text))}
 
 
 def pick_name(names: list[str]) -> str:
@@ -198,7 +199,8 @@ def _mentions(
         if canonical(item.name) == own:
             rejected["this_document"] += 1
             continue
-        if squash(item.surface) not in text and squash(item.name) not in text:
+        surface, name = squash(item.surface), squash(item.name)
+        if not key or not any(candidate and candidate in text for candidate in (surface, name)):
             rejected["entity_not_in_text"] += 1
             continue
         mention = mentions.setdefault(
@@ -207,7 +209,9 @@ def _mentions(
                 "key": key,
                 "chunk_id": chunk["id"],
                 "name": item.name.strip(),
-                "surface": item.surface.strip(),
+                "surface": item.surface.strip()
+                if surface and surface in text
+                else item.name.strip(),
                 "type": item.type,
                 "description": item.description.strip(),
                 "aliases": [],
@@ -239,12 +243,12 @@ def _fact(
         return "no_object_or_value"
     if predicate in ACTOR_PREDICATES and mentions[subject]["type"] not in ACTORS:
         predicate = "related_to"
-    if squash(item.quote) not in text:
+    if not squash(item.quote) or squash(item.quote) not in text:
         return "quote_not_in_text"
     # A value comes from the quoted text; a condition may come from a table or section header.
-    if not digits(value or "") <= digits(item.quote):
+    if not numeric_tokens(value or "") <= numeric_tokens(item.quote):
         return "number_not_in_quote"
-    if not digits(condition or "") <= digits(text):
+    if not numeric_tokens(condition or "") <= numeric_tokens(text):
         return "number_not_in_text"
     return {
         "chunk_id": chunk_id,

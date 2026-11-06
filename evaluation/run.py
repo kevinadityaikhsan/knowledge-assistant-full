@@ -18,6 +18,7 @@ import json
 import os
 import secrets
 import statistics
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -278,6 +279,7 @@ def grouped_metrics(experiment_id: str, run_id: str) -> dict[str, float]:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--effort", choices=EFFORTS, help="answer every question at this effort")
     parser.add_argument(
@@ -298,7 +300,14 @@ def main() -> None:
     client = evaluation_user(admin, mode)
     records = dataset()
     with mlflow.start_run(run_name=time.strftime(f"golden-{mode}-%Y%m%d-%H%M")) as run:
-        mlflow.log_params({"cases": len(records), "answer_effort": mode})
+        mlflow.log_params(
+            {
+                "cases": len(records),
+                "answer_effort": mode,
+                "judge_effort": "high",
+                "judge_tier": "flex",
+            }
+        )
         result = mlflow.genai.evaluate(
             data=records,
             predict_fn=answering(client, args.effort),

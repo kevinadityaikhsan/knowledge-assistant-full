@@ -1,0 +1,34 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">01 / System map</p>
+    <h2 id="system">Runtime and ownership</h2>
+    <p class="lead">The application separates browser interaction, request handling, document processing, and evidence storage.</p>
+  </header>
+  <p>Knowledge Assistant answers questions from shared Finance, HR, and Marketing documents. Each answer can carry page citations, and the same evidence supplies a graph of entities, responsibilities, requirements, limits, and deadlines. English and Indonesian questions use the corresponding answer language.</p>
+  <figure>
+    {{diagram:runtime}}
+    <figcaption>The browser uses one origin. MongoDB coordinates indexing through document records; shared service clients supply graph evidence, vectors, objects, and inference. Redis holds rate counters, repetition guards, and answer locks.</figcaption>
+  </figure>
+  <h3>Three application processes</h3>
+  <p><strong>Next.js</strong> renders the interface and forwards <code>/api/:path*</code> to FastAPI. The browser uses the same origin for JSON requests, streamed answers, uploads, and signed PDF links. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
+  <table>
+    <thead><tr><th>Store or service</th><th>Owned data or work</th></tr></thead>
+    <tbody>
+      <tr><td>MongoDB</td><td>Accounts, sessions, rooms, messages, document lifecycle, queue, usage, conflicts.</td></tr>
+      <tr><td>Neo4j</td><td>Documents, page-bound chunks, entity mentions, facts, full-text indexes, vector indexes.</td></tr>
+      <tr><td>RustFS</td><td>PDF objects and MLflow artifacts through the S3 API.</td></tr>
+      <tr><td>Redis</td><td>Fixed-window limits, repeat detection, answer leases.</td></tr>
+      <tr><td>Gotenberg / embedding</td><td>Upload conversion to PDF / normalized text vectors on CPU.</td></tr>
+      <tr><td>LiteLLM</td><td>Task aliases for OpenAI models, a pass-through route to TypeSafe, virtual keys with daily budgets, and a spend log in Postgres.</td></tr>
+      <tr><td>MLflow, Prometheus, Grafana</td><td>Traces and evaluation runs; metrics, dashboard and alerts (observability profile).</td></tr>
+      <tr><td>Superset, Trino</td><td>Usage and cost dashboards over MongoDB and LiteLLM's spend log (analytics profile).</td></tr>
+    </tbody>
+  </table>
+  <h3>Where a request enters the code</h3>
+  <p><code>create_app()</code> mounts route families under <code>/api/v1</code>, installs error handling and request-ID middleware, and attaches startup initialization. Its lifespan creates indexes and graph schema, ensures the storage bucket, seeds the configured first admin, and initializes tracing. Service readiness checks are separate from model inference.</p>
+  <div class="callout"><p><strong>Data boundaries:</strong> MongoDB determines document eligibility and ownership. Neo4j provides searchable evidence. RustFS provides the PDF bytes. A document record, graph state, and PDF object represent different parts of one lifecycle.</p></div>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/main.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/main.py">main.py: create_app(), lifespan()</a> · <a data-source="apps/web/next.config.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/next.config.ts">next.config.ts: API rewrite</a> · <a data-source="compose.yaml" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/compose.yaml">compose.yaml: services and volumes</a></p>
+  </div>
+</section>

@@ -5,6 +5,7 @@ const apiOrigin = process.env.API_ORIGIN ?? "http://localhost:8000";
 const devOrigins = process.env.ALLOWED_DEV_ORIGINS?.split(",").map((host) => host.trim()).filter(Boolean);
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   allowedDevOrigins: devOrigins,
   cacheComponents: true,
   partialPrefetching: true,

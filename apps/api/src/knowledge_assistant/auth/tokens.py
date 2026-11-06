@@ -27,7 +27,7 @@ def _decode(token: str, purpose: str) -> dict:
 
 
 def password_stamp(user: dict) -> int:
-    """The user's current password, as the millisecond it was set."""
+    """Password-change timestamp in milliseconds, used to invalidate issued tokens."""
     return int(user["password_changed_at"].timestamp() * 1000)
 
 

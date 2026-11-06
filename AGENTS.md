@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexing worker, an embedding service, and the services around them in Docker Compose. `docs/architecture.md` describes the system; `postman/knowledge-assistant.postman_collection.json` is the API contract.
+Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexing worker, an embedding service, and the services around them in Docker Compose. `docs/architecture.md` describes the system; `docs/technical-documentation/main.html` is the engineering guide to its execution paths, assembled from its chapter files, diagrams and styles with `python docs/technical-documentation/build.py`; `postman/knowledge-assistant.postman_collection.json` is the API contract.
 
 ## Layout
 - `apps/api`: API and worker, one image with two commands. Python 3.13, uv.
@@ -13,22 +13,25 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 
 | Task | Command |
 |---|---|
-| Start the app services | `docker compose up -d` |
+| Settings | `python scripts/configure_env.py` fills `.env` with generated passwords and keys |
+| Start the app services | `docker compose up -d` (web app at http://localhost:3000) |
 | Same, with API auto-reload | `docker compose -f compose.yaml -f compose.dev.yaml up -d` |
 | Start the tools | `docker compose --profile observability --profile analytics up -d` |
 | API lint | `cd apps/api && uv run ruff check && uv run ruff format --check` |
 | API unit tests | `cd apps/api && uv run pytest` |
 | End-to-end tests (stack running) | `cd apps/api && uv run pytest -m integration` |
-| Embedding and evaluation lint | `uvx ruff@0.16.10 check apps/embedding evaluation && uvx ruff@0.16.10 format --check apps/embedding evaluation` |
+| Embedding, evaluation and scripts lint | `uvx ruff@0.16.10 check apps/embedding evaluation scripts && uvx ruff@0.16.10 format --check apps/embedding evaluation scripts` |
+| Corpus, settings and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort |
-| Web dev server | `cd apps/web && npm run dev` |
-| Web lint and build | `cd apps/web && npm run lint && npm run build` |
+| Web dev server | `docker compose stop web`, then `cd apps/web && npm run dev` |
+| Web lint, types, browser tests and build | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test && npm run build` |
 
 ## Conventions
 - Python: type hints on all functions, absolute imports only, ruff with line length 100 and max complexity 10.
-- Comments only where a line or block needs explaining: one sentence, stating what is.
+- Comments only where a line or block needs explaining: one sentence, stating what is. A deliberate shortcut is marked `shortcut:` with its limit and what to change when it matters.
+- Tests cover changed logic and its failure boundaries. Tests and checks that call live models spend credits and run only when asked for.
 - API: base path `/api/v1`; errors `{"error": {"code", "message", "details"}}`. An endpoint change updates the Postman collection in the same change.
-- Model aliases live in `infra/litellm/config.yaml`; their prices live in `apps/api/src/knowledge_assistant/usage/pricing.py`, and both change together.
+- Model aliases live in `infra/litellm/config.yaml`; their prices live in `apps/api/src/knowledge_assistant/usage/pricing.py`, and both change together. Jev, TypeSafe's System One model, is named in `clients/decisions.py` and has a `jev` entry in the LiteLLM config for its key and price; models missing from LiteLLM's price list carry their price in the config too.
 - Usage and cost fields are returned to their owner and to admins.
 - Secrets live in `.env`, which stays out of version control; `.env.example` lists every variable.
-- Docs describe the current state. `docs/architecture.md` changes together with the code.
+- Docs describe the current state. `docs/architecture.md`, and the engineering guide's chapters when an execution path changes, change together with the code; rebuild `main.html` after editing a chapter.

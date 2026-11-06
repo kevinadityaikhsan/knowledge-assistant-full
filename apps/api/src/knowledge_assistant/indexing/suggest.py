@@ -1,7 +1,6 @@
 """The questions a document answers, in English and Indonesian, written once per document from its
 facts: starting points on the chat page, and suggestions after an answer that cites the document."""
 
-import logging
 from typing import Literal
 
 from bson import ObjectId
@@ -11,8 +10,6 @@ from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.usage.tracker import UsageTracker
-
-logger = logging.getLogger(__name__)
 
 MAX_FACTS = 60
 MAX_QUESTIONS = 8
@@ -106,13 +103,8 @@ async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
 async def write_questions(
     document_id: ObjectId, title: str, facts: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores the document's language and questions. A failure leaves them unset, for the worker's
-    startup backfill to write, rather than failing the indexing."""
-    try:
-        found = await suggest(title, facts, tracker)
-    except Exception:
-        logger.exception("Writing the questions of %s failed", document_id)
-        return
+    """Stores the document's language and questions; the caller records optional failures."""
+    found = await suggest(title, facts, tracker)
     await documents.update_one({"_id": document_id}, {"$set": found})
 
 

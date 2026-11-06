@@ -3,7 +3,6 @@ it replaces, found in code, then read by a model that keeps the changes in meani
 returns must appear in the passage it came from."""
 
 import difflib
-import logging
 import re
 from typing import Literal
 
@@ -15,8 +14,6 @@ from knowledge_assistant.indexing.extract import squash
 from knowledge_assistant.indexing.graph_store import document_chunks
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
-
-logger = logging.getLogger(__name__)
 
 MAX_PASSAGES = 40
 MAX_PASSAGE_CHARS = 1500
@@ -125,14 +122,9 @@ async def compare(
 async def write_changes(
     document: dict, previous: dict, chunks: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores what changed since `previous` on the new version; a failure leaves it unset rather
-    than failing the indexing."""
-    try:
-        old_chunks, _ = await document_chunks(str(previous["_id"]))
-        items = await compare(old_chunks, chunks, tracker)
-    except Exception:
-        logger.exception("Comparing %s with its previous version failed", document["_id"])
-        return
+    """Stores what changed since `previous`; the caller records optional failures."""
+    old_chunks, _ = await document_chunks(str(previous["_id"]))
+    items = await compare(old_chunks, chunks, tracker)
     changes = {
         "previous": {
             "id": str(previous["_id"]),

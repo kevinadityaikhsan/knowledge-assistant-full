@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 355" role="img" aria-labelledby="evidence-title evidence-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+  <title id="evidence-title">Page evidence and graph relationships</title>
+  <desc id="evidence-description">A chunk is part of a document, mentions entities and states facts. A fact connects a subject entity to an object entity or a literal value, and retains its source quote. The chunk's page bounds connect graph evidence to the stored PDF.</desc>
+  <defs><marker id="evidence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
+  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#evidence-arrow)">
+    <path d="M315 113H210"/><path d="M525 113H630"/><path d="M420 161V281H630"/><path d="M735 161V233"/>
+  </g>
+  <g text-anchor="middle" font-size="18">
+    <rect x="20" y="65" width="190" height="96" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="115" y="96" font-weight="700">Document</text><text x="115" y="122" font-size="14">id, space, filename</text><text x="115" y="143" font-size="14">PDF in RustFS</text>
+    <rect x="315" y="65" width="210" height="96" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="420" y="96" font-weight="700">Chunk</text><text x="420" y="122" font-size="14">text, section, page bounds</text><text x="420" y="143" font-size="14">embedding</text>
+    <rect x="630" y="65" width="190" height="96" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="725" y="96" font-weight="700">Fact</text><text x="725" y="122" font-size="14">predicate, value, condition</text><text x="725" y="143" font-size="14">statement, quote, embedding</text>
+    <rect x="630" y="233" width="190" height="96" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="725" y="264" font-weight="700">Entity</text><text x="725" y="290" font-size="14">space-scoped identity</text><text x="725" y="311" font-size="14">name, type, aliases</text>
+  </g>
+  <g font-size="14" fill="#536174"><text x="230" y="102">PART_OF</text><text x="550" y="102">STATES</text><text x="446" y="269">MENTIONS</text><text x="724" y="201" text-anchor="end">SUBJECT / OBJECT</text></g>
+</svg>

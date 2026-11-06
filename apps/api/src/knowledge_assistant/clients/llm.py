@@ -1,22 +1,59 @@
-"""Chat models served by LiteLLM; the model name is the LiteLLM alias and the usage purpose."""
+"""Chat models served by LiteLLM; the model name is the LiteLLM alias and the usage purpose. In mock
+mode, canned responses answer in process."""
 
 import asyncio
 from collections.abc import Awaitable, Iterable
+from functools import lru_cache
 
+import httpx
 from langchain_openai import ChatOpenAI
 
+from knowledge_assistant.clients.mock_llm import respond
 from knowledge_assistant.settings import settings
 
+# The aliases the API and worker call; infra/litellm/config.yaml defines each with its effort.
+ALIASES = (
+    "chat",
+    "analyze",
+    "ocr",
+    "extract",
+    "suggest",
+    "review",
+    "coverage",
+    "summarize",
+    "title",
+)
 # LiteLLM's virtual-key budget, and the provider account's credit or quota as its messages state it.
-BUDGET_ERRORS = {"budget_exceeded", "insufficient_quota"}
-BUDGET_MESSAGES = ("insufficient_quota", "no credits remaining", "exceeded your current quota")
+BUDGET_ERRORS = {"budget_exceeded", "insufficient_quota", "credit_balance_exhausted"}
+BUDGET_MESSAGES = (
+    "budget_exceeded",
+    "budget has been exceeded",
+    "budget exceeded",
+    "insufficient_quota",
+    "credit_balance_exhausted",
+    "spend_limit_exceeded",
+    "no credits remaining",
+    "exceeded your current quota",
+    "insufficient credit",
+    "not enough credits",
+)
 
 
 def is_budget_error(error: BaseException) -> bool:
-    """A LiteLLM key budget or the provider account's credit is spent."""
+    """A LiteLLM key budget or a provider account's credit is spent."""
     kind = getattr(error, "type", None) or getattr(error, "code", None)
-    message = str(error).lower()
+    response = getattr(error, "response", None)
+    if isinstance(response, httpx.Response) and response.status_code == 402:
+        return True
+    body = response.text if isinstance(response, httpx.Response) else ""
+    message = f"{error} {body}".lower()
     return kind in BUDGET_ERRORS or any(text in message for text in BUDGET_MESSAGES)
+
+
+@lru_cache
+def _http_client(mode: str) -> httpx.AsyncClient:
+    """One connection pool for every model call; mock mode answers without the network."""
+    return httpx.AsyncClient(transport=httpx.MockTransport(respond) if mode == "mock" else None)
 
 
 def chat_model(
@@ -31,6 +68,8 @@ def chat_model(
         model=alias,
         base_url=f"{settings.litellm_url}/v1",
         api_key=settings.litellm_api_key,
+        http_async_client=_http_client(settings.llm_mode),
+        streaming=streaming,
         stream_usage=True,
         disable_streaming=not streaming,
         reasoning_effort=reasoning_effort,

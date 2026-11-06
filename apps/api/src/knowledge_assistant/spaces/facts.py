@@ -12,6 +12,7 @@ from knowledge_assistant.indexing.extract import Predicate
 from knowledge_assistant.retrieval.search import lucene_words
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.spaces.catalog import SpaceId
+from knowledge_assistant.spaces.evidence import entity_metadata, public_facts, published_ids
 
 router = APIRouter(tags=["spaces"])
 
@@ -30,6 +31,7 @@ OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)"""
 
 LIST_QUERY = f"""MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f:Fact)
 WHERE (size($predicates) = 0 OR f.predicate IN $predicates)
+  AND c.document_id IN $published_ids
   AND ($document_id IS NULL OR c.document_id = $document_id)
 {ENDS}
 RETURN {FACT_FIELDS}
@@ -39,6 +41,7 @@ LIMIT $limit"""
 TEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('fact_text', $query, {{limit: $candidates}})
 YIELD node AS f, score
 MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f)
+WHERE c.document_id IN $published_ids
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY score DESC
@@ -49,6 +52,7 @@ MATCH (f:Fact)
 SEARCH f IN (VECTOR INDEX fact_embedding FOR $vector WHERE f.space_id = $space_id LIMIT $limit)
 SCORE AS score
 MATCH (c:Chunk)-[:STATES]->(f)
+WHERE c.document_id IN $published_ids
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY score DESC"""
@@ -59,22 +63,18 @@ PATHS_QUERY = f"""CYPHER 25
 MATCH (a:Entity {{id: $source, space_id: $space_id}})
 MATCH (b:Entity {{id: $target, space_id: $space_id}})
 MATCH p = ALL SHORTEST (a) ((x)-[:SUBJECT|OBJECT]-(y:Entity|Fact
-  WHERE y:Entity OR $document_id IS NULL OR y.document_id = $document_id)){{1,{MAX_HOPS}}} (b)
+  WHERE y:Entity OR y.document_id IN $published_ids)){{1,{MAX_HOPS}}} (b)
 RETURN [n IN nodes(p) WHERE n:Entity | n.id] AS entities,
        [n IN nodes(p) WHERE n:Fact | n.id] AS facts
 LIMIT $limit"""
 
 BY_ID_QUERY = f"""MATCH (c:Chunk)-[:STATES]->(f:Fact)
-WHERE f.id IN $ids
+WHERE f.id IN $ids AND c.document_id IN $published_ids
 {ENDS}
 RETURN {FACT_FIELDS}"""
 
-ENTITIES_QUERY = """MATCH (e:Entity)
-WHERE e.id IN $ids AND e.space_id = $space_id
-RETURN e {.id, .name, .type} AS entity"""
 
-
-async def search_facts(space_id: str, text: str, limit: int) -> list[dict]:
+async def search_facts(space_id: str, text: str, limit: int, published: list[str]) -> list[dict]:
     """Facts whose statement or value holds the words of `text`, then those closest in meaning."""
     found: dict[str, dict] = {}
     if query := lucene_words(text):
@@ -82,15 +82,18 @@ async def search_facts(space_id: str, text: str, limit: int) -> list[dict]:
             TEXT_QUERY,
             query=query,
             space_id=space_id,
+            published_ids=published,
             candidates=SEARCH_CANDIDATES,
             limit=limit,
         )
         found = {fact["id"]: fact for fact in hits}
     if len(found) < limit:
         vector = await embed_query(text)
-        for fact in await rows(NEAR_QUERY, vector=vector, space_id=space_id, limit=limit):
+        for fact in await rows(
+            NEAR_QUERY, vector=vector, space_id=space_id, limit=limit, published_ids=published
+        ):
             found.setdefault(fact["id"], fact)
-    return list(found.values())[:limit]
+    return await public_facts(list(found.values())[:limit], published)
 
 
 @router.get("/spaces/{space_id}/facts")
@@ -103,15 +106,18 @@ async def list_facts(
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> list[dict]:
     """Facts by text when `q` is given, otherwise every fact, filtered by relation and document."""
+    published = await published_ids(space_id, document_id)
     if q is not None:
-        return await search_facts(space_id, q, min(limit, 20))
-    return await rows(
+        return await search_facts(space_id, q, min(limit, 20), published)
+    found = await rows(
         LIST_QUERY,
         space_id=space_id,
         predicates=predicate or [],
         document_id=document_id,
+        published_ids=published,
         limit=limit,
     )
+    return await public_facts(found, published)
 
 
 def assemble(found: list[dict], facts: dict[str, dict], entities: dict[str, dict]) -> list[dict]:
@@ -139,7 +145,8 @@ async def find_paths(
     `document_id`, through that document's facts alone."""
     if source == target:
         raise ApiError(422, "SAME_ENTITY", "Pick two different entities.")
-    ends = await rows(ENTITIES_QUERY, ids=[source, target], space_id=space_id)
+    published = await published_ids(space_id, document_id)
+    ends = await entity_metadata([source, target], published)
     if len(ends) < 2:
         raise not_found()
     found = await rows(
@@ -148,18 +155,19 @@ async def find_paths(
         target=target,
         space_id=space_id,
         document_id=document_id,
+        published_ids=published,
         limit=MAX_PATHS,
     )
     fact_ids = list({fact_id for path in found for fact_id in path["facts"]})
     entity_ids = list({entity_id for path in found for entity_id in path["entities"]})
-    facts = {fact["id"]: fact for fact in await rows(BY_ID_QUERY, ids=fact_ids)}
+    shown = await rows(BY_ID_QUERY, ids=fact_ids, published_ids=published)
+    facts = {fact["id"]: fact for fact in await public_facts(shown, published)}
     entities = {
-        row["entity"]["id"]: row["entity"]
-        for row in await rows(ENTITIES_QUERY, ids=entity_ids, space_id=space_id)
+        entity_id: {key: entity[key] for key in ("id", "name", "type")}
+        for entity_id, entity in (await entity_metadata(entity_ids, published)).items()
     }
-    named = {row["entity"]["id"]: row["entity"] for row in ends}
     return {
-        "source": named[source],
-        "target": named[target],
+        "source": {key: ends[source][key] for key in ("id", "name", "type")},
+        "target": {key: ends[target][key] for key in ("id", "name", "type")},
         "paths": assemble(found, facts, entities),
     }

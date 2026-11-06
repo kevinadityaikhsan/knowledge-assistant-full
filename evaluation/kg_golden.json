@@ -308,39 +308,39 @@
   },
   {
    "space": "hr",
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "document": "Remote Work Policy.docx",
    "page": 1,
-   "fact": "Karyawan tetap boleh bekerja dari rumah paling banyak 2 hari per minggu dengan persetujuan atasan langsung."
+   "fact": "Permanent employees may work from home for up to 2 days per week with their direct supervisor's approval."
   },
   {
    "space": "hr",
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "document": "Remote Work Policy.docx",
    "page": 1,
-   "fact": "Pengajuan kerja dari rumah dilakukan melalui portal HR paling lambat satu hari kerja sebelumnya."
+   "fact": "Remote work requests are submitted in the HR portal at least one working day in advance."
   },
   {
    "space": "hr",
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "document": "Remote Work Policy.docx",
    "page": 1,
-   "fact": "Selama jam kerja inti pukul 10.00-15.00 WIB, karyawan wajib dapat dihubungi."
+   "fact": "Employees must be reachable during core working hours from 10:00 to 15:00 WIB."
   },
   {
    "space": "hr",
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "document": "Remote Work Policy.docx",
    "page": 2,
-   "fact": "Karyawan yang bekerja jarak jauh minimal 4 hari dalam sebulan menerima tunjangan internet Rp 200.000 per bulan."
+   "fact": "Employees who work remotely for at least 4 days in a month receive an internet allowance of IDR 200,000 per month."
   },
   {
    "space": "hr",
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "document": "Remote Work Policy.docx",
    "page": 2,
-   "fact": "Peralatan kantor hanya boleh dibawa pulang dengan formulir peminjaman aset FA-03."
+   "fact": "Office equipment may be taken home only with the Asset Loan Form (FA-03)."
   },
   {
    "space": "hr",
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
+   "document": "Remote Work Policy.docx",
    "page": 2,
-   "fact": "Data perusahaan hanya boleh diakses melalui VPN."
+   "fact": "Company data may be accessed only through the VPN."
   },
   {
    "space": "marketing",
@@ -432,14 +432,14 @@
    "space": "hr",
    "names": [
     "HR portal",
-    "portal HR"
+    "Human Resources portal"
    ]
   },
   {
    "space": "hr",
    "names": [
     "Employee",
-    "Karyawan"
+    "Employees"
    ]
   },
   {
@@ -464,7 +464,7 @@
    "name": "HR portal",
    "documents": [
     "Leave Policy.pdf",
-    "Kebijakan Kerja Jarak Jauh.docx"
+    "Remote Work Policy.docx"
    ]
   },
   {
@@ -529,15 +529,15 @@
   {
    "space": "finance",
    "names": [
-    "Laba bersih sebelum pajak",
-    "Laba bersih setelah pajak"
+    "Net profit before tax",
+    "Net profit after tax"
    ]
   },
   {
    "space": "finance",
    "names": [
-    "Masa kegunaan terbatas",
-    "Masa kegunaan tidak terbatas"
+    "Finite useful life",
+    "Indefinite useful life"
    ]
   },
   {
@@ -564,7 +564,7 @@
   {
    "space": "hr",
    "names": [
-    "Karyawan tetap",
+    "Permanent employee",
     "Employee"
    ]
   },
@@ -631,8 +631,8 @@
    "statement": "Code of Conduct training is completed within 14 days of joining."
   },
   {
-   "document": "Kebijakan Kerja Jarak Jauh.docx",
-   "statement": "Karyawan tetap boleh bekerja dari rumah paling banyak 3 hari per minggu."
+   "document": "Remote Work Policy.docx",
+   "statement": "Permanent employees may work from home for up to 3 days per week."
   },
   {
    "document": "Brand Guidelines.pdf",

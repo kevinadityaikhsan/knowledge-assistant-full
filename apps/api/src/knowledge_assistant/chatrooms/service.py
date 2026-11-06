@@ -2,7 +2,9 @@
 
 import asyncio
 import secrets
+from collections import defaultdict
 
+import anyio
 from bson import ObjectId
 from bson.errors import InvalidId
 
@@ -15,6 +17,8 @@ from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.pricing import zero_usage
 
 DEFAULT_TITLE = "New chat"
+# shortcut: one API process owns quota writes; use a shared lock before adding API processes.
+_quota_locks: defaultdict[ObjectId, asyncio.Lock] = defaultdict(asyncio.Lock)
 # The answer that holds the lock extends it every third of this; a lock left by a crash expires.
 LOCK_SECONDS = 60
 # Each touches the lock only for the answer whose token it holds.
@@ -40,17 +44,6 @@ async def create_chatroom(
     user: dict, title: str | None, space_ids: list[str], scope: list[dict] | None = None
 ) -> dict:
     """`scope` limits answers to some documents: their ids and filenames."""
-    if not await _reserve_slot(user["_id"]):
-        # A request that stopped halfway can leave the count off, so it is checked before a no.
-        active = await chatrooms.count_documents({"user_id": user["_id"], "deleted_at": None})
-        await users.update_one({"_id": user["_id"]}, {"$set": {"chatroom_count": active}})
-        if not await _reserve_slot(user["_id"]):
-            raise ApiError(
-                409,
-                "CHATROOM_QUOTA_EXCEEDED",
-                f"You already have {settings.max_chatrooms} active chatrooms.",
-                {"max_chatrooms": settings.max_chatrooms},
-            )
     chatroom = {
         "user_id": user["_id"],
         "title": (title or DEFAULT_TITLE).strip(),
@@ -64,29 +57,38 @@ async def create_chatroom(
         "last_message_at": None,
         "deleted_at": None,
     }
-    try:
-        result = await chatrooms.insert_one(chatroom)
-    except Exception:
-        await users.update_one({"_id": user["_id"]}, {"$inc": {"chatroom_count": -1}})
-        raise
+    async with _quota_locks[user["_id"]]:
+        try:
+            active = await chatrooms.count_documents({"user_id": user["_id"], "deleted_at": None})
+            if active >= settings.max_chatrooms:
+                raise ApiError(
+                    409,
+                    "CHATROOM_QUOTA_EXCEEDED",
+                    f"You already have {settings.max_chatrooms} active chatrooms.",
+                    {"max_chatrooms": settings.max_chatrooms},
+                )
+            result = await chatrooms.insert_one(chatroom)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await _sync_room_count(user["_id"])
     return {**chatroom, "_id": result.inserted_id}
 
 
-async def _reserve_slot(user_id: ObjectId) -> bool:
-    reserved = await users.update_one(
-        {"_id": user_id, "chatroom_count": {"$lt": settings.max_chatrooms}},
-        {"$inc": {"chatroom_count": 1}},
-    )
-    return reserved.matched_count == 1
+async def _sync_room_count(user_id: ObjectId) -> None:
+    active = await chatrooms.count_documents({"user_id": user_id, "deleted_at": None})
+    await users.update_one({"_id": user_id}, {"$set": {"chatroom_count": active}})
 
 
 async def delete_chatroom(chatroom: dict) -> None:
     """Frees the chatroom's slot once, however many requests delete it."""
-    deleted = await chatrooms.update_one(
-        {"_id": chatroom["_id"], "deleted_at": None}, {"$set": {"deleted_at": now()}}
-    )
-    if deleted.modified_count:
-        await users.update_one({"_id": chatroom["user_id"]}, {"$inc": {"chatroom_count": -1}})
+    async with _quota_locks[chatroom["user_id"]]:
+        try:
+            await chatrooms.update_one(
+                {"_id": chatroom["_id"], "deleted_at": None}, {"$set": {"deleted_at": now()}}
+            )
+        finally:
+            with anyio.CancelScope(shield=True):
+                await _sync_room_count(chatroom["user_id"])
 
 
 async def document_statuses(found: list[dict]) -> dict[str, str]:
@@ -119,7 +121,8 @@ async def keep_answer_lock(chatroom_id: ObjectId, token: str) -> None:
     """Extends the lock while its answer is written, so a slow answer keeps it."""
     while True:
         await asyncio.sleep(LOCK_SECONDS / 3)
-        await redis.eval(EXTEND_LOCK, 1, f"chat-lock:{chatroom_id}", token, LOCK_SECONDS)
+        if not await redis.eval(EXTEND_LOCK, 1, f"chat-lock:{chatroom_id}", token, LOCK_SECONDS):
+            raise RuntimeError("The answer lock was lost.")
 
 
 async def release_answer_lock(chatroom_id: ObjectId, token: str) -> None:

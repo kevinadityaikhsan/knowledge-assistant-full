@@ -9,6 +9,8 @@ x-app-env: &app-env
   S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
   S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
   MLFLOW_TRACKING_URI: http://mlflow:5000
+  # mock answers every model call with canned responses and needs no provider key.
+  LLM_MODE: ${LLM_MODE:-live}
 
 x-healthcheck: &healthcheck
   interval: 10s
@@ -30,6 +32,23 @@ x-superset: &superset
     SESSION_COOKIE_SECURE: "false"
 
 services:
+  web:
+    build:
+      context: apps/web
+      args:
+        API_ORIGIN: http://api:8000
+    image: knowledge-assistant/web:dev
+    environment:
+      API_ORIGIN: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    restart: unless-stopped
+
   api:
     build: apps/api
     image: knowledge-assistant/api:dev
@@ -50,6 +69,8 @@ services:
       neo4j: { condition: service_healthy }
       redis: { condition: service_healthy }
       rustfs: { condition: service_healthy }
+      embedding: { condition: service_healthy }
+      gotenberg: { condition: service_healthy }
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
@@ -82,11 +103,12 @@ services:
 
   litellm:
     image: litellm/litellm:v1.104.2
-    command: ["--config", "/app/config/${LITELLM_CONFIG:-config.yaml}", "--port", "4000"]
+    command: ["--config", "/app/config/config.yaml", "--port", "4000"]
     environment:
       DATABASE_URL: postgresql://knowledge:${POSTGRES_PASSWORD}@postgres:5432/litellm
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
     volumes:
       - ./infra/litellm:/app/config:ro
     ports:

@@ -9,6 +9,8 @@ import json
 import time
 import uuid
 import zipfile
+from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import httpx
@@ -82,34 +84,48 @@ def _events(stream: str) -> list[tuple[str, dict]]:
 def _wait_for(client: httpx.Client, document_id: str, statuses: set[str]) -> dict:
     deadline = time.time() + 600
     while time.time() < deadline:
-        document = client.get(f"/documents/{document_id}").json()
+        response = client.get(f"/documents/{document_id}")
+        response.raise_for_status()
+        document = response.json()
         if document["status"] in statuses:
             return document
         time.sleep(3)
     raise AssertionError(f"document {document_id} stayed {document['status']}")
 
 
+def _disable_user(admin: httpx.Client, user_id: str) -> None:
+    response = admin.patch(f"/users/{user_id}", json={"is_active": False})
+    if response.status_code == 429:
+        time.sleep(min(float(response.headers["Retry-After"]), 60))
+        response = admin.patch(f"/users/{user_id}", json={"is_active": False})
+    response.raise_for_status()
+
+
 @pytest.fixture(scope="module")
-def admin() -> httpx.Client:
+def admin() -> Iterator[httpx.Client]:
     env = _env()
-    return _client(env["FIRST_ADMIN_EMAIL"], env["FIRST_ADMIN_PASSWORD"])
+    with closing(_client(env["FIRST_ADMIN_EMAIL"], env["FIRST_ADMIN_PASSWORD"])) as client:
+        yield client
 
 
 @pytest.fixture(scope="module")
-def user(admin: httpx.Client) -> httpx.Client:
+def user(admin: httpx.Client) -> Iterator[httpx.Client]:
     email = f"flow-{uuid.uuid4().hex[:8]}@example.com"
     created = admin.post(
         "/users", json={"email": email, "name": "Flow Tester", "department": "finance"}
     )
     assert created.status_code == 201
-    client = _client(email, created.json()["temporary_password"])
-    assert client.get("/chatrooms").json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
-    # The first change follows the sign-in with the temporary password, so it isn't asked again.
-    changed = client.post("/me/password", json={"new_password": "flow-password-1"})
-    assert changed.status_code == 204
-    again = client.post("/me/password", json={"new_password": "flow-password-2"})
-    assert again.json()["error"]["code"] == "INVALID_CREDENTIALS"
-    return client
+    with closing(_client(email, created.json()["temporary_password"])) as client:
+        try:
+            assert client.get("/chatrooms").json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
+            # The temporary-password sign-in already verified the old password.
+            changed = client.post("/me/password", json={"new_password": "flow-password-1"})
+            assert changed.status_code == 204
+            again = client.post("/me/password", json={"new_password": "flow-password-2"})
+            assert again.json()["error"]["code"] == "INVALID_CREDENTIALS"
+            yield client
+        finally:
+            _disable_user(admin, created.json()["user"]["id"])
 
 
 def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> None:
@@ -273,7 +289,10 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     assert [ref["id"] for ref in newer["would_replace"]] == [first["id"]]
     unconfirmed = admin.post(f"/documents/{newer['id']}/approve", json={})
     assert unconfirmed.json()["error"]["code"] == "REPLACE_CONFIRMATION_REQUIRED"
-    admin.post(f"/documents/{newer['id']}/approve", json={"replace_confirmed": True})
+    admin.post(
+        f"/documents/{newer['id']}/approve",
+        json={"replace_confirmed": True, "replacement_ids": [first["id"]]},
+    )
     assert _wait_for(admin, newer["id"], {"indexed", "failed"})["status"] == "indexed"
     replaced = admin.get(f"/documents/{first['id']}").json()
     assert replaced["status"] == "replaced"
@@ -367,15 +386,21 @@ def test_upload_slots(admin: httpx.Client, user: httpx.Client) -> None:
     # Another user's pending upload is hidden from them; the uploader withdraws their own.
     email = f"other-{uuid.uuid4().hex[:8]}@example.com"
     other = admin.post("/users", json={"email": email, "name": "Other", "department": "hr"}).json()
-    stranger = _client(email, other["temporary_password"])
-    stranger.post(
-        "/me/password",
-        json={"current_password": other["temporary_password"], "new_password": "other-password-1"},
-    )
-    assert stranger.get(f"/documents/{pending[0]['id']}").status_code == 404
-    assert stranger.delete(f"/documents/{pending[0]['id']}").status_code == 404
-    listed = stranger.get("/documents", params={"status": "pending_review"}).json()
-    assert pending[0]["id"] not in {d["id"] for d in listed["items"]}
+    with closing(_client(email, other["temporary_password"])) as stranger:
+        try:
+            stranger.post(
+                "/me/password",
+                json={
+                    "current_password": other["temporary_password"],
+                    "new_password": "other-password-1",
+                },
+            )
+            assert stranger.get(f"/documents/{pending[0]['id']}").status_code == 404
+            assert stranger.delete(f"/documents/{pending[0]['id']}").status_code == 404
+            listed = stranger.get("/documents", params={"status": "pending_review"}).json()
+            assert pending[0]["id"] not in {d["id"] for d in listed["items"]}
+        finally:
+            _disable_user(admin, other["user"]["id"])
     assert user.delete(f"/documents/{pending[0]['id']}").status_code == 204
     assert user.get(f"/documents/{pending[0]['id']}").json()["status"] == "deleted"
     assert upload(user, "Fits again").status_code == 201

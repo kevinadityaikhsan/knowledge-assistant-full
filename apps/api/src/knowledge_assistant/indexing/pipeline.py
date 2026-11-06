@@ -2,6 +2,7 @@
 also when it fails. The document's graph data is written unsearchable and published when it is
 marked indexed."""
 
+import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -17,7 +18,7 @@ from knowledge_assistant.documents.service import (
     KNOWLEDGE_STATUSES,
     WORKER,
     change_status,
-    indexed_versions,
+    confirmed_versions,
     retire,
 )
 from knowledge_assistant.indexing.changes import write_changes
@@ -38,6 +39,7 @@ from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
+logger = logging.getLogger(__name__)
 
 Progress = Callable[[int], Awaitable[None]]
 
@@ -94,6 +96,15 @@ async def _embed_chunks(chunks: list[dict], filename: str, progress: Progress) -
         await progress(len(batch))
 
 
+async def run_optional_stage(
+    document: dict, name: str, work: Callable[[UsageTracker, Progress], Awaitable[None]]
+) -> None:
+    try:
+        await run_stage(document, name, None, work)
+    except Exception:
+        logger.exception("Optional indexing stage %s failed for %s", name, document["_id"])
+
+
 async def _finalize(document: dict, older: list[dict]) -> None:
     """Publishes this document's graph data and marks it indexed, then retires the older versions
     with the same name, so a failure never leaves the name without a working version."""
@@ -124,6 +135,7 @@ async def _finalize(document: dict, older: list[dict]) -> None:
 
 
 async def index_document(document: dict) -> None:
+    await confirmed_versions(document)
     document_id = str(document["_id"])
     with tracing.document_trace(document_id):
         # A previous attempt may have left partial graph data behind.
@@ -178,25 +190,25 @@ async def index_document(document: dict) -> None:
             title = context(described)["title"]
             await write_questions(document["_id"], title, knowledge["facts"], tracker)
 
-        await run_stage(document, "suggest", None, suggest_stage)
+        await run_optional_stage(document, "suggest", suggest_stage)
         await _review_and_finalize(document, chunks)
 
 
 async def _review_and_finalize(document: dict, chunks: list[dict]) -> None:
     """What changed since the version this one replaces, conflicts with the space's other
     documents, then the switch to the new version."""
-    older = await indexed_versions(document["space_id"], document["filename_key"], document["_id"])
+    older = await confirmed_versions(document)
 
     async def compare_stage(tracker: UsageTracker, _: Progress) -> None:
         await write_changes(document, older[0], chunks, tracker)
 
     if older:
-        await run_stage(document, "compare", None, compare_stage)
+        await run_optional_stage(document, "compare", compare_stage)
 
     async def conflicts_stage(tracker: UsageTracker, _: Progress) -> None:
         await check_new_document(document, older, tracker)
 
-    await run_stage(document, "conflicts", None, conflicts_stage)
+    await run_optional_stage(document, "conflicts", conflicts_stage)
 
     async def finalize_stage(_: UsageTracker, __: Progress) -> None:
         await _finalize(document, older)

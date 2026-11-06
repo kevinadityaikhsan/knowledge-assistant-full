@@ -13,12 +13,17 @@ Run: uv run evaluation/build_documents.py
 from pathlib import Path
 
 from docx import Document
+from docx.shared import Inches, Pt, RGBColor
 from fpdf import FPDF
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.table import Table, TableStyleInfo
 from pptx import Presentation
+from pptx.util import Inches as SlideInches
+from pptx.util import Pt as SlidePt
 
 OUT = Path(__file__).parent / "documents"
+SYNTHETIC = "Synthetic document for Knowledge Assistant demonstrations."
 
 TRAVEL = """
 # Travel and Expense Policy
@@ -125,19 +130,20 @@ ONBOARDING = """
 """
 
 REMOTE_WORK = """
-# Kebijakan Kerja Jarak Jauh
-## 1. Ketentuan kerja jarak jauh
-Karyawan tetap boleh bekerja dari rumah paling banyak 2 hari per minggu dengan persetujuan
-atasan langsung. Pengajuan dilakukan melalui portal HR paling lambat satu hari kerja sebelumnya.
+# Remote Work Policy
+## 1. Remote work arrangements
+Permanent employees may work from home for up to 2 days per week with their direct supervisor's
+approval. Submit requests in the Human Resources portal (HR portal) at least one working day
+in advance.
 
-Selama jam kerja inti pukul 10.00-15.00 WIB, karyawan wajib dapat dihubungi.
+Employees must be reachable during core working hours from 10:00 to 15:00 WIB.
 ---
-## 2. Tunjangan dan keamanan
-Karyawan yang bekerja jarak jauh minimal 4 hari dalam sebulan menerima tunjangan internet
-Rp 200.000 per bulan.
+## 2. Allowance and security
+Employees who work remotely for at least 4 days in a month receive an internet allowance of
+IDR 200,000 per month.
 
-Peralatan kantor hanya boleh dibawa pulang dengan formulir peminjaman aset FA-03. Data
-perusahaan hanya boleh diakses melalui VPN.
+Office equipment may be taken home only with the Asset Loan Form (FA-03). Company data may be
+accessed only through the VPN.
 """
 
 BRAND = """
@@ -215,6 +221,18 @@ def parse(source: str) -> list[list[Block]]:
 
 def to_docx(source: str, path: Path) -> None:
     document = Document()
+    section = document.sections[0]
+    section.top_margin = section.bottom_margin = Inches(0.7)
+    section.left_margin = section.right_margin = Inches(0.7)
+    document.styles["Normal"].font.name = "Calibri"
+    document.styles["Normal"].font.color.rgb = RGBColor(0, 0, 0)
+    document.styles["Title"].font.color.rgb = RGBColor(0, 0, 0)
+    document.styles["Heading 1"].font.color.rgb = RGBColor(0, 0, 0)
+    document.styles["Normal"].font.size = Pt(11)
+    footer = section.footer.paragraphs[0]
+    footer.text = SYNTHETIC
+    footer.style = document.styles["Caption"]
+    footer.runs[0].font.size = Pt(8)
     for number, page in enumerate(parse(source)):
         if number:
             document.add_page_break()
@@ -245,11 +263,13 @@ def to_pdf(source: str, path: Path) -> None:
                 weight, size, height = styles[kind]
                 pdf.set_font("Helvetica", weight, size)
                 pdf.multi_cell(0, height, value)
+                pdf.set_x(pdf.l_margin)
                 pdf.ln(3)
             elif kind == "bullets":
                 pdf.set_font("Helvetica", "", 11)
                 for item in value:
                     pdf.multi_cell(0, 6, f"- {item}")
+                    pdf.set_x(pdf.l_margin)
             else:
                 pdf.set_font("Helvetica", "", 10)
                 with pdf.table() as table:
@@ -257,6 +277,11 @@ def to_pdf(source: str, path: Path) -> None:
                         row = table.row()
                         for text in cells:
                             row.cell(text)
+        pdf.set_auto_page_break(False)
+        pdf.set_y(-15)
+        pdf.set_font("Helvetica", "", 8)
+        pdf.cell(0, 5, SYNTHETIC)
+        pdf.set_auto_page_break(True, margin=20)
     pdf.output(str(path))
 
 
@@ -271,22 +296,42 @@ def to_pptx(source: str, path: Path) -> None:
         body.text = bullets[0] if bullets else ""
         for item in bullets[1:]:
             body.add_paragraph().text = item
+        footer = slide.shapes.add_textbox(
+            SlideInches(0.5), SlideInches(7.0), SlideInches(9), SlideInches(0.25)
+        )
+        footer.text_frame.text = SYNTHETIC
+        footer.text_frame.paragraphs[0].font.size = SlidePt(9)
     deck.save(path)
 
 
 def to_xlsx(source: str, path: Path) -> None:
     book = Workbook()
     book.remove(book.active)
-    for page in parse(source):
+    for number, page in enumerate(parse(source), start=1):
         texts = dict(page)
         sheet = book.create_sheet(texts["heading"])
         for cells in texts["table"]:
             sheet.append([int(text) if text.isdigit() else text for text in cells])
         for cell in sheet[1]:
-            cell.font = Font(bold=True)
+            cell.font = Font(bold=True, color="172554")
+            cell.fill = PatternFill("solid", fgColor="E7EEF5")
+        table = Table(displayName=f"Playbook{number}", ref=sheet.dimensions)
+        table.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
+        sheet.add_table(table)
         for column in sheet.columns:
-            width = max(len(str(cell.value)) for cell in column) + 4
+            width = min(40, max(len(str(cell.value)) for cell in column) + 4)
             sheet.column_dimensions[column[0].column_letter].width = width
+        for row in sheet:
+            sheet.row_dimensions[row[0].row].height = 34
+            for cell in row:
+                cell.alignment = Alignment(vertical="center", wrap_text=True)
+        sheet.cell(sheet.max_row + 2, 1, SYNTHETIC).font = Font(size=9, italic=True)
+        sheet.freeze_panes = "A2"
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
+        sheet.page_setup.orientation = "landscape"
+        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+        sheet.page_setup.fitToWidth = sheet.page_setup.fitToHeight = 1
+        sheet.print_area = sheet.dimensions
     book.save(path)
 
 
@@ -295,7 +340,7 @@ DOCUMENTS = [
     ("finance/Petty Cash Procedure.pdf", PETTY_CASH, to_pdf),
     ("hr/Leave Policy.pdf", LEAVE, to_pdf),
     ("hr/Employee Onboarding Guide.pptx", ONBOARDING, to_pptx),
-    ("hr/Kebijakan Kerja Jarak Jauh.docx", REMOTE_WORK, to_docx),
+    ("hr/Remote Work Policy.docx", REMOTE_WORK, to_docx),
     ("marketing/Brand Guidelines.pdf", BRAND, to_pdf),
     ("marketing/Social Media Playbook.xlsx", SOCIAL, to_xlsx),
 ]

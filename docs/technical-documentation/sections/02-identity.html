@@ -1,0 +1,36 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">02 / Request boundary</p>
+    <h2 id="identity">Identity and browser state</h2>
+    <p class="lead">The browser restores a session before authenticated pages request user data. Every API action then checks the account and resource boundary.</p>
+  </header>
+  <h3>Sign-in and refresh</h3>
+  <ol>
+    <li><code>POST /auth/login</code> normalizes the email, applies its five-attempt minute limit, verifies the Argon2id password hash, and checks account state. Unknown accounts use a dummy hash.</li>
+    <li>The response returns a 15-minute access JWT and sets a rotating HttpOnly refresh cookie. The browser keeps the access token in memory; MongoDB stores only the refresh token's hash.</li>
+    <li>On page load, <code>AuthProvider</code> calls refresh, obtains an access token, and loads the profile. <code>apiFetch()</code> attaches the Bearer token and coordinates renewal on <code>TOKEN_EXPIRED</code>.</li>
+    <li>Refresh work is shared by concurrent requests and coordinated across tabs. The cookie is restricted to <code>/api/v1/auth</code>, with <code>SameSite=Strict</code> and Secure enabled for HTTPS.</li>
+  </ol>
+  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. An account disable or password reset revokes renewable sessions; the API also reads the active account on authenticated requests. Password changes use a timestamp condition so an overlapping admin reset takes precedence.</p>
+  <h3>Roles, spaces, and ownership</h3>
+  <div class="cards">
+    <div class="card"><h4>Admin</h4><p>Creates and manages accounts; reviews uploads; retries, activates, deactivates, and retires documents; reads insights and account usage.</p></div>
+    <div class="card"><h4>User</h4><p>Reads shared knowledge, owns private chatrooms, uploads proposals, withdraws pending uploads, and rates their answers.</p></div>
+  </div>
+  <p>Every account can read shared knowledge in all three spaces. Department chooses the initial chat space. A room must keep at least one space or can use up to five selected active documents. Chatrooms and messages are owner-scoped. Unshared uploads are visible to their uploader and admins; another user's unshared record returns 404.</p>
+  <h3>Rendering and invalidation</h3>
+  <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
+  <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. A failed request displays a retryable error, while cached rows remain visible when a refresh fails.</p>
+  <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
+  <pre><code>Browser action
+  → apiFetch() or streamAnswer()
+  → Next.js /api rewrite
+  → CurrentUser / AdminUser dependency
+  → owner and document-visibility checks
+  → route handler and service operation</code></pre>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/web/src/lib/auth.tsx" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/auth.tsx">lib/auth.tsx: AuthProvider</a> · <a data-source="apps/web/src/lib/api.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/api.ts">lib/api.ts: refreshAccessToken(), apiFetch(), upload()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/auth/deps.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/auth/deps.py">auth/deps.py: current_user(), require_admin()</a> · <a data-source="apps/api/src/knowledge_assistant/auth/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/auth/router.py">auth/router.py: login(), refresh()</a></p>
+  </div>
+</section>

@@ -1,4 +1,4 @@
-"""LLM cost in USD from token counts, priced per LiteLLM alias."""
+"""LLM cost estimates in USD from token counts, priced per LiteLLM alias and System One task."""
 
 from typing import NamedTuple
 
@@ -12,17 +12,20 @@ class Price(NamedTuple):
     output: float
 
 
-GPT_6_1_SOL = Price(input=2.00, cached_input=0.10, cache_write=2.50, output=10.00)
+GPT_6_1_TERRA = Price(input=1.00, cached_input=0.05, cache_write=1.25, output=5.00)
 GPT_6_LUNA = Price(input=0.10, cached_input=0.01, cache_write=0.125, output=0.50)
+JEV_1_14 = Price(input=0.042, cached_input=0.042, cache_write=0.042, output=0.00)
 
-# The model behind each alias in infra/litellm/config.yaml.
+# The model behind each alias in infra/litellm/config.yaml; Jev answers the System One tasks
+# (clients/decisions.py).
 PRICES: dict[str, Price] = {
-    "chat": GPT_6_1_SOL,
+    "chat": GPT_6_1_TERRA,
     "analyze": GPT_6_LUNA,
     "ocr": GPT_6_LUNA,
-    "extract": GPT_6_1_SOL,
-    "merge": GPT_6_LUNA,
-    "suggest": GPT_6_1_SOL,
+    "extract": GPT_6_1_TERRA,
+    "merge": JEV_1_14,
+    "decide": JEV_1_14,
+    "suggest": GPT_6_1_TERRA,
     "review": GPT_6_LUNA,
     "coverage": GPT_6_LUNA,
     "summarize": GPT_6_LUNA,
@@ -46,7 +49,8 @@ def cost_usd(
         + cache_write * price.cache_write
         + output_tokens * price.output
     )
-    return round(total / 1_000_000, 6)
+    # Preserve small per-call costs; rounding happens after request or stage totals accumulate.
+    return total / 1_000_000
 
 
 def zero_usage() -> dict:

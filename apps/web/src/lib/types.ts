@@ -250,6 +250,8 @@ export interface GraphData {
   nodes: GraphNode[];
   edges: GraphEdge[];
   documents: GraphDocument[];
+  /** Other active documents sharing entities with a document-filtered graph. */
+  related_documents?: (GraphDocument & { shared_entities: number })[];
 }
 
 export interface GraphEdge {

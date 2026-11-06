@@ -1,19 +1,25 @@
 """Neo4j writes for a document: its chunks, the entities they mention and the facts they state;
 switching a document in and out of search; and removing what it contributed.
 
-An entity holds no text of its own. Its name, type, aliases and documents are derived from the
-mentions that current chunks make of it, so removing a document's chunks removes exactly what that
-document said.
+Entity names, types, aliases and document lists are derived from surviving chunk mentions.
+Removing a document's chunks removes its contribution to that metadata.
 """
 
+import logging
 from collections import Counter
 from itertools import batched
 
+from bson import ObjectId
 from neo4j import AsyncManagedTransaction
+from pymongo import ReturnDocument
 
 from knowledge_assistant.clients.embedding import embed
+from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import driver
 from knowledge_assistant.indexing.extract import canonical, identity_key, pick_name
+from knowledge_assistant.shared.errors import ApiError
+
+logger = logging.getLogger(__name__)
 
 WRITE_CHUNKS = """MERGE (d:Document {{id: $document_id}})
 SET d.space_id = $space_id, d.filename = $filename
@@ -102,6 +108,12 @@ PAGES = """CALL () {
 RETURN c.page_start AS page, c.text AS text
 ORDER BY page"""
 
+LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
+SET d._search_lock = true
+REMOVE d._search_lock
+RETURN coalesce(d.search_revision, -1) AS revision,
+       EXISTS { MATCH (:Chunk)-[:PART_OF]->(d) } AS active"""
+
 
 def labels(active: bool) -> dict[str, str]:
     return (
@@ -156,19 +168,63 @@ async def refresh_entities(ids: list[str]) -> None:
         await session.run(DROP_ENTITIES, ids=gone)
 
 
-async def write_knowledge(document: dict, knowledge: dict, active: bool = True) -> None:
-    """Writes the entities, mentions and facts of a document whose chunks are stored."""
+async def _write_knowledge(
+    tx: AsyncManagedTransaction, document: dict, knowledge: dict, active: bool
+) -> None:
     params = {"document_id": str(document["_id"]), "space_id": document["space_id"]}
     names = labels(active)
+    await tx.run(WRITE_ENTITIES, entities=knowledge["entities"], **params)
+    await tx.run(WRITE_MENTIONS.format(**names), mentions=knowledge["mentions"])
+    await tx.run(WRITE_FACTS.format(**names), facts=knowledge["facts"], **params)
+
+
+async def write_knowledge(document: dict, knowledge: dict, active: bool = True) -> None:
+    """Writes the entities, mentions and facts of a document whose chunks are stored."""
 
     async def work(tx: AsyncManagedTransaction) -> None:
-        await tx.run(WRITE_ENTITIES, entities=knowledge["entities"], **params)
-        await tx.run(WRITE_MENTIONS.format(**names), mentions=knowledge["mentions"])
-        await tx.run(WRITE_FACTS.format(**names), facts=knowledge["facts"], **params)
+        await _write_knowledge(tx, document, knowledge, active)
 
     async with driver.session() as session:
         await session.execute_write(work)
     await refresh_entities([entity["id"] for entity in knowledge["entities"]])
+
+
+async def repair_entities(document_id: str, affected: list[str]) -> None:
+    await refresh_entities(affected)
+    await documents.update_one(
+        {"_id": ObjectId(document_id)}, {"$pull": {"cleanup_entities": {"$in": affected}}}
+    )
+
+
+async def replace_knowledge(document: dict, knowledge: dict) -> None:
+    """Switch prepared facts and mentions together, preserving the chunks' current active state."""
+    document_id = str(document["_id"])
+    async with driver.session() as session:
+        result = await session.run(TOUCHED, document_id=document_id)
+        touched = (await result.single())["ids"]
+        affected = sorted(set(touched) | {entity["id"] for entity in knowledge["entities"]})
+        pending = await documents.find_one_and_update(
+            {"_id": document["_id"], "status": {"$in": ["indexed", "inactive"]}},
+            {"$addToSet": {"cleanup_entities": {"$each": affected}}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if pending is None:
+            raise ApiError(409, "INVALID_STATE", "The document is no longer available for rebuild.")
+
+        async def work(tx: AsyncManagedTransaction) -> None:
+            result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
+            state = await result.single()
+            if state is None:
+                raise ApiError(409, "INVALID_STATE", "The document graph is no longer available.")
+            for statement in REMOVE_KNOWLEDGE:
+                await tx.run(statement, document_id=document_id)
+            await _write_knowledge(tx, document, knowledge, state["active"])
+
+        await session.execute_write(work)
+    try:
+        await repair_entities(document_id, pending.get("cleanup_entities", []))
+    except Exception:
+        logger.exception("Entity metadata repair for %s remains pending", document_id)
 
 
 async def write_document(
@@ -202,20 +258,31 @@ async def document_pages(document_id: str) -> list[str]:
     return ["\n".join(texts) for _, texts in sorted(pages.items())]
 
 
-async def set_searchable(document_id: str, searchable: bool) -> None:
+async def set_searchable(document_id: str, searchable: bool, revision: int = 0) -> None:
     """Moves a document's chunks and facts between the labels that search covers (Chunk, Fact) and
     the inactive ones."""
     old, new = labels(not searchable), labels(searchable)
 
     async def work(tx: AsyncManagedTransaction) -> None:
+        result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
+        state = await result.single()
+        if state is None:
+            raise RuntimeError("The document graph is not available for search synchronization.")
+        if state["revision"] > revision:
+            return
         for kind in ("chunk", "fact"):
             await tx.run(
                 f"MATCH (n:{old[kind]} {{document_id: $document_id}}) "
                 f"REMOVE n:{old[kind]} SET n:{new[kind]}",
                 document_id=document_id,
             )
+        await tx.run(
+            "MATCH (d:Document {id: $document_id}) SET d.search_revision = $revision",
+            document_id=document_id,
+            revision=revision,
+        )
 
-    # Chunks and facts switch together, so search never sees one without the other.
+    # Switch chunk and fact labels in one transaction to keep their visibility consistent.
     async with driver.session() as session:
         await session.execute_write(work)
 
@@ -225,17 +292,22 @@ async def _remove(document_id: str, statements: list[str]) -> None:
         result = await session.run(TOUCHED, document_id=document_id)
         touched = (await result.single())["ids"]
 
+        pending = await documents.find_one_and_update(
+            {"_id": ObjectId(document_id)},
+            {"$addToSet": {"cleanup_entities": {"$each": touched}}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if pending is None:
+            raise RuntimeError("Cannot remove graph data without its document record")
+        affected = pending.get("cleanup_entities", [])
+
         async def work(tx: AsyncManagedTransaction) -> None:
+            await tx.run(LOCK_DOCUMENT, document_id=document_id)
             for statement in statements:
                 await tx.run(statement, document_id=document_id)
 
         await session.execute_write(work)
-    await refresh_entities(touched)
-
-
-async def remove_knowledge(document_id: str) -> None:
-    """Removes a document's facts and mentions and keeps its chunks."""
-    await _remove(document_id, REMOVE_KNOWLEDGE)
+    await repair_entities(document_id, affected)
 
 
 async def remove_document(document_id: str) -> None:

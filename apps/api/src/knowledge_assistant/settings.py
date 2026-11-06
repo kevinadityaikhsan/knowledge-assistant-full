@@ -1,5 +1,7 @@
 """Settings read from environment variables."""
 
+from typing import Literal
+
 from pydantic_settings import BaseSettings
 
 
@@ -20,6 +22,8 @@ class Settings(BaseSettings):
 
     litellm_url: str = "http://litellm:4000"
     litellm_api_key: str
+    # mock answers every model call in process with canned responses.
+    llm_mode: Literal["live", "mock"] = "live"
     embedding_url: str = "http://embedding:8000"
     gotenberg_url: str = "http://gotenberg:3000"
     mlflow_tracking_uri: str = ""

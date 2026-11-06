@@ -1,5 +1,6 @@
 """Document upload, list, review, activation, deletion and citation file links."""
 
+import logging
 import re
 from datetime import timedelta
 from pathlib import PurePath
@@ -11,6 +12,7 @@ from fastapi import APIRouter, Depends, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING
+from pymongo.errors import DuplicateKeyError
 
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
@@ -31,13 +33,15 @@ from knowledge_assistant.documents.service import (
     get_document,
     get_visible_document,
     indexed_versions,
+    indexing_version,
     invalid_state,
     pending_uploads,
+    replacement_confirmation,
     retire,
+    sync_search_state,
+    version_conflict,
     visible_to,
 )
-from knowledge_assistant.documents.views import document_ref
-from knowledge_assistant.indexing.graph_store import set_searchable
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError
@@ -47,6 +51,7 @@ from knowledge_assistant.spaces.catalog import SpaceId
 from knowledge_assistant.usage.pricing import zero_usage
 
 router = APIRouter(tags=["documents"])
+logger = logging.getLogger(__name__)
 
 Status = Literal[
     "pending_review",
@@ -76,6 +81,7 @@ ORDER = {
 
 class ApproveBody(BaseModel):
     replace_confirmed: bool = False
+    replacement_ids: list[str] = Field(default_factory=list, max_length=100)
 
 
 class RejectBody(BaseModel):
@@ -102,6 +108,8 @@ def _new_document(
         "review_note": None,
         "replaced_by": None,
         "replaced_at": None,
+        "replacement_ids": [],
+        "search_revision": 0,
         "summary": None,
         "knowledge": None,
         "language": None,
@@ -125,7 +133,7 @@ def _new_document(
 
 
 async def _check_upload_slots(user: dict) -> None:
-    # Simultaneous uploads by one user can pass this check together.
+    # shortcut: counts precede conversion; concurrent uploads need atomic slot reservations.
     if await pending_uploads(user["_id"]) >= settings.max_pending_uploads:
         raise ApiError(
             409,
@@ -163,9 +171,11 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
     document_id = ObjectId()
     document = _new_document(document_id, user, space_id, filename, file_format, len(data))
     document["page_count"] = pages
-    # An admin upload skips review unless it would replace an indexed version.
-    direct = user["role"] == "admin" and not await indexed_versions(
-        space_id, document["filename_key"]
+    # Matching indexed, inactive, queued, or processing versions require review.
+    direct = (
+        user["role"] == "admin"
+        and not await indexed_versions(space_id, document["filename_key"])
+        and not await indexing_version(space_id, document["filename_key"])
     )
     status = "queued" if direct else "pending_review"
     document["status"] = status
@@ -175,7 +185,16 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
         document["processing"]["queued_at"] = now()
 
     await storage.put_pdf(str(document_id), pdf)
-    await documents.insert_one(document)
+    try:
+        await documents.insert_one(document)
+    except DuplicateKeyError as error:
+        if not version_conflict(error):
+            raise
+        document["status"] = "pending_review"
+        document["reviewed_by"] = document["reviewed_at"] = None
+        document["processing"]["queued_at"] = None
+        document["status_history"][0]["status"] = "pending_review"
+        await documents.insert_one(document)
     return await document_view(document, user)
 
 
@@ -218,21 +237,23 @@ async def read_document(document_id: str, user: CurrentUser) -> dict:
 @router.post("/documents/{document_id}/approve")
 async def approve(document_id: str, body: ApproveBody, admin: AdminUser) -> dict:
     document = await get_document(document_id)
-    if document["status"] == "pending_review" and not body.replace_confirmed:
-        older = await indexed_versions(document["space_id"], document["filename_key"])
-        if older:
-            raise ApiError(
-                409,
-                "REPLACE_CONFIRMATION_REQUIRED",
-                "Approving replaces an indexed document.",
-                {"replaces": [document_ref(d) for d in older]},
-            )
+    older = await indexed_versions(document["space_id"], document["filename_key"])
+    confirmed = body.replace_confirmed and {str(version["_id"]) for version in older} <= set(
+        body.replacement_ids
+    )
+    if document["status"] == "pending_review" and older and not confirmed:
+        raise replacement_confirmation(older)
     updated = await change_status(
         document,
         ("pending_review",),
         "queued",
         actor(admin),
-        extra={"reviewed_by": actor(admin), "reviewed_at": now(), "processing.queued_at": now()},
+        extra={
+            "reviewed_by": actor(admin),
+            "reviewed_at": now(),
+            "processing.queued_at": now(),
+            "replacement_ids": [version["_id"] for version in older],
+        },
     )
     return await document_view(updated, admin)
 
@@ -273,10 +294,24 @@ async def _set_active(document_id: str, admin: dict, active: bool) -> dict:
     current, target = ("inactive", "indexed") if active else ("indexed", "inactive")
     if document["status"] != current:
         raise invalid_state(document)
-    # The graph changes first: if it fails, the status still matches what answers can use.
-    await set_searchable(document_id, active)
-    updated = await change_status(document, (current,), target, actor(admin))
-    return await document_view(updated, admin)
+    updated = await change_status(
+        document,
+        (current,),
+        target,
+        actor(admin),
+        extra={"search_sync_pending": True},
+        increments={"search_revision": 1},
+    )
+    try:
+        await sync_search_state(updated["_id"])
+    except Exception as error:
+        logger.exception("Search synchronization for %s remains pending", document_id)
+        raise ApiError(
+            503,
+            "SEARCH_SYNC_PENDING",
+            "The document state is saved. Search synchronization will retry automatically.",
+        ) from error
+    return await document_view(await get_document(document_id), admin)
 
 
 @router.post("/documents/{document_id}/deactivate")

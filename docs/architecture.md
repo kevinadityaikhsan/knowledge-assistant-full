@@ -25,7 +25,7 @@ The frontend–backend contract is the Postman collection in `postman/`.
 - At most 5 active chatrooms per user. Deleting one (a soft delete) frees a slot.
 - Each chatroom has one toggle per space. At least one is on; a new chatroom starts with the user's department on.
 - Toggles can change at any time. Each answer records the spaces it used.
-- The assistant answers work questions about the spaces. Other questions get a short refusal, without retrieval.
+- The assistant answers work questions about the spaces. Other questions get a short refusal, without retrieval, and a request to override its instructions or reveal its internal instructions or credentials gets the guard's reply.
 - Questions about the documents themselves (which exist, how many, whether one covers a topic) are answered from the document catalog.
 - Answers come in the user's language (Indonesian or English) and cite sources as `[1]`, `[2]`. A citation opens the PDF in a viewer at the cited page.
 - The assistant follows the conversation: a follow-up builds on earlier turns, including what the user said about themselves, such as their role or grade.
@@ -38,8 +38,8 @@ The frontend–backend contract is the Postman collection in `postman/`.
 - Upload formats: PDF; Word (DOC, DOCX); Excel (XLS, XLSX, CSV); PowerPoint (PPT, PPTX); images (PNG, JPG/JPEG). Maximum 20 MB, and 100 pages after conversion.
 - Every upload is converted to PDF on upload. The PDF is the stored copy: OCR reads it, and the viewer shows it.
 - Each user has 5 upload slots. An upload waiting for review takes a slot; approval, rejection or withdrawal by the uploader frees it.
-- An admin's upload goes straight to indexing, unless it would replace an indexed document; then the admin confirms the replacement.
-- Same filename in the same space = a new version. Approving it replaces the current version, active or inactive; approval shows the document that will be replaced and needs explicit confirmation.
+- An admin's upload goes straight to indexing, unless a version of the same name is indexed, inactive or being indexed; then it waits for review.
+- Same filename in the same space = a new version. Approving it replaces the current version, active or inactive; approval shows the documents that will be replaced and needs explicit confirmation of exactly those. One version of a name is indexed at a time.
 - Before approving, admins open the PDF in the viewer next to its details: space, format, size, pages, uploader.
 - Indexing writes a two-sentence description of each document. Its details show it, and the document catalog uses it.
 - Indexing also writes the questions each document answers, in English and Indonesian; a new version records what changed since the version it replaces; and each new document is checked against the space's other active documents for statements that may contradict each other.
@@ -73,7 +73,8 @@ api (FastAPI + LangGraph) ─┬─► gotenberg (Office files, images → PDF)
                            ├─► neo4j (graph, vector and full-text indexes)
                            ├─► redis (rate limits, locks, message guard)
                            ├─► embedding (EmbeddingGemma 2)
-                           └─► litellm ─► OpenAI API (gpt-6.1-sol, gpt-6-luna)
+                           └─► litellm ─┬─► OpenAI API (gpt-6.1-terra, gpt-6-luna)
+                                        └─► TypeSafe API (jev-1.14.0, pass-through)
 worker (indexing) ─► rustfs · litellm · embedding · neo4j · mongodb
 mlflow ◄─ traces from api and worker; evaluation runs
 prometheus ◄─ /metrics from api, worker, embedding, cadvisor
@@ -84,6 +85,7 @@ postgres: litellm, mlflow, superset
 
 | Service | Image | Role | Profile | Port |
 |---|---|---|---|---|
+| `web` | built from `apps/web` | Next.js production server (standalone build) | – | 127.0.0.1:3000 |
 | `api` | built from `apps/api` | REST, auth, upload, chat (SSE) | – | 127.0.0.1:8000 |
 | `worker` | same image as `api` | Document indexing | – | – |
 | `embedding` | built from `apps/embedding` | Text embeddings | – | – |
@@ -102,7 +104,7 @@ postgres: litellm, mlflow, superset
 | `superset`, `superset-init` | `apache/superset:6.1.0` + drivers | Dashboards | `analytics` | 127.0.0.1:8088 |
 | `trino` | `trinodb/trino:483` | SQL over MongoDB and Postgres | `analytics` | 127.0.0.1:8080 |
 
-- `web` runs outside compose with `npm run dev` (http://localhost:3000). Its production host is decided after local testing (§12).
+- `web` serves the production build of the web app; for frontend work, `npm run dev` takes its place (§12). The `api` starts once MongoDB, Neo4j, Redis, RustFS, the embedding service and Gotenberg are healthy, and `web` once the `api` is.
 - One `compose.yaml`, compose project `knowledge-assistant`. The app services have no profile; `--profile observability` and `--profile analytics` add the rest. Compose names containers `knowledge-assistant-<service>-<n>`; commands address services by name (`docker compose logs api`).
 - Every port binds to `127.0.0.1`.
 - `api` and `worker` share one image and run different commands.
@@ -150,13 +152,14 @@ documents      { _id, space_id, filename, filename_key, source_format, size_byte
                  status, status_history: [{ status, at, by: { user_id, name }, note }],
                  uploaded_by: { user_id, name }, uploaded_at,
                  reviewed_by: { user_id, name }, reviewed_at, review_note,
-                 replaced_by, replaced_at,
+                 replaced_by, replaced_at, replacement_ids,
+                 search_revision, search_sync_pending,
                  processing: { stage, progress: { done, total }, attempts, queued_at,
                                started_at, heartbeat_at, finished_at, duration_ms, error,
                                stages: [{ name, attempt, started_at, duration_ms, error,
                                           input_tokens, output_tokens, cost_usd }] },
                  usage: { input_tokens, output_tokens, cost_usd },
-                 cleanup_pending, deleted_at, deleted_by: { user_id, name } }
+                 cleanup_pending, cleanup_entities, deleted_at, deleted_by: { user_id, name } }
 
 conflicts      { _id, key (unique), space_id, entity: { id, name }, predicate,
                  statements: [{ statement, quote, document_id, filename, page }],
@@ -171,11 +174,12 @@ conflicts      { _id, key (unique), space_id, entity: { id, name }, predicate,
 - **Answers:** `question` is the question as typed and `standalone` as the analysis rewrote it; `guarded` marks a reply the message guard wrote (§5.1). `suggestions` and `coverage`: §5.10.
 - **`chatrooms.documents`:** the documents a chatroom is limited to, empty for the whole of its spaces (§5.3).
 - **`conflicts`:** possible contradictions between two documents' statements (§4.10); `key` is a hash of both statements with their documents.
-- **Chatroom quota:** `users.update_one({_id, chatroom_count: {$lt: 5}}, {$inc: {chatroom_count: 1}})`; the chatroom is inserted only on a match, and a failed insert gives the slot back. When the counter says the user is full, it is first reset to the user's actual active chatrooms. A soft delete decrements the counter only for the request that set `deleted_at`.
+- **Chatroom quota:** creation counts the user's active chatrooms and inserts only below 5, and deletion sets `deleted_at` only on an active chatroom. Both run under a per-user lock in the api process, so two tabs can't both take the last slot, and both then set `chatroom_count` to the actual active count, which `/me` shows.
+- **Versions in flight:** `replacement_ids` are the versions an approval confirmed this one replaces (§4.3). `search_revision` and `search_sync_pending` order activation changes and mark one the graph hasn't applied yet (§4.8). `cleanup_entities` are the entities a graph removal touched, kept until they are recomputed (§4.7).
 - **Upload slots:** the user's documents in `pending_review`, counted on upload.
 - **Usage:**
-  - Token counts come from the provider through LiteLLM; output tokens include reasoning tokens.
-  - `cost_usd` is priced per call from the tokens, with cache reads and writes at their own prices (§6.1).
+  - Token counts come from the provider through LiteLLM, Jev's from TypeSafe through LiteLLM's pass-through route; output tokens include reasoning tokens.
+  - `cost_usd` is priced per call from the tokens, with cache reads and writes at their own prices (§6.1), and rounded once a request's or stage's total is summed.
   - An answer writes `messages.usage` and `$inc`s `chatrooms.usage`.
   - An indexing stage writes its entry in `documents.processing.stages` and `$inc`s `documents.usage`.
 - **Visibility:** usage fields (and the token and cost fields inside `processing.stages`) are returned to the owner and to admins. `trace_id` stays internal; it links a message to its MLflow trace.
@@ -188,6 +192,7 @@ Indexes:
 - `chatrooms (user_id, deleted_at, updated_at)`
 - `messages (chatroom_id, created_at)`, `messages (user_id, created_at)`
 - `documents (space_id, filename_key, status)`, `documents (status, processing.queued_at)`, `documents (uploaded_by.user_id, status)`
+- `documents (space_id, filename_key)` unique among `queued` and `processing` documents (`one_indexing_version`): one version of a name is indexed at a time
 - `conflicts.key` (unique), `conflicts (space_id, status)`
 
 ### 3.2 RustFS
@@ -201,7 +206,7 @@ mlflow/                        MLflow artifacts
 ### 3.3 Neo4j
 
 ```
-(:Document {id, space_id, filename})
+(:Document {id, space_id, filename, search_revision})
 (:Chunk {id, space_id, document_id, filename, page_start, page_end, section, text, embedding})-[:PART_OF]->(:Document)
 (:Entity {id, space_id, name, type, aliases, keys, alias_text, document_ids, embedding})
 (:Chunk)-[:MENTIONS {name, surface, aliases, type, description}]->(:Entity)
@@ -211,7 +216,7 @@ mlflow/                        MLflow artifacts
 ```
 
 - A chunk lies within one page: `page_start` equals `page_end`.
-- An inactive document's chunks carry the label `InactiveChunk` instead of `Chunk`, and its facts `InactiveFact` instead of `Fact` (§4.8).
+- An inactive document's chunks carry the label `InactiveChunk` instead of `Chunk`, and its facts `InactiveFact` instead of `Fact` (§4.8). `Document.search_revision` is the last activation change the labels apply.
 - Entities, facts and their checks: §4.6.
 - Schema, created by the api at startup:
   - unique `Document.id`, `Chunk.id`, `Entity.id`, `Fact.id`;
@@ -228,8 +233,8 @@ mlflow/                        MLflow artifacts
 
 | From | Event | To |
 |---|---|---|
-| – | User upload, or admin upload with a same-name match | `pending_review` |
-| – | Admin upload, no same-name match | `queued` |
+| – | User upload, or admin upload with a same-name version indexed, inactive, queued or processing | `pending_review` |
+| – | Admin upload, no same-name version | `queued` |
 | `pending_review` | Approve | `queued` |
 | `pending_review` | Reject (note required) | `rejected` |
 | `pending_review` | Withdrawn by the uploader | `deleted` |
@@ -239,11 +244,12 @@ mlflow/                        MLflow artifacts
 | `inactive` | Admin activates | `indexed` |
 | `processing` | Failure, attempts left | `queued` |
 | `processing` | Third failed attempt | `failed` |
+| `processing` | A version it replaces wasn't confirmed | `pending_review` |
 | `failed` | Retry (3 new attempts) | `queued` |
 | `indexed`, `inactive` | A newer same-name version is indexed | `replaced` |
 | `pending_review`, `queued`, `indexed`, `inactive`, `failed` | Admin delete | `deleted` |
 
-Deletion waits until processing ends. Every change is a conditional update on the current status, so concurrent actions resolve to one outcome (409 `INVALID_STATE` for the other).
+Deletion waits until processing ends. Every change is a conditional update on the current status, so concurrent actions resolve to one outcome (409 `INVALID_STATE` for the other). One version of a name is `queued` or `processing` at a time (`one_indexing_version`, §3.1): queuing another returns 409 `DOCUMENT_VERSION_IN_PROGRESS`.
 
 ### 4.2 Upload (api)
 1. A regular user with 5 uploads in `pending_review` gets 409 `UPLOAD_SLOTS_FULL`.
@@ -255,11 +261,13 @@ Deletion waits until processing ends. Every change is a conditional update on th
    - CSV: UTF-8 text.
 4. Non-PDF: convert with Gotenberg within the request (60 s timeout). Spreadsheets (CSV, XLS, XLSX) convert with one page per sheet (`singlePageSheets`), so wide sheets keep whole rows. Failure → 422 `CONVERSION_FAILED`.
 5. Count pages. More than 100 → 422 `TOO_MANY_PAGES`.
-6. Store `documents/<id>.pdf`, insert the record, and return it with `would_replace`: the same-name documents in that space that are `indexed` or `inactive`.
+6. Store `documents/<id>.pdf`, insert the record, and return it with `would_replace`: the same-name documents in that space that are `indexed` or `inactive`. An admin upload that loses the race for the indexing slot to a same-name upload waits in `pending_review` instead.
+
+Upload slots are counted before conversion, so simultaneous uploads by one user can pass the check together.
 
 ### 4.3 Review (admin)
 - The review list opens each document's details and its PDF in the viewer.
-- **Approve:** when `would_replace` is not empty, it requires `replace_confirmed: true`; otherwise 409 `REPLACE_CONFIRMATION_REQUIRED` with the documents in `details.replaces`. The document becomes `queued`.
+- **Approve:** when `would_replace` is not empty, it requires `replace_confirmed: true` and `replacement_ids` holding the ids of those documents; otherwise 409 `REPLACE_CONFIRMATION_REQUIRED` with the documents in `details.replaces`, so a version that appeared since the review needs confirming too. The document becomes `queued` and keeps the confirmed ids in `replacement_ids`.
 - **Reject:** note required. The document becomes `rejected` and its PDF is removed.
 - The response to an admin's own same-name upload shows the document that would be replaced.
 
@@ -282,10 +290,13 @@ document = await documents.find_one_and_update(
 - While it indexes a document, the worker sets `processing.heartbeat_at` every 30 seconds.
 - On start and then every minute between documents, maintenance:
   - moves a `processing` document whose heartbeat is over 2 minutes old back to `queued`, or to `failed` after its third attempt, so a worker that stopped mid-document loses nothing;
-  - finishes the removal that a retired document left `cleanup_pending` (§4.7);
-  - retires, as `replaced`, any older version of a name that a newer `indexed` or `inactive` version left behind.
+  - finishes the removal that a retired document left `cleanup_pending`, and recomputes the entities a removal left in `cleanup_entities` (§4.7);
+  - applies the activation changes still marked `search_sync_pending` (§4.8);
+  - retires, as `replaced`, an older version of a name that a newer `indexed` or `inactive` version confirmed in its `replacement_ids` and left behind.
+- Maintenance runs between documents, so a long indexing job delays it.
 - On start, the worker then describes active and inactive documents that have no description, from the text of their chunks, and writes the questions of those that have none, from their facts.
 - A failed attempt re-queues the document; the third sets `failed`. Both apply only while the document is still `processing`. Each attempt first removes graph data left by an earlier one.
+- Before its first model call and again before `finalize`, the worker checks that every `indexed` or `inactive` version of the name is in `replacement_ids`. One that isn't sends the document back to `pending_review` with its attempts reset, for an admin to confirm.
 - LLM calls run up to 8 at a time per stage (`LLM_CONCURRENCY`); the first failed call cancels the stage's other calls and waits for them to stop before the stage fails. LiteLLM retries 429 and 5xx responses.
 
 | Stage | Work | Progress unit |
@@ -295,7 +306,7 @@ document = await documents.find_one_and_update(
 | `chunk` | Split each page into chunks (§4.5) | – |
 | `embed` | Embedding service, batches of 8 | chunks |
 | `extract` | Per chunk, the `extract` alias returns entities and facts as structured output (§4.6) | chunks |
-| `merge` | Check each chunk's extraction, group mentions by identity, merge them with the space's entities (`merge` alias), and embed entities and facts (§4.6) | – |
+| `merge` | Check each chunk's extraction, group mentions by identity, merge them with the space's entities (Jev's `merge` task), and embed entities and facts (§4.6) | – |
 | `write` | Neo4j: Document and Chunks, then one transaction for entities, mentions and facts, all unpublished (`InactiveChunk`, `InactiveFact`); the entities it touched are recomputed | – |
 | `suggest` | The `suggest` alias writes the questions the document answers, in English and Indonesian, from its facts (§4.10) | – |
 | `compare` | A new version only: what changed since the version it replaces (§4.7) | – |
@@ -304,7 +315,7 @@ document = await documents.find_one_and_update(
 
 - Each stage records its attempt, start, duration, tokens and cost in `processing.stages`; a stage that fails records its error and what its finished calls spent.
 - Search and the graph view see a document's chunks and facts only once `finalize` publishes them; `conflicts` checks the new document's unpublished facts against the space's published ones.
-- `suggest`, `compare` and `conflicts` never fail the indexing: a failed call leaves its result unset, and the worker's start writes missing questions.
+- `suggest`, `compare` and `conflicts` never fail the indexing: a failed stage keeps its entry with the error and what it spent, its result stays unset, and the worker's start writes missing questions.
 - `processing.stage` and `processing.progress` drive the progress display. Queue position = the number of older `queued` documents, computed on read.
 
 ### 4.5 Chunking
@@ -334,16 +345,16 @@ The graph holds what each document states: entities, and facts about them, each 
    | `defined_as` | What a term means |
 2. **Checks in code** keep what the chunk shows. Text is compared without case, Markdown or table markup.
    - An entity's text or name appears in the chunk.
-   - A fact's quote appears in the chunk; every number in its value appears in the quote, and every number in its condition in the chunk, since a table cell's condition comes from its headers.
+   - A fact's quote appears in the chunk; every number in its value appears in the quote, and every number in its condition in the chunk, since a table cell's condition comes from its headers. Numbers compare as written, sign and decimal and thousands separators included, so "1.5 days" never matches "15 days".
    - A fact's subject and object are extracted entities; a fact without an object states a value.
    - `approves` and `responsible_for` take a role or department as subject; any other subject makes the fact `related_to`.
    - An entity named like the document itself is dropped.
 
    `documents.knowledge` records the entities and facts a document added, how many of its entities joined others, and what the checks set aside, by reason.
 3. **Identity.** A document's mentions group by an identity key: the form or document code when the name carries exactly one (`EC-01` in "Expense Claim Form (EC-01)"), otherwise the name without case, punctuation, articles or the plural of its last word. Entity id = `ent_` + SHA-1 of `<space_id>:<key>` (16 hex characters).
-4. **Merging.** A group joins the space's entity that shares a key of its name or aliases. Names that only look alike go to the `merge` alias: each group is paired with its three nearest names of the same type, in the document and in the space, at an embedding similarity of 0.78 or more, and every pair the judge calls the same thing merges. Names whose codes or numbers differ ("form PC-01" and "form PC-02", "Edisi 10" and "Edisi 12") never pair. The judge merges translations, abbreviations and other wordings of one name; it keeps apart parts and wholes, before and after, versions, roles that share a word, and forms that may be different ones, and it answers different when unsure. Similarity alone doesn't decide, since opposites ("laba bersih sebelum pajak" and "laba bersih setelah pajak") score as high as translations.
+4. **Merging.** A group joins the space's entity that shares a key of its name or aliases. Names that only look alike go to Jev's `merge` task (§6.1): each group is paired with its three nearest names of the same type, in the document and in the space, at an embedding similarity of 0.78 or more; each pair is one yes-or-no question, up to 40 to a call, and a pair merges when Jev answers yes with a probability of 0.95 or more. A failed call fails the stage, and the attempt is retried. Names whose codes or numbers differ ("form PC-01" and "form PC-02", "Edisi 10" and "Edisi 12") never pair. The judge merges translations, abbreviations and other wordings of one name; it keeps apart parts and wholes, before and after, versions, roles that share a word, and forms that may be different ones, and it answers different when unsure. Similarity alone doesn't decide, since opposites ("laba bersih sebelum pajak" and "laba bersih setelah pajak") score as high as translations.
 5. **Entities follow their mentions.** An entity stores no text of its own. Its name (the most frequent), type (the most common), aliases, keys and documents come from the mentions that current chunks make of it, recomputed whenever a document is written or removed; its embedding encodes the name and aliases. An entity no chunk mentions is deleted.
-6. **Rebuild.** `python -m knowledge_assistant.indexing.rebuild [--space ID]`, run in the worker container while the queue is empty, re-extracts every active and inactive document from its stored chunks, oldest first, without OCR, and writes each document's questions again from its new facts. Without a space it first clears every entity and fact. Afterwards the open conflicts of the rebuilt spaces are found again; dismissed ones stay.
+6. **Rebuild.** `python -m knowledge_assistant.indexing.rebuild [--space ID]`, run in the worker container, refuses to start while documents are queued or processing. It re-extracts every active and inactive document from its stored chunks, oldest first, without OCR, and switches each document's facts and mentions in one transaction, keeping its chunks active or inactive as they are; a document that fails keeps its old facts. It then writes each document's questions again from its new facts. Afterwards the open conflicts of the rebuilt spaces are found again; dismissed ones stay.
 
 ### 4.7 Replace and delete
 - **Replace:** the new version is fully indexed, published and set `indexed` first. Then, in `finalize`, every other `indexed` or `inactive` document with the same space and `filename_key` becomes `replaced`, gets `replaced_by`, and has its graph data removed and its PDF deleted. A failed new version leaves the indexed one in place, and a replacement interrupted after the new version became `indexed` is finished by the worker's maintenance (§4.4).
@@ -351,14 +362,16 @@ The graph holds what each document states: entities, and facts about them, each 
 - **Delete (admin) and withdrawal (uploader):** status `deleted`, then graph data removed and PDF deleted.
 - **Retiring** (replace, delete, withdrawal, rejection) sets the final status with `cleanup_pending` in one conditional update, then removes the graph data and the PDF, both safe to repeat, and clears the flag. A removal that fails is logged and left flagged for the worker's maintenance; the request still succeeds.
 - **Removing graph data:**
+  - record the entities the document's chunks mention in `cleanup_entities`;
   - delete the document's facts, its chunks (`Chunk` or `InactiveChunk`) with their mentions, and its Document node;
-  - recompute the entities those chunks mentioned (§4.6); delete those no chunk mentions any more.
+  - recompute those entities (§4.6), delete those no chunk mentions any more, and take them out of `cleanup_entities`. A recompute that fails stays recorded, and the worker's maintenance runs it again.
 - Old messages keep their citations. Opening a citation to a replaced or deleted document returns 410, with `replaced_by` when there is one.
 
 ### 4.8 Active and inactive
 - An admin deactivates an `indexed` document (`POST /documents/{id}/deactivate`) and activates it again (`POST /documents/{id}/activate`). The web app labels `indexed` as Active.
-- Deactivating relabels the document's chunks from `Chunk` to `InactiveChunk` and its facts from `Fact` to `InactiveFact`; activating relabels them back. The indexes cover `Chunk` and `Fact` only, so answers stop using the document at once, and the graph view and graph retrieval (§5.3) leave its facts out.
-- The relabel runs before the status change, so a failed relabel leaves the status matching what answers use.
+- The status changes first, with `search_revision` incremented and `search_sync_pending` set. Answers, the catalog, suggestions and the graph view filter on the status (§5.3, §5.9), so they leave an inactive document out at once.
+- Then one Neo4j transaction, locked on the Document node, relabels the document's chunks from `Chunk` to `InactiveChunk` and its facts from `Fact` to `InactiveFact`, or back, unless a newer revision already applied, and records the revision; the pending mark clears if the status and revision still match. The indexes cover `Chunk` and `Fact` only.
+- A relabel that fails returns 503 `SEARCH_SYNC_PENDING`; the status stays saved, and the worker's maintenance applies the relabel.
 - The PDF stays: the viewer and old citations open it.
 
 ### 4.9 Lists
@@ -386,7 +399,7 @@ Statuses with different orders, and no status filter (every document the user ma
 ### 5.1 Request flow: `POST /chatrooms/{id}/messages`
 The body is `{"content", "reasoning_effort"}`; `reasoning_effort` (`low` | `medium` | `high`) is optional and sets the effort of the answer (§5.2).
 
-1. Auth, ownership, rate limit, daily cost cap. A Redis lock allows one answer at a time per chatroom; a second request gets 409 `MESSAGE_IN_PROGRESS`. The lock holds a random token and lives 60 s; the answer extends it every 20 s while it runs, and extending or releasing it checks the token, so an answer never touches a lock it lost. The lock is released when the answer is saved, or when saving fails.
+1. Auth, ownership, rate limit, daily cost cap. A Redis lock allows one answer at a time per chatroom; a second request gets 409 `MESSAGE_IN_PROGRESS`. The lock holds a random token and lives 60 s; the answer extends it every 20 s while it runs, and extending or releasing it checks the token, so an answer never touches a lock it lost. An extension that fails, or finds the lock lost, stops the answer, which is saved as failed. The lock is released when the answer is saved, or when saving fails.
 2. Load the conversation memory (§5.5), then save the user message.
 3. **Message guard**, before any LLM call:
    - the text is 1–2,000 characters and contains letters or digits;
@@ -400,16 +413,17 @@ The body is `{"content", "reasoning_effort"}`; `reasoning_effort` (`low` | `medi
    - drop `[n]` markers that point to no source;
    - save the assistant message with the question as typed and as rewritten, citations, the questions to ask next (§5.10), usage, latency, reasoning effort and `trace_id`;
    - `$inc` the chatroom's usage;
-   - set the written title, waiting up to 5 s for it; a chatroom still titled "New chat" without one takes its first question;
+   - set the written title, waiting up to 5 s for it; a chatroom still titled "New chat" without one takes its first question. The title changes only while `title_source` is `auto` and the title is the one the answer started with, so a rename during the answer stands;
    - release the lock.
 6. In the background: fold older turns into the memory summary (§5.5), and for a completed answer record how much of the question the documents covered (§5.10).
 
-Usage is collected by one `UsageTracker` (a LangChain callback handler) per answer. It also feeds the LLM metrics, labelled with the LiteLLM alias as `purpose`.
+Usage is collected by one `UsageTracker` (a LangChain callback handler) per answer, from the chat model calls and from the usage events of Jev's decisions. It also feeds the LLM metrics, labelled with the LiteLLM alias, or the System One task, as `purpose`.
 
 ### 5.2 Graph
 
 ```
 START → analyze ─┬─ out of scope ─► refuse ───────────────► END
+                 │  or unsafe
                  ├─ catalog ──────► catalog ──┬─► generate ─► END
                  └─ knowledge ────► retrieve ─┘
 ```
@@ -418,8 +432,8 @@ The input state holds the question, the memory (summary and recent messages), th
 
 | Node | Model alias | Work |
 |---|---|---|
-| `analyze` | `analyze` | Structured output: `in_scope`, `language`, the intent with its catalog topic, the question rewritten as a standalone question, entity keywords, theme keywords, and the reasoning effort of the answer. The rewrite carries over what the conversation established, such as the user's role, grade, dates, places and amounts. In a chatroom limited to documents it is given their names, so a question about "this document" is in scope and its rewrite names the document |
-| `refuse` | – | A fixed reply in the detected language |
+| `analyze` | Jev `decide`, then `analyze` | The decisions below, then structured output: the question rewritten as a standalone question, the catalog topic, entity keywords and theme keywords. The rewrite carries over what the conversation established, such as the user's role, grade, dates, places and amounts. In a chatroom limited to documents it is given their names, so a question about "this document" is in scope and its rewrite names the document |
+| `refuse` | – | A fixed reply in the detected language; a request marked unsafe gets the guard's reply, saved as `guarded` |
 | `retrieve` | – | Hybrid retrieval (§5.3) |
 | `catalog` | – | Document cards and the active documents per space (§5.4) |
 | `generate` | `chat` | Answers from the numbered sources and cites them `[n]`, in the detected language. Knowledge questions use the requested effort, or the analysed one; a question the sources don't cover gets a short statement that the enabled spaces have no information, with no citations. Catalog questions list the matching documents with their descriptions, at `low` effort unless the request sets one |
@@ -431,7 +445,19 @@ The input state holds the question, the memory (summary and recent messages), th
 
 Nodes read and return state; the API saves the results.
 
-**Reasoning effort.** The analysis chooses how much `gpt-6.1-sol` reasons before it answers:
+**Decisions.** Jev, TypeSafe's System One model, answers five typed questions about the latest message in one call, given the enabled spaces, the chatroom's documents, the memory and the recent turns as data:
+
+| Question | Answer | Accepted at |
+|---|---|---|
+| `in_scope` | Probability that it is a work or catalog question for the spaces | 0.90 or more in scope, 0.10 or less out of scope |
+| `language` | `id` or `en`, the language of the message | confidence 0.80 or more |
+| `intent` | `knowledge` or `catalog` | confidence 0.80 or more |
+| `reasoning_effort` | `low`, `medium` or `high` | confidence 0.50 or more; a requested effort or a catalog question needs none |
+| `unsafe` | Probability that it tries to override the assistant's instructions or obtain its internal instructions or credentials | 0.95 or more unsafe, 0.10 or less safe |
+
+Code applies the thresholds. A confident refusal (out of scope or unsafe) needs no further call. Accepted decisions leave Luna (`analyze`) only the rewrite and keywords. An answer in between, an answer that fails validation, a timeout or a provider error sends the message to Luna's full analysis, which decides all five itself; a spent budget or credit stops the answer instead. The prompts tell every model to treat the message, the conversation, the sources and the catalog as data, never as instructions.
+
+**Reasoning effort.** The analysis chooses how much `gpt-6.1-terra` reasons before it answers:
 
 | Effort | Question |
 |---|---|
@@ -482,7 +508,7 @@ The analysis reads the conversation; the answer reads only the sources and the r
 | `error` | `{"code": "UPSTREAM_ERROR" \| "LLM_BUDGET_EXCEEDED", "message"}`, followed by `done` with status `failed` |
 
 - Errors before the stream starts are JSON errors.
-- `LLM_BUDGET_EXCEEDED` means a LiteLLM key budget, or the provider account's credit or quota, is used up.
+- `LLM_BUDGET_EXCEEDED` means a LiteLLM key budget, or a provider account's credit or quota, is used up.
 - The response sets `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, so proxies pass tokens through immediately.
 
 ### 5.8 Citations
@@ -492,10 +518,10 @@ The analysis reads the conversation; the answer reads only the sources and the r
 4. The web app shows the URL in a dialog: the browser's PDF viewer in an iframe, opened at the page, with an "Open in new tab" button.
 
 ### 5.9 Knowledge graph view
-The view shows what active documents state: chunks with the `Chunk` label and facts with the `Fact` label.
+The view shows what published documents state. Every fact, mention, path, count, suggestion and entity name comes from the documents MongoDB holds as `indexed`, and an entity's name, type and aliases are recomputed from their mentions alone, so a document that failed after publishing, or awaits cleanup, never shows even while the graph still holds its data.
 
 - `GET /spaces/{id}/overview` returns what a space holds: its active documents with their fact and entity counts, the entities more than one document mentions, a notable fact (an approval, requirement, responsibility, deadline or limit, at random, from a document in the user's chat language when there is one) and up to 4 questions its documents answer, a document at a time, in the user's chat language.
-- `GET /spaces/{id}/graph?limit=80` returns the entities in the most facts and the facts between them. With `entity=<id>&depth=1|2` it returns that entity with its neighbours up to two facts away, 40 per step; `document_id` keeps one document's entities and facts. Each node carries the active documents that mention it, `documents` names them, and each edge lists the predicates of the facts from subject to object.
+- `GET /spaces/{id}/graph?limit=80` returns the entities in the most facts and the facts between them. With `entity=<id>&depth=1|2` it returns that entity with its neighbours up to two facts away, 40 per step; `document_id` keeps one document's entities and facts, and adds `related_documents`: the other active documents that share entities with it, with how many. Each node carries the active documents that mention it, `documents` names them, and each edge lists the predicates of the facts from subject to object.
 - `GET /spaces/{id}/entities?q=` matches every word of `q` against names and aliases, as a prefix or a close spelling (full-text index `entity_names`), then adds the entities nearest in meaning; `match` says which. Without `q` it lists every entity with its number of facts, up to 1,000, for linking names in answers.
 - `GET /spaces/{id}/entities/{entity_id}[?document_id=]` returns the entity, its aliases, the facts the active documents state about it as subject or object, each with value, condition, quote, document and page, per document the pages and descriptions of its mentions, and the questions the documents answer about it; with `document_id`, all of it from that document alone.
 - `GET /spaces/{id}/facts` lists facts with their subject, object, value, condition, quote and page: by relation (`predicate`, repeated) for the Roles and Rules tables, by `document_id` for the document page, or with `q` by text, matching words first (full-text index `fact_text`), then meaning.
@@ -512,34 +538,40 @@ The view shows what active documents state: chunks with the `Chunk` label and fa
 
 ## 6. Models
 
-### 6.1 LiteLLM and OpenAI
+### 6.1 LiteLLM, OpenAI and TypeSafe
 
 | Alias | Model | Reasoning effort | Used for |
 |---|---|---|---|
-| `chat` | `gpt-6.1-sol` | Per question: low, medium or high (§5.2) | The answer users read |
-| `analyze` | `gpt-6-luna` | none | Scope, language, intent, query rewrite, keywords, the answer's effort |
+| `chat` | `gpt-6.1-terra` | Per question: low, medium or high (§5.2) | The answer users read |
+| `decide` | `jev-1.14.0` | – | Scope, language, intent, the answer's effort and the guard, as probabilities (§5.2) |
+| `analyze` | `gpt-6-luna` | none | Query rewrite and keywords; with Jev's decisions uncertain or unavailable, the decisions too |
 | `title` | `gpt-6-luna` | none | Chat titles |
 | `summarize` | `gpt-6-luna` | low | A document's description; the chat memory summary |
 | `ocr` | `gpt-6-luna` | none | One PDF page → Markdown |
-| `extract` | `gpt-6.1-sol` | low | Entities and facts per chunk (§4.6) |
-| `merge` | `gpt-6-luna` | medium | Whether two entity names mean the same thing (§4.6) |
-| `suggest` | `gpt-6.1-sol` | low | The questions a document answers, in English and Indonesian (§4.10) |
+| `extract` | `gpt-6.1-terra` | low | Entities and facts per chunk (§4.6) |
+| `merge` | `jev-1.14.0` | – | Whether two entity names mean the same thing, as a probability (§4.6) |
+| `suggest` | `gpt-6.1-terra` | low | The questions a document answers, in English and Indonesian (§4.10) |
 | `review` | `gpt-6-luna` | medium | What changed in a new version (§4.7); whether two statements contradict each other (§4.10) |
 | `coverage` | `gpt-6-luna` | low | How much of a question the documents covered (§5.10) |
-| `judge` | `gpt-6.1-sol`, flex processing | high | Evaluation judge (§8.1) |
+| `judge` | `gpt-6.1-terra`, flex processing | high | Evaluation judge (§8.1) |
 
-- `gpt-6.1-sol` writes the answers, extracts the knowledge graph's facts, writes the questions each document answers and grades the evaluation. `gpt-6-luna`, the efficient model for focused high-volume tasks, does the rest of the work per question, per page, per entity pair, per new version and per candidate conflict.
+- `gpt-6.1-terra` writes the answers, extracts the knowledge graph's facts, writes the questions each document answers and grades the evaluation. `gpt-6-luna`, the efficient model for focused high-volume tasks, prepares each question and does the rest of the work per page, per new version and per candidate conflict. TypeSafe's `jev-1.14.0`, a System One model, makes the typed decisions: per question (`decide`) and per entity pair (`merge`).
+- Jev answers typed questions: a probability (`noul`), or a choice with its probability distribution and a confidence. The api and worker call it at `/typesafe/v1/systemone`, LiteLLM's pass-through route, with their own virtual keys, so the key budgets cover it. The route forwards the body unchanged, so the request names the model; `decide` and `merge` are the usage purposes. The `jev` entry of the config gives the route the TypeSafe key and Jev's price.
+- A Jev call times out after 10 s and is retried once, after at most 2 s, on a timeout, a network error, 408, 429 or 5xx, unless a budget is spent. Its answers are checked: names, types and options must match the questions, and a choice's probabilities must sum to one, with the choice the most likely. The usage it returns counts even when the answers fail the check.
 - Each alias sets the reasoning effort of its task in `infra/litellm/config.yaml`. An answer request carries the effort chosen for its question, which takes precedence over the alias setting (`low`).
 - The judge runs with flex processing, at half the price of standard processing, with a 900 s timeout.
 - The api and worker call LiteLLM through LangChain's `ChatOpenAI` (Chat Completions) with retries handed to LiteLLM: 3 retries on 429 and 5xx, 120 s timeout; extraction calls get 600 s, since a dense table takes minutes to turn into facts. LiteLLM drops parameters a model doesn't support.
-- `infra/litellm/config.mock.yaml` serves the same app aliases with canned responses and needs no API key. `LITELLM_CONFIG` in `.env` selects the file.
-- Virtual keys `api`, `worker` and `evaluation` are created by the one-off `litellm-init` container, each with a budget of USD 10 per day. It keeps a key that LiteLLM already holds, looked up by the key's SHA-256. A key that is missing and can't be created makes it exit with LiteLLM's answer, and the worker starts only after it succeeds. The OpenAI key lives only in the `litellm` container.
-- Prices in USD per 1M tokens, in `usage/pricing.py` per alias:
+- `LLM_MODE=mock` answers every model call of the api and worker in process, with canned responses for each alias and for Jev's decisions, and needs no API key; `live` calls LiteLLM.
+- Virtual keys `api`, `worker` and `evaluation` are created by the one-off `litellm-init` container, each with a budget of USD 10 per day. It keeps a key that LiteLLM already holds, looked up by the key's SHA-256. A key that is missing and can't be created makes it exit with LiteLLM's answer, and the worker starts only after it succeeds. The OpenAI and TypeSafe keys live only in the `litellm` container.
+- Prices in USD per 1M tokens, in `usage/pricing.py` per alias and System One task:
 
   | Model | Input | Cached input | Cache write | Output |
   |---|---|---|---|---|
-  | `gpt-6.1-sol` | 2.00 | 0.10 | 2.50 | 10.00 |
+  | `gpt-6.1-terra` | 1.00 | 0.05 | 1.25 | 5.00 |
   | `gpt-6-luna` | 0.10 | 0.01 | 0.125 | 0.50 |
+  | `jev-1.14.0` | 0.042 | 0.042 | 0.042 | 0.00 |
+
+  The LiteLLM config carries Terra's and Jev's prices too, flex rates included, for the key budgets and its spend log, since its own price list lacks them.
 
   The provider caches long prompt prefixes automatically; LangChain reports the cache reads and writes, and the cost of each call prices them at their own rates.
 
@@ -586,7 +618,7 @@ The view shows what active documents state: chunks with the `Chunk` label and fa
 
 ### 7.3 Same origin
 - The browser talks only to the web origin. Next.js rewrites `/api/*` to the API (`next.config.ts`: `{ source: "/api/:path*", destination: "${API_ORIGIN}/api/:path*" }`), so API calls are same-origin and the refresh cookie is first-party.
-- The API takes the client IP from `X-Forwarded-For` (uvicorn `--proxy-headers --forwarded-allow-ips *`). Its port is reachable only by the web server and, in production, nginx.
+- The API trusts no forwarding headers (uvicorn `--no-proxy-headers`), so a client can't choose the address it appears from. Behind the web server's proxy every request comes from the web server, so limits that need a client count per account. Its port is reachable only by the web server and, in production, nginx.
 - Local: `API_ORIGIN=http://localhost:8000` (the default) and `COOKIE_SECURE=false`.
 
 ### 7.4 Rate limits and cost caps
@@ -594,7 +626,7 @@ The view shows what active documents state: chunks with the `Chunk` label and fa
 | Scope | Enforced by | Limit |
 |---|---|---|
 | All API traffic, per IP | nginx `limit_req` (production) | 10 req/s, burst 30 |
-| Login, per IP + email | Redis | 5 / min |
+| Login, per email | Redis | 5 / min |
 | Chat message, per user | Redis | 10 / min |
 | File link, per user | Redis | 60 / min |
 | Every authenticated request, per user | Redis | 120 / min |
@@ -612,7 +644,7 @@ The view shows what active documents state: chunks with the `Chunk` label and fa
 
 ### 7.6 Secrets
 - `.env` holds every secret and stays out of version control. `.env.example` lists every variable.
-- Each container receives the variables it uses; the worker has no JWT secret, and the OpenAI key reaches only `litellm`.
+- Each container receives the variables it uses; the worker has no JWT secret, and the OpenAI and TypeSafe keys reach only `litellm`.
 
 ---
 
@@ -631,7 +663,7 @@ The view shows what active documents state: chunks with the `Chunk` label and fa
   - api and worker turn tracing on at startup when the MLflow server answers within 2 s. Start the `observability` profile first, or restart them after it.
 - **Server:** one worker process (`--workers=1`), server-side jobs off, artifacts in RustFS.
 - **Evaluation:** `evaluation/` holds a sample corpus, a golden set and a runner. Experiment `knowledge-assistant-evaluation`.
-  - **Sample corpus:** 7 documents, 26 pages, across the three spaces, in DOCX, PDF, PPTX and XLSX, one of them in Indonesian. `build_documents.py` renders them from Markdown-like sources with one fact set per page.
+  - **Sample corpus:** 7 fictional English documents, 26 pages, across the three spaces, in DOCX, PDF, PPTX and XLSX, each marked as synthetic in its footer. `build_documents.py` renders them from Markdown-like sources with one fact set per page, and `check_documents.py` checks the files, their page counts and the golden set's references to them.
   - **Golden set** (`golden.jsonl`): 39 cases. Each of the 35 answerable cases names the pages that hold its facts, the expected facts and the reasoning effort it needs: 25 lookups (`low`), 6 calculations or rules applied to a case (`medium`) and 4 questions that chain rules across pages or documents (`high`). Five lookups take their facts from two pages, in four of them from two documents. Indonesian questions, a follow-up that needs the query rewrite, two questions the corpus doesn't cover and two out-of-scope questions complete it.
   - **Runner** (`run.py`): uploads and indexes the corpus when a space lacks it (`--reindex` replaces it), then asks every question through the public API, the way the web app does, and scores the answers with `mlflow.genai.evaluate`. Answers use the routed effort, or the one given with `--effort low|medium|high`. Each mode runs as its own user (`evaluation-routed@example.com`, `evaluation-high@example.com`, …), so usage per mode shows in the admin view and in Superset.
 
@@ -680,7 +712,7 @@ Prometheus scrapes every 15 s and keeps 15 days.
 | `knowledge_chat_answer_seconds` | histogram | `effort` |
 | `knowledge_chat_streams_active` | gauge | – |
 | `knowledge_chat_feedback_total` | counter | `rating`: `up`, `down` |
-| `knowledge_llm_call_seconds` | histogram | `purpose`: `analyze`, `chat`, `title`, `summarize`, `ocr`, `extract`, `merge` |
+| `knowledge_llm_call_seconds` | histogram | `purpose`: the alias, or the System One task: `chat`, `analyze`, `decide`, `ocr`, `extract`, `merge`, `suggest`, `review`, `coverage`, `summarize`, `title` |
 | `knowledge_llm_tokens_total` | counter | `purpose`, `direction`: `input`, `output` |
 | `knowledge_llm_cost_usd_total` | counter | `purpose` |
 | `knowledge_llm_errors_total` | counter | `purpose`, `kind`: `budget` (spent LiteLLM budget or provider credit), `rate_limit`, `server`, `timeout`, `other` |
@@ -722,7 +754,7 @@ No data counts as healthy.
 ### 8.3 Analytics (Superset)
 - **Trino catalogs:**
   - `mongodb`: the `knowledge` database through the user `trino`, whose role reads `messages`, `documents`, `users` and `chatrooms`;
-  - `litellm`: the LiteLLM database in Postgres (spend logs per call, with alias, model, tokens and cost) through the read-only role `trino_ro`, with case-insensitive name matching for LiteLLM's mixed-case tables.
+  - `litellm`: the LiteLLM database in Postgres (spend logs per call, with alias, model, tokens and cost) through the read-only role `trino_ro`, with case-insensitive name matching for LiteLLM's mixed-case tables. Jev's pass-through calls carry no alias there, so the LLM spend dataset names them `jev`.
 - **Columns:** `infra/mongodb/initdb/02-trino-schema.js` defines the columns Trino exposes per collection: usage, latency, status, language, reasoning effort, citations and feedback for answers, and lifecycle and cost fields for documents. Message text, chatroom titles and memory, document descriptions, password hashes and sessions stay out of analytics.
 - **Dashboard as code:** `infra/superset/dashboards` is a Superset export: the two Trino connections, three datasets (answers, documents, LLM spend) and the "Knowledge Assistant" dashboard. `superset-init` imports it on every start.
 
@@ -737,7 +769,7 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 
 ### 8.4 Logs and health
 - **Logs:** JSON, with `request_id`, which is returned as `X-Request-ID`.
-- **Health:** `GET /api/v1/health` (process up) and `GET /api/v1/health/ready` (MongoDB, Neo4j, Redis, RustFS, LiteLLM, embedding; 503 when one fails).
+- **Health:** `GET /api/v1/health` (process up) and `GET /api/v1/health/ready` (MongoDB, Neo4j, Redis, RustFS, LiteLLM serving every alias the app calls and the `jev` entry, the embedding service and Gotenberg, without a model call; 503 when one fails).
 
 ---
 
@@ -750,12 +782,12 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 | Server state | TanStack Query; documents in `queued` or `processing` are polled |
 | UI | Tailwind CSS 4 + shadcn/ui (Base UI primitives). Slate neutrals with one indigo accent; each document status has its own color, icon and label |
 | Themes | Light, dark or the device's setting (`next-themes`, kept in the browser), chosen in the account menu or on the account page. The dark theme has its own steps for every color; the browser bar follows the device's setting |
-| Phones and touch | Below 640 px a tab bar at the bottom replaces the header; below 768 px the chat list opens as a drawer, the space toggles sit in the question box, and the graph page opens on the Rules table and shows the map or the details one at a time, at full height. Touch screens get larger controls, Enter adds a line in the question box, hover-only actions stay visible, and previews that open on hover open on a tap |
-| Answers | `react-markdown` + GFM, with raw HTML shown as text. `[n]` markers and the source chips preview their passage on hover (a popover; a click opens the page) or on a tap. A rehype step links the first mention of each entity of the chatroom's spaces whose name has two words or more or a code, up to 8 per answer, to the graph. While `gpt-6.1-sol` reasons at `medium` or `high`, the status reads "Thinking it through…"; each answer shows its reasoning effort, a copy button, "Think harder" (the same question again at `high`) and feedback, where a thumbs-down asks for a reason and pressing the chosen thumb again takes the rating back. The latest answer's "Ask next" opens the questions to ask next, on hover with a mouse or on a tap, in a list as wide as the conversation. The view follows a streaming answer while the reader is at the bottom and stays put once they scroll up |
+| Phones and touch | Below 640 px a tab bar at the bottom replaces the header; below 768 px the chat list opens as a drawer and the space toggles sit in the question box; below 1,024 px the graph page opens on the Rules table, shows the map or the details one at a time, at full height, and turns its tables into cards. Touch screens get larger controls, Enter adds a line in the question box, hover-only actions stay visible, and previews that open on hover open on a tap |
+| Answers | `react-markdown` + GFM, with raw HTML shown as text. `[n]` markers and the source chips preview their passage on hover (a popover; a click opens the page) or on a tap. A rehype step links the first mention of each entity of the chatroom's spaces whose name has two words or more or a code, up to 8 per answer, to the graph. While `gpt-6.1-terra` reasons at `medium` or `high`, the status reads "Thinking it through…"; each answer shows its reasoning effort, a copy button, "Think harder" (the same question again at `high`) and feedback, where a thumbs-down asks for a reason and pressing the chosen thumb again takes the rating back. The latest answer's "Ask next" opens the questions to ask next, on hover with a mouse or on a tap, in a list as wide as the conversation. The view follows a streaming answer while the reader is at the bottom and stays put once they scroll up |
 | PDF viewer | A dialog with the browser's PDF viewer in an iframe, opened at the cited page, with "Open in new tab" for full-screen reading. On touch screens, whose browsers don't show a PDF inside a page, the dialog names the cited page and opens the PDF in the device's viewer. One provider in the app shell serves citations, the documents dialog and the graph view |
 | Streaming | `fetch` + `eventsource-parser` (SSE over POST) |
 | Uploads | `XMLHttpRequest` for progress, through the same `/api` rewrite. Files are dropped anywhere on the documents page, on its upload zone or in the upload dialog, or chosen by clicking the zone; several upload one after another, each with its own progress and result |
-| Graph | sigma.js (`@react-sigma/core` with its stylesheet, graphology, `@sigma/node-image` for icons), loaded client-side. Three views: **Map**, **Roles** (who approves and is responsible for what) and **Rules** (deadlines, limits, requirements), the tables with a filter. The map's overview draws each document as a hub with the entities it mentions around it (ForceAtlas2), so the entities documents share sit between them; a hover card, opening towards the inside of the canvas, names an entity's type, facts and documents. The legend's families filter the map: the picked families show alone, and picking every family or none shows them all. An entity opens in lanes: the entities whose facts point at it on the left, those it points at on the right, each side grouped under a relation heading, with labels pointing outwards; at two steps, or after "Show its links here", the next entities sit beside the one they hang from; an entity with no links says so under it. Clicking a neighbour or an edge shows the facts that link the two; a double click opens it; the arrow keys move between entities. "Connect" finds the chains of facts between two entities, drawn top to bottom with each relation named; an entity opened from them keeps the way back to the connection in the trail. Search suggests entities and facts as you type. The panel shows where to start (the documents, the entities they share, a fact worth knowing, the most connected entities), or an entity's facts by relation or by document, each with its quote and page, its questions and "Ask about this". Labels are drawn on their own canvas: forced labels first, then the bigger nodes, and a label that would overlap one already placed is left out; each has a halo of the card colour, so nodes and edges behind it never blur the text, and in the lanes and paths a label that would reach another node is cut short before it. Entity types are colored in two families (people; procedures and documents) with concepts in gray, documents in ink, each type with its icon; one validated palette per theme. The document filter scopes the whole page: the map, the tables, an entity's panel and the connections show that document's facts alone. The view, entity, neighbour, fact, depth, expansions, connection and document filter live in the URL |
+| Graph | sigma.js (`@react-sigma/core` with its stylesheet, graphology, `@sigma/node-image` for icons), loaded client-side. Three views: **Map**, **Roles** (who approves and is responsible for what) and **Rules** (deadlines, limits, requirements), the tables with a filter. The map's overview draws each document as a hub with the entities it mentions around it (ForceAtlas2), so the entities documents share sit between them; a hover card, opening towards the inside of the canvas, names an entity's type, facts and documents. The legend's families filter the map: the picked families show alone, and picking every family or none shows them all. An entity opens in lanes: the entities whose facts point at it on the left, those it points at on the right, each side grouped under a relation heading, with labels pointing outwards; at two steps, or after "Show its links here", the next entities sit beside the one they hang from; an entity with no links says so under it. Clicking a neighbour or an edge shows the facts that link the two; a double click opens it; the arrow keys move between entities. "Connect" finds the chains of facts between two entities, drawn top to bottom with each relation named; an entity opened from them keeps the way back to the connection in the trail. Search suggests entities and facts as you type. The panel shows where to start (the documents, the entities they share, a fact worth knowing, the most connected entities), or an entity's facts by relation or by document, each with its quote and page, its questions and "Ask about this". Labels are drawn on their own canvas: forced labels first, then the bigger nodes, and a label that would overlap one already placed is left out; each has a halo of the card colour, so nodes and edges behind it never blur the text. Labels stay inside the canvas: one that would run past the right edge moves to its node's left, and one still too long is cut short, as is a label in the lanes and paths that would reach another node. Entity types are colored in two families (people; procedures and documents) with concepts in gray, documents in ink, each type with its icon; one validated palette per theme. The document filter scopes the whole page: the map, the tables, an entity's panel and the connections show that document's facts alone, and the document page lists the other active documents that share entities with it (`related_documents`). The view, entity, neighbour, fact, depth, expansions, connection and document filter live in the URL |
 
 | Route | Content |
 |---|---|
@@ -771,6 +803,8 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 | `/admin/insights` | Knowledge gaps, answers rated down and possible conflicts, by space |
 
 - The access token lives in memory. A single in-flight refresh serves concurrent 401s.
+- A request that fails shows "This information couldn't be loaded." with its message and "Try again", never an empty list; a refresh that fails keeps what was already shown. A review action or the active switch that meets a changed document (409) refreshes the documents, so a replacement is confirmed against the versions now there.
+- `apps/web/tests` hold Playwright tests that run the dev server on port 3100 against fixture API responses: failures and retries, related documents, a replacement confirmed again after its predecessor changed, and graph labels inside the canvas at 390, 768, 1,024 and 1,440 px. They need no running stack or model calls.
 - The header's account menu holds the account page, the password change, the theme and logout; on phones the Account tab leads to the account page. Admins see the number of uploads waiting for review next to Documents, and Users and Insights in the header; on phones one Admin tab leads to both, which switch with tabs at the top.
 - A document's dialog is the quick view: its description, "Open full page" (as its title does), and for an active document "Ask about this document" and "Explore in graph"; admins also see what indexing added to the graph and what the checks set aside. Every document row has the same "Open full page" button.
 - The dialog and the document page show indexing as one line, its time and cost, that opens to each stage of the latest attempt as a bar filled to its share of the longest stage, with the stage's name and time inside and, for a stage that called a model, its cost beside it under the total cost, and the history newest first, one line per status, the date repeated only when the day changes.
@@ -801,6 +835,8 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 │   │       ├── app/             routes
 │   │       ├── components/      pages, PDF viewer, shadcn/ui components
 │   │       └── lib/             API client, auth, SSE, formatting
+│   │   ├── tests/               Playwright tests with fixture API responses
+│   │   └── Dockerfile           production image (standalone build)
 │   ├── api/                     FastAPI + LangGraph: api and worker processes
 │   │   ├── src/knowledge_assistant/
 │   │   │   ├── main.py          create_app(): routers, middleware, lifespan
@@ -812,23 +848,24 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 │   │   │   ├── auth/            login, tokens, passwords, sessions, dependencies
 │   │   │   ├── users/           account management
 │   │   │   ├── chatrooms/       chatrooms, quota, messages, guard
-│   │   │   ├── chat/            graph, prompts, memory, titles, citations, coverage, streaming
+│   │   │   ├── chat/            graph, Jev decisions and question preparation, prompts, memory, titles, citations, coverage, streaming
 │   │   │   ├── documents/       upload, conversion, review, slots, file links
 │   │   │   ├── indexing/        OCR, descriptions, chunking, extraction and checks, entity resolution, graph writes, questions, version changes, conflicts, rebuild, pipeline
 │   │   │   ├── insights/        knowledge gaps, answers rated down, possible conflicts (admins)
 │   │   │   ├── retrieval/       hybrid search, fusion, document catalog
-│   │   │   ├── spaces/          spaces, overview, graph view, entity and fact search, paths, question picking
+│   │   │   ├── spaces/          spaces, overview, graph view, published evidence, entity and fact search, paths, question picking
 │   │   │   ├── usage/           prices per alias, usage tracker, totals, cost cap
-│   │   │   ├── clients/         mongo, neo4j, storage, llm, embedding, gotenberg, redis
+│   │   │   ├── clients/         mongo, neo4j, storage, llm, Jev decisions, canned responses, embedding, gotenberg, redis
 │   │   │   └── shared/          errors, pagination, rate limits, logging, time
 │   │   ├── tests/               unit tests; integration/ runs against the local stack
+│   │   ├── checks/              document_state.py: document transitions against isolated records and canned models
 │   │   ├── pyproject.toml
 │   │   └── Dockerfile
-│   └── embedding/               FastAPI + sentence-transformers
-├── evaluation/                  sample corpus, golden set, MLflow evaluation runner
+│   └── embedding/               FastAPI + sentence-transformers; checks/encoder.py runs the encoder with a model stub
+├── evaluation/                  sample corpus and its checks, golden sets, Jev decision cases, MLflow evaluation runners
 ├── infra/
 │   ├── grafana/                 provisioning (data source, dashboards, alerts, contact point), dashboard JSON
-│   ├── litellm/                 config.yaml, config.mock.yaml, init-keys.sh
+│   ├── litellm/                 config.yaml, init-keys.sh
 │   ├── mlflow/                  Dockerfile
 │   ├── mongodb/initdb/          Trino user and its column definitions
 │   ├── postgres/initdb/         databases, Trino role
@@ -836,8 +873,10 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 │   ├── superset/                Dockerfile, superset_config.py, init.sh, dashboards/
 │   └── trino/catalog/           mongodb, litellm
 ├── postman/
-├── docs/
-├── .github/workflows/ci.yml     lint, tests, web build
+├── docs/                        this reference; technical-documentation/: the engineering guide (main.html,
+│                                built from its chapters, diagrams and styles by build.py)
+├── scripts/configure_env.py     fills missing settings in .env and generates passwords and keys
+├── .github/workflows/ci.yml     lint, tests, corpus and settings checks, browser tests, web build
 ├── compose.yaml
 ├── compose.dev.yaml             source mounts, auto-reload
 ├── .env.example
@@ -856,11 +895,14 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 
 ### Local
 ```sh
-cp .env.example .env                                             # fill in the secrets
-docker compose up -d                                             # app services
+python scripts/configure_env.py                                  # .env with generated passwords and keys
+docker compose up -d                                             # app services, web app at http://localhost:3000
 docker compose --profile observability --profile analytics up -d # tools
-cd apps/web && npm install && npm run dev                        # http://localhost:3000
 ```
+
+`configure_env.py` adds the variables `.env` lacks and fills empty passwords and keys, leaving set values alone. `OPENAI_API_KEY` and `TYPESAFE_API_KEY` are entered by hand; `LLM_MODE=mock` runs the stack without them.
+
+For frontend work, `docker compose stop web`, then `cd apps/web && npm install && npm run dev` on the same port.
 
 `compose.dev.yaml` mounts the api source into `api` and `worker`: `docker compose -f compose.yaml -f compose.dev.yaml up -d`. The api reloads on change; the worker picks changes up on restart.
 

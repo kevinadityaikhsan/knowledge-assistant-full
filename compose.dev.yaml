@@ -8,13 +8,11 @@ services:
       - knowledge_assistant.main:app
       - --host=0.0.0.0
       - --port=8000
-      - --proxy-headers
-      - --forwarded-allow-ips=*
+      - --no-proxy-headers
       - --reload
       - --reload-dir=/app/src
     environment:
-      # File events from a Windows or macOS host don't reach the container, so changes are polled
-      # once a second.
+      # Poll mounted sources because host filesystem events may not reach the container.
       WATCHFILES_FORCE_POLLING: "true"
       WATCHFILES_POLL_DELAY_MS: "1000"
     volumes:

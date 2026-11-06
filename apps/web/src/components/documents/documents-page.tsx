@@ -11,6 +11,7 @@ import { DocumentRow } from "@/components/documents/document-row";
 import { DropOverlay, useWindowFileDrop } from "@/components/documents/file-drop";
 import { ProcessingStrip } from "@/components/documents/processing";
 import { DropZone, UploadDialog } from "@/components/documents/upload-dialog";
+import { QueryError } from "@/components/query-error";
 import { SPACE_OPTIONS, VIEWS, documentsPath } from "@/components/documents/views";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -52,7 +53,7 @@ function DocumentSection(props: SectionProps) {
     refetchInterval: 30_000,
   });
   const total = query.data?.total ?? 0;
-  if (hideWhenEmpty && total === 0) return null;
+  if (hideWhenEmpty && total === 0 && !query.error) return null;
 
   return (
     <section className="overflow-hidden rounded-xl border bg-card shadow-xs" aria-labelledby={`section-${view}`}>
@@ -60,7 +61,7 @@ function DocumentSection(props: SectionProps) {
         <div className="flex items-baseline gap-2">
           <h2 id={`section-${view}`} className="text-sm font-semibold">{title ?? definition.title}</h2>
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-            {total}
+            {query.error && !query.data ? "—" : total}
           </span>
         </div>
         {note && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{note}</span>}
@@ -71,11 +72,12 @@ function DocumentSection(props: SectionProps) {
           </Link>
         )}
       </header>
+      {query.error && <div className="p-4"><QueryError error={query.error} retry={() => void query.refetch()} /></div>}
       {query.isLoading ? (
         <div className="grid gap-3 p-4">
           {[0, 1, 2].map((key) => <Skeleton key={key} className="h-9 w-full" />)}
         </div>
-      ) : total === 0 ? (
+      ) : !query.data ? null : total === 0 ? (
         <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground">
           {emptyIcon && <Inbox aria-hidden className="size-6 text-muted-foreground/60" />}
           {empty ?? definition.empty}

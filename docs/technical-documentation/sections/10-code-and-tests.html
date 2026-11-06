@@ -1,0 +1,50 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">10 / Engineering map</p>
+    <h2 id="code-and-tests">Navigate and verify the code</h2>
+    <p class="lead">Follow a user action through its frontend component, route handler, domain service, and storage/model client. Tests exercise the same boundaries with controlled failure cases.</p>
+  </header>
+  <h3>Module responsibilities</h3>
+  <p>Frontend component paths below are relative to <code>apps/web/src</code>. Python domain paths are relative to <code>apps/api/src/knowledge_assistant</code>; infrastructure and evaluation paths are relative to the repository root.</p>
+  <table>
+    <thead><tr><th>Area</th><th>Start here</th><th>Follow into</th></tr></thead>
+    <tbody>
+      <tr><td>Browser/session</td><td><code>apps/web/src/lib/</code></td><td>Auth context, API refresh, SSE decoding, typed DTOs.</td></tr>
+      <tr><td>Chat UI</td><td><code>components/chat/</code></td><td>Room scope, event handling, Markdown, citations, feedback.</td></tr>
+      <tr><td>Documents UI</td><td><code>components/documents/</code></td><td>Upload progress, review confirmation, state controls, history.</td></tr>
+      <tr><td>Graph UI</td><td><code>components/graph/</code></td><td>URL state, map layouts, Rules/Roles, entity evidence and paths.</td></tr>
+      <tr><td>API domains</td><td><code>auth/</code>, <code>chatrooms/</code>, <code>documents/</code></td><td>Route models, authorization, transitions, API representations.</td></tr>
+      <tr><td>Answer engine</td><td><code>chat/</code>, <code>retrieval/</code></td><td>Analysis/routing, ranking fusion, streaming, memory, markers.</td></tr>
+      <tr><td>Knowledge engine</td><td><code>worker.py</code>, <code>indexing/</code></td><td>Queue claims, stage orchestration, identity, graph publication.</td></tr>
+      <tr><td>Integrations</td><td><code>clients/</code>, <code>infra/litellm/</code></td><td>Model aliases and prices, System One decisions, storage, conversion, vectors, key budgets.</td></tr>
+    </tbody>
+  </table>
+  <h3>Tests by dependency boundary</h3>
+  <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests start a local web server with intercepted API responses.</p>
+  <pre><code># apps/api
+uv run ruff check
+uv run ruff format --check
+uv run pytest
+
+# apps/web
+npm run lint
+npx tsc --noEmit
+npm test
+npm run build</code></pre>
+  <p>Native document-state checks create a unique MongoDB database and graph namespace, use fixture vectors, and clean that namespace. The encoder check substitutes model work and verifies serialization after cancellation. LiteLLM client tests replace the transport and check the aliases, the virtual key, and that retries stay with LiteLLM.</p>
+  <h3>Evaluate answers and graph quality</h3>
+  <p>Seven fictional English documents cover PDF, DOCX, PPTX, and XLSX. Source text and golden references are maintained with the corpus generator. The answer runner submits questions through the API and measures page/document evidence, status, correctness, language, effort, latency, and cost. Graph evaluation measures supported facts, identities, document links, and structure against the independent source text.</p>
+  <h3>Deployment constraints that affect code changes</h3>
+  <ul>
+    <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>
+    <li>Worker claims have heartbeats but no ownership tokens. Multiple workers and stalled claims require a stronger ownership boundary. Heartbeats report liveness separately from stage progress.</li>
+    <li>Pending-upload counts are checked before conversion. The document selector filters the first 100 active documents returned by the API.</li>
+    <li>MongoDB and Neo4j changes rely on eligibility filters and retryable maintenance. Their updates are not one distributed transaction.</li>
+  </ul>
+  <div class="callout"><p><strong>Documentation ownership:</strong> the architecture Markdown holds detailed settings and contracts. This guide follows execution paths. Chapter sources, SVG diagrams, and shared styles assemble into the portable HTML with one standard-library Python command.</p></div>
+  <div class="sources">
+    <p><strong>Supporting source and contracts</strong></p>
+    <p><a data-source="apps/api/tests/conftest.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/tests/conftest.py">API test settings</a> · <a data-source="apps/web/tests/knowledge.spec.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/tests/knowledge.spec.ts">Browser regressions</a> · <a data-source="evaluation/run.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/run.py">Answer evaluation</a> · <a data-source="evaluation/kg_eval.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/kg_eval.py">Graph evaluation</a></p>
+    <p><a data-source="postman/knowledge-assistant.postman_collection.json" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/postman/knowledge-assistant.postman_collection.json">Postman API collection</a> · <a href="../architecture.md">Architecture reference</a></p>
+  </div>
+</section>

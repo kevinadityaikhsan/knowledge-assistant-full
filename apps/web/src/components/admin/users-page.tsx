@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { Avatar } from "@/components/brand";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -266,6 +267,7 @@ export function UsersPage() {
           <Input aria-label="Search name or email" placeholder="Search name or email" value={search}
             onChange={(e) => setSearch(e.target.value)} className="bg-card pl-8" />
         </form>
+        {users.error && <QueryError error={users.error} retry={() => void users.refetch()} />}
         <ul className="grid gap-3 md:hidden">
           {users.data?.items.map((user) => (
             <UserCard key={user.id} user={user} isSelf={user.id === me.data?.user.id} onPassword={setPassword} />

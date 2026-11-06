@@ -182,7 +182,7 @@ export function ChatroomView({ chatroom }: { chatroom: Chatroom }) {
     firstQuestions.delete(chatroom.id);
     // The question leaves the map before it is sent, so it is sent once even if the effect reruns.
     queueMicrotask(() => void send(question));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per chat, when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- consume once per room; send changes on every render.
   }, [chatroom.id]);
 
   return (

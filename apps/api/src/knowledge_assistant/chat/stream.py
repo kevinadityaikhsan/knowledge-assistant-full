@@ -8,7 +8,8 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
+from contextlib import aclosing
 
 import anyio
 from bson import ObjectId
@@ -73,6 +74,31 @@ async def _title(task: asyncio.Task | None) -> str | None:
         return None
 
 
+async def _while_locked[T](work: Awaitable[T], keeper: asyncio.Task[None]) -> T:
+    pending = asyncio.ensure_future(work)
+    try:
+        if not keeper.done():
+            await asyncio.wait((pending, keeper), return_when=asyncio.FIRST_COMPLETED)
+        if keeper.done():
+            await keeper
+            raise RuntimeError("Answer lock renewal stopped.")
+        return pending.result()
+    finally:
+        pending.cancel()
+        await asyncio.gather(pending, return_exceptions=True)
+
+
+async def _locked_events(
+    events: AsyncIterator[str], keeper: asyncio.Task[None]
+) -> AsyncIterator[str]:
+    async with aclosing(events):
+        while True:
+            try:
+                yield await _while_locked(anext(events), keeper)
+            except StopAsyncIteration:
+                return
+
+
 class AnswerRun:
     """State of one answer while it streams, saved when the stream ends."""
 
@@ -85,7 +111,7 @@ class AnswerRun:
         # The question as the analysis rewrote it to stand on its own, once the graph has run.
         self.standalone: str | None = None
         self.answer = ""
-        # The input guard answered instead of the model, e.g. for an empty or repeated question.
+        # Guard refusals are excluded from knowledge-gap insights.
         self.guarded = False
         self.effort_override = effort_override
         self.effort: str | None = None
@@ -143,6 +169,7 @@ class AnswerRun:
             if self.effort:
                 tracing.tag_trace({"reasoning_effort": self.effort})
         self.status = final.get("status", "failed")
+        self.guarded = final.get("guarded", False)
         self.sources = final.get("sources", [])
         if analysis := final.get("analysis"):
             self.language = analysis.language
@@ -193,10 +220,6 @@ class AnswerRun:
             }
         )
         updates: dict = {"updated_at": now(), "last_message_at": now()}
-        if title:
-            updates["title"] = title
-        elif self.chatroom["title"] == DEFAULT_TITLE:
-            updates["title"] = self.question.strip()[:TITLE_CHARS]
         await chatrooms.update_one(
             {"_id": self.chatroom["_id"]},
             {
@@ -206,6 +229,22 @@ class AnswerRun:
         )
         CHAT_ANSWERS.labels(self.status).inc()
         CHAT_ANSWER.labels(self.effort or "none").observe(finished - self.started)
+        if self.chatroom["title_source"] == "auto":
+            candidate = title
+            if not candidate and self.chatroom["title"] == DEFAULT_TITLE:
+                candidate = self.question.strip()[:TITLE_CHARS]
+            if candidate:
+                try:
+                    await chatrooms.update_one(
+                        {
+                            "_id": self.chatroom["_id"],
+                            "title_source": "auto",
+                            "title": self.chatroom["title"],
+                        },
+                        {"$set": {"title": candidate}},
+                    )
+                except Exception:
+                    logger.warning("Saving the chat title failed", exc_info=True)
         return str(result.inserted_id)
 
 
@@ -217,10 +256,11 @@ async def answer_events(
     run = AnswerRun(chatroom, user, question, effort_override)
     user_message_id = ""
     title_task: asyncio.Task | None = None
+    title: str | None = None
     keeper = asyncio.create_task(keep_answer_lock(chatroom["_id"], lock))
     CHAT_STREAMS.inc()
     try:
-        memory, history = await recall(chatroom)
+        memory, history = await _while_locked(recall(chatroom), keeper)
         inserted = await messages.insert_one(
             {
                 "chatroom_id": chatroom["_id"],
@@ -240,26 +280,38 @@ async def answer_events(
             yield run.token(canned)
         else:
             current = None if chatroom["title"] == DEFAULT_TITLE else chatroom["title"]
-            title_task = asyncio.create_task(retitle(chatroom, current, run.tracker))
-            async for event in run.graph_events(memory, history):
+            title_task = asyncio.create_task(
+                _while_locked(retitle(chatroom, current, run.tracker), keeper)
+            )
+            async for event in _locked_events(run.graph_events(memory, history), keeper):
                 yield event
             citations = build_citations("".join(run.parts), run.sources)
             if citations:
                 yield sse("citations", {"citations": [citation_out(c) for c in citations]})
+        title = await _while_locked(_title(title_task), keeper)
     except asyncio.CancelledError:
         run.status = "failed"
         raise
     except Exception as error:
         logger.exception("Chat answer failed")
         run.status = "failed"
+        if title_task is not None:
+            title_task.cancel()
+            await asyncio.gather(title_task, return_exceptions=True)
         yield sse("error", failure(error))
     finally:
         # Shielded from cancellation so an answer cut off by a disconnecting client is still saved.
         with anyio.CancelScope(shield=True):
             try:
-                message_id = await run.save(await _title(title_task))
+                if title_task is not None and not title_task.done():
+                    title_task.cancel()
+                    await asyncio.gather(title_task, return_exceptions=True)
+                if keeper.done():
+                    run.status = "failed"
+                message_id = await run.save(title)
             finally:
                 keeper.cancel()
+                await asyncio.gather(keeper, return_exceptions=True)
                 await release_answer_lock(chatroom["_id"], lock)
         _in_background(fold(chatroom["_id"]))
         if run.status == "completed":

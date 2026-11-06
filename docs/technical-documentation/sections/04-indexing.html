@@ -1,0 +1,41 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">04 / Knowledge creation</p>
+    <h2 id="indexing">The indexing pipeline</h2>
+    <p class="lead">The worker builds page evidence, validates extracted knowledge, resolves identities, and publishes the document after the core stages complete.</p>
+  </header>
+  <h3>Claiming and tracking work</h3>
+  <p><code>claim()</code> atomically changes the oldest eligible queued record to <code>processing</code>, increments its attempt count, and records timestamps. The configured deployment runs one worker. It polls every three seconds when idle and records claim heartbeats every 30 seconds during indexing.</p>
+  <p><code>index_document()</code> removes graph data left by a prior attempt, loads the PDF, and runs named stages. <code>run_stage()</code> writes progress and records duration, returned tokens, cost, and errors, including when the stage raises. Three failed attempts produce <code>failed</code>; an admin retry resets the attempt allowance.</p>
+  <table>
+    <thead><tr><th>Stages</th><th>Transformation</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>ocr → summarize</td><td>Split the PDF in memory, transcribe pages to Markdown, sample page text for a description.</td><td>Page text and a document summary.</td></tr>
+      <tr><td>chunk → embed</td><td>Split inside each page using Markdown-aware separators; embed in batches of eight.</td><td>Page-bound chunks with section context and vectors.</td></tr>
+      <tr><td>extract → merge</td><td>Extract structured mentions/facts, validate them, resolve identities, embed graph evidence.</td><td>Entities, mentions, facts, and rejection statistics.</td></tr>
+      <tr><td>write</td><td>Persist chunks and facts under inactive labels; recompute supported entity metadata.</td><td>Stored evidence that is not yet public.</td></tr>
+      <tr><td>suggest → compare → conflicts</td><td>Generate bilingual questions; compare a predecessor when present; review candidate contradictions.</td><td>Optional document questions, changes, and conflicts.</td></tr>
+      <tr><td>finalize</td><td>Activate graph evidence, mark the document indexed, and retire confirmed predecessors.</td><td>Published knowledge and retained lifecycle history.</td></tr>
+    </tbody>
+  </table>
+  <h3>Pages remain the citation boundary</h3>
+  <p>Chunking uses a 3,000-character target and 400-character overlap. Each chunk belongs to one PDF page and retains its start/end page, section, filename, and document ID. A heading from a preceding page can supply section context. Chunk embedding titles combine filename and section.</p>
+  <h3>Extraction is followed by deterministic checks</h3>
+  <p>The model proposes entities and facts. Code checks source-backed entity names or surfaces, nonempty normalized quotes, known subject/object references, and the numeric tokens in values and conditions. Numeric signs and decimal/grouping separators are preserved. Rejected items are counted by reason.</p>
+  <p>Entities use the types role, department, process, policy, form, system, document, and concept. A fact links a subject to an object or literal value, with a predicate, condition, statement, and quote. Amounts, dates, durations, and ratios are values. The source document itself is not extracted as its own entity.</p>
+  <pre><code>extract(chunks)
+  → check() each proposed mention and fact
+  → group() mentions by identity
+  → embed_groups() and resolve() within the space
+  → attach resolved entity IDs and fact embeddings
+  → write_document(..., active=False)
+  → finalize publication</code></pre>
+  <h3>Identity and optional output</h3>
+  <p>An explicit single form/document code takes precedence as the identity key; otherwise, a canonical name is used. IDs are space-scoped. Shared keys merge directly. Other candidates use up to three nearby comparable names of the same type and a similarity threshold of 0.78; Jev then answers one yes-or-no question per pair, and a pair merges at a probability of 0.95 or more. A failed Jev call fails the stage, and the attempt is retried. Different codes/numbers and uncertain matches stay separate.</p>
+  <p>Suggested questions, version comparison, and conflict review use <code>run_optional_stage()</code>. A failure records the stage error and returned usage while core publication continues. Questions cite supporting fact IDs and contain English and Indonesian forms. Later startup backfill handles documents with missing questions.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/worker.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/worker.py">worker.py: claim(), heartbeat(), handle_failure()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/pipeline.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/pipeline.py">indexing/pipeline.py: index_document(), run_stage(), _finalize()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/indexing/knowledge.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/knowledge.py">indexing/knowledge.py: build_knowledge()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/extract.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/extract.py">indexing/extract.py: check()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/resolve.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/resolve.py">indexing/resolve.py: resolve()</a></p>
+  </div>
+</section>

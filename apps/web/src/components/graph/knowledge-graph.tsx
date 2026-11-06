@@ -37,7 +37,7 @@ interface GraphProps {
   selected: string | null;
   paths: FactPath[];
   hubs: Record<string, HubInfo>;
-  /** A phone-sized canvas: labels sit under their nodes and the sides keep little padding. */
+  /** Compact spacing, with below-node labels in focus and path views. */
   compact: boolean;
   onOpen: (entityId: string) => void;
   onSelect: (entityId: string | null) => void;
@@ -98,7 +98,9 @@ function nodeSize(mode: GraphMode, degree: number, central: boolean): number {
   return 3 + Math.sqrt(degree) * 2.2;
 }
 
-function buildScene({ data, palette, icons, mode, focus, paths, hubs, compact }: GraphProps): Scene {
+function buildScene(
+  { data, palette, icons, mode, focus, paths, hubs, compact }: Omit<GraphProps, "selected" | "onOpen" | "onSelect" | "onDocument">,
+): Scene {
   const graph = new Graph();
   const filenames = new Map(data.documents.map((doc) => [doc.id, doc.filename]));
   data.nodes.forEach((node, index) => {
@@ -190,6 +192,7 @@ interface Disc {
 
 const LABEL_GAP = 4;
 const HALO = 4;
+const LABEL_MARGIN = 4;
 // A label cut shorter than this says too little to show.
 const MIN_LABEL = 40;
 
@@ -227,10 +230,8 @@ function labelBox(side: LabelSide, x: number, y: number, size: number, width: nu
   return { left: x + size + LABEL_GAP, top: y - height / 2, right: x + size + LABEL_GAP + width, bottom: y + height / 2 };
 }
 
-/** The labels, drawn on their own canvas: forced labels first, then the bigger nodes, and a label
- * that would overlap one already placed is left out. Each has a halo of the card colour, so the
- * nodes and edges behind it never blur the text. With `avoidNodes`, a label that would reach
- * another node is cut short before it. */
+/** Draw priority labels on an overlay canvas, omitting overlaps and clipping near nodes.
+ * Background halos keep text readable over graph elements. */
 function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalette; font: string; avoidNodes: boolean }) {
   const sigma = useSigma();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -273,21 +274,25 @@ function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalette; font
       context.strokeStyle = palette.halo;
       context.fillStyle = palette.label;
       context.textBaseline = "middle";
-      for (const { node, side, x, y, size, ...candidate } of candidates) {
+      for (const { node, x, y, size, ...candidate } of candidates) {
+        let side = candidate.side;
         let label = candidate.label;
         let textWidth = widths.get(label) ?? context.measureText(label).width;
         widths.set(label, textWidth);
+        if (!avoidNodes && side === "right" && x + size + LABEL_GAP + textWidth > width - LABEL_MARGIN) side = "left";
         let box = labelBox(side, x, y, size, textWidth, fontSize + 2);
-        if (avoidNodes) {
-          const space = room(node, side, x, y, box, discs);
-          if (space < textWidth) {
-            const cut = fit(context, label, space);
-            if (!cut) continue;
-            label = cut;
-            textWidth = context.measureText(cut).width;
-            box = labelBox(side, x, y, size, textWidth, fontSize + 2);
-          }
+        let space = side === "left" ? box.right - LABEL_MARGIN
+          : side === "right" ? width - LABEL_MARGIN - box.left
+            : 2 * Math.min(x - LABEL_MARGIN, width - LABEL_MARGIN - x);
+        if (avoidNodes) space = Math.min(space, room(node, side, x, y, box, discs));
+        if (space < textWidth) {
+          const cut = fit(context, label, space);
+          if (!cut) continue;
+          label = cut;
+          textWidth = context.measureText(cut).width;
+          box = labelBox(side, x, y, size, textWidth, fontSize + 2);
         }
+        if (box.top < LABEL_MARGIN || box.bottom > height - LABEL_MARGIN) continue;
         if (placed.some((other) => overlaps(other, box))) continue;
         placed.push(box);
         context.strokeText(label, box.left, (box.top + box.bottom) / 2);
@@ -484,8 +489,7 @@ export default function KnowledgeGraph(props: GraphProps) {
   // The canvas needs the font's generated family name, which the CSS variable holds.
   const font = getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim() || "sans-serif";
   const scene = useMemo(
-    () => buildScene({ ...props, data, palette, icons, mode, focus, paths, hubs, compact }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene changes with its data, not with handlers.
+    () => buildScene({ data, palette, icons, mode, focus, paths, hubs, compact }),
     [data, palette, icons, mode, focus, paths, hubs, compact],
   );
   const [cursor, setCursor] = useState<string | null>(null);

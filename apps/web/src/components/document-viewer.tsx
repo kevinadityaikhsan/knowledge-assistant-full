@@ -52,10 +52,7 @@ async function openInNewTab(documentId: string, page: number) {
   }
 }
 
-/**
- * Phone and tablet browsers don't show a PDF inside a page (Android shows nothing, iOS only the
- * first page), so touch screens open it in the device's viewer instead.
- */
+/** Touch devices use a native PDF viewer to avoid inconsistent iframe support. */
 function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean }) {
   const page = target.page ?? 1;
   const pages = target.page ? formatPages(page, target.pageEnd ?? page) : null;

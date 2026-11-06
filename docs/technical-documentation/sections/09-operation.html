@@ -1,0 +1,39 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">09 / Local operation</p>
+    <h2 id="operation">Start, observe, and maintain</h2>
+    <p class="lead">Docker Compose defines the application runtime. Configuration and named volumes carry credentials and persistent state across container recreation.</p>
+  </header>
+  <h3>Start the stack</h3>
+  <pre><code>python scripts/configure_env.py
+# Set OPENAI_API_KEY and TYPESAFE_API_KEY in the generated .env.
+docker compose up -d --build
+docker compose --profile observability --profile analytics up -d
+docker compose ps</code></pre>
+  <p>The configuration script fills missing settings and generates local secrets while preserving existing values. Compose starts dependencies through health checks. The API initializes schema/bucket/admin state; <code>litellm-init</code> creates the virtual keys, and the worker starts once it has. The embedding service loads its cached model or downloads weights on first use.</p>
+  <p>Open the application at <code>http://localhost:3000</code>. Sign in with the configured first-admin credentials. The application and management ports bind to loopback. Redis, Gotenberg, embedding inference, and RustFS S3 traffic use the internal Compose network. The production web container starts the Next.js standalone server with its traced dependencies.</p>
+  <table>
+    <thead><tr><th>Persistent volume</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td>mongodb-data</td><td>Application accounts, records, messages, queue, and lifecycle history.</td></tr>
+      <tr><td>neo4j-data</td><td>Graph entities/evidence and search indexes.</td></tr>
+      <tr><td>rustfs-data</td><td>PDF objects and MLflow artifacts.</td></tr>
+      <tr><td>postgres-data</td><td>LiteLLM keys and spend log; MLflow and Superset metadata.</td></tr>
+      <tr><td>prometheus-data, grafana-data</td><td>Metrics for 15 days; Grafana state.</td></tr>
+      <tr><td>models</td><td>Embedding model weights.</td></tr>
+    </tbody>
+  </table>
+  <p>The project namespace is <code>knowledge-assistant</code>, for containers, volumes and images. <code>docker compose down</code> retains named volumes. Credentials must remain consistent with persisted data. A different project namespace selects different default volume names.</p>
+  <h3>Observe the right boundary</h3>
+  <p><code>GET /api/v1/health</code> reports API liveness. <code>/health/ready</code> checks MongoDB, Neo4j, Redis, storage, Gotenberg, embedding, and the LiteLLM aliases without inference. The worker has a separate processing heartbeat. JSON application logs carry request IDs; MLflow holds model traces and evaluation artifacts. Prometheus scrapes the API, worker, embedding service, and cAdvisor; Grafana shows the dashboard and alerts, and Superset the usage and cost.</p>
+  <p>For a document issue, inspect status, attempts, latest-stage error, progress, and retained maintenance markers. For an answer issue, inspect request ID, saved answer status, effort, citations, usage, and its internal trace. An exhausted key budget or provider credit is surfaced as <code>LLM_BUDGET_EXCEEDED</code>.</p>
+  <h3>Maintenance commands</h3>
+  <pre><code>docker compose logs api worker litellm
+docker compose exec worker python -m knowledge_assistant.indexing.rebuild --space finance
+docker compose exec worker python -m knowledge_assistant.indexing.conflicts --space finance</code></pre>
+  <p>Rebuild and conflict review can consume provider credits. Development source mounts and API reload are available through <code>compose.dev.yaml</code>; worker code is loaded when its process starts.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="scripts/configure_env.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/scripts/configure_env.py">scripts/configure_env.py: local settings</a> · <a data-source="apps/api/src/knowledge_assistant/health.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/health.py">health.py: readiness checks</a> · <a data-source="apps/api/src/knowledge_assistant/tracing.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/tracing.py">tracing.py: application spans</a></p>
+  </div>
+</section>

@@ -66,6 +66,7 @@ def test_catalog_questions_take_their_own_route() -> None:
             entity_keywords=[],
             theme_keywords=[],
             reasoning_effort="low",
+            unsafe=False,
         )
 
     assert route({"analysis": analysis(True, "catalog")}) == "catalog"

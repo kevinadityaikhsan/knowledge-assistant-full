@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { post, upload } from "@/lib/api";
+import { ApiError, api, post, upload } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { ACCEPTED_FILES, SPACES, formatBytes, formatPageCount } from "@/lib/format";
 import type { KnowledgeDocument, SpaceId } from "@/lib/types";
@@ -105,7 +105,7 @@ export function DropZone({ onFiles, compact = false, className }: {
   );
 }
 
-function ItemRow({ item, onRemove, onApproved }: { item: Item; onRemove: () => void; onApproved: () => void }) {
+function ItemRow({ item, onRemove, onResult }: { item: Item; onRemove: () => void; onResult: (result: KnowledgeDocument) => void }) {
   const me = useMe();
   const queryClient = useQueryClient();
   const result = item.result;
@@ -114,12 +114,17 @@ function ItemRow({ item, onRemove, onApproved }: { item: Item; onRemove: () => v
   async function approveAndReplace() {
     if (!result) return;
     try {
-      await post(`/documents/${result.id}/approve`, { replace_confirmed: true });
+      const approved = await post<KnowledgeDocument>(`/documents/${result.id}/approve`, {
+        replace_confirmed: true, replacement_ids: replaces.map((version) => version.id),
+      });
       await invalidateDocuments(queryClient);
       toast.success(`${result.filename} is queued. It replaces the older version once indexed.`);
-      onApproved();
+      onResult(approved);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Approval failed.");
+      if (error instanceof ApiError && error.code === "REPLACE_CONFIRMATION_REQUIRED") {
+        void api<KnowledgeDocument>(`/documents/${result.id}`).then(onResult).catch(() => undefined);
+      }
     }
   }
 
@@ -227,7 +232,7 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
               {items.map((item, index) => (
                 <ItemRow key={`${item.file.name}-${index}`} item={item}
                   onRemove={() => setItems((current) => current.filter((_, i) => i !== index))}
-                  onApproved={() => update(index, { result: item.result && { ...item.result, status: "queued", would_replace: [] } })} />
+                  onResult={(result) => update(index, { result })} />
               ))}
             </ul>
           )}

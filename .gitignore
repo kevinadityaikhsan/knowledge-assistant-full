@@ -1,6 +1,16 @@
-# Secrets
+# Local configuration
 .env
+.env.*
+!.env.example
 policy.yaml
+
+# Local artifacts
+.local/
+.cache/
+.work/
+*.log
+test-results/
+playwright-report/
 
 # Python
 __pycache__/
@@ -12,10 +22,8 @@ __pycache__/
 # Node
 node_modules/
 .next/
+*.tsbuildinfo
 
 # OS and editors
 .DS_Store
 Thumbs.db
-
-# Logs
-*.log

@@ -6,12 +6,25 @@ from contextlib import contextmanager
 
 import httpx
 import mlflow
+from mlflow.entities import LiveSpan
 
 from knowledge_assistant.settings import settings
 
 logger = logging.getLogger(__name__)
 
 enabled = False
+
+
+@contextmanager
+def decision_trace(payload: dict) -> Iterator[LiveSpan | None]:
+    """Record decision inputs, distributions, usage, and errors under the current trace."""
+    if not enabled:
+        yield None
+        return
+    with mlflow.start_span(name=f"jev_{payload['model']}", span_type="LLM") as span:
+        span.set_inputs({"state": payload["state"], "questions": payload["questions"]})
+        span.set_attributes({"mlflow.llm.provider": "typesafe", "endpoint": payload["model"]})
+        yield span
 
 
 def _reachable(uri: str) -> bool:

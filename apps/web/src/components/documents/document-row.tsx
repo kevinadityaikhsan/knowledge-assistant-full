@@ -39,7 +39,8 @@ export function documentEvent(document: KnowledgeDocument): string {
 
 export function invalidateDocuments(queryClient: QueryClient) {
   return Promise.all(
-    [["documents"], ["document"], ["spaces"], ["graph"], ["me"]].map((queryKey) =>
+    [["documents"], ["document"], ["spaces"], ["graph"], ["facts"], ["entity"], ["paths"],
+      ["space-overview"], ["entity-search"], ["fact-search"], ["entity-names"], ["messages"], ["me"]].map((queryKey) =>
       queryClient.invalidateQueries({ queryKey }),
     ),
   );
@@ -57,7 +58,10 @@ export function ActiveSwitch({ document, withLabel = false }: { document: Knowle
         { action: { label: "Undo", onClick: () => toggle.mutate(!on) } },
       );
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      toast.error(error.message);
+      void invalidateDocuments(queryClient);
+    },
   });
 
   return (

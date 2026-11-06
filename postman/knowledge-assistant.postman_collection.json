@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "58dd72d8-5536-51c6-af08-4da99f7ea791",
     "name": "Knowledge Assistant API",
-    "description": "Contract between the web app and the API. Every request has saved example responses, and a Postman mock server built from this collection serves them.\n\n## Getting started\n1. Select the **Knowledge Assistant · local** environment. Fill in `admin_password` (the first admin, from `.env`) and `new_password`.\n2. Run **Auth → Login (admin)**.\n3. Run **Admin · Users → Create user**. The new user's email and temporary password are saved to the environment.\n4. Run **Auth → Login**, then **Account → Change password**.\n5. Requests that create something save its id: `user_id`, `chatroom_id`, `message_id`, `document_id`, `entity_id`, `file_token`.\n\n## Conventions\n| Topic | Rule |\n|---|---|\n| Base URL | `{{base_url}}` is the API itself, e.g. `http://localhost:8000/api/v1`. The web app calls the same paths on its own origin (`/api/v1/...`), which Next.js forwards to the API |\n| Format | JSON, `snake_case`. IDs are strings. Timestamps are ISO 8601 UTC |\n| Auth | `Authorization: Bearer <access_token>` (15 min) everywhere except Health, Auth and Files. Login also sets an `HttpOnly` refresh cookie (path `/api/v1/auth`, 7 days); **Auth → Refresh** returns a new access token |\n| Accounts | Created by admins. Until a user changes the temporary password, every endpoint except Auth, **Me** and **Change password** returns 403 `PASSWORD_CHANGE_REQUIRED` |\n| Lists | `{\"items\": [...], \"page\": 1, \"page_size\": 20, \"total\": 57}`; `page` starts at 1, `page_size` max 100 |\n| Errors | `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": null}}` |\n| Rate limits | 429 with `Retry-After` (seconds) |\n| Tracing | Every response has `X-Request-ID` |\n| Usage and cost | `usage`, `latency`, and the token and cost fields in `processing.stages` are returned only to the owner and to admins |\n\n## Upload formats\nPDF; Word (DOC, DOCX); Excel (XLS, XLSX, CSV); PowerPoint (PPT, PPTX); images (PNG, JPG/JPEG). Max 20 MB and 100 pages after conversion. Every file is stored as PDF.\n\nEach regular user has 5 upload slots: an upload waiting for review takes one until an admin reviews it or the uploader withdraws it. Admin uploads take no slot.\n\n## Chat streaming\n`POST /chatrooms/{id}/messages` responds with Server-Sent Events. Errors before the stream starts are JSON.\n\n| Event | Data |\n|---|---|\n| `status` | `{\"step\": \"analyzing\" \\| \"searching\" \\| \"writing\", \"space_ids\": [...], \"effort\": \"low\" \\| \"medium\" \\| \"high\"}`; `space_ids` comes with `searching`, `effort` with `writing` |\n| `token` | `{\"text\": \"...\"}` |\n| `citations` | `{\"citations\": [{n, document_id, filename, page_start, page_end, snippet, document_status}]}` |\n| `done` | `{\"user_message_id\", \"message_id\", \"status\": \"completed\" \\| \"refused\" \\| \"failed\"}` |\n| `error` | `{\"code\": \"UPSTREAM_ERROR\" or \"LLM_BUDGET_EXCEEDED\", \"message\"}`; a `done` event with status `failed` follows |\n\n## Error codes\n| HTTP | Code | Meaning |\n|---|---|---|\n| 400 | `BAD_REQUEST` | Malformed request |\n| 401 | `UNAUTHORIZED` | Missing or invalid access token |\n| 401 | `TOKEN_EXPIRED` | Access token expired: call Auth → Refresh, then retry |\n| 401 | `INVALID_CREDENTIALS` | Wrong email or password |\n| 401 | `SESSION_EXPIRED` | Refresh cookie missing, expired or revoked: log in again |\n| 401 | `LINK_EXPIRED` | File link expired: request a new one |\n| 403 | `FORBIDDEN` | Admin-only action, or another user's document |\n| 403 | `PASSWORD_CHANGE_REQUIRED` | The temporary password must be changed first |\n| 403 | `ACCOUNT_DISABLED` | The account is disabled |\n| 404 | `NOT_FOUND` | Does not exist, or belongs to another user |\n| 409 | `EMAIL_TAKEN` | Email already registered |\n| 409 | `CHATROOM_QUOTA_EXCEEDED` | 5 active chatrooms already |\n| 409 | `UPLOAD_SLOTS_FULL` | 5 uploads already wait for review: withdraw one or wait for an admin |\n| 409 | `MESSAGE_IN_PROGRESS` | An answer is still streaming in this chatroom |\n| 409 | `REPLACE_CONFIRMATION_REQUIRED` | Approval replaces an indexed document: resend with `replace_confirmed: true` |\n| 409 | `INVALID_STATE` | Not allowed in the document's current status, or an admin disabling or demoting their own account |\n| 410 | `DOCUMENT_REPLACED` | Replaced by a newer version (`details.replaced_by`) |\n| 410 | `DOCUMENT_DELETED` | Document deleted |\n| 413 | `FILE_TOO_LARGE` | Over 20 MB |\n| 415 | `UNSUPPORTED_FILE_TYPE` | Format not accepted, or the content doesn't match the extension |\n| 422 | `VALIDATION_ERROR` | Invalid fields (`details.fields`) |\n| 422 | `SPACE_REQUIRED` | A chatroom needs at least one space |\n| 422 | `DOCUMENT_NOT_ACTIVE` | Only active documents can scope a chatroom |\n| 422 | `SAME_ENTITY` | A connection needs two different entities |\n| 422 | `REASON_NEEDS_DOWN` | A feedback reason goes with a thumbs-down only |\n| 422 | `CONVERSION_FAILED` | The file couldn't be converted to PDF |\n| 422 | `TOO_MANY_PAGES` | More than 100 pages after conversion |\n| 429 | `RATE_LIMITED` | Too many requests |\n| 429 | `DAILY_COST_LIMIT_REACHED` | Daily LLM budget used (`details.limit_usd`, `details.resets_at`) |\n| 500 | `INTERNAL_ERROR` | Unexpected server error; `X-Request-ID` locates it in the logs |\n\n## Mock server\nCreate a mock server from this collection and set the web app's `API_ORIGIN` to its URL. To get a specific example, send the header `x-mock-response-name: <example name>` or `x-mock-response-code: <status>`.\n",
+    "description": "Contract between the web app and the API. Every request has saved example responses, and a Postman mock server built from this collection serves them.\n\n## Getting started\n1. Select the **Knowledge Assistant · local** environment. Fill in `admin_password` (the first admin, from `.env`) and `new_password`.\n2. Run **Auth → Login (admin)**.\n3. Run **Admin · Users → Create user**. The new user's email and temporary password are saved to the environment.\n4. Run **Auth → Login**, then **Account → Change password**.\n5. Requests that create something save its id: `user_id`, `chatroom_id`, `message_id`, `document_id`, `entity_id`, `file_token`.\n\n## Conventions\n| Topic | Rule |\n|---|---|\n| Base URL | `{{base_url}}` is the API itself, e.g. `http://localhost:8000/api/v1`. The web app calls the same paths on its own origin (`/api/v1/...`), which Next.js forwards to the API |\n| Format | JSON, `snake_case`. IDs are strings. Timestamps are ISO 8601 UTC |\n| Auth | `Authorization: Bearer <access_token>` (15 min) everywhere except Health, Auth and Files. Login also sets an `HttpOnly` refresh cookie (path `/api/v1/auth`, 7 days); **Auth → Refresh** returns a new access token |\n| Accounts | Created by admins. Until a user changes the temporary password, every endpoint except Auth, **Me** and **Change password** returns 403 `PASSWORD_CHANGE_REQUIRED` |\n| Lists | `{\"items\": [...], \"page\": 1, \"page_size\": 20, \"total\": 57}`; `page` starts at 1, `page_size` max 100 |\n| Errors | `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": null}}` |\n| Rate limits | 429 with `Retry-After` (seconds) |\n| Tracing | Every response has `X-Request-ID` |\n| Usage and cost | `usage`, `latency`, and the token and cost fields in `processing.stages` are returned only to the owner and to admins |\n\n## Upload formats\nPDF; Word (DOC, DOCX); Excel (XLS, XLSX, CSV); PowerPoint (PPT, PPTX); images (PNG, JPG/JPEG). Max 20 MiB and 100 pages after conversion. Every file is stored as PDF.\n\nEach regular user has 5 upload slots: an upload waiting for review takes one until an admin reviews it or the uploader withdraws it. Admin uploads take no slot.\n\n## Chat streaming\n`POST /chatrooms/{id}/messages` responds with Server-Sent Events. Errors before the stream starts are JSON.\n\n| Event | Data |\n|---|---|\n| `status` | `{\"step\": \"analyzing\" \\| \"searching\" \\| \"writing\", \"space_ids\": [...], \"effort\": \"low\" \\| \"medium\" \\| \"high\"}`; `space_ids` comes with `searching`, `effort` with `writing` |\n| `token` | `{\"text\": \"...\"}` |\n| `citations` | `{\"citations\": [{n, document_id, filename, page_start, page_end, snippet, document_status}]}` |\n| `done` | `{\"user_message_id\", \"message_id\", \"status\": \"completed\" \\| \"refused\" \\| \"failed\"}` |\n| `error` | `{\"code\": \"UPSTREAM_ERROR\" or \"LLM_BUDGET_EXCEEDED\", \"message\"}`; a `done` event with status `failed` follows |\n\n## Error codes\n| HTTP | Code | Meaning |\n|---|---|---|\n| 400 | `BAD_REQUEST` | Malformed request |\n| 401 | `UNAUTHORIZED` | Missing or invalid access token |\n| 401 | `TOKEN_EXPIRED` | Access token expired: call Auth → Refresh, then retry |\n| 401 | `INVALID_CREDENTIALS` | Wrong email or password |\n| 401 | `SESSION_EXPIRED` | Refresh cookie missing, expired or revoked: log in again |\n| 401 | `LINK_EXPIRED` | File link expired: request a new one |\n| 403 | `FORBIDDEN` | Admin-only action, or another user's document |\n| 403 | `PASSWORD_CHANGE_REQUIRED` | The temporary password must be changed first |\n| 403 | `ACCOUNT_DISABLED` | The account is disabled |\n| 404 | `NOT_FOUND` | Does not exist, or belongs to another user |\n| 409 | `EMAIL_TAKEN` | Email already registered |\n| 409 | `CHATROOM_QUOTA_EXCEEDED` | 5 active chatrooms already |\n| 409 | `UPLOAD_SLOTS_FULL` | 5 uploads already wait for review: withdraw one or wait for an admin |\n| 409 | `MESSAGE_IN_PROGRESS` | An answer is still streaming in this chatroom |\n| 409 | `REPLACE_CONFIRMATION_REQUIRED` | Confirm the displayed predecessor IDs with `replace_confirmed: true` and `replacement_ids` |\n| 409 | `DOCUMENT_VERSION_IN_PROGRESS` | Another version of this space/filename is queued or processing |\n| 409 | `INVALID_STATE` | Not allowed in the document's current status, or an admin disabling or demoting their own account |\n| 410 | `DOCUMENT_REPLACED` | Replaced by a newer version (`details.replaced_by`) |\n| 410 | `DOCUMENT_DELETED` | Document deleted |\n| 413 | `FILE_TOO_LARGE` | Over 20 MiB |\n| 415 | `UNSUPPORTED_FILE_TYPE` | Format not accepted, or the content doesn't match the extension |\n| 422 | `VALIDATION_ERROR` | Invalid fields (`details.fields`) |\n| 422 | `SPACE_REQUIRED` | A chatroom needs at least one space |\n| 422 | `DOCUMENT_NOT_ACTIVE` | Only active documents can scope a chatroom |\n| 422 | `SAME_ENTITY` | A connection needs two different entities |\n| 422 | `REASON_NEEDS_DOWN` | A feedback reason goes with a thumbs-down only |\n| 422 | `CONVERSION_FAILED` | The file couldn't be converted to PDF |\n| 422 | `TOO_MANY_PAGES` | More than 100 pages after conversion |\n| 429 | `RATE_LIMITED` | Too many requests |\n| 429 | `DAILY_COST_LIMIT_REACHED` | Daily LLM budget used (`details.limit_usd`, `details.resets_at`) |\n| 503 | `SEARCH_SYNC_PENDING` | Document state saved; maintenance retries search synchronization |\n| 500 | `INTERNAL_ERROR` | Unexpected server error; `X-Request-ID` locates it in the logs |\n\n## Mock server\nCreate a mock server from this collection and set the web app's `API_ORIGIN` to its URL. To get a specific example, send the header `x-mock-response-name: <example name>` or `x-mock-response-code: <status>`.\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -75,7 +75,7 @@
                 "ready"
               ]
             },
-            "description": "Checks MongoDB, Neo4j, Redis, storage, LiteLLM and the embedding service."
+            "description": "Checks MongoDB, Neo4j, Redis, storage, the LiteLLM aliases, embedding, and Gotenberg, without calling a model."
           },
           "response": [
             {
@@ -93,7 +93,7 @@
                     "ready"
                   ]
                 },
-                "description": "Checks MongoDB, Neo4j, Redis, storage, LiteLLM and the embedding service."
+                "description": "Checks MongoDB, Neo4j, Redis, storage, the LiteLLM aliases, embedding, and Gotenberg, without calling a model."
               },
               "status": "OK",
               "code": 200,
@@ -109,7 +109,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": \"ok\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"ok\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\"\n  }\n}"
+              "body": "{\n  \"status\": \"ok\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"ok\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\",\n    \"gotenberg\": \"ok\"\n  }\n}"
             },
             {
               "name": "Degraded",
@@ -126,7 +126,7 @@
                     "ready"
                   ]
                 },
-                "description": "Checks MongoDB, Neo4j, Redis, storage, LiteLLM and the embedding service."
+                "description": "Checks MongoDB, Neo4j, Redis, storage, the LiteLLM aliases, embedding, and Gotenberg, without calling a model."
               },
               "status": "Service Unavailable",
               "code": 503,
@@ -142,7 +142,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": \"degraded\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"error\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\"\n  }\n}"
+              "body": "{\n  \"status\": \"degraded\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"error\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\",\n    \"gotenberg\": \"ok\"\n  }\n}"
             }
           ]
         }
@@ -183,7 +183,7 @@
                 }
               }
             },
-            "description": "Returns a 15-minute access token and sets the refresh cookie (path `/api/v1/auth`, 7 days).\n\nWhen `user.must_change_password` is true, call Account → Change password before anything else."
+            "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
           },
           "response": [
             {
@@ -215,7 +215,7 @@
                     }
                   }
                 },
-                "description": "Returns a 15-minute access token and sets the refresh cookie (path `/api/v1/auth`, 7 days).\n\nWhen `user.must_change_password` is true, call Account → Change password before anything else."
+                "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
               },
               "status": "OK",
               "code": 200,
@@ -266,7 +266,7 @@
                     }
                   }
                 },
-                "description": "Returns a 15-minute access token and sets the refresh cookie (path `/api/v1/auth`, 7 days).\n\nWhen `user.must_change_password` is true, call Account → Change password before anything else."
+                "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
               },
               "status": "OK",
               "code": 200,
@@ -317,7 +317,7 @@
                     }
                   }
                 },
-                "description": "Returns a 15-minute access token and sets the refresh cookie (path `/api/v1/auth`, 7 days).\n\nWhen `user.must_change_password` is true, call Account → Change password before anything else."
+                "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
               },
               "status": "Unauthorized",
               "code": 401,
@@ -364,7 +364,7 @@
                     }
                   }
                 },
-                "description": "Returns a 15-minute access token and sets the refresh cookie (path `/api/v1/auth`, 7 days).\n\nWhen `user.must_change_password` is true, call Account → Change password before anything else."
+                "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
               },
               "status": "Forbidden",
               "code": 403,
@@ -411,7 +411,7 @@
                     }
                   }
                 },
-                "description": "Returns a 15-minute access token and sets the refresh cookie (path `/api/v1/auth`, 7 days).\n\nWhen `user.must_change_password` is true, call Account → Change password before anything else."
+                "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
               },
               "status": "Too Many Requests",
               "code": 429,
@@ -477,7 +477,7 @@
                 }
               }
             },
-            "description": "Same as Login, for the admin account. Saves `admin_access_token`."
+            "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
           },
           "response": [
             {
@@ -509,7 +509,7 @@
                     }
                   }
                 },
-                "description": "Same as Login, for the admin account. Saves `admin_access_token`."
+                "description": "Five login attempts per normalized email per minute. Changing forwarding headers does not reset the account limit."
               },
               "status": "OK",
               "code": 200,
@@ -854,7 +854,7 @@
                     }
                   }
                 },
-                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it."
+                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it. If an admin resets the password while the change is on its way, the reset wins and the change gets 401 `SESSION_EXPIRED`."
               },
               "status": "No Content",
               "code": 204,
@@ -900,7 +900,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it. If an admin resets the password while the change is on its way, the reset wins and the change gets 401 `SESSION_EXPIRED`."
               },
               "status": "No Content",
               "code": 204,
@@ -947,7 +948,7 @@
                     }
                   }
                 },
-                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it."
+                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it. If an admin resets the password while the change is on its way, the reset wins and the change gets 401 `SESSION_EXPIRED`."
               },
               "status": "Unauthorized",
               "code": 401,
@@ -994,7 +995,7 @@
                     }
                   }
                 },
-                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it."
+                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it. If an admin resets the password while the change is on its way, the reset wins and the change gets 401 `SESSION_EXPIRED`."
               },
               "status": "Unauthorized",
               "code": 401,
@@ -1041,7 +1042,7 @@
                     }
                   }
                 },
-                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it."
+                "description": "Clears `must_change_password`, revokes every session of the user and sets a new refresh cookie for this browser; the current access token stays valid until it expires.\n\n`current_password` is required, except for the first change after a temporary password from a session that signed in with it. If an admin resets the password while the change is on its way, the reset wins and the change gets 401 `SESSION_EXPIRED`."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -1841,7 +1842,7 @@
                 }
               ]
             },
-            "description": "Entities and the facts that link them, for the graph view. Only active documents count. `degree` is the number of facts an entity takes part in; `document_ids` are the active documents that mention it, and `documents` names them, for drawing documents as hubs. Each edge lists the predicates of the facts from `source` (subject) to `target` (object). 404 when `entity` isn't in an active document."
+            "description": "Entities and directed relations from active documents. `degree` counts matching facts, `document_ids` lists documents mentioning each entity, and `documents` supplies names for document hubs. Edges list predicates from the source subject to the target object.\n\n`document_id` scopes nodes, facts, and node document IDs to one document. `related_documents` lists other active documents sharing its entities, with `id`, `filename`, and `shared_entities`; it is empty without a document filter. An entity absent from the active scope returns 404."
           },
           "response": [
             {
@@ -1885,7 +1886,7 @@
                     }
                   ]
                 },
-                "description": "Entities and the facts that link them, for the graph view. Only active documents count. `degree` is the number of facts an entity takes part in; `document_ids` are the active documents that mention it, and `documents` names them, for drawing documents as hubs. Each edge lists the predicates of the facts from `source` (subject) to `target` (object). 404 when `entity` isn't in an active document."
+                "description": "Entities and directed relations from active documents. `degree` counts matching facts, `document_ids` lists documents mentioning each entity, and `documents` supplies names for document hubs. Edges list predicates from the source subject to the target object.\n\n`document_id` scopes nodes, facts, and node document IDs to one document. `related_documents` lists other active documents sharing its entities, with `id`, `filename`, and `shared_entities`; it is empty without a document filter. An entity absent from the active scope returns 404."
               },
               "status": "OK",
               "code": 200,
@@ -1901,7 +1902,47 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"nodes\": [\n    {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\",\n      \"degree\": 14,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\",\n        \"6706b100c2b1a4d3e5f60750\"\n      ]\n    },\n    {\n      \"id\": \"ent_2a90bd41c3f5e6d7\",\n      \"name\": \"Petty Cash Voucher (form PC-01)\",\n      \"type\": \"form\",\n      \"degree\": 3,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\"\n      ]\n    },\n    {\n      \"id\": \"ent_c51e0f77a8b9c0d1\",\n      \"name\": \"Finance Manager\",\n      \"type\": \"role\",\n      \"degree\": 6,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\",\n        \"6706b100c2b1a4d3e5f60750\"\n      ]\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"ent_7f3a91c2d4e5b6a7\",\n      \"target\": \"ent_2a90bd41c3f5e6d7\",\n      \"predicates\": [\n        \"requires\"\n      ],\n      \"facts\": 1\n    },\n    {\n      \"source\": \"ent_c51e0f77a8b9c0d1\",\n      \"target\": \"ent_7f3a91c2d4e5b6a7\",\n      \"predicates\": [\n        \"responsible_for\"\n      ],\n      \"facts\": 1\n    }\n  ],\n  \"documents\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\"\n    },\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\"\n    }\n  ]\n}"
+              "body": "{\n  \"nodes\": [\n    {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\",\n      \"degree\": 14,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\",\n        \"6706b100c2b1a4d3e5f60750\"\n      ]\n    },\n    {\n      \"id\": \"ent_2a90bd41c3f5e6d7\",\n      \"name\": \"Petty Cash Voucher (form PC-01)\",\n      \"type\": \"form\",\n      \"degree\": 3,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\"\n      ]\n    },\n    {\n      \"id\": \"ent_c51e0f77a8b9c0d1\",\n      \"name\": \"Finance Manager\",\n      \"type\": \"role\",\n      \"degree\": 6,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\",\n        \"6706b100c2b1a4d3e5f60750\"\n      ]\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"ent_7f3a91c2d4e5b6a7\",\n      \"target\": \"ent_2a90bd41c3f5e6d7\",\n      \"predicates\": [\n        \"requires\"\n      ],\n      \"facts\": 1\n    },\n    {\n      \"source\": \"ent_c51e0f77a8b9c0d1\",\n      \"target\": \"ent_7f3a91c2d4e5b6a7\",\n      \"predicates\": [\n        \"responsible_for\"\n      ],\n      \"facts\": 1\n    }\n  ],\n  \"documents\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\"\n    },\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\"\n    }\n  ],\n  \"related_documents\": []\n}"
+            },
+            {
+              "name": "Document graph with related active documents",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/spaces/{{space_id}}/graph?document_id=6706a011c2b1a4d3e5f60702",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "spaces",
+                    "{{space_id}}",
+                    "graph"
+                  ],
+                  "query": [
+                    {
+                      "key": "document_id",
+                      "value": "6706a011c2b1a4d3e5f60702"
+                    }
+                  ]
+                },
+                "description": "Entities and directed relations from active documents. `degree` counts matching facts, `document_ids` lists documents mentioning each entity, and `documents` supplies names for document hubs. Edges list predicates from the source subject to the target object.\n\n`document_id` scopes nodes, facts, and node document IDs to one document. `related_documents` lists other active documents sharing its entities, with `id`, `filename`, and `shared_entities`; it is empty without a document filter. An entity absent from the active scope returns 404."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"nodes\": [\n    {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\",\n      \"degree\": 14,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\"\n      ]\n    },\n    {\n      \"id\": \"ent_2a90bd41c3f5e6d7\",\n      \"name\": \"Petty Cash Voucher (form PC-01)\",\n      \"type\": \"form\",\n      \"degree\": 3,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\"\n      ]\n    },\n    {\n      \"id\": \"ent_c51e0f77a8b9c0d1\",\n      \"name\": \"Finance Manager\",\n      \"type\": \"role\",\n      \"degree\": 6,\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\"\n      ]\n    }\n  ],\n  \"edges\": [\n    {\n      \"source\": \"ent_7f3a91c2d4e5b6a7\",\n      \"target\": \"ent_2a90bd41c3f5e6d7\",\n      \"predicates\": [\n        \"requires\"\n      ],\n      \"facts\": 1\n    },\n    {\n      \"source\": \"ent_c51e0f77a8b9c0d1\",\n      \"target\": \"ent_7f3a91c2d4e5b6a7\",\n      \"predicates\": [\n        \"responsible_for\"\n      ],\n      \"facts\": 1\n    }\n  ],\n  \"documents\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\"\n    }\n  ],\n  \"related_documents\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"shared_entities\": 2\n    }\n  ]\n}"
             }
           ],
           "event": [
@@ -2021,7 +2062,8 @@
                       "description": "Up to 1000"
                     }
                   ]
-                }
+                },
+                "description": "With `q`: entities whose name or alias matches every word of `q` (`match: name`), then the entities closest in meaning (`match: meaning`). Without `q`: every entity of the space with its `degree`, the most connected first, for linking names in answers."
               },
               "status": "OK",
               "code": 200,
@@ -2086,7 +2128,7 @@
                     "{{entity_id}}"
                   ]
                 },
-                "description": "One entity with the facts the active documents state about it (as subject or object), each with the verbatim quote and the page it comes from, what each document's mentions say about it, and the questions the documents answer about it, in the language of the user's latest chat."
+                "description": "One entity with the facts the active documents state about it (as subject or object), each with the verbatim quote and the page it comes from, what each document's mentions say about it, and the questions the documents answer about it, in the language of the user's latest chat. With `document_id`, the facts, mentions and questions come from that document alone."
               },
               "status": "OK",
               "code": 200,
@@ -2121,7 +2163,7 @@
                     "{{entity_id}}"
                   ]
                 },
-                "description": "One entity with the facts the active documents state about it (as subject or object), each with the verbatim quote and the page it comes from, what each document's mentions say about it, and the questions the documents answer about it, in the language of the user's latest chat."
+                "description": "One entity with the facts the active documents state about it (as subject or object), each with the verbatim quote and the page it comes from, what each document's mentions say about it, and the questions the documents answer about it, in the language of the user's latest chat. With `document_id`, the facts, mentions and questions come from that document alone."
               },
               "status": "Not Found",
               "code": 404,
@@ -2213,7 +2255,8 @@
                       "description": null
                     }
                   ]
-                }
+                },
+                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Roles and Rules tables, by document for the document page, or by text for search."
               },
               "status": "OK",
               "code": 200,
@@ -2253,7 +2296,8 @@
                       "description": null
                     }
                   ]
-                }
+                },
+                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Roles and Rules tables, by document for the document page, or by text for search."
               },
               "status": "OK",
               "code": 200,
@@ -2338,7 +2382,7 @@
                     }
                   ]
                 },
-                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain."
+                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain. With `document_id`, the chains run through that document's facts alone."
               },
               "status": "OK",
               "code": 200,
@@ -2384,7 +2428,7 @@
                     }
                   ]
                 },
-                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain."
+                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain. With `document_id`, the chains run through that document's facts alone."
               },
               "status": "OK",
               "code": 200,
@@ -2430,7 +2474,7 @@
                     }
                   ]
                 },
-                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain."
+                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain. With `document_id`, the chains run through that document's facts alone."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -2476,7 +2520,7 @@
                     }
                   ]
                 },
-                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain."
+                "description": "The shortest chains of facts between two entities, up to five, each at most six facts long, through active documents only. `facts[i]` links `entities[i]` and `entities[i + 1]`; an empty `paths` means no chain. With `document_id`, the chains run through that document's facts alone."
               },
               "status": "Not Found",
               "code": 404,
@@ -2734,7 +2778,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -2779,7 +2824,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Created",
               "code": 201,
@@ -2824,7 +2870,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -2964,7 +3011,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -3010,7 +3058,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again."
               },
               "status": "OK",
               "code": 200,
@@ -3363,7 +3412,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Streams the answer as Server-Sent Events (see the collection description). Errors before the stream starts are JSON.\n\n`reasoning_effort` (optional): `low` | `medium` | `high` sets the reasoning effort of the answer. Without it, the question analysis chooses the effort."
               },
               "status": "OK",
               "code": 200,
@@ -3418,7 +3468,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Streams the answer as Server-Sent Events (see the collection description). Errors before the stream starts are JSON.\n\n`reasoning_effort` (optional): `low` | `medium` | `high` sets the reasoning effort of the answer. Without it, the question analysis chooses the effort."
               },
               "status": "OK",
               "code": 200,
@@ -3772,7 +3823,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -4031,7 +4083,7 @@
                     }
                   ]
                 },
-                "description": "Visible to all users. Cost fields only on your own uploads (all of them for admins).\n\nEach status lists in the order it is worked through: `pending_review` by upload time and `queued`/`processing` by queue time, oldest first; `indexed` and `inactive` by indexing time, `failed` by last attempt, and `rejected`, `replaced`, `deleted` by when that happened, newest first. Statuses with different orders, and no `status` (every document except deleted ones), list by upload time, newest first."
+                "description": "Admins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found. Cost fields only on your own uploads (all of them for admins).\n\nEach status lists in the order it is worked through: `pending_review` by upload time and `queued`/`processing` by queue time, oldest first; `indexed` and `inactive` by indexing time, `failed` by last attempt, and `rejected`, `replaced`, `deleted` by when that happened, newest first. Statuses with different orders, and no `status` (every document you may see except deleted ones), list by upload time, newest first."
               },
               "status": "OK",
               "code": 200,
@@ -4157,7 +4209,7 @@
                   "key": "file",
                   "type": "file",
                   "src": [],
-                  "description": "PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, PNG, JPG/JPEG; max 20 MB"
+                  "description": "PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, PNG, JPG/JPEG; max 20 MiB"
                 },
                 {
                   "key": "space_id",
@@ -4166,7 +4218,7 @@
                 }
               ]
             },
-            "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+            "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
           },
           "response": [
             {
@@ -4199,7 +4251,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Created",
               "code": 201,
@@ -4247,7 +4299,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Created",
               "code": 201,
@@ -4295,7 +4347,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Content Too Large",
               "code": 413,
@@ -4343,7 +4395,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Unsupported Media Type",
               "code": 415,
@@ -4391,7 +4443,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -4439,7 +4491,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -4487,7 +4539,7 @@
                     }
                   ]
                 },
-                "description": "Converts the file to PDF, checks the page count (max 100) and stores the PDF, which OCR reads and the viewer shows.\n\n- User upload → `pending_review`. It takes one of the user's 5 upload slots until an admin reviews it or the user withdraws it.\n- Admin upload → `queued`, or `pending_review` when `would_replace` is not empty (the admin then confirms with Approve).\n\n`would_replace` lists the `indexed` and `inactive` documents in the same space with the same filename, ignoring the extension."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Conflict",
               "code": 409,
@@ -4553,7 +4605,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -4586,7 +4638,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -4619,7 +4671,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -4652,7 +4704,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -4685,7 +4737,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "Not Found",
               "code": 404,
@@ -5185,14 +5237,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"replace_confirmed\": true\n}",
+              "raw": "{\n  \"replace_confirmed\": false,\n  \"replacement_ids\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "`replace_confirmed` must be true when `would_replace` is not empty."
+            "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
           },
           "response": [
             {
@@ -5218,14 +5270,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"replace_confirmed\": true\n}",
+                  "raw": "{\n  \"replace_confirmed\": false,\n  \"replacement_ids\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "`replace_confirmed` must be true when `would_replace` is not empty."
+                "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
               },
               "status": "OK",
               "code": 200,
@@ -5266,13 +5318,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"replace_confirmed\": false\n}",
+                  "raw": "{\n  \"replace_confirmed\": false,\n  \"replacement_ids\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
               },
               "status": "Conflict",
               "code": 409,
@@ -5288,7 +5341,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"REPLACE_CONFIRMATION_REQUIRED\",\n    \"message\": \"Approving replaces an indexed document.\",\n    \"details\": {\n      \"replaces\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ]\n    }\n  }\n}"
+              "body": "{\n  \"error\": {\n    \"code\": \"REPLACE_CONFIRMATION_REQUIRED\",\n    \"message\": \"Confirm replacement of the current version before indexing.\",\n    \"details\": {\n      \"replaces\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ]\n    }\n  }\n}"
             },
             {
               "name": "Invalid state",
@@ -5313,14 +5366,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"replace_confirmed\": true\n}",
+                  "raw": "{\n  \"replace_confirmed\": false,\n  \"replacement_ids\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "`replace_confirmed` must be true when `would_replace` is not empty."
+                "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
               },
               "status": "Conflict",
               "code": 409,
@@ -5361,14 +5414,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"replace_confirmed\": true\n}",
+                  "raw": "{\n  \"replace_confirmed\": false,\n  \"replacement_ids\": []\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "`replace_confirmed` must be true when `would_replace` is not empty."
+                "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
               },
               "status": "Forbidden",
               "code": 403,
@@ -5385,6 +5438,102 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"Admins only.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "Queued after replacement confirmation",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/documents/{{document_id}}/approve",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "documents",
+                    "{{document_id}}",
+                    "approve"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"replace_confirmed\": true,\n  \"replacement_ids\": [\n    \"6706a011c2b1a4d3e5f60702\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 2,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+            },
+            {
+              "name": "Document version in progress",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/documents/{{document_id}}/approve",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "documents",
+                    "{{document_id}}",
+                    "approve"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"replace_confirmed\": false,\n  \"replacement_ids\": []\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Approves a `pending_review` document and queues indexing. When `would_replace` is nonempty, send `replace_confirmed: true` and `replacement_ids` containing the displayed predecessor IDs. A changed predecessor returns `REPLACE_CONFIRMATION_REQUIRED` with `error.details.replaces` for fresh confirmation. Another queued or processing version returns `DOCUMENT_VERSION_IN_PROGRESS`."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"DOCUMENT_VERSION_IN_PROGRESS\",\n    \"message\": \"Another version of this document is queued or processing. Wait for it to finish.\",\n    \"details\": null\n  }\n}"
             }
           ]
         },
@@ -5498,7 +5647,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Note required. The PDF is removed; the record is kept."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5671,7 +5821,7 @@
                 "deactivate"
               ]
             },
-            "description": "Only for `indexed` documents. Answers and the knowledge graph view stop using the document at once; its graph data and PDF stay, so old citations still open. The web app shows `indexed` as Active and `inactive` as Inactive."
+            "description": "Only for `indexed` documents. Saves `inactive` status and a search revision, then synchronizes graph labels. The document leaves answer and graph eligibility when its status changes; its stored knowledge and PDF remain available for reactivation and existing citations.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
           },
           "response": [
             {
@@ -5690,7 +5840,7 @@
                     "deactivate"
                   ]
                 },
-                "description": "Only for `indexed` documents. Answers and the knowledge graph view stop using the document at once; its graph data and PDF stay, so old citations still open. The web app shows `indexed` as Active and `inactive` as Inactive."
+                "description": "Only for `indexed` documents. Saves `inactive` status and a search revision, then synchronizes graph labels. The document leaves answer and graph eligibility when its status changes; its stored knowledge and PDF remain available for reactivation and existing citations.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
               },
               "status": "OK",
               "code": 200,
@@ -5724,7 +5874,7 @@
                     "deactivate"
                   ]
                 },
-                "description": "Only for `indexed` documents. Answers and the knowledge graph view stop using the document at once; its graph data and PDF stay, so old citations still open. The web app shows `indexed` as Active and `inactive` as Inactive."
+                "description": "Only for `indexed` documents. Saves `inactive` status and a search revision, then synchronizes graph labels. The document leaves answer and graph eligibility when its status changes; its stored knowledge and PDF remain available for reactivation and existing citations.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
               },
               "status": "Conflict",
               "code": 409,
@@ -5758,7 +5908,7 @@
                     "deactivate"
                   ]
                 },
-                "description": "Only for `indexed` documents. Answers and the knowledge graph view stop using the document at once; its graph data and PDF stay, so old citations still open. The web app shows `indexed` as Active and `inactive` as Inactive."
+                "description": "Only for `indexed` documents. Saves `inactive` status and a search revision, then synchronizes graph labels. The document leaves answer and graph eligibility when its status changes; its stored knowledge and PDF remain available for reactivation and existing citations.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
               },
               "status": "Forbidden",
               "code": 403,
@@ -5775,6 +5925,40 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"FORBIDDEN\",\n    \"message\": \"Admins only.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "Search sync pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/documents/{{document_id}}/deactivate",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "documents",
+                    "{{document_id}}",
+                    "deactivate"
+                  ]
+                },
+                "description": "Only for `indexed` documents. Saves `inactive` status and a search revision, then synchronizes graph labels. The document leaves answer and graph eligibility when its status changes; its stored knowledge and PDF remain available for reactivation and existing citations.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"SEARCH_SYNC_PENDING\",\n    \"message\": \"The document state is saved. Search synchronization will retry automatically.\",\n    \"details\": null\n  }\n}"
             }
           ]
         },
@@ -5794,7 +5978,7 @@
                 "activate"
               ]
             },
-            "description": "Only for `inactive` documents. Answers use the document again."
+            "description": "Only for `inactive` documents. Saves `indexed` status and a search revision, then restores searchable labels on the stored graph evidence.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
           },
           "response": [
             {
@@ -5813,7 +5997,7 @@
                     "activate"
                   ]
                 },
-                "description": "Only for `inactive` documents. Answers use the document again."
+                "description": "Only for `inactive` documents. Saves `indexed` status and a search revision, then restores searchable labels on the stored graph evidence.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
               },
               "status": "OK",
               "code": 200,
@@ -5847,7 +6031,7 @@
                     "activate"
                   ]
                 },
-                "description": "Only for `inactive` documents. Answers use the document again."
+                "description": "Only for `inactive` documents. Saves `indexed` status and a search revision, then restores searchable labels on the stored graph evidence.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
               },
               "status": "Conflict",
               "code": 409,
@@ -5864,6 +6048,40 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"INVALID_STATE\",\n    \"message\": \"Not allowed while the document is indexed.\",\n    \"details\": {\n      \"status\": \"indexed\"\n    }\n  }\n}"
+            },
+            {
+              "name": "Search sync pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/documents/{{document_id}}/activate",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "documents",
+                    "{{document_id}}",
+                    "activate"
+                  ]
+                },
+                "description": "Only for `inactive` documents. Saves `indexed` status and a search revision, then restores searchable labels on the stored graph evidence.\n\nHTTP 503 `SEARCH_SYNC_PENDING` means the requested status is saved and the worker retries graph synchronization automatically."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"SEARCH_SYNC_PENDING\",\n    \"message\": \"The document state is saved. Search synchronization will retry automatically.\",\n    \"details\": null\n  }\n}"
             }
           ]
         },

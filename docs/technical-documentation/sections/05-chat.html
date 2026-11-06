@@ -1,0 +1,53 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">05 / Answer execution</p>
+    <h2 id="chat">From a question to an answer</h2>
+    <p class="lead">The route admits one answer per room. The stream coordinator owns persistence, while LangGraph owns analysis, evidence selection, and generation.</p>
+  </header>
+  <h3>Admission and the answer lease</h3>
+  <p><code>send_message()</code> loads the caller's room, checks the chat rate and daily cost cap, and acquires a Redis ownership-token lock. The lease lasts 60 seconds and renews every 20 seconds. A concurrent answer receives <code>MESSAGE_IN_PROGRESS</code>. Lost ownership or a renewal failure stops the generation path.</p>
+  <p><code>answer_events()</code> recalls room memory, saves the user message, and applies the format/repetition guard. Empty or non-alphanumeric text, questions over 2,000 characters, and the third normalized repeat within ten minutes receive a canned response without inference. Accepted questions enter the graph, with a title task running alongside the answer when due.</p>
+  <figure>
+    {{diagram:chat-routing}}
+    <figcaption>LangGraph selects refuse, catalog, or retrieve after analysis. The API's stream coordinator surrounds these nodes with guard checks, lock renewal, persistence, and terminal events.</figcaption>
+  </figure>
+  <h3>Analyze intent before choosing evidence</h3>
+  <p><code>analyze_question()</code> first asks Jev, TypeSafe's System One model, five typed questions in one call: whether the message is in scope, its language, its intent, the reasoning effort it needs, and whether it tries to override the assistant's instructions or obtain internal instructions or credentials. Jev receives the selected spaces, document names, room summary, and recent messages as data. Code applies thresholds to the returned probabilities: scope accepts at 0.90 and refuses at 0.10, the guard refuses at 0.95 and passes at 0.10, language and intent need a confidence of 0.80, and effort 0.50.</p>
+  <p>Accepted decisions leave <code>gpt-6-luna</code> only the standalone question and keywords, and a confident refusal needs no further call. An uncertain or invalid answer, a timeout, or a provider error falls back to Luna's full structured analysis, which decides all five itself; an exhausted budget stops the answer. The rewrite resolves references such as a grade, date, or “this document” from the user's conversation.</p>
+  <p><code>route()</code> sends an out-of-scope or unsafe question to a fixed English/Indonesian refusal; the guard's refusal is saved as guarded and left out of knowledge-gap insights. Document-discovery questions use <code>catalog_sources()</code>: descriptions, formats, page counts, and first-page citations. Knowledge questions use hybrid retrieval. Both evidence routes feed <code>generate()</code>.</p>
+  <table>
+    <thead><tr><th>Effort</th><th>Routing meaning</th></tr></thead>
+    <tbody>
+      <tr><td>low</td><td>One fact or definition; also the catalog default.</td></tr>
+      <tr><td>medium</td><td>One rule applied to a case, a calculation, or a comparison.</td></tr>
+      <tr><td>high</td><td>Dependent reasoning across rules, conditions, or documents.</td></tr>
+    </tbody>
+  </table>
+  <p>A supplied <code>reasoning_effort</code> overrides the generated answer's default. The selected effort appears in the writing event, persisted message, and trace. An in-scope question without supporting information can produce a completed no-information answer without citations; coverage is assessed separately.</p>
+  <h3>Stream, then persist the result</h3>
+  <p><code>AnswerRun.graph_events()</code> forwards graph status events and text from the generation node. After generation, citations are built from valid numbered markers. <code>save()</code> records the assistant text, status, source references, effort, language, latency, returned usage, and next questions. Automatic title writes condition on the room's starting title/source, preserving a concurrent manual rename.</p>
+  <p class="code-label">Representative event sequence; identifiers and text are illustrative</p>
+  <pre><code>event: status
+data: {"step":"writing","effort":"low"}
+
+event: token
+data: {"text":"Submit the claim within 14 calendar days [1]."}
+
+event: citations
+data: {"citations":[{"n":1,"document_id":"…","filename":"Policy.pdf","page_start":3,"page_end":3,"snippet":"…","document_status":"indexed"}]}
+
+event: done
+data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></pre>
+  <h3>Memory and background work</h3>
+  <p>Analysis receives at most ten recent messages after the memory cursor; assistant excerpts omit markers and are limited to 800 characters. After five unsummarized turns, a background fold summarizes all but the last two into at most 120 words. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed answers also schedule coverage classification.</p>
+  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Background memory and coverage costs accrue to the room.</p>
+  <h3>Suggestions, feedback, and insights</h3>
+  <p>Completed answers select up to three next questions from the cited documents' stored bilingual questions, without another model call. Selection follows the answer language, prioritizes related entities and citation order, and excludes questions already asked in either language.</p>
+  <p>Feedback belongs to the owner of the assistant message and can be removed. A thumbs-down can include a reason and comment. Admins see anonymous rated-down answers. Coverage gaps are grouped by question with frequency and missing information. Conflict insights show active-document statements that review judged contradictory; admins can dismiss or reopen them.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/chatrooms/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chatrooms/router.py">chatrooms/router.py: send_message()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/stream.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/stream.py">chat/stream.py: AnswerRun, answer_events()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/chat/graph.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/graph.py">chat/graph.py: analyze(), route(), generate()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/memory.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/memory.py">chat/memory.py: recall(), fold()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/spaces/questions.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/spaces/questions.py">spaces/questions.py: stored question selection</a> · <a data-source="apps/api/src/knowledge_assistant/insights/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/insights/router.py">insights/router.py: gaps, ratings, and conflicts</a></p>
+  </div>
+</section>

@@ -34,7 +34,7 @@ def _since(days: int, space_id: str | None) -> dict:
 
 
 async def _question(message: dict) -> str:
-    """The question an answer replied to: stored with newer answers, looked up for older ones."""
+    """Use the saved question, or find the preceding user message when it is absent."""
     if message.get("standalone") or message.get("question"):
         return message.get("standalone") or message["question"]
     asked = await messages.find_one(
@@ -68,7 +68,6 @@ async def knowledge_gaps(
     groups: dict[str, dict] = {}
     for message in found:
         question = await _question(message)
-        # Older guard replies carry no flag; their input has no words, like "???".
         if not normalise(question):
             continue
         group = groups.setdefault(

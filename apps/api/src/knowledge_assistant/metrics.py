@@ -52,7 +52,19 @@ for effort in ("low", "medium", "high", "none"):
     CHAT_ANSWER.labels(effort)
 for rating in ("up", "down"):
     CHAT_FEEDBACK.labels(rating)
-for purpose in ("chat", "analyze", "ocr", "extract", "merge", "summarize", "title"):
+for purpose in (
+    "chat",
+    "analyze",
+    "decide",
+    "ocr",
+    "extract",
+    "merge",
+    "suggest",
+    "review",
+    "coverage",
+    "summarize",
+    "title",
+):
     LLM_CALL.labels(purpose)
     LLM_COST.labels(purpose)
     for direction in ("input", "output"):
@@ -61,7 +73,19 @@ for purpose in ("chat", "analyze", "ocr", "extract", "merge", "summarize", "titl
         LLM_ERRORS.labels(purpose, kind)
 for result in ("indexed", "failed"):
     DOCUMENTS_PROCESSED.labels(result)
-for stage in ("ocr", "summarize", "chunk", "embed", "extract", "merge", "write", "finalize"):
+for stage in (
+    "ocr",
+    "summarize",
+    "chunk",
+    "embed",
+    "extract",
+    "merge",
+    "write",
+    "suggest",
+    "compare",
+    "conflicts",
+    "finalize",
+):
     INDEXING_STAGE.labels(stage)
 for scope in ("login", "chat", "file_link", "other", "daily_cost"):
     RATE_LIMITED.labels(scope)

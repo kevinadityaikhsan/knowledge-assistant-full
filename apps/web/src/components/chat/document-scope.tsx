@@ -19,9 +19,7 @@ export type ScopeDocument = Chatroom["documents"][number];
 
 const MAX_DOCUMENTS = 5;
 
-/** The documents a chat answers from alone: one chip that says how many are chosen and opens the
- * active documents to choose from, with a cross that lifts the limit. The list opens against
- * `anchor`, the row the chip sits in, so it stays put while the row changes. */
+/** Document-only scope; the anchor keeps the popover aligned while the composer resizes. */
 export function DocumentScope({ value, onChange, disabled, align = "start", anchor }: {
   value: ScopeDocument[];
   onChange: (documents: ScopeDocument[]) => void;
@@ -33,7 +31,7 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
   const [filter, setFilter] = useState("");
   const active = useQuery({
     queryKey: ["documents", "chat-scope"],
-    // ponytail: the first 100 active documents, filtered here; search on the server once there are more.
+    // shortcut: selection filters 100 active documents; use server search for larger lists.
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], pageSize: 100 })),
     enabled: open,
   });

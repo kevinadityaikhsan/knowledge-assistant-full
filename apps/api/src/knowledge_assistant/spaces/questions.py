@@ -15,7 +15,7 @@ RELATED = 3
 WORD = re.compile(r"\w+")
 
 CHUNK_ENTITIES = """MATCH (c:Chunk)-[:MENTIONS]->(e:Entity)
-WHERE c.id IN $ids
+WHERE c.id IN $ids AND c.document_id IN $published_ids
 RETURN DISTINCT e.id AS id"""
 
 
@@ -84,5 +84,10 @@ async def next_questions(citations: list[dict], asked: list[str], language: str)
         {"questions": 1},
     ).to_list()
     chunk_ids = [citation["chunk_id"] for citation in citations]
-    mentioned = {row["id"] for row in await rows(CHUNK_ENTITIES, ids=chunk_ids)}
+    mentioned = {
+        row["id"]
+        for row in await rows(
+            CHUNK_ENTITIES, ids=chunk_ids, published_ids=[str(d["_id"]) for d in found]
+        )
+    }
     return rank_next(found, cited, mentioned, asked, language)

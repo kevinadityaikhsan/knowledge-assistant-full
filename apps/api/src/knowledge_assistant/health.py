@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from knowledge_assistant.clients import storage
+from knowledge_assistant.clients.llm import ALIASES
 from knowledge_assistant.clients.mongo import db
 from knowledge_assistant.clients.neo4j import driver
 from knowledge_assistant.clients.redis import redis
@@ -21,13 +22,27 @@ async def _http_ok(url: str) -> None:
         (await client.get(url)).raise_for_status()
 
 
+async def _litellm_ready() -> None:
+    """LiteLLM serves every alias the app calls, and the Jev deployment, without calling a model."""
+    async with httpx.AsyncClient(timeout=5) as client:
+        response = await client.get(
+            f"{settings.litellm_url}/v1/models",
+            headers={"Authorization": f"Bearer {settings.litellm_api_key}"},
+        )
+        response.raise_for_status()
+        served = {model["id"] for model in response.json().get("data", [])}
+        if not {*ALIASES, "jev"} <= served:
+            raise RuntimeError("LiteLLM aliases are missing")
+
+
 CHECKS: dict[str, Callable[[], Awaitable[object]]] = {
     "mongodb": lambda: db.command("ping"),
     "neo4j": driver.verify_connectivity,
     "redis": redis.ping,
     "storage": lambda: asyncio.to_thread(storage.s3.head_bucket, Bucket=settings.s3_bucket),
-    "litellm": lambda: _http_ok(f"{settings.litellm_url}/health/liveliness"),
+    "litellm": _litellm_ready,
     "embedding": lambda: _http_ok(f"{settings.embedding_url}/health"),
+    "gotenberg": lambda: _http_ok(f"{settings.gotenberg_url}/health"),
 }
 
 

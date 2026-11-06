@@ -193,13 +193,9 @@ async def find_conflicts(
 
 
 async def check_new_document(document: dict, older: list[dict], tracker: UsageTracker) -> None:
-    """Checks a newly indexed document against the space's other active documents, leaving out
-    the versions it replaces; a failure is logged rather than failing the indexing."""
-    try:
-        older_ids = [str(version["_id"]) for version in older]
-        await find_conflicts(document["space_id"], str(document["_id"]), tracker, older_ids)
-    except Exception:
-        logger.exception("Checking %s for conflicts failed", document["_id"])
+    """Checks the space's other active documents; the caller records optional failures."""
+    older_ids = [str(version["_id"]) for version in older]
+    await find_conflicts(document["space_id"], str(document["_id"]), tracker, older_ids)
 
 
 async def main(space: str | None) -> None:

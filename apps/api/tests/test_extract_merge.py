@@ -1,3 +1,5 @@
+import pytest
+
 from knowledge_assistant.indexing.extract import (
     ExtractedEntity,
     ExtractedFact,
@@ -169,3 +171,54 @@ def test_an_entity_is_derived_from_its_mentions() -> None:
     assert row["keys"] == ["hr", "hr portal", "portal hr"]
     assert row["documents"] == ["d1", "d2"]
     assert _entity_row({"id": "ent_2", "documents": [], "mentions": []}) is None
+
+
+def test_empty_names_and_surfaces_do_not_invent_entities() -> None:
+    extraction = Extraction(
+        entities=[
+            entity("Ghost", "", "concept"),
+            entity("", "Manager", "role"),
+            entity("Manager", "", "role"),
+        ],
+        facts=[],
+    )
+    mentions, _, rejected = check(CHUNK, extraction, "Handbook")
+    assert [(m["name"], m["surface"]) for m in mentions] == [("Manager", "Manager")]
+    assert rejected["entity_not_in_text"] == 2
+
+
+@pytest.mark.parametrize("quote", ["", "   ", "** | **"])
+def test_empty_normalized_quotes_are_rejected(quote: str) -> None:
+    extraction = Extraction(
+        entities=[entity("Manager", "Manager", "role")],
+        facts=[fact("Manager", "has_value", quote, value="Unlimited paid leave")],
+    )
+    _, facts, rejected = check(CHUNK, extraction, "Handbook")
+    assert facts == []
+    assert rejected["quote_not_in_text"] == 1
+
+
+@pytest.mark.parametrize(
+    ("source", "value", "kept"),
+    [
+        ("1.5", "15", False),
+        ("1.5", "1.5", True),
+        ("1,5", "15", False),
+        ("1,500", "1500", False),
+        ("1,500", "1,500", True),
+        ("1.500,25", "1.500,25", True),
+        ("-15", "15", False),
+        ("−15", "-15", True),
+    ],
+)
+def test_numeric_validation_preserves_source_separators(
+    source: str, value: str, kept: bool
+) -> None:
+    chunk = {"id": "rate", "text": f"The Manager rate is {source} USD per kilometre."}
+    extraction = Extraction(
+        entities=[entity("Manager", "Manager", "role")],
+        facts=[fact("Manager", "has_value", chunk["text"], value=f"{value} USD per kilometre")],
+    )
+    _, facts, rejected = check(chunk, extraction, "Handbook")
+    assert bool(facts) == kept
+    assert rejected["number_not_in_quote"] == (0 if kept else 1)

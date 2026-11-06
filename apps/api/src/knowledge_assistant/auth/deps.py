@@ -43,7 +43,3 @@ async def require_admin(user: CurrentUser) -> dict:
 
 
 AdminUser = Annotated[dict, Depends(require_admin)]
-
-
-def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"

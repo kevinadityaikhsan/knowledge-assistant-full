@@ -1,0 +1,46 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">08 / Failure boundaries</p>
+    <h2 id="consistency">Publication and recoverable state</h2>
+    <p class="lead">MongoDB and Neo4j have separate transactions. The application combines eligibility checks, ordered writes, revision guards, and retained maintenance work.</p>
+  </header>
+  <h3>Publication is an ordered operation</h3>
+  <p>Indexing writes chunks and facts under <code>InactiveChunk</code>/<code>InactiveFact</code> labels. Finalization makes the graph evidence searchable, changes MongoDB from processing to indexed, and then retires confirmed predecessors. Public reads require MongoDB indexed eligibility as well as active evidence, so graph data from an unpublished or retired record cannot independently qualify.</p>
+  <p>If the process stops after publication but before predecessor retirement, maintenance identifies the confirmed older versions and completes retirement. An unconfirmed predecessor is retained. Core indexing retries remove their own partial graph data before rebuilding it.</p>
+  <h3>Activation and deactivation use revisions</h3>
+  <pre><code>MongoDB:
+  save target status
+  increment search_revision
+  set search_sync_pending
+
+Neo4j transaction:
+  lock the document
+  ignore older revisions
+  switch chunk and fact labels together
+
+MongoDB:
+  clear pending only if status/revision still match</code></pre>
+  <p>Deactivation removes MongoDB eligibility immediately. If graph synchronization fails, the API returns HTTP 503 <code>SEARCH_SYNC_PENDING</code> while retaining the requested state. The interface refreshes the record and shows the error. Maintenance retries the latest revision; an older request cannot overwrite a newer graph state.</p>
+  <h3>Retirement separates history from evidence removal</h3>
+  <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data and the PDF. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Unsupported entities are removed.</p>
+  <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it frees an active-room slot while retaining messages and usage.</p>
+  <table>
+    <thead><tr><th>Failure boundary</th><th>Persisted state and recovery</th></tr></thead>
+    <tbody>
+      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain.</td></tr>
+      <tr><td>Predecessor changed</td><td>Worker returns the proposal to review before unconfirmed replacement.</td></tr>
+      <tr><td>Graph state update fails</td><td>Desired MongoDB status/revision stay saved; maintenance retries synchronization.</td></tr>
+      <tr><td>Cleanup or metadata repair fails</td><td>Pending work and affected entity IDs remain available for retry.</td></tr>
+      <tr><td>Answer lock fails or client disconnects</td><td>Generation stops; finalization attempts to preserve a failed/partial answer and release its own lease.</td></tr>
+      <tr><td>Optional indexing output fails</td><td>Core publication continues with an error recorded on the optional stage.</td></tr>
+    </tbody>
+  </table>
+  <h3>Rebuild prepares before switching</h3>
+  <p>The rebuild command requires an empty indexing queue at startup. It reads stored chunks, extracts and resolves replacement knowledge, and switches facts/mentions in one document-locked Neo4j transaction. Preparation failure leaves working knowledge intact; a failed transaction rolls back. The current graph active state is retained, including for inactive documents.</p>
+  <p>Rebuild proceeds in document order. Earlier committed replacements remain if a later document fails. Questions and open conflicts are regenerated, dismissed conflicts are retained, and returned preparation usage is recorded. Long indexing jobs can delay the between-job maintenance cycle.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/service.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/service.py">documents/service.py: sync_search_state(), retire(), clean_up()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/graph_store.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/graph_store.py">graph_store.py: set_searchable(), replace_knowledge(), repair_entities()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/worker.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/worker.py">worker.py: maintain(), retire_superseded()</a> · <a data-source="apps/api/src/knowledge_assistant/indexing/rebuild.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/indexing/rebuild.py">indexing/rebuild.py: rebuild_document()</a></p>
+  </div>
+</section>

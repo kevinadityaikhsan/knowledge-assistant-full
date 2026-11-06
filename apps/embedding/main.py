@@ -4,13 +4,15 @@ Queries use the search-query prompt; documents use the "title: ... | text: ..." 
 recommended by the model card. Vectors are L2-normalized, 768 dimensions.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Literal, Self
 
 import torch
 from fastapi import FastAPI
-from fastapi.concurrency import run_in_threadpool
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field, model_validator
 from sentence_transformers import SentenceTransformer
@@ -19,6 +21,7 @@ MODEL_ID = "google/embeddinggemma-2"
 QUERY_PROMPT = "task: search result | query: "
 
 model: SentenceTransformer | None = None
+encoder: ThreadPoolExecutor | None = None
 
 
 class EmbedRequest(BaseModel):
@@ -44,15 +47,17 @@ class EmbedRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    global model
-    # Loads the text encoder only.
+    global model, encoder
+    # Disable vision and audio components to keep the CPU runtime limited to text embeddings.
     model = SentenceTransformer(
         MODEL_ID,
         device="cpu",
         config_kwargs={"vision_config": None, "audio_config": None},
         model_kwargs={"torch_dtype": torch.float32},
     )
-    yield
+    # Cancelling a request does not stop an encode; one worker prevents overlapping CPU calls.
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="encoder") as encoder:
+        yield
 
 
 app = FastAPI(title="Knowledge Assistant embedding", lifespan=lifespan)
@@ -68,7 +73,8 @@ async def health() -> dict:
 
 @app.post("/embed")
 async def embed(request: EmbedRequest) -> dict:
-    vectors = await run_in_threadpool(
-        model.encode, request.texts(), normalize_embeddings=True, batch_size=8
+    vectors = await asyncio.get_running_loop().run_in_executor(
+        encoder,
+        partial(model.encode, request.texts(), normalize_embeddings=True, batch_size=8),
     )
     return {"vectors": vectors.tolist()}

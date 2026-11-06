@@ -29,6 +29,12 @@ async def ensure_indexes() -> None:
     await documents.create_index(
         [("space_id", ASCENDING), ("filename_key", ASCENDING), ("status", ASCENDING)]
     )
+    await documents.create_index(
+        [("space_id", ASCENDING), ("filename_key", ASCENDING)],
+        name="one_indexing_version",
+        unique=True,
+        partialFilterExpression={"status": {"$in": ["queued", "processing"]}},
+    )
     await documents.create_index([("status", ASCENDING), ("processing.queued_at", ASCENDING)])
     await documents.create_index([("uploaded_by.user_id", ASCENDING), ("status", ASCENDING)])
     await conflicts.create_index("key", unique=True)

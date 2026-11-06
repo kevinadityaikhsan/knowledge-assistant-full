@@ -1,9 +1,11 @@
-"""LangChain callback that totals the usage of one request or indexing stage, with LLM metrics."""
+"""LangChain callback that totals the usage of one request or indexing stage, from chat model calls
+and System One usage events, with LLM metrics."""
 
 import time
 from typing import Any
 from uuid import UUID
 
+import httpx
 import openai
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages.ai import UsageMetadata
@@ -48,7 +50,20 @@ class UsageTracker(AsyncCallbackHandler):
         LLM_COST.labels(purpose).inc(cost)
 
     async def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
-        LLM_ERRORS.labels(self._finish(run_id), _error_kind(error)).inc()
+        LLM_ERRORS.labels(self._finish(run_id), error_kind(error)).inc()
+
+    async def on_custom_event(self, name: str, data: Any, *, run_id: UUID, **kwargs: Any) -> None:
+        if name != "system_one_usage":
+            return
+        purpose = data["purpose"]
+        tokens_in, tokens_out = data["input_tokens"], data["output_tokens"]
+        cost = cost_usd(purpose, tokens_in, tokens_out)
+        self.input_tokens += tokens_in
+        self.output_tokens += tokens_out
+        self.cost += cost
+        LLM_TOKENS.labels(purpose, "input").inc(tokens_in)
+        LLM_TOKENS.labels(purpose, "output").inc(tokens_out)
+        LLM_COST.labels(purpose).inc(cost)
 
     def totals(self) -> dict:
         return {
@@ -72,13 +87,15 @@ def _usage(response: LLMResult) -> UsageMetadata | None:
     return None
 
 
-def _error_kind(error: BaseException) -> str:
+def error_kind(error: BaseException) -> str:
+    """How a model call failed, for an OpenAI SDK error or a plain HTTP one."""
     if is_budget_error(error):
         return "budget"
-    if isinstance(error, openai.RateLimitError):
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if isinstance(error, openai.RateLimitError) or status == 429:
         return "rate_limit"
-    if isinstance(error, openai.APITimeoutError):
+    if isinstance(error, openai.APITimeoutError | httpx.TimeoutException):
         return "timeout"
-    if isinstance(error, openai.APIStatusError) and error.status_code >= 500:
+    if status is not None and status >= 500:
         return "server"
     return "other"

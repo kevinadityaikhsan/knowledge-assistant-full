@@ -16,6 +16,7 @@ import { ConnectButton, PathPanel, usePaths } from "@/components/graph/path-find
 import { RuleTables, type TableKind } from "@/components/graph/rule-tables";
 import { StartHere } from "@/components/graph/start-here";
 import { TypeDot } from "@/components/graph/type-dot";
+import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
@@ -35,9 +36,9 @@ const DEPTHS = [
   { value: "1", label: "Neighbours" },
   { value: "2", label: "2 steps" },
 ];
-const PHONE = "(max-width: 767px)";
-// Phones show the map and its details one at a time, so they join the views as one more choice.
-const PHONE_VIEWS = [
+const COMPACT = "(max-width: 1023px)";
+// Narrow screens show the map and details one at a time.
+const COMPACT_VIEWS = [
   { value: "map", label: "Map" },
   { value: "details", label: "Details" },
   { value: "roles", label: "Roles" },
@@ -47,15 +48,15 @@ type Pane = "map" | "details";
 const TRAIL = 4;
 const EMPTY: GraphData = { nodes: [], edges: [], documents: [] };
 
-/** Phones open on the tables, which read better than a network on a small screen. */
-function usePhone(): boolean {
+/** Narrow screens open on the tables. */
+function useCompact(): boolean {
   return useSyncExternalStore(
     (onChange) => {
-      const media = window.matchMedia(PHONE);
+      const media = window.matchMedia(COMPACT);
       media.addEventListener("change", onChange);
       return () => media.removeEventListener("change", onChange);
     },
-    () => window.matchMedia(PHONE).matches,
+    () => window.matchMedia(COMPACT).matches,
     () => false,
   );
 }
@@ -114,9 +115,9 @@ function Legend({ nodes, only, hubs, onPick }: {
   const counts = new Map<string, number>();
   nodes.forEach((node) => counts.set(familyOf(node.type).id, (counts.get(familyOf(node.type).id) ?? 0) + 1));
   return (
-    // Phones give the legend its own scrolling row, so it never covers the graph.
+    // Narrow screens give the legend a scrolling row above the graph.
     <div role="group" aria-label="Show only these entity families"
-      className="z-10 flex shrink-0 gap-0.5 overflow-x-auto border-b p-1 text-xs md:absolute md:top-3 md:left-3 md:max-w-[calc(100%-1.5rem)] md:flex-wrap md:rounded-lg md:border md:bg-card/90 md:shadow-xs md:backdrop-blur">
+      className="z-10 flex shrink-0 gap-0.5 overflow-x-auto border-b p-1 text-xs lg:absolute lg:top-3 lg:left-3 lg:max-w-[calc(100%-1.5rem)] lg:flex-wrap lg:rounded-lg lg:border lg:bg-card/90 lg:shadow-xs lg:backdrop-blur">
       {hubs && (
         <span className="flex shrink-0 items-center gap-1.5 px-2 py-1 whitespace-nowrap text-muted-foreground pointer-coarse:py-1.5">
           <span aria-hidden className="size-2.5 rounded-full bg-foreground/80" /> Documents
@@ -165,7 +166,7 @@ export function GraphPage() {
   const { spaceId } = useParams<{ spaceId: SpaceId }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const phone = usePhone();
+  const compact = useCompact();
   const focus = searchParams.get("entity");
   const selected = searchParams.get("with");
   const highlight = searchParams.get("fact");
@@ -175,13 +176,13 @@ export function GraphPage() {
   const depth = searchParams.get("depth") ?? "1";
   const expanded = useMemo(() => (searchParams.get("expand") ?? "").split(",").filter(Boolean), [searchParams]);
   const mode: GraphMode = from && to ? "path" : focus ? "focus" : "overview";
-  // Phones start on the tables; an entity or a connection in the link opens the map.
-  const view = (searchParams.get("view") as View | null) ?? (phone && mode === "overview" ? "rules" : "map");
+  // An entity or connection link opens the map even on a narrow screen.
+  const view = (searchParams.get("view") as View | null) ?? (compact && mode === "overview" ? "rules" : "map");
   const [picked, setPicked] = useState<string[]>([]);
   const [trail, setTrail] = useState<EntityRef[]>([]);
   // The connection an entity was opened from, so the trail leads back to it.
   const [origin, setOrigin] = useState<{ from: string; to: string; label: string } | null>(null);
-  // Phones show the map or the details, each at full height; details first once something is open.
+  // Narrow screens show map and details separately, opening details when an item is selected.
   const [chosenPane, setChosenPane] = useState<{ key: string; pane: Pane } | null>(null);
   const palette = useGraphPalette();
   const icons = useNodeIcons();
@@ -245,8 +246,8 @@ export function GraphPage() {
   const centre = data.nodes.find((node) => node.id === focus);
   const paneKey = `${mode}:${focus}:${from}:${to}`;
   const pane: Pane = chosenPane?.key === paneKey ? chosenPane.pane : mode === "overview" ? "map" : "details";
-  const showMap = !phone || pane === "map";
-  const showDetails = !phone || pane === "details";
+  const showMap = !compact || pane === "map";
+  const showDetails = !compact || pane === "details";
 
   const [connecting, setConnecting] = useState(false);
 
@@ -295,8 +296,8 @@ export function GraphPage() {
       </div>
 
       <nav aria-label="Graph position" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-card px-4 py-2 text-sm sm:px-6">
-        {phone ? (
-          <SegmentedControl label="View" options={[...PHONE_VIEWS]} value={view === "map" ? pane : view}
+        {compact ? (
+          <SegmentedControl label="View" options={[...COMPACT_VIEWS]} value={view === "map" ? pane : view}
             onChange={(value) => {
               if (value === "map" || value === "details") setChosenPane({ key: paneKey, pane: value });
               navigate({ view: value === "details" ? "map" : value });
@@ -305,7 +306,7 @@ export function GraphPage() {
           <SegmentedControl label="View" options={[...VIEWS]} value={view} onChange={(value) => navigate({ view: value })} />
         )}
         {view === "map" && mode !== "overview" && (
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 max-md:order-last max-md:basis-full">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 max-lg:order-last max-lg:basis-full">
             <button type="button" onClick={() => navigate({ entity: null, with: null, fact: null, expand: null, from: null, to: null })}
               className="flex items-center gap-1 rounded-md text-muted-foreground hover:text-foreground pointer-coarse:py-1.5">
               <ArrowLeft aria-hidden className="size-3.5" /> Overview
@@ -341,8 +342,10 @@ export function GraphPage() {
       </nav>
 
       {/* Wide screens put the map and the details side by side; tables take the whole width. */}
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-card", view === "map" && !showMap && "hidden")}>
+          {view === "map" && failed && <div className="shrink-0 p-4"><QueryError error={failed}
+            retry={() => void (mode === "path" ? paths.refetch() : graph.refetch())} /></div>}
           {view !== "map" ? (
             <RuleTables spaceId={spaceId} documentId={documentId} kind={view} onOpen={open} />
           ) : !showMap ? null : shown.nodes.length > 0 ? (
@@ -350,7 +353,7 @@ export function GraphPage() {
               <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />
               <div className="relative min-h-0 flex-1">
                 <KnowledgeGraph data={shown} palette={palette} icons={icons} mode={mode} focus={focus} selected={selected}
-                  paths={paths.data?.paths ?? []} hubs={hubs} compact={phone} onOpen={open} onSelect={select} onDocument={showDocument} />
+                  paths={paths.data?.paths ?? []} hubs={hubs} compact={compact} onOpen={open} onSelect={select} onDocument={showDocument} />
                 {mode === "focus" && centre && shown.nodes.length === 1 && (
                   <p className="pointer-events-none absolute inset-x-4 bottom-20 text-center text-sm text-muted-foreground">
                     {data.nodes.length > 1 ? "The families picked in the legend hide its links." : `${centre.name} isn't linked to other entities.`}
@@ -358,13 +361,11 @@ export function GraphPage() {
                 )}
               </div>
             </>
-          ) : (
+          ) : failed ? null : (
             <p className="p-10 text-center text-sm text-muted-foreground">
               {loading
                 ? "Loading…"
-                : failed
-                  ? "This entity isn't in the active documents of this space."
-                  : mode === "path"
+                : mode === "path"
                     ? documentId ? "No chain of facts links these two in this document." : "No chain of facts links these two."
                     : documentId
                       ? "This document has no entities in the graph."
@@ -374,7 +375,7 @@ export function GraphPage() {
         </div>
         {view === "map" && showDetails && (
           // Positioned, so the panel's screen-reader text scrolls with it instead of lengthening the page.
-          <aside className="relative min-h-0 flex-1 overflow-y-auto bg-sidebar p-4 md:w-96 md:flex-none md:border-l">
+          <aside className="relative min-h-0 flex-1 overflow-y-auto bg-sidebar p-4 lg:w-96 lg:flex-none lg:border-l">
             {mode === "path" && from && to ? (
               <PathPanel spaceId={spaceId} from={from} to={to} documentId={documentId} onOpen={open} onClear={() => navigate({ from: null, to: null })} />
             ) : focus ? (

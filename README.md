@@ -8,7 +8,7 @@ A department knowledge assistant. Users chat with shared knowledge spaces (Finan
 - **Ways in:** the start page offers questions the documents answer, each space at a glance and a fact worth knowing; every answer suggests what to ask next. The questions are written once per document in English and Indonesian and follow the language of the user's latest chat.
 - **Document catalog:** questions about which documents exist, how many there are, or whether one covers a topic are answered from descriptions written at indexing, citing each document's first page.
 - **Conversation memory:** follow-ups build on a rolling summary of earlier turns plus the latest ones, so the prompt stays bounded however long a chat runs. A small model titles each chat from its questions.
-- **Two models, reasoning effort per question:** `gpt-6-luna` analyses each question and chooses how much `gpt-6.1-sol` reasons before it answers (`low`, `medium` or `high`). `gpt-6.1-sol` also extracts the knowledge graph's facts and writes the questions each document answers; `gpt-6-luna` transcribes pages, judges entity merges, reviews new versions and possible conflicts, checks how much of a question the documents covered, describes documents, and writes chat titles and memory summaries.
+- **Three models, reasoning effort per question:** TypeSafe's `jev-1.14.0`, a System One model, decides as calibrated probabilities whether each question is in scope, its language and intent, how much `gpt-6.1-terra` reasons before it answers (`low`, `medium` or `high`), and whether it tries to override the assistant's instructions; `gpt-6-luna` rewrites the question, and decides itself when Jev is unsure. `gpt-6.1-terra` also extracts the knowledge graph's facts and writes the questions each document answers; Jev judges entity merges; `gpt-6-luna` transcribes pages, reviews new versions and possible conflicts, checks how much of a question the documents covered, describes documents, and writes chat titles and memory summaries.
 - **Indexing pipeline:** Office files and images → PDF (Gotenberg) → OCR → description → page-level chunks → embeddings (EmbeddingGemma 2) → entities and facts.
 - **Governance:** admin review with a PDF preview, upload slots, versioned replacement with what changed between versions, documents switched between active and inactive, chatroom quotas, rate limits and daily cost caps.
 - **Insights for admins:** questions the documents didn't cover, answers rated down with the reason, and possible conflicts between documents, found at indexing and judged by a model.
@@ -22,27 +22,34 @@ A department knowledge assistant. Users chat with shared knowledge spaces (Finan
 |---|---|
 | Web | Next.js 16, React 19, TanStack Query, shadcn/ui, sigma.js |
 | API and worker | FastAPI, LangGraph, LangChain, PyMongo (async), Neo4j |
-| Models | OpenAI `gpt-6.1-sol` and `gpt-6-luna` through LiteLLM; EmbeddingGemma 2 on CPU |
+| Models | OpenAI `gpt-6.1-terra` and `gpt-6-luna`, TypeSafe `jev-1.14.0`, through LiteLLM; EmbeddingGemma 2 on CPU |
 | Data | MongoDB, Neo4j, RustFS (S3 API), Redis, Postgres |
 | Operations | Docker Compose, MLflow, Prometheus, Grafana, cAdvisor, Trino, Superset |
 
 ## Quick start
-Requirements: Docker with 8 GB of memory, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
+Requirements: Docker with 8 GB of memory, Python, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
 
-1. Copy `.env.example` to `.env` and fill in the empty secrets (`openssl rand -hex 32`).
-   - `LITELLM_CONFIG=config.yaml` and `OPENAI_API_KEY` give real answers.
-   - `LITELLM_CONFIG=config.mock.yaml` answers with canned responses and needs no API key.
-2. Start the app services:
+1. Create `.env` with generated passwords and keys:
+   ```sh
+   python scripts/configure_env.py
+   ```
+   - `OPENAI_API_KEY` and `TYPESAFE_API_KEY` give real answers.
+   - `LLM_MODE=mock` answers with canned responses and needs no API key.
+2. Start the app services, the web app included:
    ```sh
    docker compose up -d
    ```
    The first start downloads the embedding model (about 1.5 GB).
-3. Start the web app, then open http://localhost:3000 and log in with `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`:
-   ```sh
-   cd apps/web
-   npm install
-   npm run dev
-   ```
+3. Open http://localhost:3000 and log in with `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
+
+For frontend work, stop the web container and run the dev server in its place:
+
+```sh
+docker compose stop web
+cd apps/web
+npm install
+npm run dev
+```
 
 Observability and analytics run in their own profiles. Restart `api` and `worker` afterwards so they send traces to MLflow:
 
@@ -73,7 +80,18 @@ For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` 
 ```sh
 cd apps/api
 uv run pytest                  # unit tests
-uv run pytest -m integration   # end to end, against the running stack
+uv run pytest -m integration   # end to end, against the running stack, with live models
+
+cd apps/web
+npx playwright install chromium
+npm test                       # browser tests with fixture API responses
+```
+
+From the repository root, `python scripts/test_configure_env.py` checks the settings script and `uv run evaluation/check_documents.py` the sample corpus. With the stack up, two checks run against isolated records and a model stub:
+
+```sh
+docker compose run --rm --no-deps -e LLM_MODE=mock -e PYTHONPATH=/verify/src -v "${PWD}/apps/api:/verify:ro" --entrypoint python api /verify/checks/document_state.py
+docker compose run --rm --no-deps -e PYTHONPATH=/verify -v "${PWD}/apps/embedding:/verify:ro" --entrypoint python embedding /verify/checks/encoder.py
 ```
 
 The end-to-end tests cover accounts, upload, review, indexing with the document's questions, a cited answer with the questions to ask next, a catalog answer, chat titles, a chat limited to one document, feedback and knowledge gaps, the graph's facts with their quotes and pages, replacement with what changed, a possible conflict between two documents, deletion, upload slots and the chatroom rules. They take about two and a half minutes.
@@ -87,7 +105,9 @@ uv run evaluation/run.py --reindex      # after a change to OCR, chunking or ext
 uv run evaluation/kg_eval.py            # the knowledge graph of the sample corpus
 ```
 
-The runner indexes a sample corpus of 7 documents (26 pages; Word, PDF, PowerPoint and Excel; one in Indonesian), asks the 39 questions in `evaluation/golden.jsonl` through the API, and records the scores in the MLflow experiment `knowledge-assistant-evaluation`. Each answerable question is labelled with the effort it needs: 25 lookups (`low`), five of them with facts on two pages, and 10 hard questions (`medium` or `high`) that apply a rule to a case or chain rules across pages. `gpt-6.1-sol` judges correctness and language.
+The runner indexes a sample corpus of 7 fictional English documents (26 pages; Word, PDF, PowerPoint and Excel), asks the 39 questions in `evaluation/golden.jsonl`, some in Indonesian, through the API, and records the scores in the MLflow experiment `knowledge-assistant-evaluation`. Each answerable question is labelled with the effort it needs: 25 lookups (`low`), five of them with facts on two pages, and 10 hard questions (`medium` or `high`) that apply a rule to a case or chain rules across pages. `gpt-6.1-terra` judges correctness and language.
+
+The scores below come from answers by `gpt-6.1-sol`, routed by `gpt-6-luna` and judged by `gpt-6.1-sol`, with the remote-work policy in Indonesian.
 
 | Metric | Routed | Fixed `low` | Fixed `high` |
 |---|---|---|---|
@@ -104,7 +124,7 @@ The runner indexes a sample corpus of 7 documents (26 pages; Word, PDF, PowerPoi
 | Cost per answer, hard questions | USD 0.0029 | USD 0.0025 | USD 0.0032 |
 | Cost per answer, mean | USD 0.0022 | USD 0.0021 | USD 0.0023 |
 
-`kg_eval.py` scores the knowledge graph against `evaluation/kg_golden.json` and records the scores in the MLflow experiment `knowledge-assistant-kg`. `gpt-6.1-sol` judges the graph's facts against the source text each sample document is built from.
+`kg_eval.py` scores the knowledge graph against `evaluation/kg_golden.json` and records the scores in the MLflow experiment `knowledge-assistant-kg`. `gpt-6.1-terra` judges the graph's facts against the source text each sample document is built from. The scores below come from a graph extracted by `gpt-6.1-sol`, with merges judged by `gpt-6-luna`.
 
 | Metric | Score |
 |---|---|
@@ -114,6 +134,12 @@ The runner indexes a sample corpus of 7 documents (26 pages; Word, PDF, PowerPoi
 | Entities that link two documents | 3 of 3 |
 | Look-alike names kept apart | 13 of the 13 pairs the graph holds |
 
+`evaluation/decision_cases.json` holds labelled English and Indonesian cases for Jev's routing, language, effort, guard and entity identity. The check calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong accepted labels, merge results, latency and usage:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live
+```
+
 ## Repository
 
 | Path | Content |
@@ -121,7 +147,9 @@ The runner indexes a sample corpus of 7 documents (26 pages; Word, PDF, PowerPoi
 | `apps/web` | Next.js app |
 | `apps/api` | API and indexing worker (one image, two commands) |
 | `apps/embedding` | Embedding service |
-| `evaluation/` | Sample corpus, golden set and MLflow evaluation runner |
+| `evaluation/` | Sample corpus and its checks, golden sets, Jev decision cases and MLflow evaluation runners |
 | `infra/` | Configuration for LiteLLM, Grafana, Prometheus, MLflow, Trino, Superset and database init |
+| `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
 | `postman/` | API contract: every request with example responses |
 | `docs/architecture.md` | Design, data model, security, observability, milestones |
+| `docs/technical-documentation/` | Engineering guide to the execution paths: chapters, diagrams and styles assembled into `main.html` with `python docs/technical-documentation/build.py` |

@@ -5,11 +5,12 @@ import logging
 from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.views import document_out, document_ref
-from knowledge_assistant.indexing.graph_store import remove_document
+from knowledge_assistant.indexing.graph_store import remove_document, set_searchable
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import now
 
@@ -71,6 +72,41 @@ async def indexed_versions(space_id: str, key: str, exclude: ObjectId | None = N
     return await documents.find(query).to_list()
 
 
+async def indexing_version(space_id: str, key: str) -> bool:
+    return (
+        await documents.find_one(
+            {
+                "space_id": space_id,
+                "filename_key": key,
+                "status": {"$in": ["queued", "processing"]},
+            },
+            {"_id": 1},
+        )
+        is not None
+    )
+
+
+def version_conflict(error: DuplicateKeyError) -> bool:
+    return (error.details or {}).get("keyPattern") == {"space_id": 1, "filename_key": 1}
+
+
+def replacement_confirmation(older: list[dict]) -> ApiError:
+    return ApiError(
+        409,
+        "REPLACE_CONFIRMATION_REQUIRED",
+        "Confirm replacement of the current version before indexing.",
+        {"replaces": [document_ref(d) for d in older]},
+    )
+
+
+async def confirmed_versions(document: dict) -> list[dict]:
+    older = await indexed_versions(document["space_id"], document["filename_key"], document["_id"])
+    confirmed = set(document.get("replacement_ids", []))
+    if any(version["_id"] not in confirmed for version in older):
+        raise replacement_confirmation(older)
+    return older
+
+
 async def pending_uploads(user_id: ObjectId) -> int:
     return await documents.count_documents(
         {"uploaded_by.user_id": user_id, "status": "pending_review"}
@@ -115,17 +151,42 @@ async def change_status(
     by: dict,
     note: str | None = None,
     extra: dict | None = None,
+    increments: dict | None = None,
 ) -> dict:
     """Moves a document to `status` only if it is still in one of `allowed_from`."""
     history = {"status": status, "at": now(), "by": by, "note": note}
-    updated = await documents.find_one_and_update(
-        {"_id": document["_id"], "status": {"$in": list(allowed_from)}},
-        {"$set": {"status": status, **(extra or {})}, "$push": {"status_history": history}},
-        return_document=ReturnDocument.AFTER,
-    )
+    update = {"$set": {"status": status, **(extra or {})}, "$push": {"status_history": history}}
+    if increments:
+        update["$inc"] = increments
+    try:
+        updated = await documents.find_one_and_update(
+            {"_id": document["_id"], "status": {"$in": list(allowed_from)}},
+            update,
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError as error:
+        if not version_conflict(error):
+            raise
+        raise ApiError(
+            409,
+            "DOCUMENT_VERSION_IN_PROGRESS",
+            "Another version of this document is queued or processing. Wait for it to finish.",
+        ) from error
     if updated is None:
         raise invalid_state(document)
     return updated
+
+
+async def sync_search_state(document_id: ObjectId) -> None:
+    document = await get_document(str(document_id))
+    if document["status"] not in KNOWLEDGE_STATUSES:
+        return
+    revision = document.get("search_revision", 0)
+    await set_searchable(str(document_id), document["status"] == "indexed", revision)
+    await documents.update_one(
+        {"_id": document_id, "status": document["status"], "search_revision": revision},
+        {"$unset": {"search_sync_pending": ""}},
+    )
 
 
 async def retire(
@@ -138,7 +199,7 @@ async def retire(
 ) -> dict:
     """Moves a document to a final status, then removes its graph data and PDF; the record stays.
     A removal that fails stays marked, and the worker finishes it."""
-    marked = {**(extra or {}), "cleanup_pending": True}
+    marked = {**(extra or {}), "cleanup_pending": True, "search_sync_pending": False}
     updated = await change_status(document, allowed_from, status, by, note, marked)
     try:
         await clean_up(document["_id"])

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 405" role="img" aria-labelledby="runtime-title runtime-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+  <title id="runtime-title">Runtime components and processing boundaries</title>
+  <desc id="runtime-description">The browser calls Next.js, which forwards API requests to FastAPI. The API writes document records to MongoDB; the worker claims them. Gotenberg converts uploads. Neo4j, embedding, RustFS and LiteLLM serve the API and worker.</desc>
+  <defs><marker id="runtime-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
+  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#runtime-arrow)">
+    <path d="M195 66H240"/><path d="M410 66H455"/><path d="M540 100V155"/>
+    <path d="M655 190H625"/><path d="M455 90L373 155"/>
+  </g>
+  <g font-size="16" text-anchor="middle">
+    <rect x="20" y="32" width="175" height="68" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="107" y="61" font-weight="700">Browser</text><text x="107" y="83" font-size="14">HTTP</text>
+    <rect x="240" y="32" width="170" height="68" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="325" y="61" font-weight="700">Next.js</text><text x="325" y="83" font-size="14">Pages + API proxy</text>
+    <rect x="455" y="32" width="170" height="68" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="540" y="61" font-weight="700">FastAPI</text><text x="540" y="83" font-size="14">REST + chat + SSE</text>
+    <rect x="455" y="155" width="170" height="68" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="540" y="184" font-weight="700">MongoDB</text><text x="540" y="206" font-size="14">Records + queue</text>
+    <rect x="655" y="155" width="165" height="68" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <text x="737" y="184" font-weight="700">Worker</text><text x="737" y="206" font-size="14">Index + maintenance</text>
+    <rect x="240" y="155" width="170" height="68" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="325" y="184" font-weight="700">Gotenberg</text><text x="325" y="206" font-size="14">Office / image to PDF</text>
+  </g>
+  <g font-size="14" fill="#536174"><text x="552" y="135">records</text><text x="667" y="143">claims and heartbeats</text><text x="373" y="128">conversion</text></g>
+  <path d="M20 263H820" stroke="#dce2ec"/>
+  <text x="20" y="288" font-size="14" fill="#536174">Shared service clients used by the API and indexing worker</text>
+  <g text-anchor="middle" font-size="16">
+    <rect x="20" y="310" width="180" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="110" y="339" font-weight="700">Neo4j</text><text x="110" y="361" font-size="14">Graph + search indexes</text>
+    <rect x="225" y="310" width="180" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="315" y="339" font-weight="700">Embedding service</text><text x="315" y="361" font-size="14">CPU text vectors</text>
+    <rect x="430" y="310" width="180" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="520" y="339" font-weight="700">RustFS</text><text x="520" y="361" font-size="14">PDFs + MLflow artifacts</text>
+    <rect x="635" y="310" width="185" height="70" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <text x="727" y="339" font-weight="700">LiteLLM</text><text x="727" y="361" font-size="14">OpenAI + TypeSafe</text>
+  </g>
+</svg>

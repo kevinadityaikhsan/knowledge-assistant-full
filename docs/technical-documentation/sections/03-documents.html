@@ -1,0 +1,31 @@
+<section class="chapter">
+  <header class="chapter-header">
+    <p class="chapter-number">03 / Document intake</p>
+    <h2 id="documents">Upload, review, and versions</h2>
+    <p class="lead">Upload establishes a readable PDF and a lifecycle record. Approval determines when the worker can turn that PDF into searchable evidence.</p>
+  </header>
+  <h3>From a browser file to stored work</h3>
+  <p>The uploader chooses a space and submits multipart data to <code>POST /documents</code>. The API checks authentication and a regular user's pending-upload count, reads at most the configured upload limit plus one byte, and validates the extension and leading bytes. The accepted formats are PDF, Word, Excel/CSV, PowerPoint, PNG, and JPEG.</p>
+  <p>Office and image inputs pass through Gotenberg. CSV is validated as UTF-8 text. Spreadsheet conversion uses one PDF page per worksheet. The API counts the converted pages, stores the PDF at <code>documents/&lt;id&gt;.pdf</code> in RustFS, and inserts a MongoDB document record. Limits are 20 MiB of uploaded content and 100 PDF pages.</p>
+  <figure>
+    {{diagram:document-states}}
+    <figcaption>Main review and indexing states. The worker also returns a document to review when its predecessor needs fresh confirmation. Replacement and deletion are retirement operations.</figcaption>
+  </figure>
+  <h3>Who approves the document</h3>
+  <p>A regular user's upload enters <code>pending_review</code>. Admin uploads enter <code>queued</code> automatically when there is no matching indexed, inactive, queued, or processing version in that space. Otherwise, they enter review. Admins inspect the PDF and metadata, approve indexing, or reject the upload with a note. The uploader can withdraw their own pending proposal.</p>
+  <p>The five-slot pending limit is checked before conversion. Concurrent requests can observe the same count; upload slots do not use an atomic reservation. Approval, rejection, and withdrawal remove a document from the pending count.</p>
+  <h3>Replacement is consent to specific predecessors</h3>
+  <p>A version key is the normalized filename stem within one space: lower-case text with collapsed whitespace, independent of extension. <code>Policy.docx</code> and <code>Policy.pdf</code> therefore share a version identity. Review responses expose indexed/inactive predecessors in <code>would_replace</code>.</p>
+  <p class="code-label">Approval body for a displayed predecessor</p>
+  <pre><code>{
+  "replace_confirmed": true,
+  "replacement_ids": ["&lt;displayed-predecessor-id&gt;"]
+}</code></pre>
+  <p>A partial unique MongoDB index admits one queued/processing version per space and filename key. If another version occupies that reservation, approval returns <code>DOCUMENT_VERSION_IN_PROGRESS</code>. If current predecessors are missing from the confirmed IDs, it returns <code>REPLACE_CONFIRMATION_REQUIRED</code> with fresh replacement details. The interface refreshes the record and clears a stale confirmation.</p>
+  <p>The worker checks the confirmed predecessor set before model calls and before publication. Successful publication retires only those predecessors. A replacement becomes indexed before its predecessor retires, preserving a usable version when preparation fails.</p>
+  <div class="sources">
+    <p><strong>Code entry points</strong></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/router.py">documents/router.py: upload(), approve(), reject()</a> · <a data-source="apps/api/src/knowledge_assistant/documents/conversion.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/conversion.py">documents/conversion.py: format and PDF validation</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/service.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/service.py">documents/service.py: confirmed_versions(), change_status()</a> · <a data-source="apps/api/src/knowledge_assistant/clients/mongo.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/clients/mongo.py">clients/mongo.py: one_indexing_version index</a></p>
+  </div>
+</section>

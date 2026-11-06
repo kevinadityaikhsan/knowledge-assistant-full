@@ -1,9 +1,8 @@
 """Indexing worker: claims queued documents from MongoDB, one at a time, and indexes them.
 
-The `documents` collection is the queue: a claim is one atomic update from `queued` to
-`processing`, so several workers can run side by side. A worker beats on its claim while it
-indexes; regular maintenance requeues claims that stopped beating, finishes interrupted cleanups
-and retires versions that a newer one replaced.
+The `documents` collection is the queue: a claim atomically changes `queued` to `processing`.
+Heartbeats record claim liveness. Maintenance requeues abandoned claims, completes cleanup,
+retries search-state synchronization and entity repair, and retires confirmed predecessors.
 """
 
 import asyncio
@@ -17,13 +16,21 @@ from pymongo import ReturnDocument
 
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.documents.service import KNOWLEDGE_STATUSES, WORKER, clean_up, retire
-from knowledge_assistant.indexing.graph_store import document_pages
+from knowledge_assistant.documents.service import (
+    KNOWLEDGE_STATUSES,
+    WORKER,
+    change_status,
+    clean_up,
+    retire,
+    sync_search_state,
+)
+from knowledge_assistant.indexing.graph_store import document_pages, repair_entities
 from knowledge_assistant.indexing.knowledge import context
 from knowledge_assistant.indexing.pipeline import index_document
 from knowledge_assistant.indexing.suggest import document_facts, write_questions
 from knowledge_assistant.indexing.summary import describe
 from knowledge_assistant.metrics import DOCUMENTS_PROCESSED, DOCUMENTS_QUEUED
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -33,7 +40,7 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 3
 MAX_ATTEMPTS = 3
 HEARTBEAT_SECONDS = 30
-# A claim that missed this many heartbeats belongs to a worker that stopped.
+# Claims without a heartbeat for this interval are eligible for recovery.
 ABANDONED_AFTER = timedelta(seconds=4 * HEARTBEAT_SECONDS)
 MAINTENANCE_SECONDS = 60
 METRICS_PORT = 9100
@@ -63,8 +70,7 @@ async def claim() -> dict | None:
 
 async def heartbeat(document_id: ObjectId) -> None:
     """Shows that the claim on a document is alive while it is indexed."""
-    # ponytail: liveness, not progress; a call that never returns keeps its claim. Add a watchdog on
-    # processing.progress and stage changes if a stuck call ever shows up.
+    # shortcut: heartbeats track liveness; add a progress watchdog for stalled indexing calls.
     while True:
         await asyncio.sleep(HEARTBEAT_SECONDS)
         await documents.update_one(
@@ -74,9 +80,8 @@ async def heartbeat(document_id: ObjectId) -> None:
 
 
 async def requeue_abandoned() -> None:
-    """Puts a claim that stopped beating back in the queue, or fails it after its last attempt."""
-    # ponytail: no claim token; a worker blocked for longer than ABANDONED_AFTER would share its
-    # document with the next claim. Condition the status updates on a claim id if that can happen.
+    """Requeue expired claims, or fail those that exhausted their attempts."""
+    # shortcut: claims lack ownership tokens; add claim-ID checks before increasing worker count.
     cutoff = now() - ABANDONED_AFTER
     stale = {
         "status": "processing",
@@ -127,6 +132,9 @@ async def retire_superseded() -> None:
     async for group in await documents.aggregate(SUPERSEDED):
         newest, *older = group["versions"]
         for version in older:
+            if version["_id"] not in newest.get("replacement_ids", []):
+                logger.warning("Replacement of %s has not been confirmed", version["_id"])
+                continue
             try:
                 await retire(
                     version,
@@ -143,6 +151,17 @@ async def maintain() -> None:
     await requeue_abandoned()
     await finish_cleanup()
     await retire_superseded()
+    async for document in documents.find({"search_sync_pending": True}, {"_id": 1}):
+        try:
+            await sync_search_state(document["_id"])
+        except Exception:
+            logger.exception("Search synchronization for %s remains pending", document["_id"])
+    query = {"cleanup_entities.0": {"$exists": True}, "cleanup_pending": {"$ne": True}}
+    async for document in documents.find(query, {"cleanup_entities": 1}):
+        try:
+            await repair_entities(str(document["_id"]), document["cleanup_entities"])
+        except Exception:
+            logger.exception("Entity metadata repair for %s remains pending", document["_id"])
 
 
 async def describe_missing() -> None:
@@ -168,15 +187,37 @@ async def suggest_missing() -> None:
     query = {"status": {"$in": list(KNOWLEDGE_STATUSES)}, "questions": None}
     async for document in documents.find(query):
         tracker = UsageTracker()
-        facts = await document_facts(str(document["_id"]))
-        await write_questions(document["_id"], context(document)["title"], facts, tracker)
-        usage = {f"usage.{key}": value for key, value in tracker.totals().items()}
-        await documents.update_one({"_id": document["_id"]}, {"$inc": usage})
-        logger.info("Wrote the questions of %s", document["_id"])
+        try:
+            facts = await document_facts(str(document["_id"]))
+            await write_questions(document["_id"], context(document)["title"], facts, tracker)
+            logger.info("Wrote the questions of %s", document["_id"])
+        except Exception:
+            logger.exception("Writing missing questions for %s failed", document["_id"])
+        finally:
+            usage = {f"usage.{key}": value for key, value in tracker.totals().items()}
+            await documents.update_one({"_id": document["_id"]}, {"$inc": usage})
 
 
 async def handle_failure(document: dict, error: Exception) -> None:
     message = f"{type(error).__name__}: {error}"[:300]
+    if isinstance(error, ApiError) and error.code == "REPLACE_CONFIRMATION_REQUIRED":
+        await change_status(
+            document,
+            ("processing",),
+            "pending_review",
+            WORKER,
+            note=error.message,
+            extra={
+                "reviewed_by": None,
+                "reviewed_at": None,
+                "processing.attempts": 0,
+                "processing.stage": None,
+                "processing.progress": None,
+                "processing.error": None,
+                "processing.queued_at": None,
+            },
+        )
+        return
     final = document["processing"]["attempts"] >= MAX_ATTEMPTS
     status = "failed" if final else "queued"
     # A document that reached another status meanwhile, such as indexed, keeps it.

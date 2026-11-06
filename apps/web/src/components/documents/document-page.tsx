@@ -11,13 +11,14 @@ import { ActiveSwitch } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
 import { FileIcon, StatusBadge } from "@/components/documents/status-badge";
 import { EntityChip, PageChip } from "@/components/graph/chips";
+import { QueryError } from "@/components/query-error";
 import { RELATIONS, relation } from "@/components/graph/relations";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { SPACE_NAMES, STATUS_LABELS, formatBytes, formatDate, formatPageCount } from "@/lib/format";
-import type { DocumentChange, DocumentChanges, Fact, GraphData, KnowledgeDocument, SpaceOverview } from "@/lib/types";
+import type { DocumentChange, DocumentChanges, Fact, GraphData, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ORDER = Object.keys(RELATIONS);
@@ -123,12 +124,6 @@ export function DocumentPage() {
     queryFn: () => api<GraphData>(`/spaces/${document!.space_id}/graph?document_id=${id}&limit=80`),
     enabled: active,
   });
-  // The space's overview names the documents this one shares entities with.
-  const overview = useQuery({
-    queryKey: ["space-overview", document?.space_id],
-    queryFn: () => api<SpaceOverview>(`/spaces/${document!.space_id}/overview`),
-    enabled: active,
-  });
 
   if (query.error) {
     const missing = query.error instanceof ApiError && query.error.status === 404;
@@ -147,10 +142,8 @@ export function DocumentPage() {
   }
   if (!document) return <main className="flex-1 p-6"><Skeleton className="h-40 w-full" /></main>;
 
-  const entities = [...(graph.data?.nodes ?? [])].sort((a, b) => b.degree - a.degree);
-  const shared = new Map<string, number>();
-  entities.forEach((node) => node.document_ids.forEach((other) => other !== id && shared.set(other, (shared.get(other) ?? 0) + 1)));
-  const names = new Map((overview.data?.documents ?? []).map((doc) => [doc.id, doc.filename]));
+  const entities = active ? [...(graph.data?.nodes ?? [])].sort((a, b) => b.degree - a.degree) : [];
+  const related = active ? graph.data?.related_documents ?? [] : [];
   const questions = (document.questions ?? []).map((question) => (language === "id" ? question.id : question.en));
 
   return (
@@ -222,10 +215,12 @@ export function DocumentPage() {
                 </ul>
               </Section>
             )}
-            {active && (facts.data ? <Facts document={document} facts={facts.data} /> : <Skeleton className="h-40 w-full" />)}
+            {active && facts.error && <QueryError error={facts.error} retry={() => void facts.refetch()} />}
+            {active && (facts.data ? <Facts document={document} facts={facts.data} /> : facts.error ? null : <Skeleton className="h-40 w-full" />)}
           </div>
 
           <aside className="grid grid-cols-[minmax(0,1fr)] content-start gap-5">
+            {active && graph.error && <QueryError error={graph.error} retry={() => void graph.refetch()} />}
             {entities.length > 0 && (
               <Section title="Key entities">
                 <div className="flex flex-wrap gap-1.5">
@@ -235,13 +230,13 @@ export function DocumentPage() {
                 </div>
               </Section>
             )}
-            {shared.size > 0 && (
+            {related.length > 0 && (
               <Section title="Shares entities with">
                 <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5 text-sm">
-                  {[...shared.entries()].filter(([other]) => names.has(other)).sort((a, b) => b[1] - a[1]).map(([other, count]) => (
-                    <li key={other} className="flex items-center gap-2">
-                      <Link href={`/document/${other}`} className="min-w-0 flex-1 truncate hover:underline">{names.get(other) ?? other}</Link>
-                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count} shared</span>
+                  {related.map((other) => (
+                    <li key={other.id} className="flex items-center gap-2">
+                      <Link href={`/document/${other.id}`} className="min-w-0 flex-1 truncate hover:underline">{other.filename}</Link>
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{other.shared_entities} shared</span>
                     </li>
                   ))}
                 </ul>

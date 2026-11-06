@@ -1,12 +1,24 @@
-# Model aliases. gpt-6.1-sol writes the answers, extracts the knowledge graph's facts, writes the
-# questions each document answers and grades the evaluation; gpt-6-luna analyses questions,
-# transcribes pages, judges entity merges, reviews new versions and possible conflicts, checks how
-# much of a question the documents covered, and writes summaries and chat titles.
+# Model aliases. gpt-6.1-terra writes the answers, extracts the knowledge graph's facts, writes the
+# questions each document answers and grades the evaluation; gpt-6-luna prepares and analyses
+# questions, transcribes pages, reviews new versions and possible conflicts, checks how much of a
+# question the documents covered, and writes summaries and chat titles.
 # Each alias carries the reasoning effort of its task; an answer request carries the effort chosen
 # for its question.
-x-sol: &sol
-  model: openai/gpt-6.1-sol
+# TypeSafe's jev-1.14.0 decides each question's scope, language, intent and effort, and judges
+# entity merges. The API calls it through the /typesafe pass-through route; the `jev` entry gives
+# that route its key and price.
+# Terra and Jev carry their prices here, in USD per token, since LiteLLM's price list lacks them.
+x-terra: &terra
+  model: openai/gpt-6.1-terra
   api_key: os.environ/OPENAI_API_KEY
+
+x-terra-price: &terra-price
+  input_cost_per_token: 0.000001
+  cache_read_input_token_cost: 0.00000005
+  cache_creation_input_token_cost: 0.00000125
+  output_cost_per_token: 0.000005
+  input_cost_per_token_flex: 0.0000005
+  output_cost_per_token_flex: 0.0000025
 
 x-luna: &luna
   model: openai/gpt-6-luna
@@ -14,17 +26,18 @@ x-luna: &luna
 
 model_list:
   - model_name: chat
-    litellm_params: { <<: *sol, reasoning_effort: low }
+    litellm_params: { <<: *terra, reasoning_effort: low }
+    model_info: *terra-price
   - model_name: analyze
     litellm_params: { <<: *luna, reasoning_effort: none }
   - model_name: ocr
     litellm_params: { <<: *luna, reasoning_effort: none }
   - model_name: extract
-    litellm_params: { <<: *sol, reasoning_effort: low, timeout: 600 }
-  - model_name: merge
-    litellm_params: { <<: *luna, reasoning_effort: medium }
+    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 600 }
+    model_info: *terra-price
   - model_name: suggest
-    litellm_params: { <<: *sol, reasoning_effort: low }
+    litellm_params: { <<: *terra, reasoning_effort: low }
+    model_info: *terra-price
   - model_name: review
     litellm_params: { <<: *luna, reasoning_effort: medium }
   - model_name: coverage
@@ -34,7 +47,15 @@ model_list:
   - model_name: title
     litellm_params: { <<: *luna, reasoning_effort: none }
   - model_name: judge
-    litellm_params: { <<: *sol, reasoning_effort: high, service_tier: flex, timeout: 900 }
+    litellm_params: { <<: *terra, reasoning_effort: high, service_tier: flex, timeout: 900 }
+    model_info: *terra-price
+  - model_name: jev
+    litellm_params:
+      model: typesafe/jev-1.14.0
+      api_key: os.environ/TYPESAFE_API_KEY
+    model_info:
+      input_cost_per_token: 0.000000042
+      output_cost_per_token: 0
 
 litellm_settings:
   num_retries: 3

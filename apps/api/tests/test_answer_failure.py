@@ -2,7 +2,7 @@ import httpx
 import openai
 
 from knowledge_assistant.chat.stream import failure
-from knowledge_assistant.usage.tracker import _error_kind
+from knowledge_assistant.usage.tracker import error_kind
 
 NO_CREDIT = (
     "litellm.RateLimitError: RateLimitError: OpenAIException - You have no credits remaining. "
@@ -42,4 +42,4 @@ def test_other_failures_are_upstream_errors() -> None:
 def test_metrics_tell_a_spent_budget_from_a_rate_limit() -> None:
     spent = _status_error(429, "throttling_error", NO_CREDIT, openai.RateLimitError)
     limited = _status_error(429, "throttling_error", "Rate limit reached", openai.RateLimitError)
-    assert [_error_kind(spent), _error_kind(limited)] == ["budget", "rate_limit"]
+    assert [error_kind(spent), error_kind(limited)] == ["budget", "rate_limit"]

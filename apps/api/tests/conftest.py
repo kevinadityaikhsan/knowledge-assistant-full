@@ -9,6 +9,7 @@ os.environ.update(
         "S3_ACCESS_KEY": "test",
         "S3_SECRET_KEY": "test",
         "LITELLM_API_KEY": "test",
+        "LLM_MODE": "mock",
         "JWT_SECRET": "unit-test-secret-0123456789abcdef0123456789",
     }
 )
