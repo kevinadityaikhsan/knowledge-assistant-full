@@ -19,7 +19,7 @@ import { api } from "@/lib/api";
 import { formatPages } from "@/lib/format";
 import { useMediaQuery } from "@/lib/use-media-query";
 
-export interface ViewerTarget {
+interface ViewerTarget {
   documentId: string;
   filename: string;
   page?: number;

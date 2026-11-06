@@ -31,7 +31,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 - Comments only where a line or block needs explaining: one sentence, stating what is. A deliberate shortcut is marked `shortcut:` with its limit and what to change when it matters.
 - Tests cover changed logic and its failure boundaries. Tests and checks that call live models spend credits and run only when asked for.
 - API: base path `/api/v1`; errors `{"error": {"code", "message", "details"}}`. An endpoint change updates the Postman collection in the same change.
-- Model aliases live in `infra/litellm/config.yaml`; their prices live in `apps/api/src/knowledge_assistant/usage/pricing.py`, and both change together. Jev, TypeSafe's System One model, is named in `clients/decisions.py` and has a `jev` entry in the LiteLLM config for its key and price; models missing from LiteLLM's price list carry their price in the config too.
+- Model aliases live in `infra/litellm/config.yaml`, Jev's `decide` and `merge` included; their prices live in `apps/api/src/knowledge_assistant/usage/pricing.py`, and both change together. A model missing from LiteLLM's price list carries its price in the config too.
 - Usage and cost fields are returned to their owner and to admins.
 - Secrets live in `.env`, which stays out of version control; `.env.example` lists every variable.
 - Docs describe the current state. `docs/architecture.md`, and the engineering guide's chapters when an execution path changes, change together with the code; rebuild `main.html` after editing a chapter.

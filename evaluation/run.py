@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["mlflow-skinny==3.17.0", "pandas==2.3.3", "httpx==0.28.1"]
+# dependencies = ["mlflow-skinny==3.18.0", "pandas==2.3.3", "httpx==0.28.1"]
 # ///
 """Runs the golden set against the running stack and records the scores in MLflow.
 

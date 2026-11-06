@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Brain, Copy, CornerDownRight, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Brain, Copy, CornerDownRight, MessageSquareText, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -138,9 +138,13 @@ function AskNext({ suggestions, onAsk, column }: {
       <PopoverTrigger ref={trigger} openOnHover delay={150} render={<Button variant="soft" size="xs" />}>
         <CornerDownRight /> Ask next
       </PopoverTrigger>
-      <PopoverContent anchor={anchor} side="top" align="start" className="w-(--anchor-width) gap-1 p-1.5">
-        <PopoverTitle className="px-2 pt-1 text-xs font-medium text-muted-foreground">Ask next</PopoverTitle>
-        <ul className="grid gap-0.5">
+      {/* A tray of question cards, set apart from the answer it covers by its own surface. */}
+      <PopoverContent anchor={anchor} side="top" align="start"
+        className="w-(--anchor-width) gap-1.5 bg-muted p-2">
+        <PopoverTitle className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+          <CornerDownRight aria-hidden className="size-3.5" /> Ask next
+        </PopoverTitle>
+        <ul className="grid gap-1">
           {suggestions.map((suggestion) => (
             <li key={suggestion}>
               <button type="button"
@@ -148,8 +152,8 @@ function AskNext({ suggestions, onAsk, column }: {
                   setOpen(false);
                   onAsk(suggestion);
                 }}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent pointer-coarse:py-2.5">
-                <CornerDownRight aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                className="flex w-full items-start gap-2 rounded-lg border bg-card px-3 py-2 text-left text-sm leading-snug shadow-xs transition-colors hover:border-primary/40 hover:bg-accent pointer-coarse:py-2.5">
+                <MessageSquareText aria-hidden className="mt-0.5 size-4 shrink-0 text-primary/70" />
                 {suggestion}
               </button>
             </li>
@@ -179,6 +183,8 @@ export function AssistantMessage({ message, question, latest = false, entities =
 }) {
   const citations = message.citations ?? [];
   const effort = message.reasoning_effort;
+  const latency = message.latency;
+  const cost = message.usage && message.usage.cost_usd > 0 ? message.usage.cost_usd : null;
   const completed = message.status === "completed";
   const suggestions = latest && completed ? (message.suggestions ?? []) : [];
   const row = useRef<HTMLDivElement>(null);
@@ -214,8 +220,13 @@ export function AssistantMessage({ message, question, latest = false, entities =
               <Brain aria-hidden className="size-3" /> Reasoning: {effort}
             </span>
           )}
-          {message.latency && <span>{formatDuration(message.latency.total_ms)}</span>}
-          {message.usage && message.usage.cost_usd > 0 && <span>{formatUsd(message.usage.cost_usd)}</span>}
+          {(latency || cost) && (
+            <span className="flex items-center gap-1.5 tabular-nums">
+              {latency && <span title="Time to answer">{formatDuration(latency.total_ms)}</span>}
+              {latency && cost && <span aria-hidden>·</span>}
+              {cost && <span title="Cost of the answer">{formatUsd(cost)}</span>}
+            </span>
+          )}
           {completed && (
             <span className="flex items-center gap-0.5">
               <Button variant="ghost" size="icon-xs" aria-label="Copy the answer" title="Copy the answer" onClick={copy}><Copy /></Button>

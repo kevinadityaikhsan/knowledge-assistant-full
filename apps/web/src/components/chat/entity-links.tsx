@@ -34,7 +34,7 @@ function linkable(name: string): boolean {
 }
 
 /** One pattern for every linkable name and alias, the longest first so "Finance Manager HO" wins over "Finance Manager". */
-export function buildMatcher(targets: EntityTarget[]): EntityMatcher | null {
+function buildMatcher(targets: EntityTarget[]): EntityMatcher | null {
   const byName = new Map<string, EntityTarget>();
   for (const target of [...targets].sort((a, b) => b.degree - a.degree)) {
     for (const name of [target.name, ...target.aliases]) {

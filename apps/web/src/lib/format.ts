@@ -84,3 +84,12 @@ export function formatBytes(bytes: number): string {
 export function formatPages(start: number, end: number): string {
   return start === end ? `p. ${start}` : `pp. ${start}–${end}`;
 }
+
+// Markdown marks: headings and quotes at line starts, emphasis, table pipes and rules, code ticks;
+// underscores inside words stay.
+const MARKUP = /^\s*(?:#+|>)\s*|[*|`]+|:?-{3,}:?|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gmu;
+
+/** Passages are stored as Markdown; quotes and previews show their words on one line. */
+export function plainWords(markdown: string): string {
+  return markdown.replace(MARKUP, " ").replace(/\s+/g, " ").trim();
+}

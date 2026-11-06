@@ -5,7 +5,7 @@ import { RELATIONS, relation } from "@/components/graph/relations";
 import type { FactPath, GraphEdge, GraphNode } from "@/lib/types";
 
 export type Point = { x: number; y: number };
-export type Side = "left" | "right";
+type Side = "left" | "right";
 
 /** Text over the canvas: a relation's heading above its group in the lanes, or a relation's name
  * at the middle of an edge on a path. */

@@ -7,7 +7,7 @@ offset: 0
 cache_timeout: null
 catalog: litellm
 schema: public
-sql: "SELECT\n  starttime,\n  CASE WHEN custom_llm_provider = 'typesafe' THEN 'jev' ELSE model_group END AS alias,\n  model,\n  spend,\n  prompt_tokens,\n\
+sql: "SELECT\n  starttime,\n  model_group AS alias,\n  model,\n  spend,\n  prompt_tokens,\n\
   \  completion_tokens,\n  request_duration_ms / 1000.0 AS seconds,\n  status\nFROM\
   \ litellm_spendlogs"
 params: null

@@ -1,32 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 335" role="img" aria-labelledby="states-title states-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 335" role="img" aria-labelledby="states-title states-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
   <title id="states-title">Review, indexing, retries and active state</title>
   <desc id="states-description">Pending review leads to queued, processing and indexed. New admin documents enter the queue directly. Processing failures retry while attempts remain, then fail. Admin retry returns failed work to the queue. Indexed documents can be inactive and reactivated.</desc>
-  <defs><marker id="states-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
-  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#states-arrow)">
+  <defs><marker id="states-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
+  <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#states-arrow)">
     <path d="M190 107H225"/><path d="M395 107H430"/><path d="M600 107H635"/>
     <path d="M515 74V31H310V74"/>
     <path d="M105 140V249"/><path d="M515 140V249"/>
     <path d="M430 280H310V140"/><path d="M705 140V249"/><path d="M735 249V140"/>
   </g>
   <g text-anchor="middle" font-size="16">
-    <rect x="20" y="74" width="170" height="66" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <rect x="20" y="74" width="170" height="66" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="105" y="104" font-weight="700">pending_review</text><text x="105" y="125" font-size="14">Upload proposal</text>
-    <rect x="225" y="74" width="170" height="66" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <rect x="225" y="74" width="170" height="66" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="310" y="104" font-weight="700">queued</text><text x="310" y="125" font-size="14">Approved work</text>
-    <rect x="430" y="74" width="170" height="66" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <rect x="430" y="74" width="170" height="66" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="515" y="104" font-weight="700">processing</text><text x="515" y="125" font-size="14">Worker claim</text>
-    <rect x="635" y="74" width="170" height="66" rx="8" fill="#edf7f3" stroke="#aacdbd"/>
+    <rect x="635" y="74" width="170" height="66" rx="3" fill="#e5f3e8" stroke="#8fc29b"/>
     <text x="720" y="104" font-weight="700">indexed</text><text x="720" y="125" font-size="14">Active knowledge</text>
-    <rect x="20" y="249" width="170" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <rect x="20" y="249" width="170" height="62" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="105" y="275" font-weight="700">rejected / deleted</text><text x="105" y="296" font-size="14">Reject or withdraw</text>
-    <rect x="430" y="249" width="170" height="62" rx="8" fill="#fff6ed" stroke="#e2c4a0"/>
+    <rect x="430" y="249" width="170" height="62" rx="3" fill="#fbe7e5" stroke="#df9f97"/>
     <text x="515" y="275" font-weight="700">failed</text><text x="515" y="296" font-size="14">Three failed attempts</text>
-    <rect x="635" y="249" width="170" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <rect x="635" y="249" width="170" height="62" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="720" y="275" font-weight="700">inactive</text><text x="720" y="296" font-size="14">Stored, outside retrieval</text>
   </g>
-  <g font-size="14" fill="#536174">
-    <text x="20" y="60">Review required</text><text x="225" y="60">New admin upload</text>
-    <text x="349" y="19">Automatic retry</text><text x="43" y="203">Review decision</text>
+  <g font-size="14" fill="#444444">
+    <text x="20" y="60">Review required</text><text x="302" y="60" text-anchor="end">New admin upload</text>
+    <text x="349" y="19">Automatic retry</text><text x="113" y="203">Review decision</text>
     <text x="326" y="235">Admin retry</text><text x="528" y="203">Attempts exhausted</text>
     <text x="662" y="193">Off</text><text x="752" y="193">On</text>
   </g>

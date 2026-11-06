@@ -1,25 +1,21 @@
-"""Typed System One decisions from TypeSafe's Jev, through LiteLLM's TypeSafe pass-through route."""
+"""Typed System One decisions from TypeSafe's Jev, through LiteLLM's /v1/systemone route."""
 
-import asyncio
 import time
 from typing import Annotated, Literal, Self
 
-import httpx
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import chain
 from pydantic import BaseModel, Field, model_validator
 
 from knowledge_assistant import tracing
-from knowledge_assistant.clients.llm import _http_client, is_budget_error
+from knowledge_assistant.clients.llm import _http_client
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
 from knowledge_assistant.usage.tracker import error_kind
 
-# The tasks are the usage purposes; TypeSafe receives the model itself.
+# The LiteLLM aliases of the System One tasks, also their usage purposes.
 TASKS = ("decide", "merge")
-MODEL = "jev-1.14.0"
-RETRYABLE = {408, 429, 500, 502, 503, 504, 529}
 Probability = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False, strict=True)]
 
 
@@ -77,35 +73,16 @@ class DecisionResult(BaseModel):
                 raise ValueError("System One choice options do not match the question")
 
 
-def _retry_delay(error: httpx.HTTPError) -> float:
-    response = getattr(error, "response", None)
-    value = response.headers.get("retry-after", "1") if response is not None else "1"
-    try:
-        return min(max(float(value), 0), 2)
-    except ValueError:
-        return 1
-
-
 async def _request(payload: dict) -> dict:
-    client = _http_client(settings.llm_mode)
-    for attempt in range(2):
-        try:
-            response = await client.post(
-                f"{settings.litellm_url}/typesafe/v1/systemone",
-                json={**payload, "model": MODEL},
-                headers={"Authorization": f"Bearer {settings.litellm_api_key}"},
-                timeout=10,
-            )
-            response.raise_for_status()
-            return response.json()
-        except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as error:
-            terminal = isinstance(error, httpx.HTTPStatusError) and (
-                error.response.status_code not in RETRYABLE or is_budget_error(error)
-            )
-            if terminal or attempt == 1:
-                raise
-            await asyncio.sleep(_retry_delay(error))
-    raise RuntimeError("System One request did not complete")
+    """LiteLLM retries rate limits and server errors; a slow answer falls back after 10 s."""
+    response = await _http_client(settings.llm_mode).post(
+        f"{settings.litellm_url}/v1/systemone",
+        json=payload,
+        headers={"Authorization": f"Bearer {settings.litellm_api_key}"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()
 
 
 @chain

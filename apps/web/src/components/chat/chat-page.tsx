@@ -128,7 +128,7 @@ function ChatList({ items, max, loading, selectedId, onNew, onDelete, onPick, cl
     <>
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
         <span className="text-sm font-semibold">
-          Chats <span className="font-normal text-muted-foreground tabular-nums">{items.length}/{max}</span>
+          Chats <span className="ml-0.5 text-xs font-normal text-muted-foreground tabular-nums">{items.length} of {max}</span>
         </span>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="soft" onClick={onNew}>

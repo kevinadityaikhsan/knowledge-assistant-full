@@ -39,9 +39,9 @@ def test_rounded_provider_distributions_are_valid() -> None:
 
 async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.MonkeyPatch) -> None:
     def capture(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == "http://litellm:4000/typesafe/v1/systemone"
+        assert str(request.url) == "http://litellm:4000/v1/systemone"
         assert request.headers["authorization"] == "Bearer test"
-        assert json.loads(request.content) == {**PAYLOAD, "model": "jev-1.14.0"}
+        assert json.loads(request.content) == PAYLOAD
         return decision_response(PAYLOAD)
 
     tracker = UsageTracker()
@@ -59,60 +59,51 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.parametrize(
-    ("status", "body", "attempts", "spent"),
+    ("status", "body", "spent"),
     [
-        (429, "Rate limit reached", 2, False),
-        (529, "Temporarily overloaded", 2, False),
-        (401, "Invalid credentials", 1, False),
-        (400, "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0", 1, True),
-        (429, "credit_balance_exhausted", 1, True),
-        (402, "insufficient_quota", 1, True),
-        (402, "Payment Required", 1, True),
+        (429, "Rate limit reached", False),
+        (529, "Temporarily overloaded", False),
+        (401, "Invalid credentials", False),
+        (400, "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0", True),
+        (429, "credit_balance_exhausted", True),
+        (402, "insufficient_quota", True),
+        (402, "Payment Required", True),
     ],
 )
-async def test_retry_and_budget_boundaries(
-    monkeypatch: pytest.MonkeyPatch, status: int, body: str, attempts: int, spent: bool
+async def test_litellm_retries_so_errors_raise_after_one_call(
+    monkeypatch: pytest.MonkeyPatch, status: int, body: str, spent: bool
 ) -> None:
-    calls, delays = [], []
+    calls = []
 
     def reject(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        return httpx.Response(status, json={"error": body}, headers={"retry-after": "100"})
+        return httpx.Response(status, json={"error": body})
 
-    async def sleep(delay: float) -> None:
-        delays.append(delay)
-
-    monkeypatch.setattr(decisions.asyncio, "sleep", sleep)
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
         monkeypatch.setattr(decisions, "_http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError) as caught:
             await decisions.decide.ainvoke(PAYLOAD)
-    assert len(calls) == attempts
-    assert delays == [2] * (attempts - 1)
+    assert len(calls) == 1
     assert is_budget_error(caught.value) is spent
 
 
-@pytest.mark.parametrize("cancelled", [False, True])
-async def test_transport_timeout_retries_but_cancellation_stops(
-    monkeypatch: pytest.MonkeyPatch, cancelled: bool
+@pytest.mark.parametrize(
+    "failure", [httpx.ReadTimeout("Timed out"), asyncio.CancelledError()], ids=["timeout", "cancel"]
+)
+async def test_timeouts_and_cancellation_end_the_call(
+    monkeypatch: pytest.MonkeyPatch, failure: BaseException
 ) -> None:
     calls = []
 
     def fail(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        if cancelled:
-            raise asyncio.CancelledError
-        raise httpx.ReadTimeout("Timed out", request=request)
+        raise failure
 
-    async def sleep(_: float) -> None:
-        return None
-
-    monkeypatch.setattr(decisions.asyncio, "sleep", sleep)
     async with httpx.AsyncClient(transport=httpx.MockTransport(fail)) as client:
         monkeypatch.setattr(decisions, "_http_client", lambda _: client)
-        with pytest.raises(asyncio.CancelledError if cancelled else httpx.ReadTimeout):
+        with pytest.raises(type(failure)):
             await decisions.decide.ainvoke(PAYLOAD)
-    assert len(calls) == (1 if cancelled else 2)
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -172,7 +163,7 @@ async def test_entity_merge_requires_a_conclusive_probability(
 
     def respond(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
-        assert payload["model"] == "jev-1.14.0"
+        assert payload["model"] == "merge"
         assert len(payload["state"]["pairs"]) == len(probabilities)
         raw = decision_response(payload).json()
         for name, probability in zip(payload["questions"], probabilities, strict=True):

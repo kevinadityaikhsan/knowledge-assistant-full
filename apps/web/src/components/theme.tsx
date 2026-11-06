@@ -11,7 +11,7 @@ export const THEMES = [
   { value: "system", label: "System", icon: Monitor },
 ] as const;
 
-export type ThemeName = (typeof THEMES)[number]["value"];
+type ThemeName = (typeof THEMES)[number]["value"];
 
 /** Light, dark, or the device's setting; next-themes keeps the choice in this browser. */
 export function ThemeControl({ className }: { className?: string }) {

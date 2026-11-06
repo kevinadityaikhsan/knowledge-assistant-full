@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from knowledge_assistant.clients import storage
+from knowledge_assistant.clients.decisions import TASKS as DECISION_TASKS
 from knowledge_assistant.clients.llm import ALIASES
 from knowledge_assistant.clients.mongo import db
 from knowledge_assistant.clients.neo4j import driver
@@ -23,7 +24,7 @@ async def _http_ok(url: str) -> None:
 
 
 async def _litellm_ready() -> None:
-    """LiteLLM serves every alias the app calls, and the Jev deployment, without calling a model."""
+    """LiteLLM serves every alias the app calls, without calling a model."""
     async with httpx.AsyncClient(timeout=5) as client:
         response = await client.get(
             f"{settings.litellm_url}/v1/models",
@@ -31,7 +32,7 @@ async def _litellm_ready() -> None:
         )
         response.raise_for_status()
         served = {model["id"] for model in response.json().get("data", [])}
-        if not {*ALIASES, "jev"} <= served:
+        if not {*ALIASES, *DECISION_TASKS} <= served:
             raise RuntimeError("LiteLLM aliases are missing")
 
 

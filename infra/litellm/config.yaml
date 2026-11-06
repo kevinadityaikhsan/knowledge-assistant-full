@@ -4,10 +4,9 @@
 # question the documents covered, and writes summaries and chat titles.
 # Each alias carries the reasoning effort of its task; an answer request carries the effort chosen
 # for its question.
-# TypeSafe's jev-1.14.0 decides each question's scope, language, intent and effort, and judges
-# entity merges. The API calls it through the /typesafe pass-through route; the `jev` entry gives
-# that route its key and price.
-# Terra and Jev carry their prices here, in USD per token, since LiteLLM's price list lacks them.
+# TypeSafe's jev-1.14.0, a System One model, decides each question's scope, language, intent and
+# effort (`decide`) and judges entity merges (`merge`), through LiteLLM's /v1/systemone route.
+# Terra carries its prices here, in USD per token, since LiteLLM's price list lacks it.
 x-terra: &terra
   model: openai/gpt-6.1-terra
   api_key: os.environ/OPENAI_API_KEY
@@ -23,6 +22,10 @@ x-terra-price: &terra-price
 x-luna: &luna
   model: openai/gpt-6-luna
   api_key: os.environ/OPENAI_API_KEY
+
+x-jev: &jev
+  model: typesafe/jev-1.14.0
+  api_key: os.environ/TYPESAFE_API_KEY
 
 model_list:
   - model_name: chat
@@ -49,13 +52,10 @@ model_list:
   - model_name: judge
     litellm_params: { <<: *terra, reasoning_effort: high, service_tier: flex, timeout: 900 }
     model_info: *terra-price
-  - model_name: jev
-    litellm_params:
-      model: typesafe/jev-1.14.0
-      api_key: os.environ/TYPESAFE_API_KEY
-    model_info:
-      input_cost_per_token: 0.000000042
-      output_cost_per_token: 0
+  - model_name: decide
+    litellm_params: *jev
+  - model_name: merge
+    litellm_params: *jev
 
 litellm_settings:
   num_retries: 3

@@ -5,11 +5,11 @@ ranks their passages alone, by exact similarity, which is cheap for a handful of
 import re
 
 from bson import ObjectId
-from neo4j import AsyncSession
 
-from knowledge_assistant.clients.embedding import embed_query
+from knowledge_assistant.clients.embedding import embed
+from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import driver
+from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
 CANDIDATES = 20
@@ -85,16 +85,11 @@ def lucene_words(text: str) -> str:
     return " AND ".join(terms)
 
 
-async def _rows(session: AsyncSession, cypher: str, **params: object) -> list[dict]:
-    result = await session.run(cypher, params)
-    return [record.data() async for record in result]
-
-
 async def rankings(
     question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
 ) -> dict[str, list]:
-    """Each retrieval method's chunks, best first."""
-    vector = await embed_query(question)
+    """Each retrieval method's chunks, best first; the methods run concurrently."""
+    vectors = await embed("query", [question, ", ".join(keywords)] if keywords else [question])
     params = {
         "space_ids": space_ids,
         "document_ids": document_ids,
@@ -104,20 +99,14 @@ async def rankings(
     }
     vector_query = SCOPED_VECTOR_QUERY if document_ids else VECTOR_QUERY
     fact_query = SCOPED_FACT_QUERY if document_ids else FACT_QUERY
-    async with driver.session() as session:
-        found = {
-            "vector": await _rows(session, vector_query, vector=vector, **params),
-            "fulltext": await _rows(
-                session, FULLTEXT_QUERY, text=lucene_escape(question), **params
-            ),
-            "facts": await _rows(session, fact_query, vector=vector, **params),
-        }
-        if keywords:
-            keyword_vector = await embed_query(", ".join(keywords))
-            found["graph"] = await _rows(
-                session, GRAPH_QUERY, vector=keyword_vector, entities=ENTITIES, **params
-            )
-    return found
+    queries = {
+        "vector": rows(vector_query, vector=vectors[0], **params),
+        "fulltext": rows(FULLTEXT_QUERY, text=lucene_escape(question), **params),
+        "facts": rows(fact_query, vector=vectors[0], **params),
+    }
+    if keywords:
+        queries["graph"] = rows(GRAPH_QUERY, vector=vectors[1], entities=ENTITIES, **params)
+    return dict(zip(queries, await gather_calls(queries.values()), strict=True))
 
 
 async def indexed(document_ids: set[str]) -> set[str]:

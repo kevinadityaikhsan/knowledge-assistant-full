@@ -23,7 +23,7 @@ const VERBS: Partial<Record<DocumentStatus, string>> = {
   deleted: "deleted",
 };
 
-export function documentEvent(document: KnowledgeDocument): string {
+function documentEvent(document: KnowledgeDocument): string {
   switch (document.status) {
     case "pending_review":
       return `uploaded ${formatRelative(document.uploaded_at)}`;
@@ -73,7 +73,8 @@ export function ActiveSwitch({ document, withLabel = false }: { document: Knowle
         aria-label={`Use ${document.filename} in answers`}
         className="data-checked:bg-emerald-600"
       />
-      {withLabel && <span className={active ? "text-emerald-700 dark:text-emerald-400" : undefined}>{active ? "Active" : "Inactive"}</span>}
+      {/* The status badge beside it names the state; the label names what the switch does. */}
+      {withLabel && <span className="text-foreground">Use in answers</span>}
     </label>
   );
 }
@@ -168,7 +169,8 @@ export function DocumentRow({ document, onOpen, showStatus = false, showSpace = 
           className="block max-w-full truncate text-left text-sm font-medium hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none">
           {document.filename}
         </button>
-        <p className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</p>
+        {/* Phones wrap the details rather than cut the date off. */}
+        <p className="text-xs text-muted-foreground sm:truncate">{meta.join(" · ")}</p>
       </div>
       {showStatus && <StatusBadge status={document.status} />}
       <div className="flex shrink-0 items-center gap-2">

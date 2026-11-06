@@ -33,10 +33,6 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
-export function getAccessToken() {
-  return accessToken;
-}
-
 /** Gets a new access token from the refresh cookie; concurrent callers share one request. A 401
  * ends the session; another failure keeps it for the next try. */
 export function refreshAccessToken(): Promise<boolean> {

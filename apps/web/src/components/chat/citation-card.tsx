@@ -5,11 +5,8 @@ import { FileText } from "lucide-react";
 import { useDocumentViewer } from "@/components/document-viewer";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatPages } from "@/lib/format";
+import { formatPages, plainWords } from "@/lib/format";
 import type { Citation } from "@/lib/types";
-
-// Passages are stored as Markdown; the card shows their words without the markup.
-const MARKUP = /[#*_|>`]+|-{3,}/g;
 
 const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   replaced: "A newer version replaced this document.",
@@ -51,7 +48,7 @@ export function CitationCard({ citation, className, children }: {
           <span className="min-w-0 flex-1 truncate">{citation.filename}</span>
           <span className="shrink-0 text-muted-foreground">{formatPages(citation.page_start, citation.page_end)}</span>
         </p>
-        <blockquote className="line-clamp-6 border-l-2 pl-2 leading-relaxed text-muted-foreground">{citation.snippet.replace(MARKUP, " ").replace(/\s+/g, " ").trim()}…</blockquote>
+        <blockquote className="line-clamp-6 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(citation.snippet)}…</blockquote>
         {STATUS_NOTES[citation.document_status] && (
           <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[citation.document_status]}</p>
         )}

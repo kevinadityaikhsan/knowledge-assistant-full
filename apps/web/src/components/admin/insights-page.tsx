@@ -14,14 +14,15 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, post } from "@/lib/api";
-import { SPACES, SPACE_NAMES, formatDate } from "@/lib/format";
+import { SPACES, SPACE_NAMES, formatDate, plainWords } from "@/lib/format";
 import type { Conflict, KnowledgeGap, RatedDown, SpaceId } from "@/lib/types";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 const TABS = [
-  { value: "gaps", label: "Knowledge gaps" },
-  { value: "rated", label: "Rated down" },
-  { value: "conflicts", label: "Possible conflicts" },
+  { value: "gaps", label: "Knowledge gaps", short: "Gaps" },
+  { value: "rated", label: "Rated down", short: "Rated down" },
+  { value: "conflicts", label: "Possible conflicts", short: "Conflicts" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
 const SPACE_FILTER = [{ value: "all", label: "All spaces" }, ...SPACES.map((space) => ({ value: space.id, label: space.name }))];
@@ -41,8 +42,11 @@ function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
+/** The spaces as tags, set apart from the dates beside them. */
 function Spaces({ ids }: { ids: SpaceId[] }) {
-  return <span className="text-xs text-muted-foreground">{ids.map((id) => SPACE_NAMES[id]).join(", ")}</span>;
+  return ids.map((id) => (
+    <span key={id} className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{SPACE_NAMES[id]}</span>
+  ));
 }
 
 /** Questions the documents didn't cover: the most asked first, each with what was missing. */
@@ -54,10 +58,10 @@ function Gaps({ items, space }: { items: KnowledgeGap[]; space: string }) {
         <li key={`${gap.question}-${gap.kind}`} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", GAP_KINDS[gap.kind].className)}>{GAP_KINDS[gap.kind].label}</span>
+            <Spaces ids={gap.space_ids} />
             <span className="text-xs text-muted-foreground tabular-nums">
               Asked {gap.count} {gap.count === 1 ? "time" : "times"} · last {formatDate(gap.last_at)}
             </span>
-            <Spaces ids={gap.space_ids} />
           </div>
           <p className="font-medium wrap-anywhere">{gap.question}</p>
           {gap.missing && <p className="text-sm text-muted-foreground">Missing: {gap.missing}</p>}
@@ -85,8 +89,8 @@ function Rated({ items }: { items: RatedDown[] }) {
                 {REASONS[item.reason]}
               </span>
             )}
-            <span className="text-xs text-muted-foreground">{formatDate(item.at)}</span>
             <Spaces ids={item.space_ids} />
+            <span className="text-xs text-muted-foreground">{formatDate(item.at)}</span>
           </div>
           <p className="font-medium wrap-anywhere">{item.question}</p>
           {item.comment && <p className="border-l-2 pl-2 text-sm italic">“{item.comment}”</p>}
@@ -131,14 +135,15 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
         <li key={conflict.id} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">{conflict.entity.name}</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{relation(conflict.predicate).outgoing}</span>
-            <span className="text-xs text-muted-foreground">{SPACE_NAMES[conflict.space_id]} · found {formatDate(conflict.found_at)}</span>
+            <span className="rounded-full border px-2 py-0.5 text-xs">{relation(conflict.predicate).outgoing}</span>
+            <Spaces ids={[conflict.space_id]} />
+            <span className="text-xs text-muted-foreground">found {formatDate(conflict.found_at)}</span>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
             {conflict.statements.map((statement) => (
               <div key={statement.document_id} className="grid grid-cols-[minmax(0,1fr)] content-start gap-1.5 rounded-lg border p-3 text-sm">
                 <p className="leading-relaxed">{statement.statement}</p>
-                <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic">“{statement.quote}”</blockquote>
+                <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic">“{plainWords(statement.quote)}”</blockquote>
                 <span><SourceChip documentId={statement.document_id} filename={statement.filename} page={statement.page} /></span>
               </div>
             ))}
@@ -171,6 +176,9 @@ export function InsightsPage() {
   const space = searchParams.get("space") ?? "all";
   const status = searchParams.get("status") === "dismissed" ? "dismissed" : "open";
   const filter = space === "all" ? "" : `space_id=${space}`;
+  // Phones name the tabs shortly, so all three fit the screen.
+  const phone = useMediaQuery("(max-width: 639px)");
+  const tabs = TABS.map(({ value, label, short }) => ({ value, label: phone ? short : label }));
 
   function navigate(changes: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams);
@@ -210,7 +218,7 @@ export function InsightsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl label="Show" options={[...TABS]} value={tab} onChange={(value) => navigate({ tab: value === "gaps" ? null : value })} />
+          <SegmentedControl label="Show" options={tabs} value={tab} onChange={(value) => navigate({ tab: value === "gaps" ? null : value })} />
           <SegmentedControl label="Space" options={SPACE_FILTER} value={space} onChange={(value) => navigate({ space: value === "all" ? null : value })} />
           {tab === "conflicts" && (
             <SegmentedControl label="Status" options={[{ value: "open", label: "Open" }, { value: "dismissed", label: "Dismissed" }]}

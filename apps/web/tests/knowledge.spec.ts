@@ -90,6 +90,19 @@ test("a changed predecessor requires fresh replacement confirmation", async ({ p
   ]);
 });
 
+test("fact quotes show the passage's words without its Markdown marks", async ({ page }) => {
+  await mockApi(page);
+  const subject = { id: "entity-0", name: "Current assets", type: "concept" };
+  const fact = { id: "fact", predicate: "part_of", value: null, condition: null, statement: "Current assets are assets.",
+    quote: "## Balance\n| **AKTIVA** | | *Aktiva Lancar* |\n|:---|---|\n> see LAPORAN_KEUANGAN `p. 4` _note_",
+    document_id: "document", filename: "Policy.pdf", page: 4, subject, object: null };
+  await page.route("**/api/v1/spaces/finance/entities/entity-0", (route) => route.fulfill({ json: {
+    ...subject, space_id: "finance", aliases: [], facts: [fact], documents: [], questions: [] } }));
+  await page.goto("/graph/finance?entity=entity-0");
+  await expect(page.locator("main aside blockquote")).toHaveText(
+    "“Balance AKTIVA Aktiva Lancar see LAPORAN_KEUANGAN p. 4 note”");
+});
+
 for (const width of [390, 768, 1024, 1440]) {
   test(`graph labels stay inside their canvas at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

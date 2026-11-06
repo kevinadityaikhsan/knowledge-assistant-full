@@ -33,17 +33,15 @@ function matches(fact: Fact, filter: string): boolean {
   return words.every((word) => text.includes(word));
 }
 
-/** One line per fact in a role's cell: what, on which condition, and where it says so. */
+/** A fact in a role's cell: what, on which condition, and where it says so, held together by a rule. */
 function RoleItem({ fact, onOpen }: { fact: Fact; onOpen: (id: string) => void }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {fact.object ? <EntityChip entity={fact.object} onOpen={onOpen} /> : <span>{fact.statement}</span>}
-        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
-      </span>
+    <li className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 border-l-2 pl-2.5">
+      {fact.object ? <EntityChip entity={fact.object} onOpen={onOpen} /> : <span>{fact.statement}</span>}
       {(fact.condition || fact.value) && (
         <span className="text-xs text-muted-foreground">{[fact.value, fact.condition].filter(Boolean).join(" · ")}</span>
       )}
+      <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
     </li>
   );
 }
@@ -77,7 +75,7 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
               return (
                 <td key={predicate} className="py-3 pr-4 max-lg:p-0">
                   {own.length > 0 && <span className="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{title}</span>}
-                  <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">{own.map((fact) => <RoleItem key={fact.id} fact={fact} onOpen={onOpen} />)}</ul>
+                  <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">{own.map((fact) => <RoleItem key={fact.id} fact={fact} onOpen={onOpen} />)}</ul>
                   {own.length === 0 && <span className="text-muted-foreground max-lg:hidden">–</span>}
                 </td>
               );
@@ -127,7 +125,10 @@ function RulesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
                     {fact.statement}
                     {fact.condition && <span className="block text-xs text-muted-foreground">{fact.condition}</span>}
                   </td>
-                  <td className="py-2.5 pr-4 font-medium max-lg:p-0">{fact.value ?? <span className="text-muted-foreground max-lg:hidden">–</span>}</td>
+                  <td className="py-2.5 pr-4 font-medium max-lg:p-0">
+                    {fact.value && <span className="block text-xs font-medium text-muted-foreground lg:hidden">Value</span>}
+                    {fact.value ?? <span className="text-muted-foreground max-lg:hidden">–</span>}
+                  </td>
                   <td className="py-2.5 max-lg:p-0">
                     <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
                   </td>

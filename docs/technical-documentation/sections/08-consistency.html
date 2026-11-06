@@ -25,7 +25,7 @@ MongoDB:
   <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data and the PDF. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Unsupported entities are removed.</p>
   <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it frees an active-room slot while retaining messages and usage.</p>
   <table>
-    <thead><tr><th>Failure boundary</th><th>Persisted state and recovery</th></tr></thead>
+    <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>
     <tbody>
       <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain.</td></tr>
       <tr><td>Predecessor changed</td><td>Worker returns the proposal to review before unconfirmed replacement.</td></tr>

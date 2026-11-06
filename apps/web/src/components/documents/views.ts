@@ -1,7 +1,7 @@
 import { SPACES } from "@/lib/format";
 import type { DocumentStatus, SpaceId } from "@/lib/types";
 
-export interface DocumentFilters {
+interface DocumentFilters {
   statuses?: DocumentStatus[];
   space?: SpaceId | null;
   mine?: boolean;
@@ -19,7 +19,7 @@ export function documentsPath({ statuses = [], space, mine, q, page = 1, pageSiz
   return `/documents?${params}`;
 }
 
-export interface DocumentView {
+interface DocumentView {
   title: string;
   description: string;
   statuses: DocumentStatus[];

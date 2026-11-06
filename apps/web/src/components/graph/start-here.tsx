@@ -29,12 +29,26 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
   if (!overview) return <Skeleton className="h-48 w-full" />;
   const { fact } = overview;
   const shown = documentId ? overview.documents.filter((doc) => doc.id === documentId) : overview.documents;
+  // The space's entity total counts shared entities once, so only a filtered view adds up its documents.
+  const count = (key: "facts" | "entities") => (documentId ? shown.reduce((total, doc) => total + doc[key], 0) : overview[key]);
+  const totals = [
+    { label: shown.length === 1 ? "Document" : "Documents", value: shown.length },
+    { label: "Facts", value: count("facts") },
+    { label: "Entities", value: count("entities") },
+  ];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <p className="text-sm text-muted-foreground">
-        {overview.documents.length} documents · {overview.facts} facts · {overview.entities} entities. Search for a role,
-        form or rule, or pick an entity to see what the documents say about it.
-      </p>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <dl className="grid grid-cols-3 divide-x rounded-lg border bg-card">
+          {totals.map(({ label, value }) => (
+            <div key={label} className="flex flex-col-reverse gap-0.5 px-3 py-2">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="text-lg leading-tight font-semibold tabular-nums">{value.toLocaleString("en-US")}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-muted-foreground">Pick an entity on the map or below to see what the documents say about it.</p>
+      </div>
 
       <section className="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-label="Documents">
         <Heading>{documentId ? "Showing one document" : "Documents"}</Heading>

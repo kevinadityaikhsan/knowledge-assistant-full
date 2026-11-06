@@ -1,66 +1,43 @@
 @page {
   size: A4 portrait;
-  margin: 16mm 15mm 18mm;
-  @bottom-left {
-    content: "KNOWLEDGE ASSISTANT  /  TECHNICAL DOCUMENTATION";
-    color: #64748b;
-    font: 7pt Arial, Helvetica, sans-serif;
+  margin: 20mm 18mm 18mm;
+  @top-left {
+    content: "Knowledge Assistant";
+    color: #5a5a5a;
+    font: 8pt Arial, Helvetica, sans-serif;
+    vertical-align: bottom;
+    padding-bottom: 3mm;
+  }
+  @top-right {
+    content: "Technical documentation";
+    color: #5a5a5a;
+    font: 8pt Arial, Helvetica, sans-serif;
+    vertical-align: bottom;
+    padding-bottom: 3mm;
   }
   @bottom-right {
-    content: counter(page);
-    color: #475569;
+    content: "Page " counter(page) " of " counter(pages);
+    color: #5a5a5a;
     font: 8pt Arial, Helvetica, sans-serif;
   }
 }
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+  @bottom-right { content: none; }
+}
 @media print {
-  html { scroll-behavior: auto; }
-  body { background: white; font-size: 10pt; line-height: 1.5; }
-  .masthead, .sidebar, .skip, .footer { display: none; }
-  .layout { display: block; max-width: none; padding: 0; margin: 0; }
-  main { width: auto; box-shadow: none; }
-  .cover {
-    min-height: 248mm;
-    padding: 22mm 0 0;
-    border: 0;
-    break-after: page;
-  }
-  .cover h1 { font-size: 39pt; max-width: 145mm; margin-top: 9mm; }
-  .subtitle { font-size: 19pt; margin-bottom: 10mm; }
-  .lead { font-size: 11pt; }
-  .cover dl { gap: 6mm 10mm; margin: 15mm 0 10mm; padding: 8mm 0; }
-  dt { font-size: 8pt; }
-  dd { font-size: 10pt; }
-  .cover-note { font-size: 9pt; }
-  .print-contents { display: block; padding-top: 10mm; break-after: page; }
-  .print-contents h2 { font-size: 23pt; margin-bottom: 9mm; }
-  .print-contents ol { padding-left: 7mm; }
-  .print-contents li { padding: 3mm 0 3mm 2mm; border-bottom: 1px solid var(--line); }
-  .print-contents a { text-decoration: none; color: var(--ink); font-size: 11pt; }
-  .chapter { padding: 0; border: 0; }
-  .chapter + .chapter { margin-top: 9mm; padding-top: 7mm; border-top: 1px solid var(--line); }
-  .chapter-header { margin-bottom: 5mm; break-inside: avoid; break-after: avoid; }
-  .chapter-number, .label { font-size: 8pt; }
-  h2 { font-size: 23pt; margin: 0 0 5mm; }
-  h3 { font-size: 12.5pt; margin: 6mm 0 2.5mm; }
-  h4 { font-size: 10.5pt; }
+  body { background: none; font-size: 10.5pt; }
+  .document { display: block; padding: 0; }
+  .cover, .contents, .chapter { max-width: none; padding: 0; box-shadow: none; }
+  .cover { min-height: 255mm; break-after: page; }
+  .contents { break-after: page; }
+  .chapter + .chapter { break-before: page; }
+  .chapter-header { break-after: avoid; }
   h2, h3, h4, .code-label { break-after: avoid; }
   p, li { orphans: 3; widows: 3; }
-  p { margin: 2.3mm 0 3mm; }
-  li { margin-bottom: 2mm; }
-  ul { break-inside: avoid; }
-  pre { padding: 3mm 3.5mm; font-size: 8.2pt; line-height: 1.5; }
-  pre, figure, .card, .callout { break-inside: avoid; }
-  figure { padding: 3mm; margin: 5mm 0; }
-  figcaption { font-size: 8pt; margin-top: 2mm; }
-  table { font-size: 8.8pt; margin: 4mm 0; break-inside: avoid; }
-  th, td { padding: 2.3mm 2.5mm; }
+  pre, .card, .callout, tr, .sources { break-inside: avoid; }
+  table { break-inside: auto; }
   thead { display: table-header-group; }
-  tr { break-inside: avoid; }
-  .callout { padding: 3mm 4mm; font-size: 9.3pt; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; }
-  .card { padding: 3mm; }
-  .card p { font-size: 9pt; }
-  .sources { font-size: 8pt; margin-top: 5mm; padding-top: 2.5mm; break-inside: avoid; break-before: avoid; }
-  .sources a { text-decoration: none; }
-  a { color: inherit; }
+  a { text-decoration: none; }
 }

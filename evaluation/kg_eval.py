@@ -3,7 +3,7 @@
 # dependencies = [
 #     "neo4j==6.4.0",
 #     "httpx==0.28.1",
-#     "mlflow-skinny==3.17.0",
+#     "mlflow-skinny==3.18.0",
 #     "python-docx==1.2.0",
 #     "python-pptx==1.0.2",
 #     "openpyxl==3.1.5",
@@ -259,7 +259,7 @@ def structure(entities: list[dict], facts: dict[str, int]) -> dict[str, float]:
     return metrics
 
 
-def main(load=load_graph) -> None:
+def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--label", default="current", help="names the MLflow run")
@@ -274,7 +274,7 @@ def main(load=load_graph) -> None:
     texts = {document: originals[document] for document in files}
     driver = GraphDatabase.driver("bolt://localhost:7687", auth=("neo4j", env["NEO4J_PASSWORD"]))
     with driver.session() as session:
-        graph = load(session, files)
+        graph = load_graph(session, files)
     driver.close()
 
     client = httpx.Client(

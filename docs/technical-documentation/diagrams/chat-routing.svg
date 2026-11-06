@@ -1,25 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 445" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#172033">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 445" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
   <title id="chat-title">LangGraph routes and answer persistence</title>
   <desc id="chat-description">Analysis, Jev's decisions with Luna's rewrite, routes an out-of-scope or unsafe question to refusal, a document discovery question to the catalog, and a knowledge question to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator saves either response before emitting done.</desc>
-  <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#8490a7"/></marker></defs>
-  <g fill="none" stroke="#8490a7" stroke-width="2" marker-end="url(#chat-arrow)">
+  <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
+  <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#chat-arrow)">
     <path d="M340 88L130 148"/><path d="M420 88V148"/><path d="M500 88L710 148"/>
     <path d="M420 210V237H580V267"/><path d="M710 210V237H580V267"/>
     <path d="M130 210V398H300"/><path d="M580 329L463 367"/>
   </g>
   <g text-anchor="middle" font-size="17">
-    <rect x="300" y="23" width="240" height="65" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <rect x="300" y="23" width="240" height="65" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="420" y="51" font-weight="700">analyze</text><text x="420" y="74" font-size="14">Jev decisions + Luna rewrite</text>
-    <rect x="20" y="148" width="220" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <rect x="20" y="148" width="220" height="62" rx="3" fill="#fcf1dc" stroke="#e0bf86"/>
     <text x="130" y="176" font-weight="700">refuse</text><text x="130" y="198" font-size="14">Fixed or guard response</text>
-    <rect x="310" y="148" width="220" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <rect x="310" y="148" width="220" height="62" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="420" y="176" font-weight="700">catalog</text><text x="420" y="198" font-size="14">Document cards + first pages</text>
-    <rect x="600" y="148" width="220" height="62" rx="8" fill="#f5f6fb" stroke="#cdd4e1"/>
+    <rect x="600" y="148" width="220" height="62" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="710" y="176" font-weight="700">retrieve</text><text x="710" y="198" font-size="14">Rank and fuse evidence passages</text>
-    <rect x="460" y="267" width="240" height="62" rx="8" fill="#eeecff" stroke="#b9b3ef"/>
+    <rect x="460" y="267" width="240" height="62" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="580" y="295" font-weight="700">generate</text><text x="580" y="317" font-size="14">Stream text + source markers</text>
-    <rect x="300" y="367" width="240" height="62" rx="8" fill="#edf7f3" stroke="#aacdbd"/>
+    <rect x="300" y="367" width="240" height="62" rx="3" fill="#e5f3e8" stroke="#8fc29b"/>
     <text x="420" y="395" font-weight="700">Persist, then emit done</text><text x="420" y="417" font-size="14">Answer, citations, usage, status</text>
   </g>
-  <g font-size="14" fill="#536174"><text x="45" y="116">Out of scope or unsafe</text><text x="432" y="125">Document discovery</text><text x="634" y="116">Document knowledge</text></g>
+  <g font-size="14" fill="#444444"><text x="45" y="116">Out of scope or unsafe</text><text x="432" y="125">Document discovery</text><text x="634" y="116">Document knowledge</text></g>
 </svg>

@@ -194,10 +194,17 @@ const LABEL_GAP = 4;
 const HALO = 4;
 const LABEL_MARGIN = 4;
 // A label cut shorter than this says too little to show.
-const MIN_LABEL = 40;
+const MIN_LABEL = 60;
 
 function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** Whether a label's box covers part of a node's disc. */
+function covers(box: Box, disc: Disc): boolean {
+  const dx = disc.x - Math.max(box.left, Math.min(disc.x, box.right));
+  const dy = disc.y - Math.max(box.top, Math.min(disc.y, box.bottom));
+  return dx * dx + dy * dy < disc.r * disc.r;
 }
 
 /** How wide a label beside its node may be before it reaches another node on that side. */
@@ -254,18 +261,20 @@ function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalette; font
       const settings = sigma.getSettings();
       const fontSize = settings.labelSize;
       context.font = `500 ${fontSize}px ${font}`;
-      const candidates: { node: string; label: string; side: LabelSide; x: number; y: number; size: number; rank: number }[] = [];
+      const candidates: { node: string; label: string; side: LabelSide; x: number; y: number; size: number; forced: boolean; rank: number }[] = [];
       const discs: Disc[] = [];
       sigma.getGraph().forEachNode((node) => {
         const data = sigma.getNodeDisplayData(node);
         if (!data || data.hidden) return;
         const size = sigma.scaleSize(data.size);
         const { x, y } = sigma.framedGraphToViewport(data);
-        if (avoidNodes) discs.push({ node, x, y, r: size });
+        // Dimmed entities, whose labels are blank, don't stop the overview's lit labels.
+        if (avoidNodes || data.label) discs.push({ node, x, y, r: size });
         if (!data.label || (!data.forceLabel && size < settings.labelRenderedSizeThreshold)) return;
         if (x < -100 || x > width + 100 || y < -20 || y > height + 20) return;
         const side = (data as { labelSide?: LabelSide }).labelSide ?? "right";
-        candidates.push({ node, label: data.label, side, x, y, size, rank: (data.forceLabel ? 1000 : 0) + (data.highlighted ? 500 : 0) + size });
+        const forced = Boolean(data.forceLabel);
+        candidates.push({ node, label: data.label, side, x, y, size, forced, rank: (forced ? 1000 : 0) + (data.highlighted ? 500 : 0) + size });
       });
       candidates.sort((a, b) => b.rank - a.rank);
       const placed: Box[] = [];
@@ -274,12 +283,10 @@ function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalette; font
       context.strokeStyle = palette.halo;
       context.fillStyle = palette.label;
       context.textBaseline = "middle";
-      for (const { node, x, y, size, ...candidate } of candidates) {
-        let side = candidate.side;
-        let label = candidate.label;
+      /** The label, cut to fit if need be, on one side of its node; null where it can't go. */
+      const spot = ({ node, x, y, size, forced, label }: (typeof candidates)[number], side: LabelSide) => {
         let textWidth = widths.get(label) ?? context.measureText(label).width;
         widths.set(label, textWidth);
-        if (!avoidNodes && side === "right" && x + size + LABEL_GAP + textWidth > width - LABEL_MARGIN) side = "left";
         let box = labelBox(side, x, y, size, textWidth, fontSize + 2);
         let space = side === "left" ? box.right - LABEL_MARGIN
           : side === "right" ? width - LABEL_MARGIN - box.left
@@ -287,16 +294,29 @@ function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalette; font
         if (avoidNodes) space = Math.min(space, room(node, side, x, y, box, discs));
         if (space < textWidth) {
           const cut = fit(context, label, space);
-          if (!cut) continue;
+          if (!cut) return null;
           label = cut;
           textWidth = context.measureText(cut).width;
           box = labelBox(side, x, y, size, textWidth, fontSize + 2);
         }
-        if (box.top < LABEL_MARGIN || box.bottom > height - LABEL_MARGIN) continue;
-        if (placed.some((other) => overlaps(other, box))) continue;
-        placed.push(box);
-        context.strokeText(label, box.left, (box.top + box.bottom) / 2);
-        context.fillText(label, box.left, (box.top + box.bottom) / 2);
+        if (box.top < LABEL_MARGIN || box.bottom > height - LABEL_MARGIN) return null;
+        if (placed.some((other) => overlaps(other, box))) return null;
+        // On the overview a label lying over another entity would read as that entity's name.
+        if (!avoidNodes && !forced && discs.some((disc) => disc.node !== node && covers(box, disc))) return null;
+        return { label, box };
+      };
+      for (const candidate of candidates) {
+        const { x, size, side: preferred } = candidate;
+        const textWidth = widths.get(candidate.label) ?? context.measureText(candidate.label).width;
+        const first = !avoidNodes && preferred === "right" && x + size + LABEL_GAP + textWidth > width - LABEL_MARGIN ? "left" : preferred;
+        // The overview tries the other side, then below, before leaving a label out.
+        const others: LabelSide[] = avoidNodes || first === "below" ? [] : [first === "left" ? "right" : "left", "below"];
+        let found = spot(candidate, first);
+        for (const side of others) found ??= spot(candidate, side);
+        if (!found) continue;
+        placed.push(found.box);
+        context.strokeText(found.label, found.box.left, (found.box.top + found.box.bottom) / 2);
+        context.fillText(found.label, found.box.left, (found.box.top + found.box.bottom) / 2);
       }
     };
     draw();

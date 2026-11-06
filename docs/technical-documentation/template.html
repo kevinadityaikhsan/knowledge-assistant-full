@@ -10,41 +10,25 @@
   </style>
 </head>
 <body>
-  <a class="skip" href="#guide">Skip to the guide</a>
-  <header class="masthead">
-    <strong>Knowledge Assistant</strong>
-    <a href="../architecture.md">Architecture reference</a>
-  </header>
-  <div class="layout">
-    <aside class="sidebar">
-      <nav aria-label="Contents">
-        <p class="label">In this guide</p>
+  <main class="document">
+    <header class="cover">
+      <p class="label">Engineering guide</p>
+      <h1>Knowledge Assistant</h1>
+      <p class="subtitle">Technical documentation</p>
+      <p class="lead">How documents become knowledge, how questions become cited answers, and how the application coordinates its services.</p>
+      <dl>
+        <div><dt>Application</dt><dd>Document chatbot and knowledge graph</dd></div>
+        <div><dt>Knowledge spaces</dt><dd>Finance, HR, Marketing</dd></div>
+        <div><dt>Runtime</dt><dd>Next.js, FastAPI, indexing worker</dd></div>
+        <div><dt>Deployment</dt><dd>Local Docker Compose with optional HTTPS access</dd></div>
+      </dl>
+      <p class="cover-note">This guide follows the execution paths, state transitions, and code boundaries of the repository. The <a href="../architecture.md">architecture reference</a> contains detailed settings and limits; the Postman collection defines request and response examples.</p>
+    </header>
+    <nav class="contents" aria-label="Contents">
+      <h2>Contents</h2>
 {{contents}}
-      </nav>
-      <p class="reference">Source links identify the modules that own each flow.</p>
-    </aside>
-    <main id="guide">
-      <header class="cover">
-        <p class="label">Engineering guide</p>
-        <h1>Knowledge<br>Assistant</h1>
-        <p class="subtitle">Technical documentation</p>
-        <p class="lead">How documents become knowledge, how questions become cited answers, and how the application coordinates its services.</p>
-        <dl>
-          <div><dt>Application</dt><dd>Document chatbot and knowledge graph</dd></div>
-          <div><dt>Knowledge spaces</dt><dd>Finance, HR, Marketing</dd></div>
-          <div><dt>Runtime</dt><dd>Next.js, FastAPI, indexing worker</dd></div>
-          <div><dt>Deployment</dt><dd>Local Docker Compose with optional HTTPS access</dd></div>
-        </dl>
-        <p class="cover-note">This guide follows the execution paths, state transitions, and code boundaries of the repository. The architecture reference contains detailed settings and limits; the Postman collection defines request and response examples.</p>
-      </header>
-      <nav class="print-contents" aria-label="Printed contents">
-        <p class="label">Reading map</p>
-        <h2>Contents</h2>
-{{contents}}
-      </nav>
+    </nav>
 {{chapters}}
-      <footer class="footer">Knowledge Assistant · System design and execution flows</footer>
-    </main>
-  </div>
+  </main>
 </body>
 </html>

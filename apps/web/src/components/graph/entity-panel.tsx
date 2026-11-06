@@ -14,6 +14,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { plainWords } from "@/lib/format";
 import type { Entity, EntityRef, Fact, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +47,7 @@ function FactItem({ fact, other, highlighted, onOpen }: {
           {fact.condition}
         </p>
       )}
-      <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic wrap-anywhere">“{fact.quote}”</blockquote>
+      <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic wrap-anywhere">“{plainWords(fact.quote)}”</blockquote>
       <div className="flex flex-wrap items-center gap-1.5">
         {other && <EntityChip entity={other} onOpen={onOpen} />}
         <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
