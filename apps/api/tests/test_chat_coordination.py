@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 from types import SimpleNamespace
 
 import pytest
@@ -200,3 +201,19 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     assert run.saved == [("failed", "partial answer")]
     assert released == [(room["_id"], "owner")]
     assert any("event: error" in event for event in events)
+
+
+async def test_each_answer_step_sees_what_an_earlier_step_entered() -> None:
+    marker = contextvars.ContextVar("marker", default="unset")
+
+    async def events():
+        marker.set("entered")
+        yield "first"
+        yield marker.get()
+
+    keeper = asyncio.create_task(asyncio.sleep(3600))
+    try:
+        seen = [event async for event in stream._locked_events(events(), keeper)]
+    finally:
+        keeper.cancel()
+    assert seen == ["first", "entered"]

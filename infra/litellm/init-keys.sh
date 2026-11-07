@@ -1,6 +1,7 @@
 #!/bin/sh
-# Creates the api, worker and evaluation virtual keys with a daily budget; existing keys are kept.
-# A key that is missing and can't be created stops the script with LiteLLM's answer.
+# Creates the api, worker, evaluation and mlflow virtual keys, each with a daily budget in USD;
+# existing keys are kept. A key that is missing and can't be created stops the script with
+# LiteLLM's answer.
 set -u
 
 admin() {
@@ -14,7 +15,7 @@ create_key() {
     echo "kept key $1"
   elif answer=$(admin -X POST http://litellm:4000/key/generate \
     -H "Content-Type: application/json" \
-    -d "{\"key\": \"$2\", \"key_alias\": \"$1\", \"max_budget\": 10, \"budget_duration\": \"1d\"}"); then
+    -d "{\"key\": \"$2\", \"key_alias\": \"$1\", \"max_budget\": $3, \"budget_duration\": \"1d\"}"); then
     echo "created key $1"
   else
     echo "could not create key $1: ${answer}" | sed -E 's/sk-[A-Za-z0-9_-]+/sk-***/g' >&2
@@ -22,6 +23,8 @@ create_key() {
   fi
 }
 
-create_key api "${LITELLM_KEY_API}"
-create_key worker "${LITELLM_KEY_WORKER}"
-create_key evaluation "${LITELLM_KEY_EVALUATION}"
+create_key api "${LITELLM_KEY_API}" 10
+create_key worker "${LITELLM_KEY_WORKER}" 10
+create_key evaluation "${LITELLM_KEY_EVALUATION}" 10
+# Online judges and issue detection run in MLflow's server jobs.
+create_key mlflow "${LITELLM_KEY_MLFLOW}" 2

@@ -24,11 +24,10 @@ from knowledge_assistant.documents.service import (
     retire,
     sync_search_state,
 )
-from knowledge_assistant.indexing.graph_store import document_pages, repair_entities
+from knowledge_assistant.indexing.graph_store import repair_entities
 from knowledge_assistant.indexing.knowledge import context
 from knowledge_assistant.indexing.pipeline import index_document
 from knowledge_assistant.indexing.suggest import document_facts, write_questions
-from knowledge_assistant.indexing.summary import describe
 from knowledge_assistant.metrics import DOCUMENTS_PROCESSED, DOCUMENTS_QUEUED
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.logging import setup_logging
@@ -164,24 +163,6 @@ async def maintain() -> None:
             logger.exception("Entity metadata repair for %s remains pending", document["_id"])
 
 
-async def describe_missing() -> None:
-    """Writes the description of every indexed document that has none."""
-    query = {"status": {"$in": list(KNOWLEDGE_STATUSES)}, "summary": None}
-    async for document in documents.find(query):
-        tracker = UsageTracker()
-        try:
-            pages = await document_pages(str(document["_id"]))
-            summary = await describe(document["filename"], pages, tracker)
-        except Exception:
-            logger.exception("Describing %s failed", document["_id"])
-            continue
-        usage = {f"usage.{key}": value for key, value in tracker.totals().items()}
-        await documents.update_one(
-            {"_id": document["_id"]}, {"$set": {"summary": summary}, "$inc": usage}
-        )
-        logger.info("Described %s", document["_id"])
-
-
 async def suggest_missing() -> None:
     """Writes the questions of every indexed document that has none."""
     query = {"status": {"$in": list(KNOWLEDGE_STATUSES)}, "questions": None}
@@ -243,7 +224,6 @@ async def run() -> None:
     start_http_server(METRICS_PORT)
     await maintain()
     maintained = time.monotonic()
-    await describe_missing()
     await suggest_missing()
     logger.info("Worker started")
     while True:

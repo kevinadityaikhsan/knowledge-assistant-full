@@ -13,7 +13,7 @@ import { EntitySearch } from "@/components/graph/entity-search";
 import { useNodeIcons } from "@/components/graph/icons";
 import type { GraphMode, HubInfo } from "@/components/graph/knowledge-graph";
 import { ConnectButton, PathPanel, usePaths } from "@/components/graph/path-finder";
-import { RuleTables, type TableKind } from "@/components/graph/rule-tables";
+import { RuleFilter, RuleTables, type TableKind } from "@/components/graph/rule-tables";
 import { StartHere } from "@/components/graph/start-here";
 import { TypeDot } from "@/components/graph/type-dot";
 import { QueryError } from "@/components/query-error";
@@ -179,6 +179,7 @@ export function GraphPage() {
   // An entity or connection link opens the map even on a narrow screen.
   const view = (searchParams.get("view") as View | null) ?? (compact && mode === "overview" ? "rules" : "map");
   const [picked, setPicked] = useState<string[]>([]);
+  const [filter, setFilter] = useState("");
   const [trail, setTrail] = useState<EntityRef[]>([]);
   // The connection an entity was opened from, so the trail leads back to it.
   const [origin, setOrigin] = useState<{ from: string; to: string; label: string } | null>(null);
@@ -305,6 +306,10 @@ export function GraphPage() {
         ) : (
           <SegmentedControl label="View" options={[...VIEWS]} value={view} onChange={(value) => navigate({ view: value })} />
         )}
+        {view !== "map" && (
+          <RuleFilter spaceId={spaceId} documentId={documentId} kind={view} value={filter} onChange={setFilter}
+            className="max-sm:basis-full" />
+        )}
         {view === "map" && mode !== "overview" && (
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 max-lg:order-last max-lg:basis-full">
             <button type="button" onClick={() => navigate({ entity: null, with: null, fact: null, expand: null, from: null, to: null })}
@@ -347,7 +352,7 @@ export function GraphPage() {
           {view === "map" && failed && <div className="shrink-0 p-4"><QueryError error={failed}
             retry={() => void (mode === "path" ? paths.refetch() : graph.refetch())} /></div>}
           {view !== "map" ? (
-            <RuleTables spaceId={spaceId} documentId={documentId} kind={view} onOpen={open} />
+            <RuleTables spaceId={spaceId} documentId={documentId} kind={view} filter={filter} onOpen={open} />
           ) : !showMap ? null : shown.nodes.length > 0 ? (
             <>
               <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />

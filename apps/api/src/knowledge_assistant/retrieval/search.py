@@ -6,6 +6,7 @@ import re
 
 from bson import ObjectId
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
@@ -120,9 +121,15 @@ async def search(
 ) -> list[dict]:
     """Returns up to MAX_SOURCES chunks of indexed documents, best first. The graph can briefly
     hold a document that is not indexed, while it is being published or retired."""
-    found = list((await rankings(question, keywords, space_ids, document_ids)).values())
-    usable = await indexed({row["document_id"] for ranking in found for row in ranking})
-    return fuse([[row for row in ranking if row["document_id"] in usable] for ranking in found])
+    with tracing.retrieval_trace(question) as span:
+        found = list((await rankings(question, keywords, space_ids, document_ids)).values())
+        usable = await indexed({row["document_id"] for ranking in found for row in ranking})
+        chunks = fuse(
+            [[row for row in ranking if row["document_id"] in usable] for ranking in found]
+        )
+        if span:
+            span.set_outputs(chunks)
+    return chunks
 
 
 def fuse(rankings: list[list[dict]]) -> list[dict]:

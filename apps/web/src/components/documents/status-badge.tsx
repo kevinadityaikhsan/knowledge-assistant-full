@@ -15,7 +15,8 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { STATUS_LABELS } from "@/lib/format";
+import { Tag } from "@/components/tag";
+import { SPACE_NAMES, STATUS_LABELS, formatBytes, formatPageCount } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -82,6 +83,21 @@ export function StatusBadge({ status, className }: { status: DocumentStatus; cla
       <Icon aria-hidden className={cn("size-3.5", status === "processing" && "animate-spin motion-reduce:animate-none")} />
       {STATUS_LABELS[status]}
     </span>
+  );
+}
+
+/** A document's status, space and file in one row, the status first as what matters most. */
+export function DocumentFacts({ document }: { document: KnowledgeDocument }) {
+  const stage = stageText(document);
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
+      <StatusBadge status={document.status} />
+      {stage && <span className="text-xs">{stage}</span>}
+      <Tag>{SPACE_NAMES[document.space_id]}</Tag>
+      <span className="tabular-nums">
+        {document.source_format.toUpperCase()} · {formatPageCount(document.page_count)} · {formatBytes(document.size_bytes)}
+      </span>
+    </div>
   );
 }
 

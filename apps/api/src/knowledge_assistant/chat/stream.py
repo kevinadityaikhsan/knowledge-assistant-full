@@ -5,6 +5,7 @@ folded in the background once the answer is saved.
 """
 
 import asyncio
+import contextvars
 import json
 import logging
 import time
@@ -74,8 +75,14 @@ async def _title(task: asyncio.Task | None) -> str | None:
         return None
 
 
-async def _while_locked[T](work: Awaitable[T], keeper: asyncio.Task[None]) -> T:
-    pending = asyncio.ensure_future(work)
+async def _while_locked[T](
+    work: Awaitable[T], keeper: asyncio.Task[None], context: contextvars.Context | None = None
+) -> T:
+    pending = (
+        asyncio.ensure_future(work)
+        if context is None
+        else asyncio.create_task(work, context=context)
+    )
     try:
         if not keeper.done():
             await asyncio.wait((pending, keeper), return_when=asyncio.FIRST_COMPLETED)
@@ -88,13 +95,20 @@ async def _while_locked[T](work: Awaitable[T], keeper: asyncio.Task[None]) -> T:
         await asyncio.gather(pending, return_exceptions=True)
 
 
+async def _next[T](events: AsyncIterator[T]) -> T:
+    return await anext(events)
+
+
 async def _locked_events(
     events: AsyncIterator[str], keeper: asyncio.Task[None]
 ) -> AsyncIterator[str]:
+    # Every step runs in one context, so what a step enters, such as the answer's trace span,
+    # the later steps still see.
+    context = contextvars.copy_context()
     async with aclosing(events):
         while True:
             try:
-                yield await _while_locked(anext(events), keeper)
+                yield await _while_locked(_next(events), keeper, context)
             except StopAsyncIteration:
                 return
 
@@ -149,8 +163,8 @@ class AnswerRun:
             "space_ids": ",".join(self.chatroom["space_ids"]),
         }
         final: dict = {}
-        with tracing.chat_trace(tags) as trace_id:
-            self.trace_id = trace_id
+        with tracing.chat_trace(self.question, tags) as span:
+            self.trace_id = span.trace_id if span else None
             async for mode, chunk in graph.astream(
                 state,
                 stream_mode=["custom", "messages", "values"],
@@ -166,8 +180,17 @@ class AnswerRun:
                         yield self.token(text)
                 elif mode == "values":
                     final = chunk
-            if self.effort:
-                tracing.tag_trace({"reasoning_effort": self.effort})
+            analysis = final.get("analysis")
+            # Judges score completed answers; groundedness needs a search, so knowledge intent.
+            tracing.tag_trace(
+                {
+                    "status": final.get("status", "failed"),
+                    "intent": analysis.intent if analysis else "none",
+                    **({"reasoning_effort": self.effort} if self.effort else {}),
+                }
+            )
+            if span:
+                span.set_outputs("".join(self.parts))
         self.status = final.get("status", "failed")
         self.guarded = final.get("guarded", False)
         self.sources = final.get("sources", [])

@@ -100,14 +100,6 @@ RETURN c.id AS id, c.text AS text, c.page_start AS page_start, c.page_end AS pag
        c.section AS section, active
 ORDER BY page_start"""
 
-PAGES = """CALL () {
-  MATCH (c:Chunk {document_id: $document_id}) RETURN c
-  UNION
-  MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c
-}
-RETURN c.page_start AS page, c.text AS text
-ORDER BY page"""
-
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
 SET d._search_lock = true
 REMOVE d._search_lock
@@ -246,16 +238,6 @@ async def document_chunks(document_id: str) -> tuple[list[dict], bool]:
         result = await session.run(CHUNKS, document_id=document_id)
         rows = [record.data() async for record in result]
     return rows, all(row["active"] for row in rows)
-
-
-async def document_pages(document_id: str) -> list[str]:
-    """The document's text per page, from its chunks."""
-    pages: dict[int, list[str]] = {}
-    async with driver.session() as session:
-        result = await session.run(PAGES, document_id=document_id)
-        async for record in result:
-            pages.setdefault(record["page"], []).append(record["text"])
-    return ["\n".join(texts) for _, texts in sorted(pages.items())]
 
 
 async def set_searchable(document_id: str, searchable: bool, revision: int = 0) -> None:

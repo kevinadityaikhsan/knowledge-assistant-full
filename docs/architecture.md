@@ -97,7 +97,8 @@ postgres: litellm, mlflow, superset
 | `gotenberg` | `gotenberg/gotenberg:8.37.0` | Conversion to PDF (LibreOffice) | – | – |
 | `postgres` | `postgres:18.6-alpine` | Databases for litellm, mlflow, superset | – | – |
 | `redis` | `redis:8.10.2-alpine` | Counters and locks | – | – |
-| `mlflow` | `ghcr.io/mlflow/mlflow:v3.18.0` + drivers | Tracing, evaluation | `observability` | 127.0.0.1:5000 |
+| `mlflow` | `ghcr.io/mlflow/mlflow:v3.18.0` + drivers | Tracing, evaluation, online judges, issue detection | `observability` | 127.0.0.1:5000 |
+| `mlflow-init` | the `mlflow` image | Sets the judges, the issue-detection schedule and their gateway endpoints, then exits | `observability` | – |
 | `prometheus` | `prom/prometheus:v3.15.0` | Metrics store | `observability` | 127.0.0.1:9090 |
 | `grafana` | `grafana/grafana:13.2.3` | Metrics dashboard, alerts | `observability` | 127.0.0.1:3001 |
 | `cadvisor` | `ghcr.io/google/cadvisor:v0.60.6` | Container CPU and memory | `observability` | – |
@@ -562,7 +563,7 @@ The view shows what published documents state. Every fact, mention, path, count,
 - The judge runs with flex processing, at half the price of standard processing, with a 900 s timeout.
 - The api and worker call LiteLLM through LangChain's `ChatOpenAI` (Chat Completions) with retries handed to LiteLLM: 3 retries on 429 and 5xx, 120 s timeout; extraction calls get 600 s, since a dense table takes minutes to turn into facts. LiteLLM drops parameters a model doesn't support.
 - `LLM_MODE=mock` answers every model call of the api and worker in process, with canned responses for each alias and for Jev's decisions, and needs no API key; `live` calls LiteLLM.
-- Virtual keys `api`, `worker` and `evaluation` are created by the one-off `litellm-init` container, each with a budget of USD 10 per day. It keeps a key that LiteLLM already holds, looked up by the key's SHA-256. A key that is missing and can't be created makes it exit with LiteLLM's answer, and the worker starts only after it succeeds. The OpenAI and TypeSafe keys live only in the `litellm` container.
+- Virtual keys `api`, `worker` and `evaluation`, each with a budget of USD 10 per day, and `mlflow`, with USD 2, are created by the one-off `litellm-init` container. It keeps a key that LiteLLM already holds, looked up by the key's SHA-256. A key that is missing and can't be created makes it exit with LiteLLM's answer, and the worker starts only after it succeeds. The OpenAI and TypeSafe keys live only in the `litellm` container.
 - Prices in USD per 1M tokens, in `usage/pricing.py` per alias and System One task:
 
   | Model | Input | Cached input | Cache write | Output |
@@ -571,7 +572,7 @@ The view shows what published documents state. Every fact, mention, path, count,
   | `gpt-6-luna` | 0.10 | 0.01 | 0.125 | 0.50 |
   | `jev-1.14.0` | 0.042 | 0.042 | 0.042 | 0.00 |
 
-  The LiteLLM config carries Terra's prices too, flex rates included, for the key budgets and its spend log, since its own price list lacks Terra.
+  LiteLLM prices calls from the price list inside its pinned image (`LITELLM_LOCAL_MODEL_COST_MAP`), so prices change only with the image version. Its config carries Terra's prices, flex rates included, for the key budgets and the spend log, since that list lacks Terra.
 
   The provider caches long prompt prefixes automatically; LangChain reports the cache reads and writes, and the cost of each call prices them at their own rates.
 
@@ -581,6 +582,7 @@ The view shows what published documents state. Every fact, mention, path, count,
 - Query format: `task: search result | query: …`. Document format: `title: … | text: …`.
 - `POST /embed {"type": "query" | "document", "inputs": [...], "titles": [...]}` returns `{"vectors": [[...]]}`. At most 64 inputs per call. Internal network only.
 - The worker sends 8 chunks per request, and the service encodes 8 at a time.
+- The api keeps the vectors of the 1,024 most recently used queries in memory, by text, so a repeated question or search skips the service.
 - Model files live in the `models` volume; the first start downloads them (about 1.5 GB). PyTorch comes from CPU-only wheels.
 
 ---
@@ -658,10 +660,15 @@ The view shows what published documents state. Every fact, mention, path, count,
 
 ### 8.1 Traces and evaluation (MLflow)
 - **Tracing:** the api image carries the `mlflow-tracing` SDK and calls `mlflow.langchain.autolog()`. Experiment `knowledge-assistant`.
-  - Each answer runs inside a root span `chat_answer` tagged with `user_id`, `chatroom_id`, `space_ids` and `reasoning_effort`; graph nodes and LLM calls are its children. `messages.trace_id` links to it.
+  - Each answer runs inside a root span `chat_answer`, whose input is the question and whose output is the answer, tagged with `user_id`, `chatroom_id`, `space_ids`, `reasoning_effort`, `status` and `intent`. Graph nodes, LLM calls and a retriever span `search` holding the passages are its children. Every step of the answer stream runs in one context, so what one step opens, the later steps see. `messages.trace_id` links to it.
+  - Each model call's span carries the cost the app bills for it (`usage/pricing.py`, by alias), and MLflow adds the spans' costs up into the trace's; it prices Jev's spans itself.
   - Each indexing run is one trace `index_document`, tagged with `document_id`.
-  - api and worker turn tracing on at startup when the MLflow server answers within 2 s. Start the `observability` profile first, or restart them after it.
-- **Server:** one worker process (`--workers=1`), server-side jobs off, artifacts in RustFS. On start it runs `mlflow db upgrade`, so the Postgres schema follows the image's MLflow version.
+  - api and worker turn tracing on once the MLflow server answers, checking every 15 s from their start; until then nothing is traced.
+- **Server:** one worker process (`--workers=1`), artifacts in RustFS, and server jobs that run the online judges and issue detection; the jobs call the server back at its bind address, which `--allowed-hosts` lists. A newer MLflow image on an existing database needs the schema upgraded first, after a backup: `docker compose run --rm mlflow sh -c 'mlflow db upgrade "$MLFLOW_BACKEND_STORE_URI"'`.
+- **Online evaluation:** two of MLflow's judges score a quarter of the completed answers as their traces arrive, five minutes after each ends: `relevance_to_query` (the answer addresses the question) on every completed answer, and `retrieval_groundedness` (the passages support the answer) on knowledge answers, which search. Their verdicts are assessments on the traces.
+- **Issue detection:** once a day at 09:00 WIB, MLflow groups the recurring problems among the day's completed answers into issues in the experiment's Issues tab, with the traces that show them; the application's priorities steer it. A run can also be started there by hand.
+- Server jobs call models only through MLflow AI Gateway endpoints: `judge` and `review` forward to the LiteLLM aliases of the same name, with the `mlflow` virtual key in a gateway secret encrypted with `MLFLOW_CRYPTO_KEK_PASSPHRASE`, so the key's budget and LiteLLM's spend log cover them. The gateway keeps no usage traces of its own. Since LiteLLM is plain HTTP on the private network, the server allows `http` and private addresses for gateway secrets.
+- `mlflow-init` (`infra/mlflow/monitoring.py`) sets the endpoints, the judges and the schedule on every start; a judge on another model is registered again.
 - **Evaluation:** `evaluation/` holds a sample corpus, a golden set and a runner. Experiment `knowledge-assistant-evaluation`.
   - **Sample corpus:** 7 fictional English documents, 26 pages, across the three spaces, in DOCX, PDF, PPTX and XLSX, each marked as synthetic in its footer. `build_documents.py` renders them from Markdown-like sources with one fact set per page, and `check_documents.py` checks the files, their page counts and the golden set's references to them.
   - **Golden set** (`golden.jsonl`): 39 cases. Each of the 35 answerable cases names the pages that hold its facts, the expected facts and the reasoning effort it needs: 25 lookups (`low`), 6 calculations or rules applied to a case (`medium`) and 4 questions that chain rules across pages or documents (`high`). Five lookups take their facts from two pages, in four of them from two documents. Indonesian questions, a follow-up that needs the query rewrite, two questions the corpus doesn't cover and two out-of-scope questions complete it.

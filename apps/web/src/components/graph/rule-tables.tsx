@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useState } from "react";
 
 import { EntityChip, SourceChip } from "@/components/graph/chips";
 import { QueryError } from "@/components/query-error";
@@ -10,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { Fact, SpaceId } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export type TableKind = "roles" | "rules";
 
@@ -23,6 +23,10 @@ const RULE_SECTIONS = [
   { predicate: "has_limit", title: "Limits" },
   { predicate: "requires", title: "Requirements" },
 ];
+
+// Column headers stay in view while rows scroll under them. A border on a pinned cell would
+// scroll away, so an inset shadow draws the rule below it.
+const HEADER = "sticky z-10 bg-card py-2 pr-4 font-medium shadow-[inset_0_-1px_0_var(--color-border)]";
 
 function matches(fact: Fact, filter: string): boolean {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
@@ -39,7 +43,11 @@ function RoleItem({ fact, onOpen }: { fact: Fact; onOpen: (id: string) => void }
     <li className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 border-l-2 pl-2.5">
       {fact.object ? <EntityChip entity={fact.object} onOpen={onOpen} /> : <span>{fact.statement}</span>}
       {(fact.condition || fact.value) && (
-        <span className="text-xs text-muted-foreground">{[fact.value, fact.condition].filter(Boolean).join(" · ")}</span>
+        <span className="text-xs text-muted-foreground">
+          {fact.value && <span className="font-medium text-foreground">{fact.value}</span>}
+          {fact.value && fact.condition && " · "}
+          {fact.condition}
+        </span>
       )}
       <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
     </li>
@@ -56,12 +64,12 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
   const rows = [...roles.values()].sort((a, b) => a.role.name.localeCompare(b.role.name));
   if (!rows.length) return <Empty />;
   return (
-    <table className="w-full text-sm max-lg:block lg:table-fixed">
+    <table className="w-full text-sm max-lg:block max-lg:pt-4 lg:table-fixed">
       <caption className="sr-only">Who approves and is responsible for what</caption>
       <thead className="max-lg:hidden">
-        <tr className="border-b text-left text-xs text-muted-foreground">
-          <th scope="col" className="w-52 py-2 pr-4 font-medium">Role</th>
-          {ROLE_RELATIONS.map(({ title }) => <th key={title} scope="col" className="py-2 pr-4 font-medium">{title}</th>)}
+        <tr className="text-left text-xs text-muted-foreground">
+          <th scope="col" className={cn(HEADER, "top-0 w-52")}>Role</th>
+          {ROLE_RELATIONS.map(({ title }) => <th key={title} scope="col" className={cn(HEADER, "top-0")}>{title}</th>)}
         </tr>
       </thead>
       <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
@@ -96,20 +104,21 @@ function RulesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
   })).filter((section) => section.facts.length > 0);
   if (!sections.length) return <Empty />;
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       {sections.map((section) => (
-        <section key={section.predicate} aria-label={section.title} className="grid gap-2">
-          <h3 className="text-sm font-semibold">
+        <section key={section.predicate} aria-label={section.title}>
+          {/* The section's name stays pinned above its column headers while its rows scroll. */}
+          <h3 className="sticky top-0 z-20 flex h-10 items-center gap-1.5 bg-card text-sm font-semibold">
             {section.title} <span className="font-normal text-muted-foreground tabular-nums">{section.facts.length}</span>
           </h3>
           <table className="w-full text-sm max-lg:block lg:table-fixed">
             <caption className="sr-only">{section.title}</caption>
             <thead className="max-lg:hidden">
-              <tr className="border-b text-left text-xs text-muted-foreground">
-                <th scope="col" className="w-56 py-2 pr-4 font-medium">About</th>
-                <th scope="col" className="py-2 pr-4 font-medium">Rule</th>
-                <th scope="col" className="w-48 py-2 pr-4 font-medium">Value</th>
-                <th scope="col" className="w-64 py-2 font-medium">Source</th>
+              <tr className="text-left text-xs text-muted-foreground">
+                <th scope="col" className={cn(HEADER, "top-10 w-56")}>About</th>
+                <th scope="col" className={cn(HEADER, "top-10")}>Rule</th>
+                <th scope="col" className={cn(HEADER, "top-10 w-48")}>Value</th>
+                <th scope="col" className={cn(HEADER, "top-10 w-64 pr-0")}>Source</th>
               </tr>
             </thead>
             <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
@@ -146,16 +155,10 @@ function Empty() {
   return <p className="py-10 text-center text-sm text-muted-foreground">Nothing here matches.</p>;
 }
 
-/** Responsibilities and rules as tables or compact cards. */
-export function RuleTables({ spaceId, documentId, kind, onOpen }: {
-  spaceId: SpaceId;
-  documentId: string | null;
-  kind: TableKind;
-  onOpen: (entityId: string) => void;
-}) {
-  const [filter, setFilter] = useState("");
+/** The facts of one table, a request the table and its filter share. */
+function useRuleFacts(spaceId: SpaceId, kind: TableKind, documentId: string | null) {
   const predicates = (kind === "roles" ? ROLE_RELATIONS : RULE_SECTIONS).map(({ predicate }) => predicate);
-  const query = useQuery({
+  return useQuery({
     queryKey: ["facts", spaceId, kind, documentId],
     queryFn: () => {
       const params = new URLSearchParams(predicates.map((predicate) => ["predicate", predicate]));
@@ -163,24 +166,51 @@ export function RuleTables({ spaceId, documentId, kind, onOpen }: {
       return api<Fact[]>(`/spaces/${spaceId}/facts?${params}`);
     },
   });
+}
+
+/** The tables' filter and how many facts it leaves, for the toolbar above the tables, so the
+ * tables' column headers can stay pinned at the top while their rows scroll. */
+export function RuleFilter({ spaceId, documentId, kind, value, onChange, className }: {
+  spaceId: SpaceId;
+  documentId: string | null;
+  kind: TableKind;
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  const query = useRuleFacts(spaceId, kind, documentId);
+  const count = (query.data ?? []).filter((fact) => matches(fact, value)).length;
+  return (
+    <div className={cn("flex min-w-0 items-center gap-2", className)}>
+      <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label={kind === "roles" ? "Filter roles" : "Filter rules"} placeholder="Filter…" value={value}
+          onChange={(event) => onChange(event.target.value)} className="pl-8" />
+      </div>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        {query.data ? `${count} facts` : query.error ? "Unavailable" : "Loading…"}
+      </span>
+    </div>
+  );
+}
+
+/** Responsibilities and rules as tables or compact cards. */
+export function RuleTables({ spaceId, documentId, kind, filter, onOpen }: {
+  spaceId: SpaceId;
+  documentId: string | null;
+  kind: TableKind;
+  filter: string;
+  onOpen: (entityId: string) => void;
+}) {
+  const query = useRuleFacts(spaceId, kind, documentId);
   const facts = (query.data ?? []).filter((fact) => matches(fact, filter));
 
   return (
     <div className="absolute inset-0 overflow-y-auto">
-      <div className="sticky top-0 z-10 flex items-center gap-3 border-b bg-card/95 px-4 py-2.5 backdrop-blur sm:px-6">
-        <div className="relative w-full max-w-sm">
-          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label={kind === "roles" ? "Filter roles" : "Filter rules"} placeholder="Filter…" value={filter}
-            onChange={(event) => setFilter(event.target.value)} className="pl-8" />
-        </div>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {query.data ? `${facts.length} facts` : query.error ? "Unavailable" : "Loading…"}
-        </span>
-      </div>
-      <div className="px-4 py-4 sm:px-6">
-        {query.error && <div className="mb-4"><QueryError error={query.error} retry={() => void query.refetch()} /></div>}
+      <div className="px-4 pb-4 sm:px-6">
+        {query.error && <div className="my-4"><QueryError error={query.error} retry={() => void query.refetch()} /></div>}
         {query.isLoading ? (
-          <div className="grid gap-2">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-12" />)}</div>
+          <div className="grid gap-2 pt-4">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-12" />)}</div>
         ) : !query.data ? null : kind === "roles" ? (
           <RolesTable facts={facts} onOpen={onOpen} />
         ) : (

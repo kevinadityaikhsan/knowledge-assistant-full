@@ -10,7 +10,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDocumentViewer } from "@/components/document-viewer";
 import { ActiveSwitch, invalidateDocuments } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
-import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
+import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
+import { Tag } from "@/components/tag";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,15 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api, post, remove } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import {
-  SPACE_NAMES,
-  STATUS_LABELS,
-  formatBytes,
-  formatDate,
-  formatPageCount,
-  formatTokens,
-  formatUsd,
-} from "@/lib/format";
+import { STATUS_LABELS, formatDate, formatTokens, formatUsd } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 
 const WITH_PDF: DocumentStatus[] = ["pending_review", "queued", "processing", "indexed", "inactive", "failed"];
@@ -165,7 +158,6 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
   const admin = me.data?.user.role === "admin";
   const own = document.uploaded_by.user_id === me.data?.user.id;
   const usage = document.usage;
-  const stage = stageText(document);
   const { processing } = document;
 
   return (
@@ -176,18 +168,13 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
           <DialogTitle className="wrap-anywhere">
             <Link href={`/document/${document.id}`} className="hover:underline">{document.filename}</Link>
           </DialogTitle>
-          <DialogDescription>
-            {SPACE_NAMES[document.space_id]} · {document.source_format.toUpperCase()} · {formatBytes(document.size_bytes)} ·{" "}
-            {formatPageCount(document.page_count)}
+          <DialogDescription render={<div />} className="pt-0.5">
+            <DocumentFacts document={document} />
           </DialogDescription>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <StatusBadge status={document.status} />
-            {stage && <span className="text-xs text-muted-foreground">{stage}</span>}
-          </div>
         </div>
       </DialogHeader>
 
-      {document.summary && <p className="text-sm leading-relaxed text-muted-foreground">{document.summary}</p>}
+      {document.summary && <p className="text-sm leading-relaxed text-foreground/85">{document.summary}</p>}
 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap gap-2">
@@ -228,8 +215,12 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
           <AlertTitle>Replaces the current version</AlertTitle>
           <AlertDescription>
             {document.would_replace.map((old) => (
-              <span key={old.id} className="block">
-                {old.filename} · {STATUS_LABELS[old.status]} · indexed {formatDate(old.indexed_at)} by {old.uploaded_by.name}
+              <span key={old.id} className="mt-1 grid gap-0.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-foreground wrap-anywhere">{old.filename}</span>
+                  <Tag>{STATUS_LABELS[old.status]}</Tag>
+                </span>
+                <span>Indexed {formatDate(old.indexed_at)} by {old.uploaded_by.name}</span>
               </span>
             ))}
           </AlertDescription>

@@ -9,7 +9,8 @@ import { useDocumentViewer } from "@/components/document-viewer";
 import { Field, KnowledgeField } from "@/components/documents/document-dialog";
 import { ActiveSwitch } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
-import { FileIcon, StatusBadge } from "@/components/documents/status-badge";
+import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
+import { Tag } from "@/components/tag";
 import { EntityChip, PageChip } from "@/components/graph/chips";
 import { QueryError } from "@/components/query-error";
 import { RELATIONS, relation } from "@/components/graph/relations";
@@ -17,7 +18,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { SPACE_NAMES, STATUS_LABELS, formatBytes, formatDate, formatPageCount } from "@/lib/format";
+import { STATUS_LABELS, formatDate } from "@/lib/format";
 import type { DocumentChange, DocumentChanges, Fact, GraphData, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -157,13 +158,9 @@ export function DocumentPage() {
 
         <header className="flex flex-wrap items-start gap-4">
           <FileIcon format={document.source_format} className="size-12" />
-          <div className="grid min-w-0 flex-1 gap-1.5">
+          <div className="grid min-w-0 flex-1 gap-2">
             <h1 className="text-xl font-semibold tracking-tight wrap-anywhere">{document.filename}</h1>
-            <p className="text-sm text-muted-foreground">
-              {SPACE_NAMES[document.space_id]} · {document.source_format.toUpperCase()} · {formatBytes(document.size_bytes)} ·{" "}
-              {formatPageCount(document.page_count)}
-            </p>
-            <div className="flex flex-wrap items-center gap-2"><StatusBadge status={document.status} /></div>
+            <DocumentFacts document={document} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {["indexed", "inactive", "pending_review", "queued", "processing", "failed"].includes(document.status) && (
@@ -185,7 +182,7 @@ export function DocumentPage() {
           </div>
         </header>
 
-        {document.summary && <p className="max-w-3xl leading-relaxed text-muted-foreground">{document.summary}</p>}
+        {document.summary && <p className="max-w-prose text-[15px] leading-relaxed text-foreground/85">{document.summary}</p>}
         {document.status === "inactive" && (
           <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
             This document is switched off: answers and the graph leave it out until an admin switches it on.
@@ -246,8 +243,9 @@ export function DocumentPage() {
               <Section title="Earlier versions">
                 <ul className="grid gap-1.5 text-sm">
                   {document.previous_versions!.map((version) => (
-                    <li key={version.id} className="text-muted-foreground">
-                      {STATUS_LABELS[version.status]} · indexed {formatDate(version.indexed_at)} by {version.uploaded_by.name}
+                    <li key={version.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                      <Tag>{STATUS_LABELS[version.status]}</Tag>
+                      <span>Indexed {formatDate(version.indexed_at)} by {version.uploaded_by.name}</span>
                     </li>
                   ))}
                 </ul>

@@ -107,6 +107,8 @@ services:
     environment:
       DATABASE_URL: postgresql://knowledge:${POSTGRES_PASSWORD}@postgres:5432/litellm
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      # Prices come from the list inside the pinned image, not the one LiteLLM would download.
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
     volumes:
@@ -129,6 +131,7 @@ services:
       LITELLM_KEY_API: ${LITELLM_KEY_API}
       LITELLM_KEY_WORKER: ${LITELLM_KEY_WORKER}
       LITELLM_KEY_EVALUATION: ${LITELLM_KEY_EVALUATION}
+      LITELLM_KEY_MLFLOW: ${LITELLM_KEY_MLFLOW}
     volumes:
       - ./infra/litellm/init-keys.sh:/init-keys.sh:ro
     depends_on:
@@ -218,21 +221,24 @@ services:
     profiles: [observability]
     build: infra/mlflow
     image: knowledge-assistant/mlflow:3.18.0
-    # The schema follows the image's MLflow version before the server starts.
     command:
-      - sh
-      - -c
-      - >-
-        mlflow db upgrade "$$MLFLOW_BACKEND_STORE_URI"
-        && exec mlflow server --host=0.0.0.0 --port=5000 --workers=1
-        --artifacts-destination=s3://knowledge-assistant/mlflow
-        --allowed-hosts=mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --workers=1
+      - --artifacts-destination=s3://knowledge-assistant/mlflow
+      # Server jobs call the server back at its bind address, 0.0.0.0:5000.
+      - --allowed-hosts=mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,0.0.0.0:5000
     environment:
       MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://knowledge:${POSTGRES_PASSWORD}@postgres:5432/mlflow
       MLFLOW_S3_ENDPOINT_URL: http://rustfs:9000
-      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      MLFLOW_CRYPTO_KEK_PASSPHRASE: ${MLFLOW_CRYPTO_KEK_PASSPHRASE}
+      # The gateway's one upstream is LiteLLM, plain HTTP on the private Compose network.
+      MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES: http
+      MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS: "true"
     ports:
       - "127.0.0.1:5000:5000"
     depends_on:
@@ -243,6 +249,19 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       start_period: 60s
     restart: unless-stopped
+
+  mlflow-init:
+    profiles: [observability]
+    image: knowledge-assistant/mlflow:3.18.0
+    command: ["python", "/monitoring.py"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      LITELLM_KEY_MLFLOW: ${LITELLM_KEY_MLFLOW}
+    volumes:
+      - ./infra/mlflow/monitoring.py:/monitoring.py:ro
+    depends_on:
+      mlflow: { condition: service_healthy }
+      litellm-init: { condition: service_completed_successfully }
 
   prometheus:
     profiles: [observability]

@@ -5,6 +5,7 @@ import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 
 import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
+import { Tag } from "@/components/tag";
 import { documentsPath } from "@/components/documents/views";
 import {
   Dialog,
@@ -36,11 +37,15 @@ function ProcessingItem({ document, onOpen }: { document: KnowledgeDocument; onO
             <span className="truncate text-sm font-medium">{document.filename}</span>
             <StatusBadge status={document.status} />
           </div>
-          <span className="text-xs text-muted-foreground">
-            {SPACE_NAMES[document.space_id]} · {formatPageCount(document.page_count)} · {stageText(document)} ·{" "}
-            {processing
-              ? `started ${formatRelative(document.processing.started_at)}`
-              : `queued ${formatRelative(document.processing.queued_at)}`}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <Tag>{SPACE_NAMES[document.space_id]}</Tag>
+            <span className="font-medium text-foreground">{stageText(document)}</span>
+            <span>
+              {processing
+                ? `started ${formatRelative(document.processing.started_at)}`
+                : `queued ${formatRelative(document.processing.queued_at)}`}{" "}
+              · {formatPageCount(document.page_count)}
+            </span>
           </span>
           {processing && value !== null && <Progress value={value} label={`${document.filename} progress`} barClassName="bg-sky-600 dark:bg-sky-400" />}
         </div>

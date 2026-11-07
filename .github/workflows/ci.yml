@@ -35,8 +35,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.24"
-      - run: uvx ruff@0.16.10 check apps/embedding evaluation scripts docs/technical-documentation
-      - run: uvx ruff@0.16.10 format --check apps/embedding evaluation scripts docs/technical-documentation
+      - run: uvx ruff@0.16.10 check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow
+      - run: uvx ruff@0.16.10 format --check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow
       - run: python scripts/test_configure_env.py
       - run: uv run evaluation/check_documents.py
       - run: python docs/technical-documentation/test_build.py

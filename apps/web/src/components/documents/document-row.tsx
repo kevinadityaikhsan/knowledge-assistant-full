@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { useDocumentViewer } from "@/components/document-viewer";
 import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
+import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -102,7 +103,7 @@ function ViewButton({ document }: { document: KnowledgeDocument }) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button size="icon-sm" variant="ghost" aria-label={`View ${document.filename}`}
+          <Button size="icon-sm" variant="ghost" aria-label={`View ${document.filename}`} className="max-sm:hidden"
             onClick={() => view({ documentId: document.id, filename: document.filename })} />
         }
       >
@@ -119,7 +120,7 @@ function PageButton({ document }: { document: KnowledgeDocument }) {
       <TooltipTrigger
         render={
           <Link href={`/document/${document.id}`} aria-label={`Open the page of ${document.filename}`}
-            className={buttonVariants({ size: "icon-sm", variant: "ghost" })} />
+            className={buttonVariants({ size: "icon-sm", variant: "ghost", className: "max-sm:hidden" })} />
         }
       >
         <Maximize2 />
@@ -129,6 +130,7 @@ function PageButton({ document }: { document: KnowledgeDocument }) {
   );
 }
 
+/** Phones keep the switch alone in the row; the document's dialog, a tap on its name, has the rest. */
 function RowActions({ document, onOpen }: { document: KnowledgeDocument; onOpen: () => void }) {
   const me = useMe();
   const admin = me.data?.user.role === "admin";
@@ -153,25 +155,31 @@ interface DocumentRowProps {
   showSpace?: boolean;
 }
 
+/** A document in a list: its name first, the space and its latest event in columns that line up
+ * from row to row on wide screens, and the smaller facts under the name. */
 export function DocumentRow({ document, onOpen, showStatus = false, showSpace = true }: DocumentRowProps) {
-  const meta = [
-    showSpace && SPACE_NAMES[document.space_id],
-    formatPageCount(document.page_count),
-    document.uploaded_by.name,
-    documentEvent(document),
-  ].filter(Boolean);
+  const event = documentEvent(document);
+  const when = event.charAt(0).toUpperCase() + event.slice(1);
+  const space = showSpace && <Tag>{SPACE_NAMES[document.space_id]}</Tag>;
 
   return (
     <li className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-muted/50">
       <FileIcon format={document.source_format} />
-      <div className="min-w-0 flex-1">
-        <button type="button" onClick={() => onOpen(document.id)}
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <button type="button" onClick={() => onOpen(document.id)} title={document.filename}
           className="block max-w-full truncate text-left text-sm font-medium hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none">
           {document.filename}
         </button>
-        {/* Phones wrap the details rather than cut the date off. */}
-        <p className="text-xs text-muted-foreground sm:truncate">{meta.join(" · ")}</p>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground md:hidden">
+          {space}
+          <span>{when}</span>
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          {formatPageCount(document.page_count)} · uploaded by {document.uploaded_by.name}
+        </p>
       </div>
+      {showSpace && <span className="w-22 shrink-0 max-md:hidden">{space}</span>}
+      <span className="w-40 shrink-0 text-xs text-muted-foreground max-md:hidden">{when}</span>
       {showStatus && <StatusBadge status={document.status} />}
       <div className="flex shrink-0 items-center gap-2">
         <RowActions document={document} onOpen={() => onOpen(document.id)} />

@@ -10,6 +10,7 @@ import { AdminTabs } from "@/components/admin/admin-tabs";
 import { AnswerMarkdown, CitationList } from "@/components/chat/answer";
 import { SourceChip } from "@/components/graph/chips";
 import { relation } from "@/components/graph/relations";
+import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,9 +45,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 /** The spaces as tags, set apart from the dates beside them. */
 function Spaces({ ids }: { ids: SpaceId[] }) {
-  return ids.map((id) => (
-    <span key={id} className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{SPACE_NAMES[id]}</span>
-  ));
+  return ids.map((id) => <Tag key={id}>{SPACE_NAMES[id]}</Tag>);
 }
 
 /** Questions the documents didn't cover: the most asked first, each with what was missing. */
