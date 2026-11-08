@@ -35,6 +35,7 @@ MongoDB:
       <tr><td>Optional indexing output fails</td><td>Core publication continues with an error recorded on the optional stage.</td></tr>
     </tbody>
   </table>
+  <p>Compose defines one API instance and one indexing worker. Chatroom-quota locks are local to the API process. Worker claims use status and heartbeat timestamps without ownership tokens, so reassignment does not fence a stale worker by claim identity.</p>
   <h3>Rebuild prepares before switching</h3>
   <p>The rebuild command requires an empty indexing queue at startup. It reads stored chunks, extracts and resolves replacement knowledge, and switches facts/mentions in one document-locked Neo4j transaction. Preparation failure leaves working knowledge intact; a failed transaction rolls back. The current graph active state is retained, including for inactive documents.</p>
   <p>Rebuild proceeds in document order. Earlier committed replacements remain if a later document fails. Questions and open conflicts are regenerated, dismissed conflicts are retained, and returned preparation usage is recorded. Long indexing jobs can delay the between-job maintenance cycle.</p>

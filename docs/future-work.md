@@ -4,7 +4,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Caching
 
-Status: deferred. The existing in-process cache holds 1,024 query embeddings. Provider prompt-prefix caching and the browser's TanStack Query cache also operate today. The work below concerns additional caching.
+The in-process cache holds 1,024 query embeddings. Provider prompt-prefix caching and the browser's TanStack Query cache serve their respective requests. The proposals below cover additional caching.
 
 - **Page transcription and fact extraction:** reuse results for identical pages during indexing retries and re-uploads. Include page content, task, model, reasoning settings, prompt/schema version and relevant document context in the key. Preserve current validation and usage accounting; test retries and changed prompts before enabling reuse.
 - **Space overviews and entity lists:** reuse repeated reads. Invalidate when publishing, activating, deactivating, replacing or deleting a document. Keep space, document scope and access permissions in the key.
@@ -14,20 +14,15 @@ Status: deferred. The existing in-process cache holds 1,024 query embeddings. Pr
 
 For each candidate, measure repeat frequency and saved latency/cost, then implement only where the benefit justifies invalidation and storage. Conversation-dependent answer caching needs a separate freshness and privacy design.
 
-## Online evaluation and issue detection in the light stack
+## Deployment
 
-Status: deferred for `another-research`. These features are configured in this full stack by `infra/mlflow/monitoring.py`.
+- Choose the domain, DNS configuration, VM provider and size, and production host for the web service.
+- Define a TLS reverse proxy with public ports 80 and 443, upload limits and request-rate limits. Keep application and management services on private interfaces; provide authenticated management access.
+- Configure HTTPS cookies and production API settings.
+- Define container image publishing and deployment automation, including secrets, database backups and non-overlapping MLflow restarts.
+- Verify the target CPU architecture, cAdvisor metrics and capacity under concurrent indexing, evaluation and analytics.
 
-### Existing capabilities
+## Multi-replica coordination
 
-- The light stack's MLflow AI Gateway routes model calls and records usage against workspace budgets.
-- Application traces record individual requests, model decisions, retrieved passages, latency and cost for inspection.
-- Offline answer evaluation runs a fixed golden set when invoked; graph evaluation checks extracted facts and entity identity against its own reference set.
-- The app's Insights page collects uncovered questions, user downvotes and cross-document conflicts.
-
-### Proposed additions
-
-- **Online evaluation:** register `relevance_to_query` and `retrieval_groundedness` against the light stack's gateway judge endpoint. Sample 25% of completed answers, with groundedness restricted to knowledge answers, and attach assessments to their traces. These assess real questions as they arrive; the offline suite remains the repeatable check against expected answers.
-- **Issue detection:** register a daily 09:00 Asia/Jakarta schedule using the gateway review endpoint. Group recurring problems in completed answer traces into MLflow issues with supporting trace links. This adds automatic review across requests to the per-request trace viewer and the app's recorded feedback/conflict views.
-- Use a dedicated monitoring workspace/budget, confirm endpoint and scorer registration across restarts, exclude indexing/gateway usage traces, and verify the schedule's timezone. Choose the monitoring budget before enabling paid jobs; the full stack currently caps its monitoring key at USD 2/day.
-- Verify setup with fixtures first. A paid smoke check should confirm one assessment and one issue-detection run, including workspace usage accounting.
+- Use shared quota serialization across API replicas.
+- Add claim ownership tokens and fenced indexing writes for worker reassignment.

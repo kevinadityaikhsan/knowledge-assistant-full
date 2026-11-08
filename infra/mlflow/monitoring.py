@@ -95,7 +95,7 @@ def start_scorers(experiment_id: str) -> None:
         if scorer and getattr(scorer, "model", None) == model:
             scorer.update(experiment_id=experiment_id, sampling_config=sampling)
         else:
-            # A judge on another model is registered again, as a new judge.
+            # Registration binds the scorer to its judge model.
             if scorer:
                 delete_scorer(name=name, experiment_id=experiment_id, version="all")
             judge(model=model).register(name=name, experiment_id=experiment_id).start(

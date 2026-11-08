@@ -27,6 +27,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | Web lint, types, browser tests and build | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test && npm run build` |
 
 ## Conventions
+- **IT IS WHAT IT IS:** Code, comments and documentation describe current behavior, configuration and constraints as a fresh implementation. Keep conversation context, development history, before/after comparisons and justifications for development changes out of repository content. Explain current invariants and operational limits where needed. Before completing each task, review every added or edited line against this rule. Feature plans belong in `docs/future-work.md`.
 - Python: type hints on all functions, absolute imports only, ruff with line length 100 and max complexity 10.
 - Comments only where a line or block needs explaining: one sentence, stating what is. A deliberate shortcut is marked `shortcut:` with its limit and what to change when it matters.
 - Tests cover changed logic and its failure boundaries. Tests and checks that call live models spend credits and run only when asked for.

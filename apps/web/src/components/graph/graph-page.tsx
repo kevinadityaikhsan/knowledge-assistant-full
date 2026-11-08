@@ -414,7 +414,7 @@ export function GraphPage() {
           )}
         </div>
         {view === "map" && showDetails && (
-          // Positioned, so the panel's screen-reader text scrolls with it instead of lengthening the page.
+          // Relative positioning keeps screen-reader text within the panel's scroll area.
           <aside className="relative min-h-0 flex-1 overflow-y-auto bg-sidebar p-4 lg:w-96 lg:flex-none lg:border-l">
             {mode === "path" && from && to ? (
               <PathPanel spaceId={spaceId} from={from} to={to} documentId={documentId} onOpen={open} onClear={() => navigate({ from: null, to: null })} />

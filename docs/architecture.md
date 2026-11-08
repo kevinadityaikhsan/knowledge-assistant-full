@@ -1,8 +1,6 @@
 # Knowledge Assistant · Architecture
 
-Status: M0–M4 built and verified locally. M5 (deployment) follows local testing.
-
-A department knowledge assistant. Users chat with three shared knowledge spaces (Finance, HR, Marketing), and every answer cites the source document and page. Users propose documents, admins review them, and approved documents are indexed into a knowledge graph.
+A department knowledge assistant. Users chat with three shared knowledge spaces (Finance, HR, Marketing), and answers grounded in documents cite their source document and page. Users propose documents, admins review them, and approved documents are indexed into a knowledge graph.
 
 The frontend–backend contract is the Postman collection in `postman/`.
 
@@ -108,7 +106,7 @@ postgres: litellm, mlflow, superset
 - `web` serves the production build of the web app; for frontend work, `npm run dev` takes its place (§12). The `api` starts once MongoDB, Neo4j, Redis, RustFS, the embedding service and Gotenberg are healthy, and `web` once the `api` is.
 - One `compose.yaml`, compose project `knowledge-assistant`. The app services have no profile; `--profile observability` and `--profile analytics` add the rest. Compose names containers `knowledge-assistant-<service>-<n>`; commands address services by name (`docker compose logs api`).
 - Every port binds to `127.0.0.1`.
-- `api` and `worker` share one image and run different commands.
+- `api` and `worker` share one image and run different commands. Compose defines one instance of each. Chatroom-quota locks are local to the API process; worker claims use document status and heartbeat timestamps without ownership tokens.
 - One Postgres with the databases `litellm`, `mlflow` and `superset`, plus a read-only role for Trino.
 - Redis databases: `0` api (rate limits, locks, message guard), `1` superset. MongoDB is the source of truth; Redis holds counters, locks and caches.
 
@@ -160,6 +158,7 @@ documents      { _id, space_id, filename, filename_key, source_format, size_byte
                                stages: [{ name, attempt, started_at, duration_ms, error,
                                           input_tokens, output_tokens, cost_usd }] },
                  usage: { input_tokens, output_tokens, cost_usd },
+                 knowledge: { entities, facts, merged, rejected },
                  cleanup_pending, cleanup_entities, deleted_at, deleted_by: { user_id, name } }
 
 conflicts      { _id, key (unique), space_id, entity: { id, name }, predicate,
@@ -191,7 +190,7 @@ Indexes:
 - `users.email` (unique)
 - `auth_sessions.token_hash` (unique), `auth_sessions.expires_at` (TTL)
 - `chatrooms (user_id, deleted_at, updated_at)`
-- `messages (chatroom_id, created_at)`, `messages (user_id, created_at)`
+- `messages (chatroom_id, created_at, _id)`, `messages (user_id, created_at)`
 - `documents (space_id, filename_key, status)`, `documents (status, processing.queued_at)`, `documents (uploaded_by.user_id, status)`
 - `documents (space_id, filename_key)` unique among `queued` and `processing` documents (`one_indexing_version`): one version of a name is indexed at a time
 - `conflicts.key` (unique), `conflicts (space_id, status)`
@@ -287,10 +286,10 @@ document = await documents.find_one_and_update(
 )
 ```
 
-- When idle, the worker polls every 3 seconds. Several workers can run at once.
+- Each worker handles one document at a time and polls every 3 seconds when idle. Claims are atomic; heartbeat timestamps identify abandoned work. Claims have no ownership token to fence writes from a reassigned worker.
 - While it indexes a document, the worker sets `processing.heartbeat_at` every 30 seconds.
 - On start and then every minute between documents, maintenance:
-  - moves a `processing` document whose heartbeat is over 2 minutes old back to `queued`, or to `failed` after its third attempt, so a worker that stopped mid-document loses nothing;
+  - moves a `processing` document whose heartbeat is over 2 minutes old back to `queued`, or to `failed` after its third attempt;
   - finishes the removal that a retired document left `cleanup_pending`, and recomputes the entities a removal left in `cleanup_entities` (§4.7);
   - applies the activation changes still marked `search_sync_pending` (§4.8);
   - retires, as `replaced`, an older version of a name that a newer `indexed` or `inactive` version confirmed in its `replacement_ids` and left behind.
@@ -329,7 +328,7 @@ document = await documents.find_one_and_update(
 3. `section` is the heading that opens the chunk, or the nearest one above it, which may sit on an earlier page.
 4. Embedded as `title: <filename> · <section> | text: <chunk>`.
 
-Chunk size and overlap are constants in `indexing/chunking.py`, tuned with the evaluation set (§8.1).
+Chunk size and overlap are constants in `indexing/chunking.py`; the evaluation set checks retrieval quality (§8.1).
 
 ### 4.6 Knowledge graph
 The graph holds what each document states: entities, and facts about them, each fact tied to the chunk and page it comes from.
@@ -620,27 +619,26 @@ The view shows what published documents state. Every fact, mention, path, count,
 
 ### 7.3 Same origin
 - The browser talks only to the web origin. Next.js rewrites `/api/*` to the API (`next.config.ts`: `{ source: "/api/:path*", destination: "${API_ORIGIN}/api/:path*" }`), so API calls are same-origin and the refresh cookie is first-party.
-- The API trusts no forwarding headers (uvicorn `--no-proxy-headers`), so a client can't choose the address it appears from. Behind the web server's proxy every request comes from the web server, so limits that need a client count per account. Its port is reachable only by the web server and, in production, nginx.
-- Local: `API_ORIGIN=http://localhost:8000` (the default) and `COOKIE_SECURE=false`.
+- The API ignores forwarding headers (uvicorn `--no-proxy-headers`). Proxied requests arrive from the web server, and authenticated traffic limits count per account. Compose also exposes the API directly on loopback port 8000.
+- The web container uses `API_ORIGIN=http://api:8000`; the host development server defaults to `http://localhost:8000`. `COOKIE_SECURE` controls the refresh cookie's Secure flag; plain HTTP development uses `false`.
 
 ### 7.4 Rate limits and cost caps
 
 | Scope | Enforced by | Limit |
 |---|---|---|
-| All API traffic, per IP | nginx `limit_req` (production) | 10 req/s, burst 30 |
 | Login, per email | Redis | 5 / min |
 | Chat message, per user | Redis | 10 / min |
 | File link, per user | Redis | 60 / min |
 | Every authenticated request, per user | Redis | 120 / min |
 | Uploads in review, per user | api | 5 |
-| LLM cost, per user | api | USD 1.00 / day |
-| LLM cost, per service key | LiteLLM budget | USD 10 / day |
+| LLM cost, per user | api | `USER_DAILY_COST_LIMIT_USD`: USD 1.00/day in `.env.example` and application defaults; Compose fallback USD 0.30/day when unset |
+| LLM cost, per service key | LiteLLM budget | USD 10/day for `api`, `worker`, `evaluation`; USD 2/day for `mlflow` |
 
 - Limiter: fixed windows counted in Redis (`INCR` and `EXPIRE NX` in one transaction), shared by every api process.
 - Over a limit: 429 `RATE_LIMITED` with `Retry-After`. Over the daily cap: 429 `DAILY_COST_LIMIT_REACHED`.
 
 ### 7.5 Files
-- Upload limits are enforced by the api (§4.2), by the Next.js proxy (`experimental.proxyClientMaxBodySize: "21mb"`), and in production by nginx (`client_max_body_size 21m`, 120 s timeout on the upload route).
+- Upload limits are enforced by the api (§4.2) and the Next.js proxy (`experimental.proxyClientMaxBodySize: "21mb"`).
 - Storage keys use the document id.
 - PDFs are served only through `/files/{token}`. RustFS is reachable on the compose network and, for its console, on 127.0.0.1.
 
@@ -672,11 +670,11 @@ The view shows what published documents state. Every fact, mention, path, count,
   | `knowledge-assistant-kg` | Fact grounding, recall and entity-identity checks | Graph evaluation runs |
   | `Default` | MLflow's fallback for clients without an explicit experiment | Unassigned runs |
 
-- **Server:** one worker process (`--workers=1`), artifacts in RustFS, and server jobs that run the online judges and issue detection; the jobs call the server back at its bind address, which `--allowed-hosts` lists. A newer MLflow image on an existing database needs the schema upgraded first, after a backup: `docker compose run --rm mlflow sh -c 'mlflow db upgrade "$MLFLOW_BACKEND_STORE_URI"'`.
+- **Server:** one worker process (`--workers=1`), artifacts in RustFS, and the built-in `executor` job engine, which starts local job subprocesses on demand. The periodic Huey consumer schedules online judges and issue detection. Online-scoring and scheduled issue-detection job concurrency are each 1, with 2 scoring threads. This executor supports one server instance; replacements require the running instance to stop before another starts. The jobs call the server back at its bind address, which `--allowed-hosts` lists. Database schema upgrades require a backup and `docker compose run --rm mlflow sh -c 'mlflow db upgrade "$MLFLOW_BACKEND_STORE_URI"'` before server startup.
 - **Online evaluation:** two of MLflow's judges score a quarter of the completed answers as their traces arrive, five minutes after each ends: `relevance_to_query` (the answer addresses the question) on every completed answer, and `retrieval_groundedness` (the passages support the answer) on knowledge answers, which search. Their verdicts are assessments on the traces.
 - **Issue detection:** once a day at 09:00 WIB, MLflow groups the recurring problems among the day's completed answers into issues in the experiment's Issues tab, with the traces that show them; the application's priorities steer it. A run can also be started there by hand.
 - Server jobs call models only through MLflow AI Gateway endpoints: `judge` and `review` forward to the LiteLLM aliases of the same name, with the `mlflow` virtual key in a gateway secret encrypted with `MLFLOW_CRYPTO_KEK_PASSPHRASE`, so the key's budget and LiteLLM's spend log cover them. The gateway keeps no usage traces of its own. Since LiteLLM is plain HTTP on the private network, the server allows `http` and private addresses for gateway secrets.
-- `mlflow-init` (`infra/mlflow/monitoring.py`) sets the endpoints, the judges and the schedule on every start; a judge on another model is registered again.
+- `mlflow-init` (`infra/mlflow/monitoring.py`) configures gateway endpoints, registered judge versions, sampling and the issue-detection schedule at startup.
 - **Evaluation:** `evaluation/` holds a sample corpus, a golden set and a runner. Experiment `knowledge-assistant-evaluation`.
   - **Sample corpus:** 7 fictional English documents, 26 pages, across the three spaces, in DOCX, PDF, PPTX and XLSX, each marked as synthetic in its footer. `build_documents.py` renders them from Markdown-like sources with one fact set per page, and `check_documents.py` checks the files, their page counts and the golden set's references to them.
   - **Golden set** (`golden.jsonl`): 39 cases. Each of the 35 answerable cases names the pages that hold its facts, the expected facts and the reasoning effort it needs: 25 lookups (`low`), 6 calculations or rules applied to a case (`medium`) and 4 questions that chain rules across pages or documents (`high`). Five lookups take their facts from two pages, in four of them from two documents. Indonesian questions, a follow-up that needs the query rewrite, two questions the corpus doesn't cover and two out-of-scope questions complete it.
@@ -693,7 +691,7 @@ The view shows what published documents state. Every fact, mention, path, count,
   | `routed_effort` | Routed runs: the analysis chose the labelled effort |
   | `first_token_seconds`, `cost_usd` | Latency (mean, p90) and cost (mean, max) per answer |
 
-  Each run also records correctness, first-token time and cost for the `low` cases and for the `medium` and `high` cases together (`correctness_hard/mean`, …). The README shows the latest comparison of the routed and fixed modes.
+  Each run also records correctness, first-token time and cost for the `low` cases and for the `medium` and `high` cases together (`correctness_hard/mean`, …). The README contains evaluation results for routed and fixed effort modes.
 - **Knowledge graph evaluation** (`kg_eval.py`, experiment `knowledge-assistant-kg`) scores the graph against `kg_golden.json`: 71 facts of the sample documents with their pages, 3 pairs of names that must be one entity, 3 entities that must link two documents, 17 pairs that must stay apart, and 12 wrong statements.
 
   | Metric | Measures |
@@ -715,7 +713,7 @@ Prometheus scrapes every 15 s and keeps 15 days.
 | `cadvisor` | `cadvisor:8080/metrics` | Per-container CPU and memory (`--enable_metrics=cpu,memory`), labelled with the compose project and service |
 
 - `/metrics` sits outside `/api`, so it stays internal to the compose network.
-- `api` runs one uvicorn process per container, so `prometheus_client` uses its default single-process mode. Scaling adds containers.
+- Each API container runs one uvicorn process; `prometheus_client` uses single-process metrics.
 - Labels hold low-cardinality values; user, chatroom and document ids stay in traces and logs. HTTP metrics are labelled with route templates.
 
 | Metric | Type | Labels |
@@ -798,12 +796,12 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 | UI | Tailwind CSS 4 + shadcn/ui (Base UI primitives). Slate neutrals with one indigo accent; each document status has its own color, icon and label |
 | Themes | Light, dark or the device's setting (`next-themes`, kept in the browser), chosen in the account menu or on the account page. The dark theme has its own steps for every color; the browser bar follows the device's setting |
 | Phones and touch | Below 640 px a tab bar at the bottom replaces the header; below 768 px the chat list opens as a drawer and the space toggles sit in the question box; below 1,024 px the graph page opens on the Rules table, shows the map or the details one at a time, at full height, and turns its tables into cards. Touch screens get larger controls, Enter adds a line in the question box, hover-only actions stay visible, and previews that open on hover open on a tap |
-| Answers | `react-markdown` + GFM, with raw HTML shown as text. `[n]` markers and the source chips preview their passage on hover (a popover; a click opens the page) or on a tap. A rehype step links the first mention of each entity of the chatroom's spaces whose name has two words or more or a code, up to 8 per answer, to the graph. While `gpt-6.1-terra` reasons at `medium` or `high`, the status reads "Thinking it through…"; each answer shows its reasoning effort, a copy button, "Think harder" (the same question again at `high`) and feedback, where a thumbs-down asks for a reason and pressing the chosen thumb again takes the rating back. The latest answer's "Ask next" opens the questions to ask next, on hover with a mouse or on a tap, as cards on a tray of its own surface, as wide as the conversation. The view follows a streaming answer while the reader is at the bottom and stays put once they scroll up |
+| Answers | `react-markdown` + GFM, with raw HTML shown as text. `[n]` markers and the source chips preview their passage on hover (a popover; a click opens the page) or on a tap. A rehype step links the first mention of each entity of the chatroom's spaces whose name has two words or more or a code, up to 8 per answer, to the graph. While `gpt-6.1-terra` reasons at `medium` or `high`, the status reads "Thinking it through…"; completed answers show reasoning effort, copy and feedback actions, with "Think harder" (the same question again at `high`) when the answer used less than high effort. A thumbs-down asks for a reason and pressing the chosen thumb again takes the rating back. The latest answer's "Ask next" opens the questions to ask next, on hover with a mouse or on a tap, as cards on a tray of its own surface, as wide as the conversation. The view follows a streaming answer while the reader is at the bottom and stays put once they scroll up |
 | PDF viewer | A dialog with the browser's PDF viewer in an iframe, opened at the cited page, with "Open in new tab" for full-screen reading. On touch screens, whose browsers don't show a PDF inside a page, the dialog names the cited page and opens the PDF in the device's viewer. One provider in the app shell serves citations, the documents dialog and the graph view |
 | Streaming | `fetch` + `eventsource-parser` (SSE over POST) |
 | Document metadata and tables | The document overview keeps its sidebar beside the lists from 1024 CSS pixels, aligned with upload and search. Document rows share a divided list. The filename and adjacent state/view controls lead each row; page count, uploader, centered department and activity share one metadata line on wide rows and two on narrow rows. Details use labelled activity, usage and graph rows with full-width summaries. Activity dates have their own full-width line in narrow containers. History opens every change in one toggle, with aligned status, actor and full WIB timestamp columns; narrow containers keep status and actor in fixed columns with the timestamp below, and notes span the entry. The dialog body scrolls below a fixed close control, and loading failures offer a retry |
 | Indexing breakdown | Stage labels and comparison bars are separate from aligned time and USD values. Narrow containers stack time and cost; wide containers use separate columns. Successful passage-splitting and finishing steps are omitted, while failures stay visible. Only the disclosure summary shows the complete duration and cost of the latest attempt, including hidden steps. Costs use four decimal places and a bound for smaller positive values. Indexing durations round to whole seconds, including 0 s below half a second, and pad seconds after minutes |
-| Graph workspace | One contextual toolbar holds the space, view, relevant search and document scope. Tables filter their own facts; Map offers entity search and Connect. A compact document selector opens its list directly and shows the selected document. A back arrow inside the existing document selector clears document scope and entity/connection selection to restore the full space, without adding a toolbar row or shifting the map. Changing spaces preserves the view. Roles/Rules keep column headings pinned; Rules incorporates its section name and count into that heading row on wide screens. Narrow screens use section headings and cards. Map data loads when Map is selected |
+| Graph workspace | One contextual toolbar holds the space, view, relevant search and document scope. Tables filter their own facts; Map offers entity search and Connect. A compact document selector opens its list directly and shows the selected document. The document selector groups the scoped filename and a back arrow that clears document scope and entity/connection selection to show the full space. Changing spaces preserves the view. Roles/Rules keep column headings pinned; Rules incorporates its section name and count into that heading row on wide screens. Narrow screens use section headings and cards. Map data loads when Map is selected |
 | Users page | Users uses native browser scrolling, with column headings pinned below the main navigation. The table has no internal scroll area. Fixed column proportions, wrapping names and truncated emails keep desktop rows within the page; screens below 1024 pixels use account cards. Phone navigation stays visible during page scrolling |
 | Chat composer and Insights | The send action sits beside the question field; new and existing chats share a wrapping source footer. Completed answers group copy, reasoning retry, feedback and follow-up actions separately from reasoning level, duration and cost. Refusals use the same message body and muted footer as completed answers, with the scope label and available metrics in that footer. Insights separates its title and purpose from the period and privacy information, then leads with the question or feedback. Knowledge gaps use compact divided rows with the retry action beside the question and aligned coverage, spaces, frequency and recency fields below; phones arrange metadata in two columns. Long document links truncate |
 | Uploads | `XMLHttpRequest` for progress, through the same `/api` rewrite. Files are dropped anywhere on the documents page, on its upload zone or in the upload dialog, or chosen by clicking the zone; several upload one after another, each with its own progress and result |
@@ -826,8 +824,8 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 - A request that fails shows "This information couldn't be loaded." with its message and "Try again", never an empty list; a refresh that fails keeps what was already shown. A review action or the active switch that meets a changed document (409) refreshes the documents, so a replacement is confirmed against the versions now there.
 - `apps/web/tests` hold Playwright tests that run the dev server on port 3100 against fixture API responses: failures and retries, related documents, a replacement confirmed again after its predecessor changed, and graph labels inside the canvas at 390, 768, 1,024 and 1,440 px. They need no running stack or model calls.
 - The header's account menu holds the account page, the password change, the theme and logout; on phones the Account tab leads to the account page. Admins see the number of uploads waiting for review next to Documents, and Users and Insights in the header; on phones one Admin tab leads to both, which switch with tabs at the top.
-- A document's dialog is the quick view: its description, "Open full page" (as its title does), and for an active document "Ask about this document" and "Explore in graph"; admins also see what indexing added to the graph and what the checks set aside. Every document row has the same "Open full page" button.
-- The dialog and the document page show indexing as one line, its time and cost, that opens to each stage of the latest attempt as a bar filled to its share of the longest stage, with the stage's name and time inside and, for a stage that called a model, its cost beside it under the total cost, and the history newest first, one line per status, the date repeated only when the day changes.
+- A document's dialog provides its description, a title link and action to open the full page, and for an active document "Ask about this document" and "Explore in graph". Admins see extracted graph counts and validation results. Filenames open the dialog; desktop rows also provide full-page and PDF actions where applicable.
+- Indexing and history use separate disclosures. The indexing summary shows total duration and cost for the latest attempt; stage rows show a label, duration bar, whole-second time and model cost. History lists changes newest first with aligned status and actor fields, a full WIB timestamp for every entry, and an optional note.
 - A document row and its dialog carry the actions for its status: review (approve, reject with a reason), the active switch, retry, withdrawal of one's own upload in review, and delete.
 
 ---
@@ -840,7 +838,7 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
   - errors `{"error": {"code", "message", "details"}}`; unexpected errors are 500 `INTERNAL_ERROR`;
   - page lists `{"items", "page", "page_size", "total"}`; messages page with `before` and return `{"items", "has_more"}`;
   - 429 with `Retry-After`; `X-Request-ID` on every response.
-- An endpoint change updates the collection in the same commit.
+- The Postman collection defines the request and response contract for every endpoint.
 - FastAPI `/docs` is served in development (`APP_ENV=development`).
 
 ---
@@ -886,7 +884,7 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 ├── infra/
 │   ├── grafana/                 provisioning (data source, dashboards, alerts, contact point), dashboard JSON
 │   ├── litellm/                 config.yaml, init-keys.sh
-│   ├── mlflow/                  Dockerfile
+│   ├── mlflow/                  Dockerfile, monitoring.py, check_jobs.py
 │   ├── mongodb/initdb/          Trino user and its column definitions
 │   ├── postgres/initdb/         databases, Trino role
 │   ├── prometheus/              prometheus.yml
@@ -928,38 +926,19 @@ For frontend work, `docker compose stop web`, then `cd apps/web && npm install &
 
 The web dev server answers on `localhost`, and on the other hostnames `apps/web/.env.local` lists in `ALLOWED_DEV_ORIGINS`, comma-separated, which it reads at start. `/` redirects to `/chat` (`next.config.ts`).
 
-After a change to extraction or merging, `docker compose exec worker python -m knowledge_assistant.indexing.rebuild` rebuilds the graph from stored chunks (§4.6), and `uv run evaluation/kg_eval.py` scores it. `docker compose exec worker python -m knowledge_assistant.indexing.conflicts` checks every space for possible conflicts again (§4.10).
+`docker compose exec worker python -m knowledge_assistant.indexing.rebuild` rebuilds graph facts and entities from stored chunks (§4.6), and `uv run evaluation/kg_eval.py` scores it. `docker compose exec worker python -m knowledge_assistant.indexing.conflicts` checks every space for possible conflicts again (§4.10).
 
-The app services use about 3.5 GiB of memory and all profiles about 5.5 GiB; the WSL 2 default, half the RAM of a 16 GB machine, runs every profile.
+Docker requires an 8 GiB memory allocation with headroom for concurrent indexing, evaluation and analytics. Memory use depends on inference, background jobs, database caches and swap pressure. Working set includes active file cache; anonymous resident memory and swap describe the allocation behind those readings. Python containers cap glibc allocator arenas at 2; API, worker, LiteLLM, MLflow and Superset cap OpenBLAS threads at 1. Embedding inference uses float32 weights, batches of 8 and a single encoder worker, with Torch's default thread settings.
 
-### Production
-Decided with the domain after local testing: the domain, the VM (provider, size), and where `web` runs. The steps go into `docs/deployment.md` at that point.
-
-Fixed for production:
-- nginx (`edge` profile) terminates TLS; ports 80 and 443 are the public ones.
-- Developer tools (Grafana, Prometheus, MLflow, Superset, LiteLLM UI, Neo4j Browser) are reached through SSH tunnels.
-- `COOKIE_SECURE=true`; `APP_ENV=production` turns `/docs` off.
-- Images are built by GitHub Actions and deployed with `docker compose pull && docker compose up -d`.
+### Runtime modes
+`APP_ENV=development` exposes FastAPI's `/docs` and `/openapi.json`; other values disable them. `COOKIE_SECURE=true` marks refresh cookies Secure. Compose publishes application and management ports on loopback; the web container forwards browser API requests over the internal network. Deployment planning is in [future work](future-work.md#deployment).
 
 ---
 
-## 13. Milestones
+## 13. Verification
 
-| # | Scope | Done when | State |
-|---|---|---|---|
-| M0 | Repository layout, compose with every service healthy, settings, `.env.example`, `AGENTS.md`, Postman collection, CI (lint, tests, web build) | `docker compose up -d` is healthy | Done |
-| M1 | Accounts, auth, rate limits; chatrooms (quota, toggles, soft delete); message guard; chat graph; SSE; usage and cost; MLflow tracing; metrics and dashboard; web: login, change password, chat, account, admin users | A chat answer streams end to end through the web app, with its cost recorded and visible in Grafana | Done |
-| M2 | Upload with conversion, slots, review, replace, delete; indexing; chunk retrieval; citations, file links and the PDF viewer; indexing metrics; web: documents page, progress | An answer cites the right page of an uploaded document | Done |
-| M3 | Entity extraction and merge; graph retrieval; graph view | The graph view works per space; retrieval uses graph expansion | Done |
-| M4 | Reasoning effort per question; sample corpus, golden set and MLflow evaluation; Superset dashboards; Grafana alert rules and email contact point | Evaluation report comparing routed and fixed efforts; cost and usage dashboards; alerts provisioned | Done |
-| M5 | Deployment: domain, VM, nginx, TLS, CI/CD; arm64 images and cAdvisor on the VM | Public URL; deploy on merge to `main` | After local testing |
+CI runs API lint and unit tests, script and corpus checks, engineering-guide validation, and web lint, types, fixture browser tests and a production build. Stack integration tests run separately against the application services.
 
 `apps/api/tests/integration/test_flow.py` checks the main flows against the running stack: accounts and the first-login password change without the temporary password, upload of a DOCX, review, indexing with a document description, a cited answer with its reasoning effort, a requested effort, a catalog answer citing the document's first page, a title written for an untitled chatroom and kept for a named one, the document's questions in both languages, fact search, the next questions after an answer, a thumbs-down reason in the admins' list and the rating taken back, a chatroom limited to the document, a question about the document itself included, with the limit lifted and set again, an uncovered question among the knowledge gaps, deactivation and activation, the file link, replacement of a same-name version with what changed, the graph's facts with their quotes and pages and the replaced version's facts gone, a contradicting document flagged as a possible conflict and dropped from the list once deleted, deletion, upload slots and withdrawal, another user's upload hidden from a user, chatroom rules and the login limit.
 
----
-
-## 14. Decided after local testing
-- Domain name and DNS
-- VM provider and size
-- Production host for `web`
-
+`infra/mlflow/check_jobs.py` runs online-scoring and scheduled issue-detection jobs against an isolated, empty SQLite test database. It checks successful jobs, failure handling and subsequent dispatch without model calls. The test requires the executor job engine and a SQLite database under `/tmp`.

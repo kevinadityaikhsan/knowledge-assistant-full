@@ -3,6 +3,8 @@ name: knowledge-assistant
 # Services without a profile are the app. Add --profile observability and --profile analytics for the rest.
 
 x-app-env: &app-env
+  MALLOC_ARENA_MAX: "2"
+  OPENBLAS_NUM_THREADS: "1"
   APP_ENV: ${APP_ENV:-development}
   MONGODB_URI: mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
   NEO4J_PASSWORD: ${NEO4J_PASSWORD}
@@ -30,6 +32,8 @@ x-superset: &superset
     SERVER_WORKER_AMOUNT: 1
     ENABLE_PROXY_FIX: "false"
     SESSION_COOKIE_SECURE: "false"
+    MALLOC_ARENA_MAX: "2"
+    OPENBLAS_NUM_THREADS: "1"
 
 services:
   web:
@@ -92,6 +96,8 @@ services:
   embedding:
     build: apps/embedding
     image: knowledge-assistant/embedding:dev
+    environment:
+      MALLOC_ARENA_MAX: "2"
     volumes:
       - models:/models
     healthcheck:
@@ -107,8 +113,10 @@ services:
     environment:
       DATABASE_URL: postgresql://knowledge:${POSTGRES_PASSWORD}@postgres:5432/litellm
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      # Prices come from the list inside the pinned image, not the one LiteLLM would download.
+      # Model prices come from the pinned image's bundled list.
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      MALLOC_ARENA_MAX: "2"
+      OPENBLAS_NUM_THREADS: "1"
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
     volumes:
@@ -231,6 +239,13 @@ services:
       # Server jobs call the server back at its bind address, 0.0.0.0:5000.
       - --allowed-hosts=mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,0.0.0.0:5000
     environment:
+      # The executor runs on one server instance with non-overlapping restarts.
+      MLFLOW_SERVER_JOB_EXECUTION_ENGINE: executor
+      MLFLOW_SERVER_ONLINE_SCORING_MAX_WORKERS: "1"
+      MLFLOW_SERVER_SCHEDULED_ISSUE_DETECTION_MAX_WORKERS: "1"
+      MLFLOW_ONLINE_SCORING_MAX_WORKER_THREADS: "2"
+      MALLOC_ARENA_MAX: "2"
+      OPENBLAS_NUM_THREADS: "1"
       MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://knowledge:${POSTGRES_PASSWORD}@postgres:5432/mlflow
       MLFLOW_S3_ENDPOINT_URL: http://rustfs:9000
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
