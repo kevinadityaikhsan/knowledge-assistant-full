@@ -9,7 +9,7 @@ import { toast } from "sonner";
 
 import { Logo } from "@/components/brand";
 import { ChatroomView, firstQuestions } from "@/components/chat/chatroom-view";
-import { CHIP_ROW, Composer } from "@/components/chat/composer";
+import { Composer } from "@/components/chat/composer";
 import { DocumentScope, type ScopeDocument } from "@/components/chat/document-scope";
 import { SpaceChips } from "@/components/chat/space-chips";
 import { StartPoints } from "@/components/chat/start-points";
@@ -101,7 +101,7 @@ function NewChat({ full, max, onCreate }: {
           placeholder={full ? `You have ${max} chats. Delete one to start another.` : "Ask a question…"}
           onSend={() => ask(question)}
           footer={
-            <div ref={chips} className={cn("flex min-w-0 flex-wrap items-center gap-2", CHIP_ROW)}>
+            <div ref={chips} className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground max-sm:hidden">Search in</span>
               {documents.length === 0 && <SpaceChips value={spaces} onChange={setSpaces} />}
               <DocumentScope value={documents} onChange={setPicked} anchor={chips} />

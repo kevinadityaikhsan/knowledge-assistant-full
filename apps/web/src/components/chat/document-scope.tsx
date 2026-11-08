@@ -51,10 +51,13 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
       value.length ? "border-primary/30 bg-accent text-accent-foreground" : "bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground")}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger disabled={disabled}
-          render={<button type="button" title={value.length ? value.map((doc) => doc.filename).join(", ") : "Answer only from documents you choose"}
+          render={<button type="button" aria-label={value.length ? `${value.length} ${value.length === 1 ? "document" : "documents"} selected` : "Docs: choose documents"}
+            title={value.length ? value.map((doc) => doc.filename).join(", ") : "Answer only from documents you choose"}
             className="flex h-full items-center gap-1.5 rounded-full px-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default pointer-coarse:px-3" />}>
-          <FileText aria-hidden className="size-3.5" />
-          {value.length ? `${value.length} ${value.length === 1 ? "document" : "documents"}` : "Documents"}
+          <FileText aria-hidden className="hidden size-3.5 sm:block" />
+          {value.length ? `${value.length} ${value.length === 1 ? "document" : "documents"}` : <>
+            <span className="sm:hidden">Docs</span><span className="max-sm:hidden">Documents</span>
+          </>}
           <ChevronDown aria-hidden className="size-3" />
         </PopoverTrigger>
         <PopoverContent anchor={anchor} align={align} className="w-80 gap-3">

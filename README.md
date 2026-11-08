@@ -152,4 +152,5 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
 | `postman/` | API contract: every request with example responses |
 | `docs/architecture.md` | Design, data model, security, observability, milestones |
+| `docs/future-work.md` | Pending caching work and monitoring for the light stack |
 | `docs/technical-documentation/` | Engineering guide to the execution paths: chapters, diagrams and styles assembled into `main.html` with `python docs/technical-documentation/build.py` |

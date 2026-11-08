@@ -1,7 +1,7 @@
 "use client";
 
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Route } from "lucide-react";
+import { ArrowLeft, ChevronRight, ListFilter, Route } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
@@ -17,15 +17,15 @@ import { RuleFilter, RuleTables, type TableKind } from "@/components/graph/rule-
 import { StartHere } from "@/components/graph/start-here";
 import { TypeDot } from "@/components/graph/type-dot";
 import { QueryError } from "@/components/query-error";
+import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import { SPACES } from "@/lib/format";
+import { SPACE_NAMES } from "@/lib/format";
 import type { EntityRef, GraphData, GraphEdge, GraphNode, KnowledgeDocument, Page, PathResult, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const KnowledgeGraph = dynamic(() => import("@/components/graph/knowledge-graph"), { ssr: false });
-const SPACE_TABS = SPACES.map((space) => ({ value: space.id, label: space.name }));
 const VIEWS = [
   { value: "map", label: "Map" },
   { value: "roles", label: "Roles" },
@@ -147,18 +147,37 @@ function DocumentFilter({ spaceId, value, onChange }: {
 }) {
   const active = useQuery({
     queryKey: ["documents", "graph-filter", spaceId],
+    // shortcut: the picker lists 100 active documents; use server search for larger spaces.
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], space: spaceId, pageSize: 100 })),
   });
   const items = active.data?.items ?? [];
   const names: Record<string, string> = { all: "All documents", ...Object.fromEntries(items.map((d) => [d.id, d.filename])) };
+  const name = value ? names[value] ?? "1 document" : names.all;
   return (
-    <Select value={value ?? "all"} items={names} onValueChange={(next) => onChange(!next || next === "all" ? null : String(next))}>
-      <SelectTrigger aria-label="Show one document" className="min-w-38 flex-1 max-sm:order-2 sm:w-64 sm:flex-none"><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">All documents</SelectItem>
-        {items.map((document) => <SelectItem key={document.id} value={document.id}>{document.filename}</SelectItem>)}
-      </SelectContent>
-    </Select>
+    <div className="flex w-26 shrink-0 items-center sm:w-56">
+      {value && <Button variant="outline" size="icon" aria-label="Back to full graph" title="Back to full graph"
+        className="rounded-r-none border-r-0" onClick={() => onChange(null)}>
+        <ArrowLeft aria-hidden />
+      </Button>}
+      <Select value={value ?? "all"} items={names}
+        onOpenChange={(open) => { if (open && active.error) void active.refetch(); }}
+        onValueChange={(next) => onChange(!next || next === "all" ? null : String(next))}>
+        <SelectTrigger aria-label={`Document scope: ${name}`} title={name}
+          className={cn("min-w-0 flex-1", value && "rounded-l-none border-primary/30 bg-accent text-accent-foreground")}>
+          <ListFilter aria-hidden className={cn(value && "max-sm:hidden")} />
+          <span className="hidden min-w-0 flex-1 truncate text-left sm:inline">{name}</span>
+          {value && <span className="sm:hidden">1</span>}
+        </SelectTrigger>
+        <SelectContent align="end" alignItemWithTrigger={false} className="w-80 max-w-[calc(100vw-2rem)]">
+          <SelectItem value="all">All documents</SelectItem>
+          {active.isLoading && <SelectItem value="loading" disabled>Loading documents…</SelectItem>}
+          {active.error && <SelectItem value="unavailable" disabled>List unavailable. Reopen to retry.</SelectItem>}
+          {items.map((document) => <SelectItem key={document.id} value={document.id}>
+            <span className="min-w-0 truncate" title={document.filename}>{document.filename}</span>
+          </SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -203,6 +222,7 @@ export function GraphPage() {
   const overview = useQuery({
     queryKey: ["space-overview", spaceId],
     queryFn: () => api<SpaceOverview>(`/spaces/${spaceId}/overview`),
+    enabled: view === "map",
   });
   const graph = useQuery({
     queryKey: ["graph", spaceId, focus, depth, documentId],
@@ -211,7 +231,7 @@ export function GraphPage() {
       if (documentId) params.set("document_id", documentId);
       return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
     },
-    enabled: mode !== "path",
+    enabled: view === "map" && mode !== "path",
   });
   const expansion = useQueries({
     combine: combineExpansions,
@@ -222,7 +242,7 @@ export function GraphPage() {
         if (documentId) params.set("document_id", documentId);
         return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
       },
-      enabled: mode === "focus",
+      enabled: view === "map" && mode === "focus",
     })),
   });
   const paths = usePaths(spaceId, from, to, documentId);
@@ -284,33 +304,48 @@ export function GraphPage() {
   const failed = mode === "path" ? paths.error : graph.error;
 
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:gap-3 sm:px-6">
-        <SegmentedControl label="Space" options={SPACE_TABS} value={spaceId} onChange={(value) => router.push(`/graph/${value}`)} />
-        <DocumentFilter spaceId={spaceId} value={documentId} onChange={showDocument} />
-        <EntitySearch spaceId={spaceId} onSelect={(entity) => open(entity.id)}
-          onFact={(fact) => navigate({ entity: fact.subject.id, fact: fact.id, with: null, expand: null, from: null, to: null, view: "map" })}
-          className="w-auto min-w-40 flex-1 max-sm:order-2 sm:w-80 sm:flex-none" />
-        {/* Phones keep "Connect" beside the spaces, so the filter and the search share the next row. */}
-        <ConnectButton spaceId={spaceId} from={centre ?? null} open={connecting} onOpenChange={setConnecting} onFind={find}
-          className="max-sm:order-1 max-sm:ml-auto" />
+    <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <h1 className="sr-only">{SPACE_NAMES[spaceId]} knowledge graph</h1>
+      <div role="group" aria-label="Knowledge graph controls"
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-6">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
+          <Select value={spaceId} items={SPACE_NAMES} onValueChange={(value) => value && router.push(`/graph/${value}?view=${view}`)}>
+            <SelectTrigger aria-label="Knowledge space" className="w-24 shrink-0 sm:w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Object.entries(SPACE_NAMES).map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {compact ? (
+            <SegmentedControl label="View" options={[...COMPACT_VIEWS]} value={view === "map" ? pane : view}
+              className="max-sm:[&_button]:px-2"
+              onChange={(value) => {
+                if (value === "map" || value === "details") setChosenPane({ key: paneKey, pane: value });
+                navigate({ view: value === "details" ? "map" : value });
+              }} />
+          ) : (
+            <SegmentedControl label="View" options={[...VIEWS]} value={view} onChange={(value) => navigate({ view: value })} />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-lg:basis-full sm:gap-3">
+          {view === "map" ? (
+            <EntitySearch spaceId={spaceId} onSelect={(entity) => open(entity.id)}
+              onFact={(fact) => navigate({ entity: fact.subject.id, fact: fact.id, with: null, expand: null, from: null, to: null, view: "map" })}
+              className="min-w-0 flex-1 sm:max-w-sm" />
+          ) : (
+            <RuleFilter spaceId={spaceId} documentId={documentId} kind={view} value={filter} onChange={setFilter}
+              className="min-w-0 flex-1 sm:max-w-sm" />
+          )}
+          <DocumentFilter spaceId={spaceId} value={documentId} onChange={(id) => {
+            if (!id) setChosenPane(null);
+            showDocument(id);
+          }} />
+          {view === "map" && <ConnectButton spaceId={spaceId} from={centre ?? null} open={connecting}
+            onOpenChange={setConnecting} onFind={find} className="shrink-0" />}
+        </div>
       </div>
 
-      <nav aria-label="Graph position" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-card px-4 py-2 text-sm sm:px-6">
-        {compact ? (
-          <SegmentedControl label="View" options={[...COMPACT_VIEWS]} value={view === "map" ? pane : view}
-            onChange={(value) => {
-              if (value === "map" || value === "details") setChosenPane({ key: paneKey, pane: value });
-              navigate({ view: value === "details" ? "map" : value });
-            }} />
-        ) : (
-          <SegmentedControl label="View" options={[...VIEWS]} value={view} onChange={(value) => navigate({ view: value })} />
-        )}
-        {view !== "map" && (
-          <RuleFilter spaceId={spaceId} documentId={documentId} kind={view} value={filter} onChange={setFilter}
-            className="max-sm:basis-full" />
-        )}
-        {view === "map" && mode !== "overview" && (
+      {view === "map" && mode !== "overview" && (
+        <nav aria-label="Graph position" className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-2 text-sm sm:px-6">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 max-lg:order-last max-lg:basis-full">
             <button type="button" onClick={() => navigate({ entity: null, with: null, fact: null, expand: null, from: null, to: null })}
               className="flex items-center gap-1 rounded-md text-muted-foreground hover:text-foreground pointer-coarse:py-1.5">
@@ -340,11 +375,11 @@ export function GraphPage() {
               {mode === "path" ? "Connection" : (centre?.name ?? "…")}
             </span>
           </span>
-        )}
-        {view === "map" && mode === "focus" && showMap && (
-          <SegmentedControl label="Show" options={DEPTHS} value={depth} onChange={(value) => navigate({ depth: value === "1" ? null : value })} />
-        )}
-      </nav>
+          {mode === "focus" && showMap && (
+            <SegmentedControl label="Show" options={DEPTHS} value={depth} onChange={(value) => navigate({ depth: value === "1" ? null : value })} />
+          )}
+        </nav>
+      )}
 
       {/* Wide screens put the map and the details side by side; tables take the whole width. */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">

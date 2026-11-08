@@ -6,7 +6,7 @@
 # for its question.
 # TypeSafe's jev-1.14.0, a System One model, decides each question's scope, language, intent and
 # effort (`decide`) and judges entity merges (`merge`), through LiteLLM's /v1/systemone route.
-# Terra carries its prices here, in USD per token, since LiteLLM's price list lacks it.
+# Terra's USD-per-token prices supplement the pinned image's bundled price list.
 x-terra: &terra
   model: openai/gpt-6.1-terra
   api_key: os.environ/OPENAI_API_KEY

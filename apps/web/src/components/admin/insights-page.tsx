@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, MessageSquare } from "lucide-react";
+import { CalendarDays, ChevronRight, MessageSquare, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, post } from "@/lib/api";
-import { SPACES, SPACE_NAMES, formatDate, plainWords } from "@/lib/format";
+import { SPACES, SPACE_NAMES, formatDate, formatRelative, plainWords } from "@/lib/format";
 import type { Conflict, KnowledgeGap, RatedDown, SpaceId } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -50,26 +50,41 @@ function Spaces({ ids }: { ids: SpaceId[] }) {
 
 /** Questions the documents didn't cover: the most asked first, each with what was missing. */
 function Gaps({ items, space }: { items: KnowledgeGap[]; space: string }) {
-  if (!items.length) return <Empty>No gaps in the last 30 days: the documents covered every question asked.</Empty>;
+  if (!items.length) return <Empty>No knowledge gaps were recorded in the last 30 days.</Empty>;
   return (
-    <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <ul className="divide-y overflow-hidden rounded-xl border bg-card">
       {items.map((gap) => (
-        <li key={`${gap.question}-${gap.kind}`} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", GAP_KINDS[gap.kind].className)}>{GAP_KINDS[gap.kind].label}</span>
-            <Spaces ids={gap.space_ids} />
-            <span className="text-xs text-muted-foreground tabular-nums">
-              Asked {gap.count} {gap.count === 1 ? "time" : "times"} · last {formatDate(gap.last_at)}
-            </span>
+        <li key={`${gap.question}-${gap.kind}`} className="@container grid grid-cols-[minmax(0,1fr)] gap-2 p-3 sm:px-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="min-w-0 py-1 text-sm font-medium leading-6 wrap-anywhere">{gap.question}</p>
+            {gap.kind !== "outside" && (
+              <Link href={`/chat?${new URLSearchParams({ q: gap.question, space: space === "all" ? gap.space_ids[0] : space })}`}
+                title="Ask it again" className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0" })}>
+                <MessageSquare /><span className="max-sm:sr-only">Ask it again</span>
+              </Link>
+            )}
           </div>
-          <p className="font-medium wrap-anywhere">{gap.question}</p>
-          {gap.missing && <p className="text-sm text-muted-foreground">Missing: {gap.missing}</p>}
-          {gap.kind !== "outside" && (
-            <Link href={`/chat?${new URLSearchParams({ q: gap.question, space: space === "all" ? gap.space_ids[0] : space })}`}
-              className={buttonVariants({ variant: "ghost", size: "sm", className: "w-fit" })}>
-              <MessageSquare /> Ask it again
-            </Link>
-          )}
+          {gap.missing && <p className="text-sm text-muted-foreground"><span className="font-medium">Missing information:</span> {gap.missing}</p>}
+          <dl aria-label="Question details" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t pt-2 text-xs @2xl:grid-cols-[8.5rem_12rem_7.5rem_11rem]">
+            <div className="min-w-0">
+              <dt className="sr-only">Coverage</dt>
+              <dd className="flex min-h-6 items-center">
+                <span className={cn("rounded-full px-2 py-0.5 font-medium", GAP_KINDS[gap.kind].className)}>{GAP_KINDS[gap.kind].label}</span>
+              </dd>
+            </div>
+            <div className="min-w-0 border-l pl-3">
+              <dt className="sr-only">Spaces</dt>
+              <dd className="flex min-h-6 flex-wrap items-center gap-1"><Spaces ids={gap.space_ids} /></dd>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 @2xl:border-l @2xl:pl-3">
+              <dt className="text-muted-foreground">Asked</dt>
+              <dd className="font-medium whitespace-nowrap tabular-nums">{gap.count} {gap.count === 1 ? "time" : "times"}</dd>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 border-l pl-3">
+              <dt className="text-muted-foreground">Last asked</dt>
+              <dd className="whitespace-nowrap"><time dateTime={gap.last_at} title={formatDate(gap.last_at)}>{formatRelative(gap.last_at)}</time></dd>
+            </div>
+          </dl>
         </li>
       ))}
     </ul>
@@ -79,9 +94,11 @@ function Gaps({ items, space }: { items: KnowledgeGap[]; space: string }) {
 function Rated({ items }: { items: RatedDown[] }) {
   if (!items.length) return <Empty>No answers were rated down in the last 30 days.</Empty>;
   return (
-    <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <ul className="divide-y overflow-hidden rounded-xl border bg-card">
       {items.map((item) => (
-        <li key={item.message_id} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-4">
+        <li key={item.message_id} className="grid grid-cols-[minmax(0,1fr)] gap-2 p-3 sm:px-4">
+          <p className="text-sm font-medium leading-6 wrap-anywhere">{item.question}</p>
+          {item.comment && <blockquote className="border-l-2 pl-3 text-sm leading-relaxed">“{item.comment}”</blockquote>}
           <div className="flex flex-wrap items-center gap-2">
             {item.reason && (
               <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-400/10 dark:text-red-300">
@@ -89,11 +106,9 @@ function Rated({ items }: { items: RatedDown[] }) {
               </span>
             )}
             <Spaces ids={item.space_ids} />
-            <span className="text-xs text-muted-foreground">{formatDate(item.at)}</span>
+            <time dateTime={item.at} title={formatDate(item.at)} className="text-xs text-muted-foreground">Rated {formatRelative(item.at)}</time>
           </div>
-          <p className="font-medium wrap-anywhere">{item.question}</p>
-          {item.comment && <p className="border-l-2 pl-2 text-sm italic">“{item.comment}”</p>}
-          <details className="group">
+          <details className="group border-t pt-2">
             <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground select-none">
               <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
               Show the answer{item.citations.length > 0 && ` · ${item.citations.length} ${item.citations.length === 1 ? "source" : "sources"}`}
@@ -123,7 +138,7 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
     return (
       <Empty>
         {status === "open"
-          ? "No possible conflicts: the active documents agree wherever they state the same kind of rule."
+          ? "No possible conflicts found in the active documents."
           : "No dismissed conflicts."}
       </Empty>
     );
@@ -136,7 +151,7 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
             <span className="font-medium">{conflict.entity.name}</span>
             <span className="rounded-full border px-2 py-0.5 text-xs">{relation(conflict.predicate).outgoing}</span>
             <Spaces ids={[conflict.space_id]} />
-            <span className="text-xs text-muted-foreground">found {formatDate(conflict.found_at)}</span>
+            <time dateTime={conflict.found_at} title={formatDate(conflict.found_at)} className="text-xs text-muted-foreground md:ml-auto">Found {formatRelative(conflict.found_at)}</time>
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
             {conflict.statements.map((statement) => (
@@ -151,8 +166,8 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
           <div className="flex flex-wrap gap-2">
             {conflict.statements.map((statement) => (
               <Link key={statement.document_id} href={`/document/${statement.document_id}`}
-                className={buttonVariants({ variant: "outline", size: "sm" })}>
-                Open {statement.filename}
+                title={statement.filename} className={buttonVariants({ variant: "outline", size: "sm", className: "min-w-0 max-w-full" })}>
+                <span className="truncate">Open {statement.filename}</span>
               </Link>
             ))}
             <Button size="sm" variant="ghost" disabled={change.isPending}
@@ -207,15 +222,30 @@ export function InsightsPage() {
 
   return (
     <main className="relative min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-5 p-4 sm:p-6">
+      <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-6">
         <AdminTabs current="/admin/insights" />
-        <div className="grid gap-1">
-          <h1 className="text-xl font-semibold tracking-tight">Insights</h1>
-          <p className="text-sm text-muted-foreground">
-            What the last 30 days of answers say about the documents: questions they didn’t cover, answers people rated down,
-            and rules two documents may state differently. Questions are shown without who asked them.
-          </p>
-        </div>
+        <header className="grid gap-3">
+          <div className="grid gap-1">
+            <h1 className="text-xl font-semibold tracking-tight">Insights</h1>
+            <p className="text-sm text-muted-foreground">Find gaps, review feedback and compare possible policy conflicts.</p>
+          </div>
+          <div role="group" aria-label="Insights scope" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-muted/20 px-3 py-2">
+            <div className="flex items-start gap-2">
+              <CalendarDays aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <dl className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <dt className="text-xs font-medium text-muted-foreground">Gaps and feedback</dt>
+                <dd className="text-xs">Last 30 days</dd>
+              </dl>
+            </div>
+            <div className="flex items-start gap-2">
+              <ShieldCheck aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <dl className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <dt className="text-xs font-medium text-muted-foreground">Privacy</dt>
+                <dd className="text-xs">Questions are shown without who asked them.</dd>
+              </dl>
+            </div>
+          </div>
+        </header>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl label="Show" options={tabs} value={tab} onChange={(value) => navigate({ tab: value === "gaps" ? null : value })} />
           <SegmentedControl label="Space" options={SPACE_FILTER} value={space} onChange={(value) => navigate({ space: value === "all" ? null : value })} />

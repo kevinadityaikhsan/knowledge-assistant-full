@@ -187,6 +187,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
   const cost = message.usage && message.usage.cost_usd > 0 ? message.usage.cost_usd : null;
   const completed = message.status === "completed";
   const suggestions = latest && completed ? (message.suggestions ?? []) : [];
+  const hasDetails = effort || latency || cost || message.status === "failed" || message.status === "refused";
   const row = useRef<HTMLDivElement>(null);
 
   async function copy() {
@@ -202,45 +203,38 @@ export function AssistantMessage({ message, question, latest = false, entities =
     <div ref={row} className="flex gap-3">
       <AssistantAvatar />
       <div className="min-w-0 flex-1 pt-0.5">
-        <div className={cn(message.status === "refused" && "rounded-lg bg-muted/60 px-3 py-1")}>
-          <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
-        </div>
+        <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
         <CitationList citations={citations} />
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {message.status === "failed" && (
-            <span className="rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-700 dark:bg-red-400/10 dark:text-red-400">Failed</span>
-          )}
-          {message.status === "refused" && (
-            <span className="rounded-full bg-muted px-2 py-0.5 font-medium">Outside the knowledge spaces</span>
-          )}
-          {effort && (
-            <span title="How much the model reasoned before answering"
-              className={cn("flex items-center gap-1",
-                effort !== "low" && "rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700 dark:bg-violet-400/10 dark:text-violet-300")}>
-              <Brain aria-hidden className="size-3" /> Reasoning: {effort}
-            </span>
-          )}
-          {(latency || cost) && (
-            <span className="flex items-center gap-1.5 tabular-nums">
-              {latency && <span title="Time to answer">{formatDuration(latency.total_ms)}</span>}
-              {latency && cost && <span aria-hidden>·</span>}
-              {cost && <span title="Cost of the answer">{formatUsd(cost)}</span>}
-            </span>
-          )}
-          {completed && (
-            <span className="flex items-center gap-0.5">
-              <Button variant="ghost" size="icon-xs" aria-label="Copy the answer" title="Copy the answer" onClick={copy}><Copy /></Button>
-              {question && onAsk && effort !== "high" && (
-                <Button variant="ghost" size="xs" title="Ask the same question again, with the most reasoning"
-                  onClick={() => onAsk(question, "high")}>
-                  <Brain /> <span className="max-sm:sr-only">Think harder</span>
-                </Button>
-              )}
-              <Feedback message={message} />
-            </span>
-          )}
-          {suggestions.length > 0 && onAsk && <AskNext suggestions={suggestions} onAsk={onAsk} column={row} />}
-        </div>
+        {(completed || hasDetails) && (
+          <div role="group" aria-label="Answer controls and details"
+            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/35 px-1.5 py-1 text-xs text-muted-foreground">
+            {completed && (
+              <div role="group" aria-label="Answer actions" className="flex flex-wrap items-center gap-0.5">
+                <Button variant="ghost" size="icon-xs" aria-label="Copy the answer" title="Copy the answer" onClick={copy}><Copy /></Button>
+                {question && onAsk && effort !== "high" && (
+                  <Button variant="ghost" size="xs" aria-label="Think harder" title="Ask the same question again, with the most reasoning"
+                    onClick={() => onAsk(question, "high")}>
+                    <Brain /> <span className="max-sm:sr-only">Think harder</span>
+                  </Button>
+                )}
+                <Feedback message={message} />
+                {suggestions.length > 0 && onAsk && <AskNext suggestions={suggestions} onAsk={onAsk} column={row} />}
+              </div>
+            )}
+            {message.status === "failed" && <span className="font-medium text-destructive">Failed</span>}
+            {message.status === "refused" && <span className="px-1 py-1 font-medium">Outside the knowledge spaces</span>}
+            {(effort || latency || cost) && (
+              <div role="group" aria-label="Answer details" className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 px-1 py-1 tabular-nums">
+                {effort && <span aria-label={`Reasoning: ${effort}`} title="How much the model reasoned before answering"
+                  className="flex items-center gap-1 font-medium capitalize">
+                  <Brain aria-hidden className="size-3" /> {effort}
+                </span>}
+                {latency && <span title="Time to answer" className="whitespace-nowrap">{formatDuration(latency.total_ms)}</span>}
+                {cost && <span title="Cost of the answer" className="whitespace-nowrap">{formatUsd(cost)}</span>}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

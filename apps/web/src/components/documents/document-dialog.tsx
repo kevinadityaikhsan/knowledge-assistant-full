@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Eye, Maximize2, MessageSquare, Network, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Eye, Maximize2, MessageSquare, Network, RotateCcw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { useDocumentViewer } from "@/components/document-viewer";
 import { ActiveSwitch, invalidateDocuments } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
 import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
+import { QueryError } from "@/components/query-error";
 import { Tag } from "@/components/tag";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -40,22 +41,59 @@ export function KnowledgeField({ knowledge }: { knowledge: NonNullable<Knowledge
   const rejected = Object.entries(knowledge.rejected);
   const total = rejected.reduce((sum, [, count]) => sum + count, 0);
   return (
-    <Field label="Knowledge graph">
-      {knowledge.entities} entities · {knowledge.facts} facts
-      <span className="block text-xs text-muted-foreground"
-        title={rejected.map(([reason, count]) => `${count} ${REJECTIONS[reason] ?? reason}`).join(", ") || undefined}>
-        {knowledge.merged} joined other entities · {total} set aside by checks
-      </span>
-    </Field>
+    <DocumentMetrics title="Knowledge graph" rows={[
+      ["Entities", formatTokens(knowledge.entities)],
+      ["Facts", formatTokens(knowledge.facts)],
+      ["Joined entities", formatTokens(knowledge.merged)],
+      ["Set aside by checks", formatTokens(total), rejected.map(([reason, count]) => `${count} ${REJECTIONS[reason] ?? reason}`).join(", ") || undefined],
+    ]} />
   );
 }
 
-export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function UsageField({ usage }: { usage: NonNullable<KnowledgeDocument["usage"]> }) {
   return (
-    <div className="grid gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm">{children}</dd>
-    </div>
+    <DocumentMetrics title="LLM usage in total" rows={[
+      ["Cost", formatUsd(usage.cost_usd)],
+      ["Input tokens", formatTokens(usage.input_tokens)],
+      ["Output tokens", formatTokens(usage.output_tokens)],
+    ]} />
+  );
+}
+
+function DocumentMetrics({ title, rows }: { title: string; rows: [string, string, string?][] }) {
+  return (
+    <section aria-label={title} className="grid min-w-0 content-start gap-2">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <dl className="divide-y rounded-lg border bg-muted/20">
+        {rows.map(([label, value, hint]) => (
+          <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 px-3 py-2.5">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd title={hint} className="text-right text-sm font-medium whitespace-nowrap tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function DocumentActivity({ document }: { document: KnowledgeDocument }) {
+  const events = [
+    { label: "Uploaded", by: document.uploaded_by.name, at: document.uploaded_at },
+    { label: "Reviewed", by: document.reviewed_by?.name, at: document.reviewed_at },
+    { label: document.status === "failed" ? "Attempt ended" : "Indexed", by: null, at: document.processing.finished_at },
+  ];
+  return (
+    <dl className="@container divide-y rounded-lg border bg-muted/20">
+      {events.map(({ label, by, at }) => (by || at) && (
+        <div key={label} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 px-3 py-2.5 @lg:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
+          <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+          <dd className="contents text-sm">
+            {by && <span className="min-w-0 font-medium wrap-anywhere">{by}</span>}
+            {at && <time dateTime={at} className="col-span-full text-xs text-muted-foreground tabular-nums @lg:col-span-1 @lg:col-start-3 @lg:row-start-1 @lg:text-right">{formatDate(at)}</time>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -162,46 +200,47 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
 
   return (
     <>
-      <DialogHeader className="flex-row items-start gap-3 pr-8">
-        <FileIcon format={document.source_format} className="size-10" />
-        <div className="grid min-w-0 gap-1">
-          <DialogTitle className="wrap-anywhere">
+      <DialogHeader className="gap-0 overflow-hidden rounded-xl border bg-card">
+        <div className="flex items-start gap-3 p-4 pr-10">
+          <FileIcon format={document.source_format} className="size-10" />
+          <DialogTitle className="min-w-0 wrap-anywhere">
             <Link href={`/document/${document.id}`} className="hover:underline">{document.filename}</Link>
           </DialogTitle>
-          <DialogDescription render={<div />} className="pt-0.5">
-            <DocumentFacts document={document} />
-          </DialogDescription>
         </div>
+        <DialogDescription render={<div />}>
+          <DocumentFacts document={document} stateControl={admin && ["indexed", "inactive"].includes(document.status)
+            ? <ActiveSwitch document={document} /> : undefined} />
+        </DialogDescription>
       </DialogHeader>
 
-      {document.summary && <p className="text-sm leading-relaxed text-foreground/85">{document.summary}</p>}
+      {document.summary && (
+        <section aria-label="Summary" className="grid gap-2 rounded-xl border bg-card p-4">
+          <h3 className="text-sm font-semibold">Summary</h3>
+          <p className="text-sm leading-relaxed text-foreground/85">{document.summary}</p>
+        </section>
+      )}
 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          <Link href={`/document/${document.id}`} className={buttonVariants({ variant: "soft" })}>
-            <Maximize2 /> Open full page
-          </Link>
+          {document.status === "indexed" && <Link href={`/chat?document=${document.id}`} className={buttonVariants()}>
+            <MessageSquare /> Ask about this document
+          </Link>}
           {WITH_PDF.includes(document.status) && (
             <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}>
               <Eye /> View PDF
             </Button>
           )}
           {document.status === "indexed" && (
-            <>
-              <Link href={`/chat?document=${document.id}`} className={buttonVariants({ variant: "outline" })}>
-                <MessageSquare /> Ask about this document
-              </Link>
-              <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>
-                <Network /> Explore in graph
-              </Link>
-            </>
+            <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>
+              <Network /> Explore in graph
+            </Link>
           )}
+          <Link href={`/document/${document.id}`} className={buttonVariants({ variant: "ghost" })}>
+            <Maximize2 /> Open full page
+          </Link>
         </div>
         {admin && document.status === "pending_review" && <ReviewActions
           key={`${document.id}:${document.would_replace.map((version) => version.id).join(",")}`} document={document} />}
-        {admin && (document.status === "indexed" || document.status === "inactive") && (
-          <div className="rounded-lg border px-3 py-1.5"><ActiveSwitch document={document} withLabel /></div>
-        )}
         {admin && document.status === "failed" && (
           <Button variant="outline" disabled={run.isPending}
             onClick={() => run.mutate(() => post(`/documents/${document.id}/retry`))}>
@@ -220,7 +259,8 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
                   <span className="font-medium text-foreground wrap-anywhere">{old.filename}</span>
                   <Tag>{STATUS_LABELS[old.status]}</Tag>
                 </span>
-                <span>Indexed {formatDate(old.indexed_at)} by {old.uploaded_by.name}</span>
+                <span>Uploaded by {old.uploaded_by.name}</span>
+                <span className="text-xs">Indexed {formatDate(old.indexed_at)}</span>
               </span>
             ))}
           </AlertDescription>
@@ -239,29 +279,26 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
         </Alert>
       )}
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-muted/50 p-3 sm:grid-cols-3">
-        <Field label="Uploaded">{document.uploaded_by.name}<br />{formatDate(document.uploaded_at)}</Field>
-        {document.reviewed_by && (
-          <Field label="Reviewed">{document.reviewed_by.name}<br />{formatDate(document.reviewed_at)}</Field>
-        )}
-        {processing.finished_at && <Field label="Indexed">{formatDate(processing.finished_at)}</Field>}
-        {admin && document.knowledge && <KnowledgeField knowledge={document.knowledge} />}
-        {usage && usage.cost_usd > 0 && (
-          <Field label="LLM usage in total">
-            {formatUsd(usage.cost_usd)}
-            <span className="block text-xs text-muted-foreground">
-              {formatTokens(usage.input_tokens)} in · {formatTokens(usage.output_tokens)} out
-            </span>
-          </Field>
-        )}
-      </dl>
+      <section aria-label="Document activity" className="grid gap-2">
+        <h3 className="text-sm font-semibold">Document activity</h3>
+        <DocumentActivity document={document} />
+      </section>
+
+      {((usage && usage.cost_usd > 0) || (admin && document.knowledge)) && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {usage && usage.cost_usd > 0 && <UsageField usage={usage} />}
+          {admin && document.knowledge && <KnowledgeField knowledge={document.knowledge} />}
+        </div>
+      )}
 
       <div className="grid gap-3 rounded-lg border p-3">
         <IndexingStages document={document} />
-        <div className="grid gap-2">
-          <h3 className="text-sm font-medium">History</h3>
-          <StatusTimeline document={document} />
-        </div>
+        <details className="group">
+          <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-medium">
+            <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" /> History
+          </summary>
+          <div className="pt-3"><StatusTimeline document={document} /></div>
+        </details>
       </div>
 
 
@@ -284,16 +321,23 @@ export function DocumentDialog({ documentId, onClose }: { documentId: string | n
 
   return (
     <Dialog open={documentId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] gap-4 overflow-y-auto sm:max-w-2xl">
-        {query.data ? (
-          <DocumentBody document={query.data} onClose={onClose} />
-        ) : (
-          <div className="grid gap-3">
-            <DialogTitle className="sr-only">Loading document</DialogTitle>
-            <Skeleton className="h-10 w-2/3" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-        )}
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl [&>[data-slot=dialog-close]]:right-5">
+        <div data-slot="document-dialog-body" className="grid min-h-0 gap-4 overflow-y-auto p-4">
+          {query.data ? (
+            <DocumentBody document={query.data} onClose={onClose} />
+          ) : query.error ? (
+            <div className="grid gap-3">
+              <DialogTitle>Document unavailable</DialogTitle>
+              <QueryError error={query.error} retry={() => void query.refetch()} />
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              <DialogTitle className="sr-only">Loading document</DialogTitle>
+              <Skeleton className="h-10 w-2/3" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

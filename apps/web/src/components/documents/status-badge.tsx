@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import { Tag } from "@/components/tag";
-import { SPACE_NAMES, STATUS_LABELS, formatBytes, formatPageCount } from "@/lib/format";
+import { SPACE_NAMES, STAGE_LABELS, STATUS_LABELS, formatBytes, formatPageCount } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -59,17 +59,6 @@ const STATUS_STYLES: Record<DocumentStatus, { icon: LucideIcon; tone: string }> 
   },
 };
 
-const STAGE_LABELS: Record<string, string> = {
-  ocr: "Reading pages",
-  summarize: "Describing",
-  chunk: "Chunking",
-  embed: "Embedding",
-  extract: "Extracting entities",
-  merge: "Merging entities",
-  write: "Writing graph",
-  finalize: "Finishing",
-};
-
 export function StatusBadge({ status, className }: { status: DocumentStatus; className?: string }) {
   const { icon: Icon, tone } = STATUS_STYLES[status];
   return (
@@ -86,17 +75,28 @@ export function StatusBadge({ status, className }: { status: DocumentStatus; cla
   );
 }
 
-/** A document's status, space and file in one row, the status first as what matters most. */
-export function DocumentFacts({ document }: { document: KnowledgeDocument }) {
+/** State, scope and file properties share one compact metadata band. */
+export function DocumentFacts({ document, stateControl }: { document: KnowledgeDocument; stateControl?: React.ReactNode }) {
   const stage = stageText(document);
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
-      <StatusBadge status={document.status} />
-      {stage && <span className="text-xs">{stage}</span>}
-      <Tag>{SPACE_NAMES[document.space_id]}</Tag>
-      <span className="tabular-nums">
-        {document.source_format.toUpperCase()} · {formatPageCount(document.page_count)} · {formatBytes(document.size_bytes)}
-      </span>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t bg-muted/30 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {stateControl ?? <StatusBadge status={document.status} />}
+        {stage && <span className="text-xs text-muted-foreground">{stage}</span>}
+        <Tag>{SPACE_NAMES[document.space_id]}</Tag>
+      </div>
+      <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:ml-auto">
+        {[
+          ["Format", document.source_format.toUpperCase()],
+          ["Length", formatPageCount(document.page_count)],
+          ["Size", formatBytes(document.size_bytes)],
+        ].map(([label, value]) => (
+          <div key={label} className="flex items-baseline gap-1.5">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-medium whitespace-nowrap tabular-nums text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

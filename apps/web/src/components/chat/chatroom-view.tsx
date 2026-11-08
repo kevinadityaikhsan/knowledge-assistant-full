@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AnswerMarkdown, CitationList } from "@/components/chat/answer";
-import { CHIP_ROW, Composer } from "@/components/chat/composer";
+import { Composer } from "@/components/chat/composer";
 import { DocumentScope } from "@/components/chat/document-scope";
 import { useEntityMatcher } from "@/components/chat/entity-links";
 import { AssistantAvatar, AssistantMessage, UserBubble } from "@/components/chat/message-item";
@@ -16,7 +16,6 @@ import { SPACE_NAMES } from "@/lib/format";
 import type { ChatEvent } from "@/lib/sse";
 import { streamAnswer } from "@/lib/sse";
 import type { Chatroom, Citation, Message, ReasoningEffort, SpaceId } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 /** Questions typed on the chat start page, sent once their new chat opens. */
 export const firstQuestions = new Map<string, string>();
@@ -63,7 +62,7 @@ function applyEvent(answer: PendingAnswer, event: ChatEvent): PendingAnswer {
 }
 
 /** The spaces the chat searches, or the documents it is limited to, which can be changed or lifted. */
-function ChatSpaces({ chatroom, align, className }: { chatroom: Chatroom; align: "start" | "end"; className?: string }) {
+function ChatSpaces({ chatroom }: { chatroom: Chatroom }) {
   const queryClient = useQueryClient();
   const update = useMutation({
     mutationFn: (changes: { space_ids?: SpaceId[]; document_ids?: string[] }) => patch<Chatroom>(`/chatrooms/${chatroom.id}`, changes),
@@ -72,12 +71,12 @@ function ChatSpaces({ chatroom, align, className }: { chatroom: Chatroom; align:
   });
   const row = useRef<HTMLDivElement>(null);
   return (
-    <div ref={row} className={cn("flex min-w-0 flex-wrap items-center gap-2", className)}>
+    <div ref={row} className="flex min-w-0 flex-wrap items-center gap-2">
       <span className="hidden text-xs text-muted-foreground md:inline">Search in</span>
       {chatroom.documents.length === 0 && (
         <SpaceChips value={chatroom.space_ids} onChange={(spaceIds) => update.mutate({ space_ids: spaceIds })} disabled={update.isPending} />
       )}
-      <DocumentScope value={chatroom.documents} align={align} anchor={row} disabled={update.isPending}
+      <DocumentScope value={chatroom.documents} anchor={row} disabled={update.isPending}
         onChange={(documents) => update.mutate({ document_ids: documents.map((doc) => doc.id) })} />
     </div>
   );
@@ -187,10 +186,9 @@ export function ChatroomView({ chatroom }: { chatroom: Chatroom }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* On phones the chat page's bar shows the title, and the space toggles sit in the composer. */}
-      <div className="hidden flex-wrap items-center justify-between gap-3 border-b px-6 py-2.5 md:flex">
+      {/* On phones the chat page's bar shows the title. */}
+      <div className="hidden min-w-0 border-b px-6 py-2.5 md:block">
         <h1 className="min-w-0 truncate font-medium">{chatroom.title}</h1>
-        <ChatSpaces chatroom={chatroom} align="end" />
       </div>
 
       <div ref={scroller} className="relative flex-1 overflow-y-auto"
@@ -239,10 +237,10 @@ export function ChatroomView({ chatroom }: { chatroom: Chatroom }) {
           disabled={pending !== null}
           placeholder="Ask a follow-up question…"
           footer={
-            <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ChatSpaces chatroom={chatroom} />
               <span className="hidden text-xs text-muted-foreground md:pointer-fine:inline">Enter to send · Shift+Enter for a new line</span>
-              <ChatSpaces chatroom={chatroom} align="start" className={cn("md:hidden", CHIP_ROW)} />
-            </>
+            </div>
           }
         />
       </div>

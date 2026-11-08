@@ -24,9 +24,8 @@ const RULE_SECTIONS = [
   { predicate: "requires", title: "Requirements" },
 ];
 
-// Column headers stay in view while rows scroll under them. A border on a pinned cell would
-// scroll away, so an inset shadow draws the rule below it.
-const HEADER = "sticky z-10 bg-card py-2 pr-4 font-medium shadow-[inset_0_-1px_0_var(--color-border)]";
+// An inset shadow keeps the pinned header's bottom rule visible during scrolling.
+const HEADER = "sticky z-10 bg-muted px-3 py-3 text-sm font-semibold text-foreground shadow-[inset_0_-1px_0_var(--color-border)]";
 
 function matches(fact: Fact, filter: string): boolean {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
@@ -67,7 +66,7 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
     <table className="w-full text-sm max-lg:block max-lg:pt-4 lg:table-fixed">
       <caption className="sr-only">Who approves and is responsible for what</caption>
       <thead className="max-lg:hidden">
-        <tr className="text-left text-xs text-muted-foreground">
+        <tr className="text-left">
           <th scope="col" className={cn(HEADER, "top-0 w-52")}>Role</th>
           {ROLE_RELATIONS.map(({ title }) => <th key={title} scope="col" className={cn(HEADER, "top-0")}>{title}</th>)}
         </tr>
@@ -75,13 +74,13 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
       <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
         {rows.map(({ role, facts: items }) => (
           <tr key={role.id} className="border-b align-top max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3 max-lg:rounded-lg max-lg:border max-lg:p-3">
-            <th scope="row" className="py-3 pr-4 text-left font-medium max-lg:p-0">
+            <th scope="row" className="px-3 py-3 text-left font-medium max-lg:p-0">
               <EntityChip entity={role} onOpen={onOpen} className="text-sm" />
             </th>
             {ROLE_RELATIONS.map(({ predicate, title }) => {
               const own = items.filter((fact) => fact.predicate === predicate);
               return (
-                <td key={predicate} className="py-3 pr-4 max-lg:p-0">
+                <td key={predicate} className="px-3 py-3 max-lg:p-0">
                   {own.length > 0 && <span className="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{title}</span>}
                   <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">{own.map((fact) => <RoleItem key={fact.id} fact={fact} onOpen={onOpen} />)}</ul>
                   {own.length === 0 && <span className="text-muted-foreground max-lg:hidden">–</span>}
@@ -107,38 +106,42 @@ function RulesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
     <div className="grid gap-4">
       {sections.map((section) => (
         <section key={section.predicate} aria-label={section.title}>
-          {/* The section's name stays pinned above its column headers while its rows scroll. */}
-          <h3 className="sticky top-0 z-20 flex h-10 items-center gap-1.5 bg-card text-sm font-semibold">
+          <h3 className="sticky top-0 z-20 flex h-10 items-center gap-1.5 bg-card text-sm font-semibold lg:sr-only">
             {section.title} <span className="font-normal text-muted-foreground tabular-nums">{section.facts.length}</span>
           </h3>
           <table className="w-full text-sm max-lg:block lg:table-fixed">
             <caption className="sr-only">{section.title}</caption>
             <thead className="max-lg:hidden">
-              <tr className="text-left text-xs text-muted-foreground">
-                <th scope="col" className={cn(HEADER, "top-10 w-56")}>About</th>
-                <th scope="col" className={cn(HEADER, "top-10")}>Rule</th>
-                <th scope="col" className={cn(HEADER, "top-10 w-48")}>Value</th>
-                <th scope="col" className={cn(HEADER, "top-10 w-64 pr-0")}>Source</th>
+              <tr className="text-left">
+                <th scope="col" className={cn(HEADER, "top-0 w-56")}>About</th>
+                <th scope="col" className={cn(HEADER, "top-0")}>
+                  <span className="flex items-center gap-2">
+                    <span className="sr-only">Rule: </span>{section.title}
+                    <span className="rounded-full bg-background px-2 py-0.5 text-xs font-normal text-muted-foreground tabular-nums">{section.facts.length}</span>
+                  </span>
+                </th>
+                <th scope="col" className={cn(HEADER, "top-0 w-48")}>Value</th>
+                <th scope="col" className={cn(HEADER, "top-0 w-64")}>Source</th>
               </tr>
             </thead>
             <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
               {section.facts.map((fact) => (
                 <tr key={fact.id} className="border-b align-top max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-2 max-lg:rounded-lg max-lg:border max-lg:p-3">
-                  <td className="py-2.5 pr-4 max-lg:p-0">
+                  <td className="px-3 py-2.5 max-lg:p-0">
                     <span className="flex flex-wrap gap-1">
                       <EntityChip entity={fact.subject} onOpen={onOpen} />
                       {fact.object && <EntityChip entity={fact.object} onOpen={onOpen} />}
                     </span>
                   </td>
-                  <td className="py-2.5 pr-4 leading-relaxed max-lg:p-0">
+                  <td className="px-3 py-2.5 leading-relaxed max-lg:p-0">
                     {fact.statement}
                     {fact.condition && <span className="block text-xs text-muted-foreground">{fact.condition}</span>}
                   </td>
-                  <td className="py-2.5 pr-4 font-medium max-lg:p-0">
+                  <td className="px-3 py-2.5 font-medium max-lg:p-0">
                     {fact.value && <span className="block text-xs font-medium text-muted-foreground lg:hidden">Value</span>}
                     {fact.value ?? <span className="text-muted-foreground max-lg:hidden">–</span>}
                   </td>
-                  <td className="py-2.5 max-lg:p-0">
+                  <td className="px-3 py-2.5 max-lg:p-0">
                     <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
                   </td>
                 </tr>
@@ -182,9 +185,9 @@ export function RuleFilter({ spaceId, documentId, kind, value, onChange, classNa
   const count = (query.data ?? []).filter((fact) => matches(fact, value)).length;
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
-      <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+      <div className="relative min-w-0 flex-1">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input aria-label={kind === "roles" ? "Filter roles" : "Filter rules"} placeholder="Filter…" value={value}
+        <Input aria-label={kind === "roles" ? "Filter roles" : "Filter rules"} placeholder={kind === "roles" ? "Filter roles…" : "Filter rules…"} value={value}
           onChange={(event) => onChange(event.target.value)} className="pl-8" />
       </div>
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

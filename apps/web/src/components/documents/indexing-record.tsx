@@ -1,25 +1,10 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
 
-import { STATUS_LABELS, formatDate, formatDuration, formatUsd } from "@/lib/format";
+import { STAGE_LABELS, STATUS_LABELS, formatDate, formatDuration, formatUsd } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const STAGE_LABELS: Record<string, string> = {
-  ocr: "Reading the pages",
-  summarize: "Describing it",
-  chunk: "Splitting into passages",
-  embed: "Embedding passages",
-  extract: "Extracting facts",
-  merge: "Linking entities",
-  write: "Saving to the graph",
-  suggest: "Writing its questions",
-  compare: "Comparing versions",
-  conflicts: "Checking for conflicts",
-  finalize: "Finishing",
-};
 
 const DOTS: Partial<Record<DocumentStatus, string>> = {
   pending_review: "bg-amber-500",
@@ -29,89 +14,82 @@ const DOTS: Partial<Record<DocumentStatus, string>> = {
   failed: "bg-red-500",
   rejected: "bg-orange-500",
 };
-const HISTORY_SHOWN = 4;
 
-const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
-const shortTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
-const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
-
-/** Show the latest attempt, with duration bars normalized to its longest stage. */
+/** Show the latest attempt, with duration bars normalized to its longest displayed stage. */
 export function IndexingStages({ document }: { document: KnowledgeDocument }) {
   const { stages } = document.processing;
   if (!stages.length) return null;
   const attempt = Math.max(...stages.map((stage) => stage.attempt));
   const latest = stages.filter((stage) => stage.attempt === attempt);
-  const longest = Math.max(...latest.map((stage) => stage.duration_ms), 1);
+  const visible = latest.filter((stage) => !["chunk", "finalize"].includes(stage.name) || stage.error);
+  const longest = Math.max(...visible.map((stage) => stage.duration_ms), 1);
   const total = document.processing.duration_ms ?? latest.reduce((sum, stage) => sum + stage.duration_ms, 0);
   const cost = latest.reduce((sum, stage) => sum + (stage.cost_usd ?? 0), 0);
-  // The totals and the stages share their columns: the bars, then the costs.
-  const columns = cost > 0 ? "grid grid-cols-[minmax(0,1fr)_3.75rem] items-center gap-x-3" : "grid grid-cols-[minmax(0,1fr)] items-center";
+  const columns = cn("grid items-baseline gap-x-2", cost > 0
+    ? "grid-cols-[minmax(0,1fr)_4.5rem_4.5rem]" : "grid-cols-[minmax(0,1fr)_4.5rem]");
+  const stageColumns = cn("grid items-baseline gap-x-3", cost > 0
+    ? "grid-cols-[minmax(0,1fr)_5.5rem] @md:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem]"
+    : "grid-cols-[minmax(0,1fr)_4.5rem]");
   return (
-    <details className="group">
+    <details className="group @container">
       <summary className={cn(columns, "cursor-pointer text-sm select-none")}>
-        <span className="flex min-w-0 items-center gap-1.5 pr-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
           <span className="font-medium">Indexing</span>
           {attempt > 1 && <span className="text-muted-foreground">· attempt {attempt}</span>}
-          <span className="ml-auto font-medium whitespace-nowrap tabular-nums">{formatDuration(total)}</span>
         </span>
-        {cost > 0 && <span className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{formatUsd(cost)}</span>}
+        <span className="text-right font-medium whitespace-nowrap tabular-nums">{formatDuration(total, 0)}</span>
+        {cost > 0 && <span className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{formatUsd(cost, 4)}</span>}
       </summary>
-      <ol className="mt-2 grid gap-1">
-        {latest.map((stage) => (
-          <li key={stage.name} className={cn(columns, "text-xs")} title={stage.error ?? undefined}>
-            <span className="relative flex h-6 min-w-0 items-center gap-3 overflow-hidden rounded-md bg-muted/70 px-2">
-              <span aria-hidden className={cn("absolute inset-y-0 left-0", stage.error ? "bg-destructive/20" : "bg-primary/15 dark:bg-primary/30")}
-                style={{ width: `${Math.max(2, (stage.duration_ms / longest) * 100)}%` }} />
-              <span className="relative min-w-0 flex-1 truncate">
-                {STAGE_LABELS[stage.name] ?? stage.name}
-                {stage.error && <span className="font-medium text-destructive"> · failed</span>}
-              </span>
-              <span className="relative font-medium whitespace-nowrap tabular-nums">{formatDuration(stage.duration_ms)}</span>
-            </span>
-            {cost > 0 && (
-              <span className="text-right whitespace-nowrap text-muted-foreground tabular-nums">
-                {stage.cost_usd ? formatUsd(stage.cost_usd) : null}
-              </span>
-            )}
-          </li>
-        ))}
-      </ol>
+      <div className="mt-3 overflow-hidden rounded-lg border">
+        <ol aria-label="Indexing stages" className="divide-y">
+          {visible.map((stage) => (
+            <li key={stage.name} className={cn(stageColumns, "px-3 py-2.5 text-xs")} title={stage.error ?? undefined}>
+              <div className={cn("min-w-0", cost > 0 && "row-span-2 @md:row-span-1")}>
+                <span className="block leading-relaxed wrap-anywhere">
+                  {STAGE_LABELS[stage.name] ?? stage.name}
+                  {stage.error && <span className="font-medium text-destructive"> · failed</span>}
+                </span>
+                <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
+                  <span className={cn("block h-full rounded-full", stage.error ? "bg-destructive/60" : "bg-primary/50")}
+                    style={{ width: `${Math.max(2, (stage.duration_ms / longest) * 100)}%` }} />
+                </span>
+              </div>
+              <span aria-label={`Duration: ${formatDuration(stage.duration_ms, 0)}`} className="text-right font-medium whitespace-nowrap tabular-nums">{formatDuration(stage.duration_ms, 0)}</span>
+              {cost > 0 && <span className="col-start-2 text-right whitespace-nowrap text-muted-foreground tabular-nums @md:col-start-3 @md:row-start-1"
+                title={stage.cost_usd ? undefined : "No model cost recorded"}>
+                {stage.cost_usd ? formatUsd(stage.cost_usd, 4) : "–"}
+              </span>}
+            </li>
+          ))}
+        </ol>
+      </div>
     </details>
   );
 }
 
-/** The status history, newest first, one line each; the date is repeated only when the day changes. */
+/** Each change groups its status, actor, timestamp and note; the newest change comes first. */
 export function StatusTimeline({ document }: { document: KnowledgeDocument }) {
-  const [all, setAll] = useState(false);
   const entries = [...document.status_history].reverse();
-  const shown = all ? entries : entries.slice(0, HISTORY_SHOWN);
   return (
-    <div className="grid gap-1.5">
-      <ol className="grid gap-1.5">
-        {shown.map((entry, index) => {
-          const at = new Date(entry.at);
-          const sameDay = index > 0 && dayOf.format(new Date(shown[index - 1].at)) === dayOf.format(at);
-          return (
-            <li key={index} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 text-xs">
-              <span aria-hidden className={cn("size-2 rounded-full", DOTS[entry.status] ?? "bg-slate-400")} />
-              <span className="min-w-0 truncate">
-                <span className="font-medium">{STATUS_LABELS[entry.status]}</span>
-                <span className="text-muted-foreground"> · {entry.by.user_id ? entry.by.name : "system"}</span>
+    <div className="@container">
+      <ol className="divide-y">
+        {entries.map((entry, index) => (
+          <li key={index} className="grid items-baseline gap-x-3 gap-y-1 py-2.5 @md:grid-cols-[7rem_minmax(0,1fr)_auto]">
+            <div className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 @md:contents">
+              <span className="flex items-center gap-2 text-xs font-medium">
+                <span aria-hidden className={cn("size-2 shrink-0 rounded-full", DOTS[entry.status] ?? "bg-slate-400")} />
+                {STATUS_LABELS[entry.status]}
               </span>
-              <time dateTime={entry.at} title={formatDate(entry.at)} className="text-muted-foreground tabular-nums">
-                {sameDay ? shortTime.format(at) : shortDate.format(at)}
-              </time>
-              {entry.note && <p className="col-span-2 col-start-2 line-clamp-2 text-muted-foreground" title={entry.note}>{entry.note}</p>}
-            </li>
-          );
-        })}
+              <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
+                <span className="sr-only">Changed by </span>{entry.by.user_id ? entry.by.name : "System"}
+              </span>
+            </div>
+            <time dateTime={entry.at} className="pl-4 text-xs text-muted-foreground tabular-nums @md:pl-0 @md:text-right">{formatDate(entry.at)}</time>
+            {entry.note && <p className="col-span-full pl-4 text-xs leading-relaxed text-muted-foreground wrap-anywhere">{entry.note}</p>}
+          </li>
+        ))}
       </ol>
-      {entries.length > HISTORY_SHOWN && (
-        <button type="button" onClick={() => setAll(!all)} className="w-fit text-xs font-medium text-primary hover:underline">
-          {all ? "Show less" : `Show all ${entries.length}`}
-        </button>
-      )}
     </div>
   );
 }

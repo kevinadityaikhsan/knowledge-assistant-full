@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+import { formatDuration, formatUsd } from "../src/lib/format";
+
+test("durations round cleanly across second and minute boundaries", () => {
+  for (const [value, formatted] of [
+    [0, "0 ms"], [12.8, "13 ms"], [999.9, "1.0 s"], [1500, "1.5 s"],
+    [59949, "59.9 s"], [59950, "1 min 00 s"], [119999, "2 min 00 s"],
+    [122000, "2 min 02 s"], [null, "–"],
+  ] as const) expect(formatDuration(value)).toBe(formatted);
+});
+
+test("cost precision distinguishes tiny positive costs from zero", () => {
+  expect(formatUsd(undefined)).toBe("–");
+  expect(formatUsd(0)).toBe("$0.00");
+  expect(formatUsd(0.000001)).toBe("<$0.0001");
+  expect(formatUsd(0.0001)).toBe("$0.0001");
+  expect(formatUsd(0.04)).toBe("$0.04");
+  expect(formatUsd(0.04, 4)).toBe("$0.0400");
+});
+
+test("indexing durations use whole seconds without changing the chat precision", () => {
+  expect(formatDuration(12200, 0)).toBe("12 s");
+  expect(formatDuration(12600, 0)).toBe("13 s");
+  expect(formatDuration(59500, 0)).toBe("1 min 00 s");
+  expect(formatDuration(81000, 0)).toBe("1 min 21 s");
+  expect(formatDuration(230.9, 0)).toBe("0 s");
+  expect(formatDuration(499.9, 0)).toBe("0 s");
+  expect(formatDuration(500, 0)).toBe("1 s");
+  expect(formatDuration(900, 0)).toBe("1 s");
+  expect(formatDuration(0, 0)).toBe("0 s");
+  expect(formatDuration(12200)).toBe("12.2 s");
+});

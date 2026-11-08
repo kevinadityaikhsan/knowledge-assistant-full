@@ -157,14 +157,14 @@ function UserIdentity({ user }: { user: AdminUser }) {
       <Avatar name={user.name} className={user.is_active ? undefined : "bg-muted text-muted-foreground"} />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-medium">{user.name}</span>
+          <span className="min-w-0 font-medium whitespace-normal wrap-anywhere">{user.name}</span>
           {user.must_change_password && (
             <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-600/20 ring-inset dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/25">
               Temporary password
             </span>
           )}
         </div>
-        <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+        <span title={user.email} className="block truncate text-xs text-muted-foreground">{user.email}</span>
       </div>
     </div>
   );
@@ -184,8 +184,8 @@ function UserRow(props: UserProps) {
   return (
     <TableRow className={user.is_active ? undefined : "text-muted-foreground"}>
       <TableCell><UserIdentity user={user} /></TableCell>
-      <TableCell className="w-36"><SpaceSelect value={user.department} onChange={(department) => update.mutate({ department })} /></TableCell>
-      <TableCell className="w-28">
+      <TableCell><SpaceSelect value={user.department} onChange={(department) => update.mutate({ department })} /></TableCell>
+      <TableCell>
         {isSelf ? ROLES[user.role] : <RoleSelect value={user.role} onChange={(role) => update.mutate({ role })} />}
       </TableCell>
       <TableCell><SignInSwitch user={user} isSelf={isSelf} {...actions} /></TableCell>
@@ -208,7 +208,7 @@ function UserCard(props: UserProps) {
   const actions = useUserActions(props);
   const { update, reset } = actions;
   return (
-    <li className={cn("grid gap-3 rounded-xl border bg-card p-4 shadow-xs", !user.is_active && "text-muted-foreground")}>
+    <li className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-xs", !user.is_active && "text-muted-foreground")}>
       <div className="flex items-start justify-between gap-3">
         <UserIdentity user={user} />
         <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -245,8 +245,8 @@ export function UsersPage() {
   });
 
   return (
-    <main className="relative flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
+    <main className="relative min-w-0 flex-1">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 p-4 sm:p-6">
         <AdminTabs current="/admin/users" />
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -268,21 +268,25 @@ export function UsersPage() {
             onChange={(e) => setSearch(e.target.value)} className="bg-card pl-8" />
         </form>
         {users.error && <QueryError error={users.error} retry={() => void users.refetch()} />}
-        <ul className="grid gap-3 md:hidden">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:hidden">
           {users.data?.items.map((user) => (
             <UserCard key={user.id} user={user} isSelf={user.id === me.data?.user.id} onPassword={setPassword} />
           ))}
         </ul>
-        <div className="hidden overflow-hidden rounded-xl border bg-card shadow-xs md:block [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4">
-        <Table>
-          <TableHeader className="bg-muted/50">
+        <div className="hidden rounded-xl border bg-card shadow-xs lg:block [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4">
+        <Table className="table-fixed">
+          <colgroup>
+            <col className="w-[32%]" /><col className="w-[14%]" /><col className="w-[11%]" />
+            <col className="w-[12%]" /><col className="w-[14%]" /><col className="w-[17%]" />
+          </colgroup>
+          <TableHeader className="sticky top-12 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)] [&_th]:font-semibold">
             <TableRow>
               <TableHead>User</TableHead>
               <TableHead>Department</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Can sign in</TableHead>
               <TableHead>Cost today</TableHead>
-              <TableHead />
+              <TableHead><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

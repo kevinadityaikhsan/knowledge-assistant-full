@@ -125,10 +125,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const phoneNav: NavItem[] = admin ? [...NAV, ADMIN] : NAV;
   const reviews = pending.data?.total ?? 0;
   const current = (item: NavItem) => pathname.startsWith(item.match ?? item.href);
+  const pageScroll = pathname === "/admin/users";
 
   return (
-    <div className="flex h-dvh flex-col">
-      <header className="hidden h-14 shrink-0 items-center gap-2 border-b bg-card px-4 sm:flex">
+    <div className={cn("flex flex-col", pageScroll ? "min-h-dvh" : "h-dvh")}>
+      <header className={cn("hidden h-12 shrink-0 items-center gap-2 border-b bg-card px-4 sm:flex", pageScroll && "sticky top-0 z-20")}>
         <Link href="/chat" className="mr-3 flex items-center gap-2 rounded-md font-semibold tracking-tight">
           <Logo /> <span className="hidden lg:inline">Knowledge Assistant</span>
         </Link>
@@ -139,7 +140,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             return (
               <Link key={href} href={href} aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11",
                   active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
                 )}>
                 <Icon className="size-4" />
@@ -153,11 +154,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
         <UserMenu user={me.data.user} />
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className={cn("flex flex-1", !pageScroll && "min-h-0")}>
         <DocumentViewerProvider>{children}</DocumentViewerProvider>
       </div>
       {/* Phones navigate with a tab bar at the thumb; the account tab holds the menu's actions. */}
-      <nav aria-label="Main" className="grid shrink-0 auto-cols-fr grid-flow-col border-t bg-card sm:hidden">
+      <nav aria-label="Main" className={cn("grid shrink-0 auto-cols-fr grid-flow-col border-t bg-card sm:hidden", pageScroll && "sticky bottom-0 z-20")}>
         {[...phoneNav, ACCOUNT].map((item) => {
           const { href, short, icon: Icon } = item;
           const active = current(item);

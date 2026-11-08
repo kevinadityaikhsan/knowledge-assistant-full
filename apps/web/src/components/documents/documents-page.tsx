@@ -78,8 +78,8 @@ function DocumentSection(props: SectionProps) {
           {[0, 1, 2].map((key) => <Skeleton key={key} className="h-9 w-full" />)}
         </div>
       ) : !query.data ? null : total === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground">
-          {emptyIcon && <Inbox aria-hidden className="size-6 text-muted-foreground/60" />}
+        <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+          {emptyIcon && <Inbox aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />}
           {empty ?? definition.empty}
         </div>
       ) : (
@@ -183,13 +183,13 @@ export function DocumentsPage() {
                 : "The documents answers come from, and the ones you proposed."}
             </p>
           </div>
-          <DropZone compact onFiles={openUpload} className="w-full sm:w-72" />
+          <DropZone compact onFiles={openUpload} className="w-full sm:w-64" />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SegmentedControl label="Space" options={SPACE_OPTIONS} value={space ?? "all"}
             onChange={(value) => setSpace(value === "all" ? null : value)} />
-          <form role="search" className="relative w-full sm:w-72"
+          <form role="search" className="relative w-full sm:w-64"
             onSubmit={(event) => {
               event.preventDefault();
               const params = new URLSearchParams();
@@ -205,7 +205,7 @@ export function DocumentsPage() {
 
         <ProcessingStrip space={space} onOpen={setOpenId} />
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="grid min-w-0 gap-5">
             {admin ? (
               <DocumentSection view="review" space={space} onOpen={setOpenId} emptyIcon />

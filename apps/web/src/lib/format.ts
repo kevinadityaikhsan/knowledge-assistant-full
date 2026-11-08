@@ -20,6 +20,20 @@ export const STATUS_LABELS: Record<DocumentStatus, string> = {
   deleted: "Deleted",
 };
 
+export const STAGE_LABELS: Record<string, string> = {
+  ocr: "Reading the pages",
+  summarize: "Describing it",
+  chunk: "Splitting into passages",
+  embed: "Embedding passages",
+  extract: "Extracting facts",
+  merge: "Linking entities",
+  write: "Saving to the graph",
+  suggest: "Writing its questions",
+  compare: "Comparing versions",
+  conflicts: "Checking for conflicts",
+  finalize: "Finishing",
+};
+
 export const ACCEPTED_FILES = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", {
@@ -61,20 +75,27 @@ export function initials(name: string): string {
   return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
 }
 
-export function formatUsd(value: number | undefined): string {
+export function formatUsd(value: number | undefined, digits = 2): string {
   if (value === undefined) return "–";
-  return `$${value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2)}`;
+  if (value > 0 && value < 0.0001) return "<$0.0001";
+  return `$${value.toFixed(value < 0.01 && value > 0 ? 4 : digits)}`;
 }
 
 export function formatTokens(value: number | undefined): string {
   return value === undefined ? "–" : value.toLocaleString("en-US");
 }
 
-export function formatDuration(ms: number | null | undefined): string {
+export function formatDuration(ms: number | null | undefined, digits: 0 | 1 = 1): string {
   if (ms === null || ms === undefined) return "–";
-  if (ms < 1000) return `${ms} ms`;
-  const seconds = ms / 1000;
-  return seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+  const milliseconds = Math.round(ms);
+  if (milliseconds < 1000) {
+    if (digits === 0) return `${Math.round(ms / 1000)} s`;
+    return `${milliseconds} ms`;
+  }
+  const seconds = Number((milliseconds / 1000).toFixed(digits));
+  if (seconds < 60) return `${seconds.toFixed(digits)} s`;
+  const whole = Math.round(milliseconds / 1000);
+  return `${Math.floor(whole / 60)} min ${String(whole % 60).padStart(2, "0")} s`;
 }
 
 export function formatBytes(bytes: number): string {

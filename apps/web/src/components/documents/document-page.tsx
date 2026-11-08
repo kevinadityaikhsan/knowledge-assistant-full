@@ -1,12 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, CornerDownRight, Eye, FileX, MessageSquare, Network } from "lucide-react";
+import { ArrowLeft, ChevronRight, CornerDownRight, Eye, FileX, MessageSquare, Network } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { useDocumentViewer } from "@/components/document-viewer";
-import { Field, KnowledgeField } from "@/components/documents/document-dialog";
+import { DocumentActivity, KnowledgeField, UsageField } from "@/components/documents/document-dialog";
 import { ActiveSwitch } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
 import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
@@ -149,40 +149,42 @@ export function DocumentPage() {
 
   return (
     <main className="relative min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 p-4 sm:p-6">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Link href="/documents" className="hover:text-foreground">Documents</Link>
-          <ChevronRight aria-hidden className="size-3.5" />
-          <span aria-current="page" className="min-w-0 truncate text-foreground">{document.filename}</span>
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:p-6">
+        <nav aria-label="Document navigation" className="text-sm text-muted-foreground">
+          <Link href="/documents" className="inline-flex items-center gap-1.5 hover:text-foreground">
+            <ArrowLeft aria-hidden className="size-3.5" /> Documents
+          </Link>
         </nav>
 
-        <header className="flex flex-wrap items-start gap-4">
-          <FileIcon format={document.source_format} className="size-12" />
-          <div className="grid min-w-0 flex-1 gap-2">
-            <h1 className="text-xl font-semibold tracking-tight wrap-anywhere">{document.filename}</h1>
-            <DocumentFacts document={document} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {["indexed", "inactive", "pending_review", "queued", "processing", "failed"].includes(document.status) && (
-              <Button variant="soft" onClick={() => view({ documentId: document.id, filename: document.filename })}><Eye /> View PDF</Button>
-            )}
-            {active && (
-              <>
-                <Link href={`/chat?document=${document.id}`} className={buttonVariants({ variant: "outline" })}>
-                  <MessageSquare /> Ask about it
-                </Link>
+        <header className="overflow-hidden rounded-xl border bg-card">
+          <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+            <div className="flex min-w-0 items-center gap-3">
+              <FileIcon format={document.source_format} className="size-10" />
+              <h1 className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere">{document.filename}</h1>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {active && <Link href={`/chat?document=${document.id}`} className={buttonVariants()}>
+                <MessageSquare /> Ask about this document
+              </Link>}
+              {["indexed", "inactive", "pending_review", "queued", "processing", "failed"].includes(document.status) && (
+                <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}><Eye /> View PDF</Button>
+              )}
+              {active && (
                 <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>
                   <Network /> Explore in graph
                 </Link>
-              </>
-            )}
-            {admin && (document.status === "indexed" || document.status === "inactive") && (
-              <span className="rounded-lg border px-3 py-1.5"><ActiveSwitch document={document} withLabel /></span>
-            )}
+              )}
+            </div>
           </div>
+          <DocumentFacts document={document} stateControl={admin && ["indexed", "inactive"].includes(document.status)
+            ? <ActiveSwitch document={document} /> : undefined} />
         </header>
 
-        {document.summary && <p className="max-w-prose text-[15px] leading-relaxed text-foreground/85">{document.summary}</p>}
+        {document.summary && (
+          <Section title="Summary">
+            <p className="text-[15px] leading-relaxed text-foreground/85">{document.summary}</p>
+          </Section>
+        )}
         {document.status === "inactive" && (
           <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
             This document is switched off: answers and the graph leave it out until an admin switches it on.
@@ -245,22 +247,28 @@ export function DocumentPage() {
                   {document.previous_versions!.map((version) => (
                     <li key={version.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                       <Tag>{STATUS_LABELS[version.status]}</Tag>
-                      <span>Indexed {formatDate(version.indexed_at)} by {version.uploaded_by.name}</span>
+                      <span>Uploaded by {version.uploaded_by.name}</span>
+                      <span className="text-xs">Indexed {formatDate(version.indexed_at)}</span>
                     </li>
                   ))}
                 </ul>
               </Section>
             )}
             <Section title="Details">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <Field label="Uploaded">{document.uploaded_by.name}<br />{formatDate(document.uploaded_at)}</Field>
-                {document.reviewed_by && <Field label="Reviewed">{document.reviewed_by.name}<br />{formatDate(document.reviewed_at)}</Field>}
-                {document.processing.finished_at && <Field label="Indexed">{formatDate(document.processing.finished_at)}</Field>}
-                {admin && document.knowledge && <KnowledgeField knowledge={document.knowledge} />}
-              </dl>
+              <section aria-label="Document activity" className="grid gap-2">
+                <h3 className="text-sm font-semibold">Document activity</h3>
+                <DocumentActivity document={document} />
+              </section>
+              {document.usage && document.usage.cost_usd > 0 && <UsageField usage={document.usage} />}
+              {admin && document.knowledge && <KnowledgeField knowledge={document.knowledge} />}
               <IndexingStages document={document} />
             </Section>
-            <Section title="History"><StatusTimeline document={document} /></Section>
+            <details className="group rounded-xl border bg-card p-4">
+              <summary className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold">
+                <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" /> History
+              </summary>
+              <div className="pt-3"><StatusTimeline document={document} /></div>
+            </details>
           </aside>
         </div>
       </div>
