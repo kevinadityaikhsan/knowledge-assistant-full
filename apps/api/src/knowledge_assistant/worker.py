@@ -20,6 +20,7 @@ from knowledge_assistant.documents.service import (
     KNOWLEDGE_STATUSES,
     WORKER,
     change_status,
+    clean_orphaned_uploads,
     clean_up,
     retire,
     sync_search_state,
@@ -226,7 +227,14 @@ async def run() -> None:
     maintained = time.monotonic()
     await suggest_missing()
     logger.info("Worker started")
+    storage_checked = time.monotonic() - 3600
     while True:
+        if time.monotonic() - storage_checked > 3600:
+            try:
+                await clean_orphaned_uploads()
+            except Exception:
+                logger.exception("Stored upload reconciliation failed")
+            storage_checked = time.monotonic()
         if time.monotonic() - maintained > MAINTENANCE_SECONDS:
             await maintain()
             maintained = time.monotonic()

@@ -22,9 +22,15 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     )
 
     async def insert(document: dict) -> None:
-        if document["status"] == "queued" and stored:
-            raise collision
         stored.append(copy.deepcopy(document))
+
+    async def publish(query: dict, update: dict, **_: object) -> dict:
+        record = next(d for d in stored if d["_id"] == query["_id"])
+        if update["$set"]["status"] == "queued" and any(d["status"] == "queued" for d in stored):
+            raise collision
+        record.update(update["$set"])
+        record.pop("upload_started_at", None)
+        return copy.deepcopy(record)
 
     async def view(document: dict, _: dict) -> dict:
         return document
@@ -32,7 +38,9 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     monkeypatch.setattr(router, "indexed_versions", AsyncMock(return_value=[]))
     monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
     monkeypatch.setattr(router, "page_count", lambda _: 1)
-    monkeypatch.setattr(router, "documents", SimpleNamespace(insert_one=insert))
+    monkeypatch.setattr(
+        router, "documents", SimpleNamespace(insert_one=insert, find_one_and_update=publish)
+    )
     monkeypatch.setattr(router, "document_view", view)
     monkeypatch.setattr(router.storage, "put_pdf", AsyncMock())
     admin = {"_id": ObjectId(), "role": "admin", "name": "Admin"}

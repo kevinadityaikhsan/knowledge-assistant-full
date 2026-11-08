@@ -39,7 +39,7 @@ export default function LoginPage() {
   return (
     <AuthFrame
       title="Sign in to Knowledge Assistant"
-      description="Ask about company policies and procedures, with every answer cited to the page."
+      description="Ask about company policies and procedures. Answers grounded in documents cite their source and page."
       footer="Accounts are created by an admin. Ask yours if you can't sign in."
     >
       <form onSubmit={submit} className="grid gap-4">

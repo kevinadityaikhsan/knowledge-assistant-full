@@ -1,6 +1,7 @@
 """Document records: status changes, same-name versions, and retiring a document."""
 
 import logging
+from datetime import timedelta
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -29,7 +30,7 @@ def actor(user: dict) -> dict:
 
 
 def can_see(user: dict, document: dict) -> bool:
-    return (
+    return document["status"] != "uploading" and (
         user["role"] == "admin"
         or document["status"] in SHARED_STATUSES
         or document["uploaded_by"]["user_id"] == user["_id"]
@@ -56,7 +57,7 @@ async def get_document(document_id: str) -> dict:
         document = await documents.find_one({"_id": ObjectId(document_id)})
     except InvalidId:
         document = None
-    if document is None:
+    if document is None or document["status"] == "uploading":
         raise not_found()
     return document
 
@@ -206,6 +207,37 @@ async def retire(
     except Exception:
         logger.exception("Removing what %s left failed; the worker retries it", document["_id"])
     return updated
+
+
+async def clean_orphaned_uploads() -> None:
+    """Expire unfinished reservations and remove unowned or retired PDFs older than one hour."""
+    cutoff = now() - timedelta(hours=1)
+    await documents.update_many(
+        {"status": "uploading", "upload_started_at": {"$lt": cutoff}},
+        {
+            "$set": {"status": "deleted", "deleted_at": now(), "cleanup_pending": True},
+            "$push": {
+                "status_history": {
+                    "status": "deleted",
+                    "at": now(),
+                    "by": WORKER,
+                    "note": "The upload did not finish within one hour.",
+                }
+            },
+        },
+    )
+    async for ids in storage.pdf_ids_before(cutoff):
+        found = documents.find(
+            {
+                "_id": {"$in": [ObjectId(value) for value in ids]},
+                "status": {"$in": [*PDF_STATUSES, "uploading"]},
+            },
+            {"_id": 1},
+        )
+        retained = {str(document["_id"]) async for document in found}
+        for document_id in ids:
+            if document_id not in retained:
+                await storage.delete_pdf(document_id)
 
 
 async def clean_up(document_id: ObjectId) -> None:

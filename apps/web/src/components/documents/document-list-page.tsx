@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { DocumentDialog } from "@/components/documents/document-dialog";
 import { DocumentRow } from "@/components/documents/document-row";
+import { QueryError } from "@/components/query-error";
 import { SPACE_OPTIONS, VIEWS, documentsPath } from "@/components/documents/views";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -74,7 +75,7 @@ export function DocumentListPage() {
           </Link>
           <div className="flex items-baseline gap-2">
             <h1 className="text-xl font-semibold tracking-tight">{definition.title}</h1>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">{total}</span>
+            {documents.data && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">{total}</span>}
           </div>
           <p className="text-sm text-muted-foreground">{definition.description}</p>
         </div>
@@ -100,11 +101,12 @@ export function DocumentListPage() {
         </div>
 
         <section className="overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={definition.title}>
+          {documents.error && <div className="p-4"><QueryError error={documents.error} retry={() => void documents.refetch()} /></div>}
           {documents.isLoading ? (
             <div className="grid gap-3 p-4">
               {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-9 w-full" />)}
             </div>
-          ) : total === 0 ? (
+          ) : documents.isSuccess && total === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-14 text-center text-sm text-muted-foreground">
               <Inbox aria-hidden className="size-6 text-muted-foreground/60" />
               {q ? `No documents match “${q}”.` : definition.empty}

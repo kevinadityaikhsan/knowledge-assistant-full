@@ -10,7 +10,7 @@ import argparse
 import asyncio
 import logging
 
-from knowledge_assistant.clients.mongo import conflicts, documents
+from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import driver
 from knowledge_assistant.documents.service import KNOWLEDGE_STATUSES
 from knowledge_assistant.indexing.conflicts import find_conflicts
@@ -68,8 +68,7 @@ async def main(space: str | None) -> None:
         await rebuild_document(document)
     # Regenerated statements require fresh conflict checks; dismissed conflicts remain recorded.
     for space_id in sorted({document["space_id"] for document in found}):
-        await conflicts.delete_many({"space_id": space_id, "status": "open"})
-        count = await find_conflicts(space_id, None, UsageTracker())
+        count = await find_conflicts(space_id, None, UsageTracker(), replace_open=True)
         logger.info("%s: %d possible conflicts", space_id, count)
     await driver.close()
 

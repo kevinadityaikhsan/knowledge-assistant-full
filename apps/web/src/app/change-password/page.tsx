@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthFrame, PasswordInput } from "@/components/auth-frame";
+import { QueryError } from "@/components/query-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -51,7 +52,11 @@ export default function ChangePasswordPage() {
     }
   }
 
-  if (!me.data) return null;
+  if (!me.data) return (
+    <AuthFrame title="Change password" description="Load your account to continue.">
+      {me.error ? <QueryError error={me.error} retry={() => void me.refetch()} /> : <p role="status">Loading your account…</p>}
+    </AuthFrame>
+  );
   const firstName = me.data.user.name.split(" ")[0];
 
   return (

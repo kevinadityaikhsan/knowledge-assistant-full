@@ -234,7 +234,7 @@ export function InsightsPage() {
               <CalendarDays aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <dl className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                 <dt className="text-xs font-medium text-muted-foreground">Gaps and feedback</dt>
-                <dd className="text-xs">Last 30 days</dd>
+                <dd className="text-xs">Last 30 days · Up to 500 matching answers per view</dd>
               </dl>
             </div>
             <div className="flex items-start gap-2">

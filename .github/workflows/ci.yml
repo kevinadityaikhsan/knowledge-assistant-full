@@ -39,6 +39,7 @@ jobs:
       - run: uvx ruff@0.16.10 format --check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow
       - run: python scripts/test_configure_env.py
       - run: uv run evaluation/check_documents.py
+      - run: uv run evaluation/test_client.py
       - run: python docs/technical-documentation/test_build.py
       - run: python docs/technical-documentation/build.py --check
 

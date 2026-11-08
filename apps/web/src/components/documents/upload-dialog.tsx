@@ -105,7 +105,7 @@ export function DropZone({ onFiles, compact = false, className }: {
   );
 }
 
-function ItemRow({ item, onRemove, onResult }: { item: Item; onRemove: () => void; onResult: (result: KnowledgeDocument) => void }) {
+function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploading: boolean; onRemove: () => void; onResult: (result: KnowledgeDocument) => void }) {
   const me = useMe();
   const queryClient = useQueryClient();
   const result = item.result;
@@ -157,7 +157,7 @@ function ItemRow({ item, onRemove, onResult }: { item: Item; onRemove: () => voi
         )}
       </div>
       {item.state === "ready" && (
-        <Button size="icon-xs" variant="ghost" aria-label={`Remove ${item.file.name}`} onClick={onRemove}>
+        <Button size="icon-xs" variant="ghost" aria-label={`Remove ${item.file.name}`} disabled={uploading} onClick={onRemove}>
           <X />
         </Button>
       )}
@@ -230,7 +230,7 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
           {items.length > 0 && (
             <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border px-3">
               {items.map((item, index) => (
-                <ItemRow key={`${item.file.name}-${index}`} item={item}
+                <ItemRow key={`${item.file.name}-${index}`} item={item} uploading={uploading}
                   onRemove={() => setItems((current) => current.filter((_, i) => i !== index))}
                   onResult={(result) => update(index, { result })} />
               ))}

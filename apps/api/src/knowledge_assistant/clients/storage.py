@@ -1,6 +1,9 @@
 """PDF storage in RustFS through the S3 API. Each document is stored once, as documents/<id>.pdf."""
 
 import asyncio
+import re
+from collections.abc import AsyncIterator
+from datetime import datetime
 
 import boto3
 from botocore.config import Config
@@ -16,6 +19,7 @@ s3 = boto3.client(
     region_name="us-east-1",
     config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
 )
+PDF_KEY = re.compile(r"documents/([0-9a-f]{24})\.pdf")
 
 
 def pdf_key(document_id: str) -> str:
@@ -48,3 +52,19 @@ async def get_pdf(document_id: str) -> bytes:
 
 async def delete_pdf(document_id: str) -> None:
     await asyncio.to_thread(s3.delete_object, Bucket=settings.s3_bucket, Key=pdf_key(document_id))
+
+
+async def pdf_ids_before(cutoff: datetime) -> AsyncIterator[list[str]]:
+    pages = iter(
+        s3.get_paginator("list_objects_v2").paginate(
+            Bucket=settings.s3_bucket, Prefix="documents/", PaginationConfig={"PageSize": 1000}
+        )
+    )
+    while page := await asyncio.to_thread(next, pages, None):
+        ids = [
+            match[1]
+            for item in page.get("Contents", [])
+            if (match := PDF_KEY.fullmatch(item["Key"])) and item["LastModified"] < cutoff
+        ]
+        if ids:
+            yield ids

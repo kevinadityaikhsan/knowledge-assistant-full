@@ -8,6 +8,8 @@ import asyncio
 import copy
 import os
 import uuid
+from collections.abc import AsyncIterator
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 from bson import ObjectId
@@ -17,10 +19,12 @@ from pymongo.errors import DuplicateKeyError
 os.environ["MONGODB_DB"] = f"knowledge_check_{uuid.uuid4().hex}"
 os.environ["LLM_MODE"] = "mock"
 
-from knowledge_assistant.clients import mongo, neo4j
+from knowledge_assistant.clients import mongo, neo4j, storage
 from knowledge_assistant.documents import service
+from knowledge_assistant.documents.router import _finish_upload
 from knowledge_assistant.indexing import graph_store, pipeline
 from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.time import now
 from knowledge_assistant.worker import handle_failure, maintain
 
 CHECK_DB = os.environ["MONGODB_DB"]
@@ -189,6 +193,145 @@ async def check_versions() -> None:
     print("Mongo version reservation and renewed replacement review passed.")
 
 
+async def check_entity_cleanup() -> None:
+    orphan, survivor, chunk = (f"{CHECK_DB}_{name}" for name in ("orphan", "survivor", "chunk"))
+    await neo4j.rows(
+        "CREATE (:Entity {id: $orphan, space_id: $space}), "
+        "(e:Entity {id: $survivor, space_id: $space}), "
+        "(c:Chunk {id: $chunk, document_id: $chunk, space_id: $space}) "
+        "CREATE (c)-[:MENTIONS {name: 'Survivor', surface: 'Survivor', aliases: [], "
+        "type: 'concept'}]->(e)",
+        orphan=orphan,
+        survivor=survivor,
+        chunk=chunk,
+        space=CHECK_DB,
+    )
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    async def paused_vectors(*args: object) -> list[list[float]]:
+        entered.set()
+        await resume.wait()
+        return [VECTOR]
+
+    with patch.object(graph_store, "embed", paused_vectors):
+        cleanup = asyncio.create_task(graph_store.refresh_entities([orphan, survivor]))
+        await asyncio.wait_for(entered.wait(), 10)
+        try:
+            await neo4j.rows(
+                "MATCH (c:Chunk {id: $chunk}), (e:Entity {id: $orphan}) "
+                "CREATE (c)-[:MENTIONS]->(e) "
+                "CREATE (f:Fact {space_id: $space})-[:SUBJECT]->(e)",
+                chunk=chunk,
+                orphan=orphan,
+                space=CHECK_DB,
+            )
+        finally:
+            resume.set()
+        await cleanup
+    linked = await neo4j.rows(
+        "MATCH (e:Entity {id: $id}) RETURN COUNT { ()-[:MENTIONS]->(e) } AS mentions, "
+        "COUNT { ()-[:SUBJECT]->(e) } AS facts",
+        id=orphan,
+    )
+    assert linked == [{"mentions": 1, "facts": 1}], linked
+    print("Concurrent entity cleanup preserves newly attached mentions and facts.")
+
+
+async def check_entity_metadata() -> None:
+    entity, first, second = (f"{CHECK_DB}_{name}" for name in ("metadata", "first", "second"))
+    await neo4j.rows(
+        "CREATE (e:Entity {id: $entity, space_id: $space}), "
+        "(c:Chunk {space_id: $space, document_id: $first}) "
+        "CREATE (c)-[:MENTIONS {name: 'Role', surface: 'Role', aliases: [], type: 'role'}]->(e)",
+        entity=entity,
+        first=first,
+        space=CHECK_DB,
+    )
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    async def paused_vectors(*_: object) -> list[list[float]]:
+        entered.set()
+        await resume.wait()
+        return [VECTOR]
+
+    with patch.object(graph_store, "embed", paused_vectors):
+        pending = asyncio.create_task(graph_store.refresh_entities([entity]))
+        await asyncio.wait_for(entered.wait(), 10)
+        try:
+            await neo4j.rows(
+                "MATCH (e:Entity {id: $entity}) "
+                "CREATE (c:Chunk {space_id: $space, document_id: $second}) "
+                "CREATE (c)-[:MENTIONS {name: 'Role', surface: 'New alias', "
+                "aliases: ['New alias'], type: 'role'}]->(e)",
+                entity=entity,
+                second=second,
+                space=CHECK_DB,
+            )
+            with patch.object(graph_store, "embed", vectors):
+                await graph_store.refresh_entities([entity])
+        finally:
+            resume.set()
+        try:
+            await pending
+        except RuntimeError as error:
+            assert "mentions changed" in str(error)
+        else:
+            raise AssertionError("Stale entity metadata was accepted")
+    current = (
+        await neo4j.rows(
+            "MATCH (e:Entity {id: $id}) RETURN e.document_ids AS documents, e.aliases AS aliases",
+            id=entity,
+        )
+    )[0]
+    assert set(current["documents"]) == {first, second}
+    assert "New alias" in current["aliases"]
+    print("Stale metadata snapshots cannot overwrite newer entity contributions.")
+
+
+async def check_upload_reservations() -> None:
+    expired, completed = ObjectId(), ObjectId()
+    await mongo.documents.insert_many(
+        [
+            {
+                "_id": expired,
+                "status": "uploading",
+                "upload_started_at": now() - timedelta(hours=2),
+                "space_id": CHECK_DB,
+                "filename_key": "expired",
+                "status_history": [],
+            },
+            {
+                "_id": completed,
+                "status": "uploading",
+                "upload_started_at": now(),
+                "space_id": CHECK_DB,
+                "filename_key": "completed",
+                "status_history": [],
+            },
+        ]
+    )
+    assert (await _finish_upload({"_id": completed, "status": "queued"}))["status"] == "queued"
+
+    async def candidates(_: object) -> AsyncIterator[list[str]]:
+        yield [str(expired), str(completed)]
+
+    deleted = AsyncMock()
+    with (
+        patch.object(storage, "pdf_ids_before", candidates),
+        patch.object(storage, "delete_pdf", deleted),
+    ):
+        await service.clean_orphaned_uploads()
+    deleted.assert_awaited_once_with(str(expired))
+    try:
+        await _finish_upload({"_id": expired, "status": "queued"})
+    except ApiError as error:
+        assert error.code == "INVALID_STATE"
+    else:
+        raise AssertionError("An expired reservation published after storage cleanup")
+    assert (await mongo.documents.find_one({"_id": completed}))["status"] == "queued"
+    print("Upload reservation expiry fences publication and preserves committed sources.")
+
+
 async def main() -> None:
     try:
         await mongo.ensure_indexes()
@@ -196,6 +339,9 @@ async def main() -> None:
         with patch.object(graph_store, "embed", vectors):
             await check_graph()
         await check_versions()
+        await check_entity_cleanup()
+        await check_entity_metadata()
+        await check_upload_reservations()
     finally:
         assert CHECK_DB.startswith("knowledge_check_") and len(CHECK_DB) == 48
         await neo4j.rows("MATCH (n {space_id: $space}) DETACH DELETE n", space=CHECK_DB)

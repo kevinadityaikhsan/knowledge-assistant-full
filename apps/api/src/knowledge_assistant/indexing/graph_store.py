@@ -34,8 +34,16 @@ WITH c, chunk
 CALL db.create.setNodeVectorProperty(c, 'embedding', chunk.embedding)"""
 
 WRITE_ENTITIES = """UNWIND $entities AS entity
+WITH entity ORDER BY entity.id
 MERGE (e:Entity {id: entity.id})
-ON CREATE SET e.space_id = $space_id, e.name = entity.name, e.type = entity.type"""
+ON CREATE SET e.space_id = $space_id, e.name = entity.name, e.type = entity.type
+SET e._metadata_lock = true
+REMOVE e._metadata_lock"""
+
+LOCK_ENTITIES = """UNWIND $ids AS id MATCH (e:Entity {id: id})
+WITH e ORDER BY e.id
+SET e._metadata_lock = true
+REMOVE e._metadata_lock"""
 
 WRITE_MENTIONS = """UNWIND $mentions AS m
 MATCH (c:{chunk} {{id: m.chunk_id}}), (e:Entity {{id: m.entity_id}})
@@ -60,16 +68,27 @@ MENTIONED = """UNWIND $ids AS id
 MATCH (e:Entity {id: id})
 OPTIONAL MATCH (c)-[m:MENTIONS]->(e) WHERE c:Chunk OR c:InactiveChunk
 RETURN e.id AS id, collect(m {.name, .surface, .aliases, .type}) AS mentions,
-       collect(DISTINCT c.document_id) AS documents"""
+       collect(DISTINCT c.document_id) AS documents, collect(elementId(m)) AS mention_ids"""
 
 UPDATE_ENTITIES = """UNWIND $rows AS row
 MATCH (e:Entity {id: row.id})
+WITH e, row ORDER BY e.id
+SET e._metadata_lock = true
+REMOVE e._metadata_lock
+WITH e, row
+OPTIONAL MATCH (c)-[m:MENTIONS]->(e) WHERE c:Chunk OR c:InactiveChunk
+WITH e, row, collect(elementId(m)) AS current_mentions
+WHERE size(current_mentions) = size(row.mention_ids)
+  AND all(id IN current_mentions WHERE id IN row.mention_ids)
 SET e.name = row.name, e.type = row.type, e.aliases = row.aliases, e.keys = row.keys,
     e.alias_text = row.alias_text, e.document_ids = row.documents
 WITH e, row
-CALL db.create.setNodeVectorProperty(e, 'embedding', row.embedding)"""
+CALL db.create.setNodeVectorProperty(e, 'embedding', row.embedding)
+RETURN e.id AS id"""
 
-DROP_ENTITIES = "UNWIND $ids AS id MATCH (e:Entity {id: id}) DETACH DELETE e"
+DROP_ENTITIES = """UNWIND $ids AS id MATCH (e:Entity {id: id})
+WHERE NOT EXISTS { MATCH ()-[:MENTIONS]->(e) }
+DELETE e"""
 
 TOUCHED = """CALL () {
   MATCH (:Chunk {document_id: $document_id})-[:MENTIONS]->(e) RETURN e
@@ -145,7 +164,11 @@ async def refresh_entities(ids: list[str]) -> None:
     async with driver.session() as session:
         result = await session.run(MENTIONED, ids=ids)
         records = [record.data() async for record in result]
-    rows = [row for row in map(_entity_row, records) if row]
+    rows = [
+        {**row, "mention_ids": record["mention_ids"]}
+        for record in records
+        if (row := _entity_row(record))
+    ]
     gone = [record["id"] for record in records if not any(record["mentions"])]
     for batch in batched(rows, 8, strict=False):
         vectors = await embed(
@@ -156,7 +179,9 @@ async def refresh_entities(ids: list[str]) -> None:
         for row, vector in zip(batch, vectors, strict=True):
             row["embedding"] = vector
     async with driver.session() as session:
-        await session.run(UPDATE_ENTITIES, rows=rows)
+        result = await session.run(UPDATE_ENTITIES, rows=rows)
+        if set(await result.value("id")) != {row["id"] for row in rows}:
+            raise RuntimeError("Entity mentions changed during metadata refresh.")
         await session.run(DROP_ENTITIES, ids=gone)
 
 
@@ -208,6 +233,7 @@ async def replace_knowledge(document: dict, knowledge: dict) -> None:
             state = await result.single()
             if state is None:
                 raise ApiError(409, "INVALID_STATE", "The document graph is no longer available.")
+            await tx.run(LOCK_ENTITIES, ids=affected)
             for statement in REMOVE_KNOWLEDGE:
                 await tx.run(statement, document_id=document_id)
             await _write_knowledge(tx, document, knowledge, state["active"])
@@ -285,6 +311,7 @@ async def _remove(document_id: str, statements: list[str]) -> None:
 
         async def work(tx: AsyncManagedTransaction) -> None:
             await tx.run(LOCK_DOCUMENT, document_id=document_id)
+            await tx.run(LOCK_ENTITIES, ids=affected)
             for statement in statements:
                 await tx.run(statement, document_id=document_id)
 

@@ -14,6 +14,7 @@ import { DocumentScope, type ScopeDocument } from "@/components/chat/document-sc
 import { SpaceChips } from "@/components/chat/space-chips";
 import { StartPoints } from "@/components/chat/start-points";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,14 +44,17 @@ function NewChat({ full, max, onCreate }: {
   const me = useMe();
   const searchParams = useSearchParams();
   const linkedId = searchParams.get("document");
+  const [picked, setPicked] = useState<ScopeDocument[] | null>(null);
   const linked = useQuery({
     queryKey: ["document", linkedId],
     queryFn: () => api<KnowledgeDocument>(`/documents/${linkedId}`),
-    enabled: linkedId !== null,
+    enabled: linkedId !== null && picked === null,
   });
   // The documents chosen on this page; until a choice, the active document the link names.
-  const [picked, setPicked] = useState<ScopeDocument[] | null>(null);
   const documents: ScopeDocument[] = picked ?? (linked.data?.status === "indexed" ? [linked.data] : []);
+  const needsLinked = linkedId !== null && picked === null;
+  const scopeBlocked = needsLinked && (!linked.data || linked.data.status !== "indexed" || linked.isError);
+  const scopeError = linked.error ?? (linked.data && linked.data.status !== "indexed" ? new Error("This document is not active. Choose another document or search the selected spaces.") : null);
   const scope = useQueries({
     queries: documents.map((doc) => ({
       queryKey: ["document", doc.id],
@@ -68,7 +72,7 @@ function NewChat({ full, max, onCreate }: {
   const firstName = me.data?.user.name.split(" ")[0] ?? "";
 
   function ask(text: string) {
-    if (!text.trim() || full || sending) return;
+    if (!text.trim() || full || sending || scopeBlocked) return;
     setSending(true);
     onCreate(spaces, text.trim(), documents.map((doc) => doc.id)).catch(() => setSending(false));
   }
@@ -84,11 +88,18 @@ function NewChat({ full, max, onCreate }: {
             <div className="grid gap-1">
               <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{greeting()}, {firstName}</h1>
               <p className="text-sm text-balance text-muted-foreground [@media(max-height:760px)]:hidden">
-                Ask about policies, procedures or forms. Every answer cites the document and page it comes from.
+                Ask about policies, procedures or forms. Answers grounded in documents cite their source and page.
               </p>
             </div>
           </div>
-          {!full && <StartPoints spaces={spaces} scope={documents.length ? scope : null} onAsk={ask} />}
+          {needsLinked && scopeError && <QueryError error={scopeError} retry={() => void linked.refetch()} />}
+          {scopeBlocked && (
+            <div className="grid justify-items-center gap-2 text-sm text-muted-foreground">
+              {!scopeError && <p role="status">Loading the selected document…</p>}
+              <Button variant="outline" size="sm" onClick={() => setPicked([])}>Search the selected spaces instead</Button>
+            </div>
+          )}
+          {!full && !scopeBlocked && <StartPoints spaces={spaces} scope={documents.length ? scope : null} onAsk={ask} />}
         </div>
       </div>
       <div className="px-3 pt-2 pb-3 sm:px-6 sm:pb-5">
@@ -97,13 +108,13 @@ function NewChat({ full, max, onCreate }: {
           value={question}
           onChange={setQuestion}
           autoFocus
-          disabled={full || sending}
+          disabled={full || sending || scopeBlocked}
           placeholder={full ? `You have ${max} chats. Delete one to start another.` : "Ask a question…"}
           onSend={() => ask(question)}
           footer={
             <div ref={chips} className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground max-sm:hidden">Search in</span>
-              {documents.length === 0 && <SpaceChips value={spaces} onChange={setSpaces} />}
+              {documents.length === 0 && !needsLinked && <SpaceChips value={spaces} onChange={setSpaces} />}
               <DocumentScope value={documents} onChange={setPicked} anchor={chips} />
             </div>
           }
@@ -248,6 +259,7 @@ export function ChatPage() {
       </Sheet>
 
       <section className="flex min-w-0 flex-1 flex-col bg-card">
+        {chatrooms.error && <div className="p-4"><QueryError error={chatrooms.error} retry={() => void chatrooms.refetch()} /></div>}
         <div className="flex h-12 shrink-0 items-center gap-1 border-b px-1.5 md:hidden">
           <Button variant="ghost" size="icon" aria-label={`Chats, ${items.length} of ${max}`} onClick={() => setListOpen(true)}>
             <PanelLeft />
@@ -261,10 +273,15 @@ export function ChatPage() {
         </div>
         {selected ? (
           <ChatroomView key={selected.id} chatroom={selected} />
-        ) : selectedId && chatrooms.isLoading ? null : (
+        ) : chatrooms.isLoading ? <Skeleton className="m-4 h-24" /> : selectedId && chatrooms.data ? (
+          <div className="grid justify-items-center gap-3 p-6 text-sm text-muted-foreground">
+            <p>This chat is not available.</p>
+            <Button variant="outline" onClick={() => router.push("/chat")}>Start a new chat</Button>
+          </div>
+        ) : chatrooms.data ? (
           <NewChat key={link} full={full} max={max}
             onCreate={(spaces, question, documentIds) => create.mutateAsync({ spaces, question, documentIds })} />
-        )}
+        ) : null}
       </section>
 
       <ConfirmDialog

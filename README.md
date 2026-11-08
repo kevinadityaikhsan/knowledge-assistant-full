@@ -1,11 +1,11 @@
 # Knowledge Assistant
 
-A department knowledge assistant. Users chat with shared knowledge spaces (Finance, HR, Marketing), and every answer cites the source document and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
+A department knowledge assistant. Users chat with shared knowledge spaces (Finance, HR, Marketing), and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
 
 - **Knowledge graph with evidence:** every fact quotes the passage and page it comes from and passes checks in code; entities merge across documents and languages, judged by a model. Answers draw on vector, full-text, fact and entity-graph retrieval on Neo4j, merged with Reciprocal Rank Fusion.
 - **Graph explorer:** a map of each space's documents and the entities they share; an entity in lanes, what points at it on the left and what it points at on the right; Roles and Rules tables of who approves what and of deadlines, limits and requirements; the chains of facts that connect two entities; search over entities and facts. Every fact carries its quote and a page link.
 - **Streaming chat:** a LangGraph flow streamed over Server-Sent Events. Citations preview their passage and open the PDF at the cited page; the entities an answer names link to the graph; a chat can be limited to one document.
-- **Ways in:** the start page offers questions the documents answer, each space at a glance and a fact worth knowing; every answer suggests what to ask next. The questions are written once per document in English and Indonesian and follow the language of the user's latest chat.
+- **Ways in:** the start page offers questions the documents answer, each space at a glance and a fact worth knowing; completed answers can suggest follow-up questions from their cited documents. The questions are written once per document in English and Indonesian and follow the language of the user's latest chat.
 - **Document catalog:** questions about which documents exist, how many there are, or whether one covers a topic are answered from descriptions written at indexing, citing each document's first page.
 - **Conversation memory:** follow-ups build on a rolling summary of earlier turns plus the latest ones, so the prompt stays bounded however long a chat runs. A small model titles each chat from its questions.
 - **Three models, reasoning effort per question:** TypeSafe's `jev-1.14.0`, a System One model, decides as calibrated probabilities whether each question is in scope, its language and intent, how much `gpt-6.1-terra` reasons before it answers (`low`, `medium` or `high`), and whether it tries to override the assistant's instructions; `gpt-6-luna` rewrites the question, and decides itself when Jev is unsure. `gpt-6.1-terra` also extracts the knowledge graph's facts and writes the questions each document answers; Jev judges entity merges; `gpt-6-luna` transcribes pages, reviews new versions and possible conflicts, checks how much of a question the documents covered, describes documents, and writes chat titles and memory summaries.
@@ -51,11 +51,10 @@ npm install
 npm run dev
 ```
 
-Observability and analytics run in their own profiles. Restart `api` and `worker` afterwards so they send traces to MLflow:
+Observability and analytics run in their own profiles. API and worker tracing connects automatically when MLflow is available:
 
 ```sh
 docker compose --profile observability --profile analytics up -d
-docker compose restart api worker
 ```
 
 For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` mounts the source and reloads the API on change.
@@ -101,9 +100,11 @@ The end-to-end tests cover accounts, upload, review, indexing with the document'
 ```sh
 uv run evaluation/run.py                # routed effort, with the app and the observability profile up
 uv run evaluation/run.py --effort high  # every answer at one effort: low, medium or high
-uv run evaluation/run.py --reindex      # after a change to OCR, chunking or extraction
+uv run evaluation/run.py --reindex      # delete and upload the sample corpus
 uv run evaluation/kg_eval.py            # the knowledge graph of the sample corpus
 ```
+
+`--reindex` deletes matching queued and indexed samples before upload. Processing samples must finish first; interruption can leave samples unavailable. Activate inactive samples before evaluation. The runner renews expired sessions during setup and prediction.
 
 The runner indexes a sample corpus of 7 fictional English documents (26 pages; Word, PDF, PowerPoint and Excel), asks the 39 questions in `evaluation/golden.jsonl`, some in Indonesian, through the API, and records the scores in the MLflow experiment `knowledge-assistant-evaluation`. Each answerable question is labelled with the effort it needs: 25 lookups (`low`), five of them with facts on two pages, and 10 hard questions (`medium` or `high`) that apply a rule to a case or chain rules across pages. `gpt-6.1-terra` judges correctness and language.
 

@@ -5,6 +5,7 @@ import { ChevronDown, FileText, X } from "lucide-react";
 import { useState } from "react";
 
 import { documentsPath } from "@/components/documents/views";
+import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -71,6 +72,7 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
             onChange={(event) => setFilter(event.target.value)} />
           <div className="-mx-1 grid max-h-64 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-1">
             {active.isLoading && <Skeleton className="h-24 w-full" />}
+            {active.error && <QueryError error={active.error} retry={() => void active.refetch()} />}
             {SPACES.map((space) => {
               const documents = items.filter((doc) => doc.space_id === space.id);
               if (!documents.length) return null;
@@ -88,7 +90,7 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
                 </div>
               );
             })}
-            {active.data && !items.length && <p className="px-1.5 text-sm text-muted-foreground">No active document matches.</p>}
+            {active.isSuccess && !items.length && <p className="px-1.5 text-sm text-muted-foreground">No active document matches.</p>}
           </div>
         </PopoverContent>
       </Popover>

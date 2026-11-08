@@ -11,7 +11,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from pymongo import ASCENDING, DESCENDING
+from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
@@ -184,9 +184,17 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
         document |= {"reviewed_by": actor(user), "reviewed_at": now()}
         document["processing"]["queued_at"] = now()
 
+    await documents.insert_one(
+        {**document, "status": "uploading", "status_history": [], "upload_started_at": now()}
+    )
     await storage.put_pdf(str(document_id), pdf)
+    document = await _publish_upload(document)
+    return await document_view(document, user)
+
+
+async def _publish_upload(document: dict) -> dict:
     try:
-        await documents.insert_one(document)
+        return await _finish_upload(document)
     except DuplicateKeyError as error:
         if not version_conflict(error):
             raise
@@ -194,8 +202,21 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
         document["reviewed_by"] = document["reviewed_at"] = None
         document["processing"]["queued_at"] = None
         document["status_history"][0]["status"] = "pending_review"
-        await documents.insert_one(document)
-    return await document_view(document, user)
+        return await _finish_upload(document)
+
+
+async def _finish_upload(document: dict) -> dict:
+    stored = await documents.find_one_and_update(
+        {"_id": document["_id"], "status": "uploading"},
+        {
+            "$set": {key: value for key, value in document.items() if key != "_id"},
+            "$unset": {"upload_started_at": ""},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    if stored is None:
+        raise ApiError(409, "INVALID_STATE", "The upload expired. Try uploading the file again.")
+    return stored
 
 
 def _sort(statuses: list[str]) -> list[tuple[str, int]]:
@@ -215,7 +236,9 @@ async def list_documents(
     q: Annotated[str | None, Query(max_length=100)] = None,
 ) -> dict:
     """Without `status`, every document the user may see except deleted ones."""
-    query: dict = {"status": {"$in": status}} if status else {"status": {"$ne": "deleted"}}
+    query: dict = (
+        {"status": {"$in": status}} if status else {"status": {"$nin": ["deleted", "uploading"]}}
+    )
     if space_id:
         query["space_id"] = space_id
     if mine:

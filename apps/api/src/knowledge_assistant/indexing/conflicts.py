@@ -152,11 +152,17 @@ def conflict_record(space_id: str, pair: dict) -> dict:
 
 
 async def find_conflicts(
-    space_id: str, document_id: str | None, tracker: UsageTracker, exclude: list[str] = ()
+    space_id: str,
+    document_id: str | None,
+    tracker: UsageTracker,
+    exclude: list[str] = (),
+    *,
+    replace_open: bool = False,
 ) -> int:
     """Judges the candidate pairs of a space, or those involving one document but not the
     documents in `exclude`, and stores the contradictions; a conflict an admin dismissed stays
     dismissed. Returns how many were found."""
+    started = now()
     params = {
         "space_id": space_id,
         "document_id": document_id,
@@ -174,6 +180,9 @@ async def find_conflicts(
             [("system", JUDGE_SYSTEM), ("human", listing(list(batch)))],
             config={"callbacks": [tracker]},
         )
+        numbers = [verdict.pair for verdict in verdicts.verdicts]
+        if len(numbers) != len(batch) or set(numbers) != set(range(1, len(batch) + 1)):
+            raise ValueError("Conflict review must return one verdict per pair.")
         found += contradictions(verdicts, list(batch))
     if found:
         await conflicts.bulk_write(
@@ -188,6 +197,19 @@ async def find_conflicts(
                 )
                 for pair in found
             ]
+        )
+    if replace_open:
+        await conflicts.delete_many(
+            {
+                "space_id": space_id,
+                "status": "open",
+                "found_at": {"$lt": started},
+                "key": {
+                    "$in": sorted(
+                        {pair_key(pair) for pair in unique} - {pair_key(pair) for pair in found}
+                    )
+                },
+            }
         )
     return len(found)
 

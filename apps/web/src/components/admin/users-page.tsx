@@ -112,11 +112,11 @@ function CreateUserDialog({ onCreated }: { onCreated: (password: string) => void
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-2">
               <Label>Department</Label>
-              <SpaceSelect value={form.department} onChange={(department) => setForm({ ...form, department })} />
+              <SpaceSelect label="Department" value={form.department} onChange={(department) => setForm({ ...form, department })} />
             </div>
             <div className="grid gap-2">
               <Label>Role</Label>
-              <RoleSelect value={form.role} onChange={(role) => setForm({ ...form, role })} />
+              <RoleSelect label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} />
             </div>
           </div>
         </form>
@@ -184,9 +184,9 @@ function UserRow(props: UserProps) {
   return (
     <TableRow className={user.is_active ? undefined : "text-muted-foreground"}>
       <TableCell><UserIdentity user={user} /></TableCell>
-      <TableCell><SpaceSelect value={user.department} onChange={(department) => update.mutate({ department })} /></TableCell>
+      <TableCell><SpaceSelect label={`Department for ${user.name}`} value={user.department} onChange={(department) => update.mutate({ department })} /></TableCell>
       <TableCell>
-        {isSelf ? ROLES[user.role] : <RoleSelect value={user.role} onChange={(role) => update.mutate({ role })} />}
+        {isSelf ? ROLES[user.role] : <RoleSelect label={`Role for ${user.name}`} value={user.role} onChange={(role) => update.mutate({ role })} />}
       </TableCell>
       <TableCell><SignInSwitch user={user} isSelf={isSelf} {...actions} /></TableCell>
       <TableCell className="text-sm">
@@ -216,10 +216,10 @@ function UserCard(props: UserProps) {
         </label>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <SpaceSelect label="Department" value={user.department} onChange={(department) => update.mutate({ department })} />
+        <SpaceSelect label={`Department for ${user.name}`} value={user.department} onChange={(department) => update.mutate({ department })} />
         {isSelf
           ? <span className="flex items-center px-2.5 text-sm">{ROLES[user.role]}</span>
-          : <RoleSelect label="Role" value={user.role} onChange={(role) => update.mutate({ role })} />}
+          : <RoleSelect label={`Role for ${user.name}`} value={user.role} onChange={(role) => update.mutate({ role })} />}
       </div>
       <div className="flex items-center justify-between gap-3 text-sm">
         <span>

@@ -1,5 +1,12 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from knowledge_assistant.indexing import conflicts
 from knowledge_assistant.indexing.changes import Change, Changes, checked, differing, sentences
 from knowledge_assistant.indexing.conflicts import Verdict, Verdicts, contradictions, pair_key
+from knowledge_assistant.usage.tracker import UsageTracker
 
 
 def _chunks(*texts: str) -> list[dict]:
@@ -81,3 +88,111 @@ def test_only_contradictions_are_kept() -> None:
     found = contradictions(verdicts, pairs)
 
     assert [item["explanation"] for item in found] == ["Different limits."]
+
+
+@pytest.mark.parametrize("failed_batch", [1, 2])
+async def test_failed_conflict_review_keeps_existing_open_records(
+    monkeypatch: pytest.MonkeyPatch, failed_batch: int
+) -> None:
+    pairs = [_pair(f"Limit {n}.", f"Different {n}.") for n in range(16)]
+    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[pairs, []]))
+    verdicts = Verdicts(
+        verdicts=[
+            Verdict(pair=n, verdict="contradict", explanation="Different limits.")
+            for n in range(1, 16)
+        ]
+    )
+    responses = [verdicts] * (failed_batch - 1) + [TimeoutError("Judge unavailable")]
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=responses))
+    monkeypatch.setattr(
+        conflicts,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    stored = SimpleNamespace(bulk_write=AsyncMock(), delete_many=AsyncMock())
+    monkeypatch.setattr(conflicts, "conflicts", stored)
+    with pytest.raises(TimeoutError, match="Judge unavailable"):
+        await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True)
+    stored.bulk_write.assert_not_awaited()
+    stored.delete_many.assert_not_awaited()
+
+
+@pytest.mark.parametrize("write_fails", [False, True])
+async def test_conflict_refresh_reconciles_only_after_successful_writes(
+    monkeypatch: pytest.MonkeyPatch, write_fails: bool
+) -> None:
+    pair = _pair("Limit 1.", "Limit 2.")
+    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[[pair], []]))
+    verdicts = Verdicts(
+        verdicts=[Verdict(pair=1, verdict="contradict", explanation="Different limits.")]
+    )
+    model = SimpleNamespace(ainvoke=AsyncMock(return_value=verdicts))
+    monkeypatch.setattr(
+        conflicts,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    stored = SimpleNamespace(
+        bulk_write=AsyncMock(side_effect=RuntimeError("Write failed") if write_fails else None),
+        delete_many=AsyncMock(),
+    )
+    monkeypatch.setattr(conflicts, "conflicts", stored)
+    if write_fails:
+        with pytest.raises(RuntimeError, match="Write failed"):
+            await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True)
+        stored.delete_many.assert_not_awaited()
+    else:
+        assert (
+            await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True) == 1
+        )
+        query = stored.delete_many.await_args.args[0]
+        assert query["key"] == {"$in": []}
+        assert query["status"] == "open" and query["space_id"] == "finance"
+        assert "$lt" in query["found_at"]
+
+
+@pytest.mark.parametrize("numbers", [[], [1], [1, 1], [1, 3]])
+async def test_incomplete_or_duplicate_conflict_verdicts_preserve_findings(
+    monkeypatch: pytest.MonkeyPatch, numbers: list[int]
+) -> None:
+    pairs = [_pair("A1", "B1"), _pair("A2", "B2")]
+    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[pairs, []]))
+    result = Verdicts(
+        verdicts=[Verdict(pair=n, verdict="consistent", explanation="") for n in numbers]
+    )
+    model = SimpleNamespace(ainvoke=AsyncMock(return_value=result))
+    monkeypatch.setattr(
+        conflicts,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    stored = SimpleNamespace(bulk_write=AsyncMock(), delete_many=AsyncMock())
+    monkeypatch.setattr(conflicts, "conflicts", stored)
+    with pytest.raises(ValueError, match="one verdict per pair"):
+        await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True)
+    stored.bulk_write.assert_not_awaited()
+    stored.delete_many.assert_not_awaited()
+
+
+async def test_conflict_refresh_preserves_unreviewed_and_dismissed_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reviewed, omitted = _pair("A1", "B1"), _pair("A2", "B2")
+    records = {pair_key(reviewed): "open", pair_key(omitted): "open", "dismissed": "dismissed"}
+    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[[reviewed], []]))
+    result = Verdicts(verdicts=[Verdict(pair=1, verdict="consistent", explanation="")])
+    model = SimpleNamespace(ainvoke=AsyncMock(return_value=result))
+    monkeypatch.setattr(
+        conflicts,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+
+    async def delete(query: dict) -> None:
+        for key in query["key"]["$in"]:
+            if records.get(key) == query["status"]:
+                records.pop(key)
+
+    monkeypatch.setattr(conflicts, "conflicts", SimpleNamespace(delete_many=delete))
+    assert await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True) == 0
+    assert records == {pair_key(omitted): "open", "dismissed": "dismissed"}

@@ -1,0 +1,187 @@
+import asyncio
+import copy
+import io
+from collections.abc import AsyncIterator
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from bson import ObjectId
+from fastapi import UploadFile
+from pymongo.errors import AutoReconnect, WriteError
+
+from knowledge_assistant.clients import storage
+from knowledge_assistant.documents import router, service
+from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.time import now
+
+
+class UploadRecords:
+    def __init__(self) -> None:
+        self.record: dict = {}
+
+    async def insert_one(self, document: dict) -> None:
+        self.record = copy.deepcopy(document)
+
+    async def find_one_and_update(self, query: dict, update: dict, **_: object) -> dict | None:
+        if self.record["status"] != query["status"]:
+            return None
+        self.record.update(update["$set"])
+        self.record.pop("upload_started_at", None)
+        return copy.deepcopy(self.record)
+
+    async def update_many(self, query: dict, update: dict) -> None:
+        if (
+            self.record["status"] == "uploading"
+            and self.record["upload_started_at"] < query["upload_started_at"]["$lt"]
+        ):
+            self.record.update(update["$set"])
+
+    def find(self, query: dict, _: dict) -> AsyncIterator[dict]:
+        async def rows() -> AsyncIterator[dict]:
+            if self.record["status"] in query["status"]["$in"]:
+                yield self.record
+
+        return rows()
+
+
+@pytest.fixture
+def upload_records(monkeypatch: pytest.MonkeyPatch) -> UploadRecords:
+    records = UploadRecords()
+    monkeypatch.setattr(router, "documents", records)
+    monkeypatch.setattr(service, "documents", records)
+    monkeypatch.setattr(router, "indexed_versions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
+    monkeypatch.setattr(router, "page_count", lambda _: 1)
+    monkeypatch.setattr(router, "document_view", AsyncMock(return_value={}))
+    monkeypatch.setattr(storage, "put_pdf", AsyncMock())
+    monkeypatch.setattr(storage, "delete_pdf", AsyncMock())
+
+    async def candidates(cutoff: object) -> AsyncIterator[list[str]]:
+        assert abs((now() - cutoff).total_seconds() - 3600) < 5
+        yield [str(records.record["_id"])]
+
+    monkeypatch.setattr(storage, "pdf_ids_before", candidates)
+    return records
+
+
+async def submit() -> dict:
+    return await router.upload(
+        {"_id": ObjectId(), "role": "admin", "name": "Admin"},
+        UploadFile(filename="A.pdf", file=io.BytesIO(b"%PDF fixture")),
+        "finance",
+    )
+
+
+async def test_storage_requires_an_acknowledged_reservation(
+    upload_records: UploadRecords,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(upload_records, "insert_one", AsyncMock(side_effect=WriteError("Rejected")))
+    with pytest.raises(WriteError):
+        await submit()
+    storage.put_pdf.assert_not_awaited()
+
+
+@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_uncertain_publication_retains_only_committed_sources(
+    upload_records: UploadRecords,
+    monkeypatch: pytest.MonkeyPatch,
+    committed: bool,
+    cancelled: bool,
+) -> None:
+    original = upload_records.find_one_and_update
+
+    async def publish(query: dict, update: dict, **options: object) -> None:
+        if committed:
+            await original(query, update, **options)
+        raise asyncio.CancelledError() if cancelled else AutoReconnect("Acknowledgement lost")
+
+    monkeypatch.setattr(upload_records, "find_one_and_update", publish)
+    with pytest.raises(asyncio.CancelledError if cancelled else AutoReconnect):
+        await submit()
+    if not committed:
+        assert not service.can_see({"role": "admin"}, upload_records.record)
+        upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
+    await service.clean_orphaned_uploads()
+    assert storage.delete_pdf.await_count == (0 if committed else 1)
+    assert upload_records.record["status"] == ("queued" if committed else "deleted")
+
+
+async def test_expired_reservation_fences_a_late_publication(
+    upload_records: UploadRecords,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entered, release = asyncio.Event(), asyncio.Event()
+    original = upload_records.find_one_and_update
+
+    async def publish(query: dict, update: dict, **options: object) -> dict | None:
+        entered.set()
+        await release.wait()
+        return await original(query, update, **options)
+
+    monkeypatch.setattr(upload_records, "find_one_and_update", publish)
+    task = asyncio.create_task(submit())
+    await entered.wait()
+    upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
+    await service.clean_orphaned_uploads()
+    release.set()
+    with pytest.raises(ApiError) as error:
+        await task
+    assert error.value.code == "INVALID_STATE"
+    assert upload_records.record["status"] == "deleted"
+    storage.delete_pdf.assert_awaited_once()
+
+
+async def test_late_storage_write_remains_discoverable_after_expiry(
+    upload_records: UploadRecords,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def put(*_: object) -> None:
+        entered.set()
+        await release.wait()
+
+    monkeypatch.setattr(storage, "put_pdf", put)
+    task = asyncio.create_task(submit())
+    await entered.wait()
+    upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
+    await service.clean_orphaned_uploads()
+    release.set()
+    with pytest.raises(ApiError):
+        await task
+    await service.clean_orphaned_uploads()
+    assert storage.delete_pdf.await_count == 2
+    assert upload_records.record["cleanup_pending"]
+
+
+async def test_storage_scan_limits_candidates_to_old_document_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old, recent = str(ObjectId()), str(ObjectId())
+    cutoff = now() - timedelta(hours=1)
+    pages = [
+        {
+            "Contents": [
+                {"Key": f"documents/{old}.pdf", "LastModified": cutoff - timedelta(seconds=1)},
+                {"Key": f"documents/{recent}.pdf", "LastModified": now()},
+                {"Key": "documents/notes.pdf", "LastModified": cutoff - timedelta(days=1)},
+                {"Key": f"mlflow/{old}.pdf", "LastModified": cutoff - timedelta(days=1)},
+            ]
+        },
+        {},
+    ]
+
+    def paginate(**options: object) -> list[dict]:
+        assert options["Prefix"] == "documents/" and options["PaginationConfig"] == {
+            "PageSize": 1000
+        }
+        return pages
+
+    monkeypatch.setattr(
+        storage, "s3", SimpleNamespace(get_paginator=lambda _: SimpleNamespace(paginate=paginate))
+    )
+    assert [ids async for ids in storage.pdf_ids_before(cutoff)] == [[old]]

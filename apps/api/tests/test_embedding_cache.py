@@ -1,5 +1,6 @@
 """Query vectors are cached by text, least recently used out first; documents never are."""
 
+import asyncio
 import json
 from collections import OrderedDict
 
@@ -55,3 +56,33 @@ async def test_the_least_recently_used_query_leaves_first(
     assert list(embedding._queries) == ["a", "c"]
     assert await embedding.embed("query", ["b", "c"]) == [[1.0, 0.5], [1.0, 0.5]]
     assert [body["inputs"] for body in requests] == [["a", "b"], ["c"], ["b"]]
+
+
+async def test_a_pending_request_retains_hits_evicted_by_an_earlier_request(
+    requests: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(embedding, "QUERY_CACHE_SIZE", 2)
+    cached = (await embedding.embed("query", ["common", "recent"]))[0]
+    first_started, second_started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def vectors(
+        kind: str, inputs: list[str], titles: list[str] | None = None
+    ) -> list[list[float]]:
+        if inputs == ["earlier"]:
+            first_started.set()
+            await release.wait()
+        else:
+            assert inputs == ["question"]
+            second_started.set()
+            await first
+        return [[99.0] for _ in inputs]
+
+    monkeypatch.setattr(embedding, "_vectors", vectors)
+    first = asyncio.create_task(embedding.embed("query", ["earlier"]))
+    await first_started.wait()
+    second = asyncio.create_task(embedding.embed("query", ["question", "common"]))
+    await second_started.wait()
+    release.set()
+    await first
+    assert await second == [[99.0], cached]
+    assert len(embedding._queries) == 2

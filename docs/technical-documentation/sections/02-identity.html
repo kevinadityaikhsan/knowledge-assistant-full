@@ -19,9 +19,9 @@
   </div>
   <p>Every account can read shared knowledge in all three spaces. Department chooses the initial chat space. A room must keep at least one space or can use up to five selected active documents. Chatrooms and messages are owner-scoped. Unshared uploads are visible to their uploader and admins; another user's unshared record returns 404.</p>
   <h3>Rendering and invalidation</h3>
-  <p>Users uses native browser scrolling rather than an inner table scrollbar. The main navigation and table headings stay pinned, with account cards below 1024 pixels. Names wrap and emails truncate within fixed table columns. Other workspaces keep their existing viewport frame and pane scrolling.</p>
+  <p>The interface keeps account controls labelled and groups related information. Detailed layout and formatting rules belong to the <a href="../architecture.md#9-frontend">architecture frontend section</a>.</p>
   <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
-  <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. A failed request displays a retryable error, while cached rows remain visible when a refresh fails.</p>
+  <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. Document, room/history, scope-picker and initial profile reads display retryable errors; cached records remain visible when a refresh fails.</p>
   <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
   <pre><code>Browser action
   → apiFetch() or streamAnswer()

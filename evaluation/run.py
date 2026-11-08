@@ -28,8 +28,9 @@ import mlflow
 from mlflow.entities import Feedback
 from mlflow.genai.scorers import Correctness, Guidelines, scorer
 
+from client import ApiClient
+
 ROOT = Path(__file__).resolve().parent
-API = "http://localhost:8000/api/v1"
 JUDGE = "openai:/judge"
 EFFORTS = ("low", "medium", "high")
 
@@ -39,8 +40,8 @@ def read_env() -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
-def login(email: str, password: str) -> httpx.Client:
-    client = httpx.Client(base_url=API, timeout=300)
+def login(email: str, password: str) -> ApiClient:
+    client = ApiClient()
     response = client.post("/auth/login", json={"email": email, "password": password})
     response.raise_for_status()
     client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"

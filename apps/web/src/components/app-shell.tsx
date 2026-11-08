@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { Avatar, Logo } from "@/components/brand";
 import { DocumentViewerProvider } from "@/components/document-viewer";
 import { documentsPath } from "@/components/documents/views";
+import { QueryError } from "@/components/query-error";
 import { THEMES } from "@/components/theme";
 import {
   DropdownMenu,
@@ -112,6 +113,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (status === "signed-out") router.replace("/login");
     if (me.data?.user.must_change_password) router.replace("/change-password");
   }, [status, me.data, router]);
+
+  if (status === "signed-in" && me.error && !me.data) {
+    return <main className="mx-auto flex min-h-dvh w-full max-w-lg items-center p-4"><QueryError error={me.error} retry={() => void me.refetch()} /></main>;
+  }
 
   if (status !== "signed-in" || !me.data || me.data.user.must_change_password) {
     return (

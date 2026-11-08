@@ -29,16 +29,17 @@ async def embed(
     """Vectors in the order of `inputs`; queries come from the cache when they were seen."""
     if kind == "document" or titles:
         return await _vectors(kind, inputs, titles)
-    missing = [text for text in dict.fromkeys(inputs) if text not in _queries]
+    vectors = {text: _queries[text] for text in inputs if text in _queries}
+    missing = [text for text in dict.fromkeys(inputs) if text not in vectors]
     if missing:
         for text, vector in zip(missing, await _vectors(kind, missing), strict=True):
-            _queries[text] = array("d", vector)
+            vectors[text] = array("d", vector)
     for text in inputs:
+        _queries[text] = vectors[text]
         _queries.move_to_end(text)
-    vectors = [list(_queries[text]) for text in inputs]
     while len(_queries) > QUERY_CACHE_SIZE:
         _queries.popitem(last=False)
-    return vectors
+    return [list(vectors[text]) for text in inputs]
 
 
 async def embed_query(text: str) -> list[float]:
