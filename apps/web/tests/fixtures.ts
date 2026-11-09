@@ -34,7 +34,7 @@ const overview: SpaceOverview = {
 };
 
 export async function mockApi(page: Page) {
-  const state = { failure: "", document };
+  const state = { failure: "", document, me };
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/api/v1", "");
@@ -47,7 +47,7 @@ export async function mockApi(page: Page) {
     }
     let result: unknown;
     if (path === "/auth/refresh") result = { access_token: "fixture", expires_in: 900, token_type: "bearer" };
-    else if (path === "/me") result = me;
+    else if (path === "/me") result = state.me;
     else if (path === "/chatrooms") result = { items: [], max_chatrooms: 5 };
     else if (path === "/spaces") result = [{ id: "finance", name: "Finance", description: "Finance", indexed_documents: 1 }];
     else if (path === "/documents") {

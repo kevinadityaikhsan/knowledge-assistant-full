@@ -22,6 +22,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | End-to-end tests (stack running) | `cd apps/api && uv run pytest -m integration` |
 | Embedding, evaluation and scripts lint | `uvx ruff@0.16.10 check apps/embedding evaluation scripts infra/mlflow && uvx ruff@0.16.10 format --check apps/embedding evaluation scripts infra/mlflow` |
 | Corpus, settings and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
+| Offline evaluation client checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort |
 | Web dev server | `docker compose stop web`, then `cd apps/web && npm run dev` |
 | Web lint, types, browser tests and build | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test && npm run build` |

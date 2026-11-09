@@ -97,7 +97,8 @@ async def decide(payload: dict) -> DecisionResult:
         except Exception as error:
             LLM_ERRORS.labels(purpose, error_kind(error)).inc()
             raise
-        LLM_CALL.labels(purpose).observe(time.perf_counter() - started)
+        finally:
+            LLM_CALL.labels(purpose).observe(time.perf_counter() - started)
         usage = Usage.model_validate(raw["usage"])
         # Invalid answers still consume provider credits and must count toward spending totals.
         await adispatch_custom_event("system_one_usage", {"purpose": purpose, **usage.model_dump()})

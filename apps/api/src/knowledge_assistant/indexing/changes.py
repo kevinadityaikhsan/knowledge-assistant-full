@@ -123,7 +123,7 @@ async def write_changes(
     document: dict, previous: dict, chunks: list[dict], tracker: UsageTracker
 ) -> None:
     """Stores what changed since `previous`; the caller records optional failures."""
-    old_chunks, _ = await document_chunks(str(previous["_id"]))
+    old_chunks = await document_chunks(str(previous["_id"]))
     items = await compare(old_chunks, chunks, tracker)
     changes = {
         "previous": {

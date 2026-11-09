@@ -27,6 +27,14 @@ PAYLOAD = {
 }
 
 
+def call_count() -> float:
+    return next(
+        sample.value
+        for sample in decisions.LLM_CALL.labels("decide").collect()[0].samples
+        if sample.name.endswith("_count")
+    )
+
+
 def test_rounded_provider_distributions_are_valid() -> None:
     answer = decisions.ChoiceAnswer(
         type="choice",
@@ -38,6 +46,8 @@ def test_rounded_provider_distributions_are_valid() -> None:
 
 
 async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls_before = call_count()
+
     def capture(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "http://litellm:4000/v1/systemone"
         assert request.headers["authorization"] == "Bearer test"
@@ -56,6 +66,7 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
     assert result.answers["intent"].choice == "knowledge"
     assert tracker.input_tokens == 50 and tracker.output_tokens == 20
     assert tracker.cost == pytest.approx(50 * 0.042 / 1_000_000)
+    assert call_count() == calls_before + 1
 
 
 @pytest.mark.parametrize(
@@ -74,6 +85,7 @@ async def test_litellm_retries_so_errors_raise_after_one_call(
     monkeypatch: pytest.MonkeyPatch, status: int, body: str, spent: bool
 ) -> None:
     calls = []
+    calls_before = call_count()
 
     def reject(request: httpx.Request) -> httpx.Response:
         calls.append(request)
@@ -84,6 +96,7 @@ async def test_litellm_retries_so_errors_raise_after_one_call(
         with pytest.raises(httpx.HTTPStatusError) as caught:
             await decisions.decide.ainvoke(PAYLOAD)
     assert len(calls) == 1
+    assert call_count() == calls_before + 1
     assert is_budget_error(caught.value) is spent
 
 

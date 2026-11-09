@@ -202,9 +202,11 @@ class AnswerRun:
         """Questions to ask next, from the cited documents; none when picking them fails."""
         if self.status != "completed":
             return []
-        found = messages.find({"chatroom_id": self.chatroom["_id"], "role": "user"}, {"content": 1})
-        asked = [message["content"] async for message in found]
         try:
+            found = messages.find(
+                {"chatroom_id": self.chatroom["_id"], "role": "user"}, {"content": 1}
+            )
+            asked = [message["content"] async for message in found]
             return await next_questions(citations, asked, self.language)
         except Exception:
             logger.warning("Picking the next questions failed", exc_info=True)

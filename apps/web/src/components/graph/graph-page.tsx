@@ -154,16 +154,18 @@ function DocumentFilter({ spaceId, value, onChange }: {
   const names: Record<string, string> = { all: "All documents", ...Object.fromEntries(items.map((d) => [d.id, d.filename])) };
   const name = value ? names[value] ?? "1 document" : names.all;
   return (
-    <div className="flex w-26 shrink-0 items-center sm:w-56">
-      {value && <Button variant="outline" size="icon" aria-label="Back to full graph" title="Back to full graph"
-        className="rounded-r-none border-r-0" onClick={() => onChange(null)}>
-        <ArrowLeft aria-hidden />
-      </Button>}
+    <div className="flex w-34 shrink-0 items-center gap-1 sm:w-66" data-slot="document-scope">
+      <span className="flex size-8 shrink-0 items-center justify-center">
+        {value && <Button variant="ghost" size="icon-sm" aria-label="Back to full graph" title="Back to full graph"
+          onClick={() => onChange(null)}>
+          <ArrowLeft aria-hidden />
+        </Button>}
+      </span>
       <Select value={value ?? "all"} items={names}
         onOpenChange={(open) => { if (open && active.error) void active.refetch(); }}
         onValueChange={(next) => onChange(!next || next === "all" ? null : String(next))}>
         <SelectTrigger aria-label={`Document scope: ${name}`} title={name}
-          className={cn("min-w-0 flex-1", value && "rounded-l-none border-primary/30 bg-accent text-accent-foreground")}>
+          className={cn("min-w-0 flex-1", value && "border-primary/30 bg-accent text-accent-foreground")}>
           <ListFilter aria-hidden className={cn(value && "max-sm:hidden")} />
           <span className="hidden min-w-0 flex-1 truncate text-left sm:inline">{name}</span>
           {value && <span className="sm:hidden">1</span>}
@@ -422,8 +424,11 @@ export function GraphPage() {
               <EntityPanel spaceId={spaceId} entityId={focus} documentId={documentId} selected={selected} highlight={highlight}
                 onOpen={open} onSelect={select} onExpand={expand} onConnect={() => setConnecting(true)} />
             ) : (
-              <StartHere spaceId={spaceId} overview={overview.data} nodes={data.nodes} documentId={documentId}
-                onDocument={showDocument} onOpen={open} />
+              <div className="grid gap-4">
+                {overview.error && <QueryError error={overview.error} retry={() => void overview.refetch()} />}
+                {(overview.data || !overview.error) && <StartHere spaceId={spaceId} overview={overview.data} nodes={data.nodes} documentId={documentId}
+                  onDocument={showDocument} onOpen={open} />}
+              </div>
             )}
           </aside>
         )}

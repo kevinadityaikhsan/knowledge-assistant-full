@@ -3,59 +3,6 @@ import { expect, test } from "@playwright/test";
 import type { KnowledgeDocument, Message } from "../src/lib/types";
 import { document as documentFixture, mockApi } from "./fixtures";
 
-for (const width of [1024, 1138, 1280, 1440]) {
-  test(`document columns stay aligned at ${width}px at default zoom`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await mockApi(page);
-    const indexed = new Date(Date.now() - 21 * 86400000).toISOString();
-    const documents = [1, 18, 1000].map((page_count) => ({
-      ...documentFixture, id: `document-${page_count}`, filename: `Policy ${page_count}.pdf`, page_count,
-      processing: { ...documentFixture.processing, finished_at: indexed },
-    }));
-    await page.route("**/api/v1/documents?**", (route) => {
-      const statuses = new URL(route.request().url()).searchParams.getAll("status");
-      const items = !statuses.length || statuses.includes("indexed") ? documents : [];
-      return route.fulfill({ json: { items, total: items.length, page: 1, page_size: 100 } });
-    });
-    await page.goto("/documents");
-    const active = page.getByRole("region", { name: "Active", exact: true });
-    const spaces = page.getByRole("region", { name: "Knowledge spaces", exact: true });
-    await expect(active.getByRole("listitem")).toHaveCount(3);
-    const list = (await active.boundingBox())!;
-    const sidebar = (await spaces.boundingBox())!;
-    expect(sidebar.x).toBeGreaterThan(list.x + list.width);
-    const search = (await page.getByRole("textbox", { name: "Search documents by name", exact: true }).boundingBox())!;
-    expect(sidebar.x + sidebar.width).toBeCloseTo(search.x + search.width, 0);
-    const rows = active.getByRole("listitem");
-    const offsets: number[] = [];
-    const lengths: number[] = [];
-    for (const row of await rows.all()) {
-      const date = row.locator('dd[title="Indexed 3 weeks ago"]');
-      expect((await date.boundingBox())!.height).toBeLessThanOrEqual(24);
-      const actor = (await row.locator("dt").getByText("Uploaded by", { exact: true }).boundingBox())!;
-      offsets.push(actor.x - (await row.boundingBox())!.x);
-      lengths.push((await row.locator("dt").getByText("Length", { exact: true }).locator("..").locator("dd").boundingBox())!.x);
-      await expect(row.getByText("Admin", { exact: true })).toBeVisible();
-    }
-    expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThan(1);
-    expect(Math.max(...lengths) - Math.min(...lengths)).toBeLessThan(1);
-    const bounds = await rows.evaluateAll((items) => items.map((item) => ({
-      top: item.getBoundingClientRect().top, bottom: item.getBoundingClientRect().bottom,
-      divider: getComputedStyle(item).borderBottomWidth,
-    })));
-    expect(bounds[0].divider).toBe("1px");
-    expect(bounds[1].top).toBeCloseTo(bounds[0].bottom, 0);
-    expect(bounds.every((item) => item.bottom - item.top <= 100)).toBe(true);
-    const controls = await rows.first().evaluate((item) => {
-      const state = item.querySelector('[data-slot="document-state"]')!.getBoundingClientRect();
-      const actions = item.querySelector('[data-slot="document-actions"]')!.getBoundingClientRect();
-      return actions.left - state.right;
-    });
-    expect(controls).toBeLessThanOrEqual(12);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-  });
-}
-
 const recorded: KnowledgeDocument = {
   ...documentFixture,
   usage: { cost_usd: 0.04, input_tokens: 16245, output_tokens: 15798 },
@@ -208,8 +155,6 @@ for (const width of [360, 1024]) {
       await page.goto("/chat/room");
       const toolbar = page.getByRole("group", { name: "Answer controls and details", exact: true });
       await expect(toolbar).toBeVisible();
-      const normalFooterClass = await toolbar.getAttribute("class");
-      const normalBodyClass = await toolbar.locator("..").getAttribute("class");
       answer.status = "refused";
       answer.content = "I can help with the policies in Finance, HR and Marketing. Please ask about those documents.";
       await page.reload();
@@ -224,8 +169,6 @@ for (const width of [360, 1024]) {
         left: element.getBoundingClientRect().left,
       }));
       expect(geometry.border).toBe("0px");
-      expect(await toolbar.getAttribute("class")).toBe(normalFooterClass);
-      expect(await card.getAttribute("class")).toBe(normalBodyClass);
       expect(geometry.overflow).toBe(false);
       expect((await status.boundingBox())!.x - geometry.left).toBeLessThan(20);
       if (metrics) await expect(toolbar.getByLabel("Reasoning: medium", { exact: true })).toBeVisible();

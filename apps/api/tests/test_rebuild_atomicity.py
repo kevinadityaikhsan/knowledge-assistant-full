@@ -12,9 +12,7 @@ async def test_failed_rebuild_preparation_preserves_the_working_graph_and_record
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     document = {"_id": ObjectId(), "filename": "Policy.pdf"}
-    monkeypatch.setattr(
-        rebuild, "document_chunks", AsyncMock(return_value=([{"text": "Old rule"}], True))
-    )
+    monkeypatch.setattr(rebuild, "document_chunks", AsyncMock(return_value=[{"text": "Old rule"}]))
     publish = AsyncMock()
     monkeypatch.setattr(rebuild, "replace_knowledge", publish)
     writes = AsyncMock()

@@ -66,16 +66,19 @@ def connect(uri: str) -> None:
     """Turns tracing on once the tracking server answers, which may be after this process
     started; until then nothing is traced."""
     global enabled
-    if not _reachable(uri):
-        logger.info("MLflow tracing waits for the tracking server at %s", uri)
-        while not _reachable(uri):
-            time.sleep(RETRY_SECONDS)
-    mlflow.set_tracking_uri(uri)
-    mlflow.set_experiment("knowledge-assistant")
-    mlflow.langchain.autolog()
-    mlflow.tracing.configure(span_processors=[price_span])
-    enabled = True
-    logger.info("MLflow tracing is on: %s", uri)
+    while True:
+        try:
+            if _reachable(uri):
+                mlflow.set_tracking_uri(uri)
+                mlflow.set_experiment("knowledge-assistant")
+                mlflow.langchain.autolog()
+                mlflow.tracing.configure(span_processors=[price_span])
+                enabled = True
+                logger.info("MLflow tracing is on: %s", uri)
+                return
+        except Exception:
+            logger.warning("MLflow tracing initialization failed; retrying", exc_info=True)
+        time.sleep(RETRY_SECONDS)
 
 
 def setup() -> None:

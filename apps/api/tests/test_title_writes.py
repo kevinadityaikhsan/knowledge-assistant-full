@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -81,3 +82,29 @@ async def test_an_optional_title_write_failure_does_not_lose_the_saved_answer(
         "New title"
     )
     assert saved == str(message_id)
+
+
+async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken_history() -> AsyncIterator[dict]:
+        raise RuntimeError("History unavailable")
+        yield
+
+    room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
+    message_id = ObjectId()
+    insert = AsyncMock(return_value=SimpleNamespace(inserted_id=message_id))
+    update = AsyncMock()
+    monkeypatch.setattr(
+        stream, "messages", SimpleNamespace(find=lambda *_: broken_history(), insert_one=insert)
+    )
+    monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(update_one=update))
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "Question", None)
+    run.parts = ["Completed answer"]
+    run.status = "completed"
+    run.tracker.cost = 0.01
+    assert await run.save(None) == str(message_id)
+    saved = insert.await_args.args[0]
+    assert saved["content"] == "Completed answer" and saved["suggestions"] == []
+    assert saved["usage"]["cost_usd"] == 0.01
+    assert update.await_args.args[1]["$inc"]["usage.cost_usd"] == 0.01

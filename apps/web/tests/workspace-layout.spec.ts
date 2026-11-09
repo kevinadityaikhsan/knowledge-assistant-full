@@ -75,36 +75,58 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByRole("button", { name: "Zoom in", exact: true })).toBeVisible();
     const toolbar = page.getByRole("group", { name: "Knowledge graph controls", exact: true });
     const before = (await toolbar.boundingBox())!;
-    await page.getByRole("combobox", { name: "Document scope: All documents", exact: true }).click();
+    const scope = page.getByRole("combobox", { name: /^Document scope:/ });
+    const beforeScope = (await scope.boundingBox())!;
+    await scope.click();
     await page.getByRole("option", { name: "Policy.pdf", exact: true }).click();
     await expect(back).toBeVisible();
     const after = (await toolbar.boundingBox())!;
     expect(after.y).toBe(before.y);
     expect(after.height).toBe(before.height);
+    const afterScope = (await scope.boundingBox())!;
+    expect(afterScope.x).toBe(beforeScope.x);
+    expect(afterScope.width).toBe(beforeScope.width);
     await expect(page.getByRole("navigation", { name: "Graph position", exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
 
 for (const width of [360, 1024, 1440]) {
-  test(`document metadata has aligned department and activity fields at ${width}px`, async ({ page }) => {
+  test(`document groups remain readable and aligned at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    const state = await mockApi(page);
-    state.document = { ...documentFixture, uploaded_by: { user_id: "uploader", name: "Kevin Aditya Ikhsan" } };
-    await page.goto("/documents");
-    const row = page.getByRole("region", { name: "Active", exact: true }).getByRole("listitem");
-    const metadata = row.locator("dl");
-    const layout = await metadata.evaluate((element) => ({
-      overflow: element.scrollWidth > element.clientWidth + 1,
+    await mockApi(page);
+    const indexed = new Date(Date.now() - 21 * 86400000).toISOString();
+    const documents = [1, 18, 1000].map((page_count) => ({
+      ...documentFixture, id: `document-${page_count}`, filename: `Policy with a long descriptive filename ${page_count}.pdf`, page_count,
+      uploaded_by: { user_id: "uploader", name: "Kevin Aditya Ikhsan" },
+      processing: { ...documentFixture.processing, finished_at: indexed },
     }));
-    expect(layout.overflow).toBe(false);
-    const department = metadata.locator("dt").getByText("Department", { exact: true }).locator("..");
-    const tag = (await department.locator("dd").boundingBox())!;
-    const cell = (await department.boundingBox())!;
-    const activity = (await metadata.locator("dt").getByText("Latest activity", { exact: true }).locator("..").locator("dd").boundingBox())!;
-    expect(tag.x + tag.width / 2).toBeCloseTo(cell.x + cell.width / 2, 0);
-    expect(tag.y + tag.height / 2).toBeCloseTo(activity.y + activity.height / 2, 0);
-    await expect(row.getByText("Kevin Aditya Ikhsan", { exact: true })).toHaveAttribute("title", "Kevin Aditya Ikhsan");
+    await page.route("**/api/v1/documents/document-*", (route) => route.fulfill({ json: documents[0] }));
+    await page.route("**/api/v1/documents?**", (route) => {
+      const statuses = new URL(route.request().url()).searchParams.getAll("status");
+      const items = statuses.includes("indexed") ? documents : [];
+      return route.fulfill({ json: { items, total: items.length, page: 1, page_size: 100 } });
+    });
+    await page.goto("/documents");
+    const active = page.getByRole("region", { name: "Active", exact: true });
+    const rows = active.getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    const positions: number[] = [];
+    for (const row of await rows.all()) {
+      await expect(row.getByText("Kevin Aditya Ikhsan", { exact: true })).toHaveAttribute("title", "Kevin Aditya Ikhsan");
+      const date = row.locator('dd[title="Indexed 3 weeks ago"]');
+      expect((await date.boundingBox())!.height).toBeLessThanOrEqual(20);
+      const length = row.locator("dt").getByText("Length", { exact: true }).locator("..").locator("dd");
+      positions.push((await length.boundingBox())!.x);
+      expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    }
+    expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(1);
+    const spaces = page.getByRole("region", { name: "Knowledge spaces", exact: true });
+    if (width >= 1024) expect((await spaces.boundingBox())!.x).toBeGreaterThan((await active.boundingBox())!.x + (await active.boundingBox())!.width);
+    else expect((await spaces.boundingBox())!.y).toBeLessThan((await active.boundingBox())!.y);
+    await rows.first().getByRole("button", { name: documents[0].filename, exact: true }).click();
+    await expect(page.getByRole("dialog").getByRole("heading", { name: documents[0].filename, exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
 
@@ -115,6 +137,20 @@ test("an empty review queue leaves space for active documents on phones", async 
   const review = page.getByRole("region", { name: "Pending review", exact: true });
   await expect(review.getByText("Nothing is waiting for review.", { exact: true })).toBeVisible();
   expect((await review.boundingBox())!.height).toBeLessThan(110);
+});
+
+test("regular users can read and open document rows without admin controls", async ({ page }) => {
+  const state = await mockApi(page);
+  state.me = { ...state.me, user: { ...state.me.user, role: "user" } };
+  await page.goto("/documents");
+  const row = page.getByRole("region", { name: "Active", exact: true }).getByRole("listitem");
+  await expect(row.getByRole("switch")).toHaveCount(0);
+  await expect(row.getByText("Admin", { exact: true })).toBeVisible();
+  await expect(row.getByRole("link", { name: "Open the page of Policy.pdf", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  await row.getByRole("button", { name: "Policy.pdf", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Policy.pdf", exact: true })).toBeVisible();
 });
 
 test("document overview has one filename and separates actors from timestamps", async ({ page }) => {
@@ -207,19 +243,17 @@ for (const width of [360, 768, 1440]) {
       { kind: "outside", question: "What is tomorrow's weather?", missing: null, space_ids: ["finance", "hr", "marketing"], count: 110, last_at: "2026-10-27T00:00:00Z" },
     ] }));
     await page.goto("/admin/insights");
-    const metadata = page.getByRole("listitem").locator('dl[aria-label="Question details"]');
+    const metadata = page.getByRole("listitem").locator('dl[aria-label="Question activity"]');
     await expect(metadata).toHaveCount(2);
     for (const item of await metadata.all()) {
-      await expect(item.locator("dt")).toHaveText(["Coverage", "Spaces", "Asked", "Last asked"]);
-      const fields = await item.locator(":scope > div").evaluateAll((elements) => elements.map((element) => ({
-        width: element.getBoundingClientRect().width, left: element.getBoundingClientRect().left,
-      })));
+      await expect(item.locator("dt")).toHaveText(["Asked", "Last asked"]);
       expect(await item.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       expect((await item.boundingBox())!.height).toBeLessThan(width < 640 ? 100 : 60);
-      if (width < 640) expect(fields[2].left).toBeCloseTo(fields[0].left, 0);
     }
-    await expect(metadata.first().locator("dd").nth(2)).toHaveText("1 time");
-    await expect(metadata.last().locator("dd").nth(2)).toHaveText("110 times");
+    await expect(metadata.first().locator("dd").first()).toHaveText("1 time");
+    await expect(metadata.last().locator("dd").first()).toHaveText("110 times");
+    await expect(page.getByText("Not covered", { exact: true })).toBeVisible();
+    await expect(page.getByText("Outside the spaces", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Ask it again", exact: true })).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });

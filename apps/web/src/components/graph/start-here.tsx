@@ -27,7 +27,7 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
   onOpen: (entityId: string) => void;
 }) {
   if (!overview) return <Skeleton className="h-48 w-full" />;
-  const { fact } = overview;
+  const fact = !documentId || overview.fact?.document_id === documentId ? overview.fact : null;
   const shown = documentId ? overview.documents.filter((doc) => doc.id === documentId) : overview.documents;
   // The space's entity total counts shared entities once, so only a filtered view adds up its documents.
   const count = (key: "facts" | "entities") => (documentId ? shown.reduce((total, doc) => total + doc[key], 0) : overview[key]);

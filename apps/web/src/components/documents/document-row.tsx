@@ -153,7 +153,6 @@ interface DocumentRowProps {
   showSpace?: boolean;
 }
 
-/** The filename and controls lead each row, followed by one aligned metadata line. */
 export function DocumentRow({ document, onOpen, showStatus = false, showSpace = true }: DocumentRowProps) {
   const me = useMe();
   const canToggle = me.data?.user.role === "admin" && ["indexed", "inactive"].includes(document.status);
@@ -163,43 +162,48 @@ export function DocumentRow({ document, onOpen, showStatus = false, showSpace = 
 
   return (
     <li className="@container transition-colors hover:bg-muted/25">
-      <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3">
-        <FileIcon format={document.source_format} />
-        <button type="button" onClick={() => onOpen(document.id)} title={document.filename}
-          className="line-clamp-2 w-full min-w-0 text-left text-sm font-medium wrap-anywhere hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none">
-          {document.filename}
-        </button>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 @2xl:grid-cols-[minmax(0,1fr)_10rem_11rem]">
+        <div className="col-span-2 flex min-w-0 items-center gap-3 @2xl:col-span-1">
+          <FileIcon format={document.source_format} />
+          <div className="grid min-w-0 flex-1 gap-1.5">
+            <button type="button" onClick={() => onOpen(document.id)} title={document.filename}
+              className="line-clamp-2 w-full min-w-0 text-left text-sm font-medium wrap-anywhere hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none">
+              {document.filename}
+            </button>
+            <dl aria-label="File details" className="flex items-center gap-3 text-xs">
+              {showSpace && <div className="flex w-20 shrink-0 justify-center">
+                <dt className="sr-only">Department</dt>
+                <dd><Tag>{SPACE_NAMES[document.space_id]}</Tag></dd>
+              </div>}
+              <div className={cn("flex items-center", showSpace && "border-l pl-3")}>
+                <dt className="sr-only">Length</dt>
+                <dd className="whitespace-nowrap text-muted-foreground tabular-nums">{formatPageCount(document.page_count)}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+        <dl aria-label="Document activity" className="grid min-w-0 gap-1 text-xs @2xl:border-l @2xl:pl-4">
+          <div className="flex min-w-0 items-baseline gap-1">
+            <dt className="shrink-0 text-muted-foreground"><span className="sr-only">Uploaded </span>By</dt>
+            <dd className="truncate" title={document.uploaded_by.name}>{document.uploaded_by.name}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="sr-only">Latest activity</dt>
+            <dd title={when} className="truncate text-muted-foreground">{when}</dd>
+          </div>
+        </dl>
         <div className={cn("items-center justify-end gap-2",
           canToggle || showStatus || mobileAction ? "flex" : "hidden sm:flex")}>
           {(canToggle || showStatus) && (
-            <div data-slot="document-state" className="flex shrink-0 items-center justify-end @xl:w-28">
+            <div data-slot="document-state" className="flex shrink-0 items-center justify-end @2xl:w-24">
               {canToggle ? <ActiveSwitch document={document} /> : <StatusBadge status={document.status} />}
             </div>
           )}
-          <div data-slot="document-actions" className={cn("items-center justify-end gap-1 sm:flex @xl:w-19 @xl:border-l @xl:pl-2",
+          <div data-slot="document-actions" className={cn("items-center justify-end gap-1 sm:flex @2xl:w-17",
             mobileAction ? "flex" : "hidden")}>
             <RowActions document={document} onOpen={() => onOpen(document.id)} />
           </div>
         </div>
-        <dl aria-label="Document metadata" className={cn("col-span-3 grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-xs @xl:col-span-2 @xl:col-start-2",
-          showSpace ? "@xl:grid-cols-[4.5rem_minmax(0,1fr)_5.25rem_9.5rem]" : "@xl:grid-cols-[4.5rem_minmax(0,1fr)_9.5rem]")}>
-          <div className="flex min-h-5 items-center">
-            <dt className="sr-only">Length</dt>
-            <dd className="whitespace-nowrap text-muted-foreground tabular-nums">{formatPageCount(document.page_count)}</dd>
-          </div>
-          <div className="flex min-w-0 items-center gap-1">
-            <dt className="shrink-0 text-muted-foreground">Uploaded by</dt>
-            <dd className="truncate" title={document.uploaded_by.name}>{document.uploaded_by.name}</dd>
-          </div>
-          {showSpace && <div className="flex min-h-5 items-center justify-center">
-            <dt className="sr-only">Department</dt>
-            <dd className="flex h-5 items-center justify-center"><Tag>{SPACE_NAMES[document.space_id]}</Tag></dd>
-          </div>}
-          <div className={cn("flex min-h-5 min-w-0 items-center", !showSpace && "col-start-2 @xl:col-start-auto")}>
-            <dt className="sr-only">Latest activity</dt>
-            <dd title={when} className="min-w-0 truncate text-muted-foreground">{when}</dd>
-          </div>
-        </dl>
       </div>
     </li>
   );

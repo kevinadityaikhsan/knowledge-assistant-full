@@ -53,11 +53,10 @@ def wait_until_indexed(admin: httpx.Client, document_ids: list[str]) -> None:
     waiting = set(document_ids)
     while waiting and time.time() < deadline:
         time.sleep(5)
-        response = admin.get("/documents", params={"mine": True, "page_size": 100})
-        response.raise_for_status()
-        for document in response.json()["items"]:
-            if document["id"] not in waiting:
-                continue
+        for document_id in sorted(waiting):
+            response = admin.get(f"/documents/{document_id}")
+            response.raise_for_status()
+            document = response.json()
             if document["status"] == "indexed":
                 waiting.discard(document["id"])
             elif document["status"] == "failed":

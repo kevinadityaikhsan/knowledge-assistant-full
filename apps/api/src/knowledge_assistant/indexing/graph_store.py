@@ -111,12 +111,12 @@ REMOVE_CHUNKS = [
 ]
 
 CHUNKS = """CALL () {
-  MATCH (c:Chunk {document_id: $document_id}) RETURN c, true AS active
+  MATCH (c:Chunk {document_id: $document_id}) RETURN c
   UNION
-  MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c, false AS active
+  MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c
 }
 RETURN c.id AS id, c.text AS text, c.page_start AS page_start, c.page_end AS page_end,
-       c.section AS section, active
+       c.section AS section
 ORDER BY page_start"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
@@ -258,12 +258,11 @@ async def write_document(
     await write_knowledge(document, knowledge, active)
 
 
-async def document_chunks(document_id: str) -> tuple[list[dict], bool]:
-    """A stored document's chunks, and whether they are active."""
+async def document_chunks(document_id: str) -> list[dict]:
+    """A stored document's chunks."""
     async with driver.session() as session:
         result = await session.run(CHUNKS, document_id=document_id)
-        rows = [record.data() async for record in result]
-    return rows, all(row["active"] for row in rows)
+        return [record.data() async for record in result]
 
 
 async def set_searchable(document_id: str, searchable: bool, revision: int = 0) -> None:

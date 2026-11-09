@@ -40,6 +40,7 @@ jobs:
       - run: python scripts/test_configure_env.py
       - run: uv run evaluation/check_documents.py
       - run: uv run evaluation/test_client.py
+      - run: uv run evaluation/test_run.py
       - run: python docs/technical-documentation/test_build.py
       - run: python docs/technical-documentation/build.py --check
 

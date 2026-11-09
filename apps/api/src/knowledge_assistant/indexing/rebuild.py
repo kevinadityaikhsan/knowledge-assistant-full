@@ -33,7 +33,7 @@ async def _no_progress(_: int) -> None:
 
 async def rebuild_document(document: dict) -> None:
     document_id = str(document["_id"])
-    chunks, _ = await document_chunks(document_id)
+    chunks = await document_chunks(document_id)
     tracker = UsageTracker()
     try:
         extractions = await extract(chunks, context(document), tracker, _no_progress)

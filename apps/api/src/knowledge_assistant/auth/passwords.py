@@ -15,7 +15,7 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
-    # An unknown email is checked against a dummy hash so timing doesn't reveal which emails exist.
+    # Unknown accounts undergo the same Argon2id verification operation.
     matches = _hasher.verify(password, password_hash or _dummy_hash)
     return matches and password_hash is not None
 

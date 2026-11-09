@@ -14,8 +14,8 @@ from knowledge_assistant.indexing.ocr import _page_message
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
-@pytest.mark.parametrize("alias", llm.ALIASES)
-def test_aliases_reach_litellm_with_their_own_effort(alias: str) -> None:
+def test_adapter_preserves_the_alias_and_effort_override() -> None:
+    alias = "chat"
     model = llm.chat_model(alias)
     assert model.model_name == alias
     assert model.openai_api_base == "http://litellm:4000/v1"

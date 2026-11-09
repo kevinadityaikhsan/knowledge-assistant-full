@@ -12,12 +12,12 @@ import { DropOverlay, useWindowFileDrop } from "@/components/documents/file-drop
 import { ProcessingStrip } from "@/components/documents/processing";
 import { DropZone, UploadDialog } from "@/components/documents/upload-dialog";
 import { QueryError } from "@/components/query-error";
-import { SPACE_OPTIONS, VIEWS, documentsPath } from "@/components/documents/views";
+import { VIEWS, documentsPath } from "@/components/documents/views";
 import { Input } from "@/components/ui/input";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { SPACES } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument, Page, Space, SpaceId } from "@/lib/types";
 
 const SECTION_SIZE = 5;
@@ -95,16 +95,22 @@ function DocumentSection(props: SectionProps) {
 
 function SpacesCard({ space, onSpace }: { space: SpaceId | null; onSpace: (space: SpaceId | null) => void }) {
   const spaces = useQuery({ queryKey: ["spaces"], queryFn: () => api<Space[]>("/spaces") });
+  const counts = spaces.data ? Object.fromEntries(spaces.data.map((item) => [item.id, item.indexed_documents])) : null;
+  const options = [{ id: null, name: "All spaces" }, ...SPACES];
   return (
     <section className="grid gap-2 rounded-xl border bg-card p-4 shadow-xs" aria-label="Knowledge spaces">
-      <h2 className="text-sm font-semibold">Active documents per space</h2>
-      <ul className="grid gap-1">
-        {spaces.data?.map((item) => (
-          <li key={item.id}>
-            <button type="button" aria-pressed={space === item.id} onClick={() => onSpace(space === item.id ? null : item.id)}
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">Spaces</h2>
+        <span className="text-xs text-muted-foreground">Active documents</span>
+      </div>
+      {spaces.error && <QueryError error={spaces.error} retry={() => void spaces.refetch()} />}
+      <ul className="grid grid-cols-2 gap-1 lg:grid-cols-1">
+        {options.map((item) => (
+          <li key={item.id ?? "all"}>
+            <button type="button" aria-pressed={space === item.id} onClick={() => onSpace(item.id)}
               className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted aria-pressed:bg-accent aria-pressed:text-accent-foreground">
               <span>{item.name}</span>
-              <span className="font-medium tabular-nums">{item.indexed_documents}</span>
+              <span className="font-medium tabular-nums">{counts ? item.id ? counts[item.id] ?? 0 : Object.values(counts).reduce((sum, count) => sum + count, 0) : "—"}</span>
             </button>
           </li>
         ))}
@@ -173,40 +179,35 @@ export function DocumentsPage() {
 
   return (
     <main className="relative flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Documents</h1>
-            <p className="text-sm text-muted-foreground">
-              {admin
-                ? "Review uploads, follow indexing, and choose which documents answers use."
-                : "The documents answers come from, and the ones you proposed."}
-            </p>
-          </div>
-          <DropZone compact onFiles={openUpload} className="w-full sm:w-64" />
-        </div>
+      <div className="mx-auto grid max-w-7xl gap-5 p-4 sm:p-6">
+        <header>
+          <h1 className="text-xl font-semibold tracking-tight">Documents</h1>
+          <p className="text-sm text-muted-foreground">
+            {admin
+              ? "Review uploads, follow indexing, and choose which documents answers use."
+              : "The documents answers come from, and the ones you proposed."}
+          </p>
+        </header>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SegmentedControl label="Space" options={SPACE_OPTIONS} value={space ?? "all"}
-            onChange={(value) => setSpace(value === "all" ? null : value)} />
-          <form role="search" className="relative w-full sm:w-64"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const params = new URLSearchParams();
-              if (search.trim()) params.set("q", search.trim());
-              if (space) params.set("space", space);
-              router.push(`/documents/all${params.size ? `?${params}` : ""}`);
-            }}>
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Search documents by name" placeholder="Search documents by name" value={search}
-              onChange={(event) => setSearch(event.target.value)} className="bg-card pl-8" />
-          </form>
-        </div>
-
-        <ProcessingStrip space={space} onOpen={setOpenId} />
-
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
-          <div className="grid min-w-0 gap-5">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_15rem] lg:grid-rows-[auto_1fr]">
+          <aside aria-label="Document tools" className="grid gap-4 lg:col-start-2 lg:row-start-1">
+            <DropZone compact onFiles={openUpload} />
+            <form role="search" className="relative"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const params = new URLSearchParams();
+                if (search.trim()) params.set("q", search.trim());
+                if (space) params.set("space", space);
+                router.push(`/documents/all${params.size ? `?${params}` : ""}`);
+              }}>
+              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input aria-label="Search documents by name" placeholder="Search documents by name" value={search}
+                onChange={(event) => setSearch(event.target.value)} className="bg-card pl-8" />
+            </form>
+            <SpacesCard space={space} onSpace={setSpace} />
+          </aside>
+          <div className="grid min-w-0 gap-5 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+            <ProcessingStrip space={space} onOpen={setOpenId} />
             {admin ? (
               <DocumentSection view="review" space={space} onOpen={setOpenId} emptyIcon />
             ) : (
@@ -220,8 +221,7 @@ export function DocumentsPage() {
             <DocumentSection view="active" space={space} onOpen={setOpenId} />
             {admin && <DocumentSection view="inactive" space={space} onOpen={setOpenId} hideWhenEmpty />}
           </div>
-          <aside className="grid gap-5">
-            <SpacesCard space={space} onSpace={setSpace} />
+          <aside className="lg:col-start-2 lg:row-start-2">
             <ArchiveCard space={space} admin={admin} />
           </aside>
         </div>

@@ -25,16 +25,18 @@ class Span:
 def test_tracing_waits_for_a_tracking_server_that_starts_later(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    answers = iter([False, False, False, True])
+    answers = iter([False, False, True, True])
     sleeps: list[float] = []
     mlflow = MagicMock()
+    mlflow.set_experiment.side_effect = [RuntimeError("Server unavailable"), None]
     monkeypatch.setattr(tracing, "_reachable", lambda _: next(answers))
     monkeypatch.setattr(tracing.time, "sleep", sleeps.append)
     monkeypatch.setattr(tracing, "mlflow", mlflow)
     monkeypatch.setattr(tracing, "enabled", False)
     tracing.connect("http://mlflow:5000")
-    assert tracing.enabled and sleeps == [tracing.RETRY_SECONDS] * 2
-    mlflow.set_tracking_uri.assert_called_once_with("http://mlflow:5000")
+    assert tracing.enabled and sleeps == [tracing.RETRY_SECONDS] * 3
+    assert mlflow.set_experiment.call_count == 2
+    mlflow.langchain.autolog.assert_called_once_with()
     mlflow.tracing.configure.assert_called_once_with(span_processors=[price_span])
 
 
