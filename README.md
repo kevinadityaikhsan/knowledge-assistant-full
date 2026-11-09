@@ -24,7 +24,7 @@ A department knowledge assistant. Users chat with shared knowledge spaces (Finan
 | API and worker | FastAPI, LangGraph, LangChain, PyMongo (async), Neo4j |
 | Models | OpenAI `gpt-6.1-terra` and `gpt-6-luna`, TypeSafe `jev-1.14.0`, through LiteLLM; EmbeddingGemma 2 on CPU |
 | Data | MongoDB, Neo4j, RustFS (S3 API), Redis, Postgres |
-| Operations | Docker Compose, MLflow, Prometheus, Grafana, cAdvisor, Trino, Superset |
+| Operations | Docker Compose, NGINX, MLflow, Prometheus, Grafana, cAdvisor, Trino, Superset |
 
 ## Quick start
 Requirements: Docker with 8 GB of memory, Python, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
@@ -42,10 +42,14 @@ Requirements: Docker with 8 GB of memory, Python, Node.js 24, and [uv](https://d
    The first start downloads the embedding model (about 1.5 GB).
 3. Open http://localhost:3000 and log in with `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
 
-For frontend work, stop the web container and run the dev server in its place:
+NGINX serves this origin: `/` routes to Next.js and `/api/` to FastAPI. It streams answers and uploads, caps requests at 21 MiB (20 MiB files plus multipart overhead), and logs request IDs, status and timing without query strings or signed file tokens. `docker compose logs nginx` shows gateway traffic; `/_gateway/health` checks NGINX itself.
+
+For a public HTTPS tunnel, point `ngrok http 3000` at NGINX and set `COOKIE_SECURE=true` in `.env`, then run `docker compose up -d api`. Use the HTTPS URL for sign-in; plain local HTTP uses `COOKIE_SECURE=false`. Cloud TLS and domain setup are in [future work](docs/future-work.md#deployment).
+
+For frontend work, stop the gateway and web containers and run the dev server:
 
 ```sh
-docker compose stop web
+docker compose stop nginx web
 cd apps/web
 npm install
 npm run dev
@@ -63,7 +67,7 @@ For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` 
 
 | Service | URL | Login |
 |---|---|---|
-| Web app | http://localhost:3000 | `FIRST_ADMIN_EMAIL` / `FIRST_ADMIN_PASSWORD` |
+| Web app (NGINX) | http://localhost:3000 | `FIRST_ADMIN_EMAIL` / `FIRST_ADMIN_PASSWORD` |
 | API docs | http://localhost:8000/docs | – |
 | Grafana | http://localhost:3001 | `admin` / `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus | http://localhost:9090 | – |
@@ -153,5 +157,5 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
 | `postman/` | API contract: every request with example responses |
 | `docs/architecture.md` | Design, data model, security, observability, milestones |
-| `docs/future-work.md` | Pending caching work and monitoring for the light stack |
+| `docs/future-work.md` | Deployment, capacity and coordination plans |
 | `docs/technical-documentation/` | Engineering guide to the execution paths: chapters, diagrams and styles assembled into `main.html` with `python docs/technical-documentation/build.py` |

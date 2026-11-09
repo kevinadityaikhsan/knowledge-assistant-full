@@ -35,8 +35,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.12.24"
-      - run: uvx ruff@0.16.10 check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow
-      - run: uvx ruff@0.16.10 format --check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow
+      - run: uvx ruff@0.16.10 check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow infra/nginx
+      - run: uvx ruff@0.16.10 format --check apps/embedding evaluation scripts docs/technical-documentation infra/mlflow infra/nginx
       - run: python scripts/test_configure_env.py
       - run: uv run evaluation/check_documents.py
       - run: uv run evaluation/test_client.py
@@ -53,6 +53,30 @@ jobs:
       - run: docker run --rm --network none -v "$PWD/infra/mlflow:/verify:ro" knowledge-assistant/mlflow:check python -m unittest discover -s /verify
       - run: docker build -t knowledge-assistant/embedding:check apps/embedding
       - run: docker run --rm --network none -e PYTHONPATH=/verify -v "$PWD/apps/embedding:/verify:ro" knowledge-assistant/embedding:check python /verify/checks/encoder.py
+
+  gateway:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python scripts/configure_env.py
+      - name: Check routing, streaming, upload limits and log privacy
+        run: |
+          set -eu
+          trap 'docker rm -f nginx-check upstream-check >/dev/null 2>&1 || true; docker network rm nginx-check >/dev/null 2>&1 || true' EXIT
+          docker network create nginx-check
+          docker run -d --name upstream-check --network nginx-check --network-alias web --network-alias api \
+            -v "$PWD/infra/nginx:/verify:ro" python:3.13.16-slim-trixie python /verify/check_gateway.py serve
+          image=$(docker compose config --format json | python -c 'import json,sys; print(json.load(sys.stdin)["services"]["nginx"]["image"])')
+          docker run -d --name nginx-check --network nginx-check --network-alias nginx --read-only --tmpfs /tmp \
+            -v "$PWD/infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" "$image"
+          docker exec nginx-check nginx -t
+          docker exec upstream-check python /verify/check_gateway.py
+          docker logs nginx-check > /tmp/gateway.log 2>&1
+          if grep -Eq 'sensitive-file-token|secret-query' /tmp/gateway.log; then
+            echo "Sensitive URL found in gateway logs"
+            exit 1
+          fi
+          grep -F '/api/v1/files/[token]' /tmp/gateway.log
 
   web:
     runs-on: ubuntu-24.04

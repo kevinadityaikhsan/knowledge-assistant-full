@@ -20,11 +20,11 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | API lint | `cd apps/api && uv run ruff check && uv run ruff format --check` |
 | API unit tests | `cd apps/api && uv run pytest` |
 | End-to-end tests (stack running) | `cd apps/api && uv run pytest -m integration` |
-| Embedding, evaluation and scripts lint | `uvx ruff@0.16.10 check apps/embedding evaluation scripts infra/mlflow && uvx ruff@0.16.10 format --check apps/embedding evaluation scripts infra/mlflow` |
+| Embedding, evaluation and scripts lint | `uvx ruff@0.16.10 check apps/embedding evaluation scripts infra/mlflow infra/nginx && uvx ruff@0.16.10 format --check apps/embedding evaluation scripts infra/mlflow infra/nginx` |
 | Corpus, settings and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
 | Offline evaluation checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py && uv run evaluation/test_kg.py` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort |
-| Web dev server | `docker compose stop web`, then `cd apps/web && npm run dev` |
+| Web dev server | `docker compose stop nginx web`, then `cd apps/web && npm run dev` |
 | Web lint, types, production build and browser tests | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test` |
 
 ## Conventions

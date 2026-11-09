@@ -33,7 +33,7 @@ class LoginBody(BaseModel):
 @router.post("/login")
 async def login(body: LoginBody, response: Response) -> dict:
     email = body.email.strip().lower()
-    # Counted per account, since the client address is the web server's behind its proxy.
+    # Counted per account, since the client address belongs to the proxy.
     await rate_limit.hit("login", email, 5, 60)
     user = await users.find_one({"email": email})
     if not await verify_password(body.password, user["password_hash"] if user else None):

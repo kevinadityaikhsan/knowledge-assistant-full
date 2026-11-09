@@ -40,7 +40,7 @@ data: {"citations":[{"n":1,"document_id":"…","filename":"Policy.pdf","page_sta
 
 event: done
 data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></pre>
-  <p>The browser memoizes saved Markdown and chronological history. Feedback updates the matching cached message; an overlapping history read is restarted to preserve freshness.</p>
+  <p>TanStack Query caches API reads with a ten-second default freshness window and per-query overrides. Mutations invalidate affected data; logout clears the cache. The browser memoizes saved Markdown and chronological history. Feedback updates the matching cached message; an overlapping history read is restarted to preserve freshness.</p>
   <h3>Memory and background work</h3>
   <p>Analysis fetches at most ten recent messages after a timestamp-and-ID cursor, in chronological order; assistant excerpts omit markers and are limited to 800 characters. Per-room triggers share one fold worker, which drains batches of at most 15 messages while retaining two trailing turns; each summary is at most 120 words. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed answers also schedule coverage classification.</p>
   <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Every memory call accrues usage independently of its conditional summary write. Background coverage costs also accrue to the room. Suggestions stream history while retaining only candidate matches; uncited answers skip history. Optional selection failures leave the saved answer intact.</p>

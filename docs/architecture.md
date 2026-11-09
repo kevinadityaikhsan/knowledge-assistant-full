@@ -60,10 +60,10 @@ The frontend–backend contract is the Postman collection in `postman/`.
 
 ```
 Browser
-  │  one origin: pages and /api/*
+  │  one origin on :3000: pages and /api/*
   ▼
-web · Next.js (rewrites /api/* to the API)
-  │
+nginx ── / ──► web (Next.js)
+  │ /api/*
   ▼
 api (FastAPI + LangGraph) ─┬─► gotenberg (Office files, images → PDF)
                            ├─► rustfs (PDF storage, S3 API)
@@ -83,7 +83,8 @@ postgres: litellm, mlflow, superset
 
 | Service | Image | Role | Profile | Port |
 |---|---|---|---|---|
-| `web` | built from `apps/web` | Next.js production server (standalone build) | – | 127.0.0.1:3000 |
+| `nginx` | `nginx/nginx-unprivileged:1.30.6-alpine` | Same-origin HTTP gateway | – | 127.0.0.1:3000 |
+| `web` | built from `apps/web` | Next.js production server (standalone build) | – | – |
 | `api` | built from `apps/api` | REST, auth, upload, chat (SSE) | – | 127.0.0.1:8000 |
 | `worker` | same image as `api` | Document indexing | – | – |
 | `embedding` | built from `apps/embedding` | Text embeddings | – | – |
@@ -103,7 +104,7 @@ postgres: litellm, mlflow, superset
 | `superset`, `superset-init` | `apache/superset:6.1.0` + drivers | Dashboards | `analytics` | 127.0.0.1:8088 |
 | `trino` | `trinodb/trino:483` | SQL over MongoDB and Postgres | `analytics` | 127.0.0.1:8080 |
 
-- `web` serves the production build of the web app; for frontend work, `npm run dev` takes its place (§12). The `api` starts once MongoDB, Neo4j, Redis, RustFS, the embedding service and Gotenberg are healthy, and `web` once the `api` is.
+- `nginx` starts once `web` and `api` are healthy and exposes the app at port 3000. `web` serves the production build on the internal network; for frontend work, stop `nginx` and `web` and run `npm run dev` (§12). The `api` starts once MongoDB, Neo4j, Redis, RustFS, the embedding service and Gotenberg are healthy, and `web` once the `api` is.
 - One `compose.yaml`, compose project `knowledge-assistant`. The app services have no profile; `--profile observability` and `--profile analytics` add the rest. Compose names containers `knowledge-assistant-<service>-<n>`; commands address services by name (`docker compose logs api`).
 - Every port binds to `127.0.0.1`.
 - `api` and `worker` share one image and run different commands. Compose defines one instance of each. Chatroom-quota locks are local to the API process; worker claims use document status and heartbeat timestamps without ownership tokens.
@@ -577,7 +578,7 @@ The view shows what published documents state. Every fact, mention, path, count,
 
   LiteLLM prices calls from the price list inside its pinned image (`LITELLM_LOCAL_MODEL_COST_MAP`), so prices change only with the image version. Its config carries Terra's prices, flex rates included, for the key budgets and the spend log, since that list lacks Terra.
 
-  The provider caches long prompt prefixes automatically; LangChain reports the cache reads and writes, and the cost of each call prices them at their own rates.
+  Provider cache reads and writes reported by LangChain are priced at their own rates; reuse depends on the provider and model configuration.
 
 ### 6.2 Embedding service
 - Model `google/embeddinggemma-2`. The service loads the text encoder only and runs on CPU in float32; loading imports Pillow and torchvision, so both are installed.
@@ -623,9 +624,10 @@ The view shows what published documents state. Every fact, mention, path, count,
 | Usage and cost | own | all |
 
 ### 7.3 Same origin
-- The browser talks only to the web origin. Next.js rewrites `/api/*` to the API (`next.config.ts`: `{ source: "/api/:path*", destination: "${API_ORIGIN}/api/:path*" }`), so API calls are same-origin and the refresh cookie is first-party.
-- The API ignores forwarding headers (uvicorn `--no-proxy-headers`). Proxied requests arrive from the web server, and authenticated traffic limits count per account. Compose also exposes the API directly on loopback port 8000.
-- The web container uses `API_ORIGIN=http://api:8000`; the host development server defaults to `http://localhost:8000`. `COOKIE_SECURE` controls the refresh cookie's Secure flag; plain HTTP development uses `false`.
+- The browser talks to NGINX on port 3000. `/` routes to `web:3000` and `/api/` to `api:8000`, preserving the path, query and Host header. JSON, uploads, SSE and signed PDFs share one origin, with a first-party refresh cookie.
+- NGINX streams requests and responses without proxy buffering, allows 21 MiB request bodies, and waits up to 300 seconds between upstream reads. One unprivileged worker runs with a read-only filesystem and temporary files in `/tmp`; Docker DNS refreshes upstream addresses after container recreation. No proxy cache or replica balancing is configured.
+- NGINX overwrites forwarding headers and assigns a request ID. The API ignores forwarding headers (uvicorn `--no-proxy-headers`); authenticated limits count per account. Compose also exposes the API directly on loopback port 8000.
+- Next.js rewrites `/api/*` to `API_ORIGIN` for requests that enter its server directly, including host development. The web container uses `http://api:8000`; the host server defaults to `http://localhost:8000`. `COOKIE_SECURE` controls the refresh cookie's Secure flag; plain HTTP uses `false`, and public HTTPS, including a tunnel, uses `true`.
 
 ### 7.4 Rate limits and cost caps
 
@@ -643,7 +645,7 @@ The view shows what published documents state. Every fact, mention, path, count,
 - Over a limit: 429 `RATE_LIMITED` with `Retry-After`. Over the daily cap: 429 `DAILY_COST_LIMIT_REACHED`.
 
 ### 7.5 Files
-- Upload limits are enforced by the api (§4.2) and the Next.js proxy (`experimental.proxyClientMaxBodySize: "21mb"`).
+- The API limits files to 20 MiB (§4.2). NGINX allows 21 MiB requests for multipart overhead and returns the API error envelope for oversized API requests. The direct Next.js proxy also allows 21 MiB (`experimental.proxyClientMaxBodySize: "21mb"`).
 - Storage keys use the document id.
 - PDFs are served only through `/files/{token}`. RustFS is reachable on the compose network and, for its console, on 127.0.0.1.
 
@@ -788,7 +790,8 @@ No data counts as healthy.
 The dashboard metadata fixes the label colors: statuses in status colors, and aliases and efforts as in Grafana.
 
 ### 8.4 Logs and health
-- **Logs:** JSON, with `request_id`, which is returned as `X-Request-ID`.
+- **Logs:** API and gateway JSON logs share `request_id`, returned as `X-Request-ID`. NGINX records method, sanitized path, status, bytes and timing; query strings and signed file tokens are omitted. Routine proxy errors appear in the access log; NGINX's diagnostic log is restricted to critical errors.
+- **Gateway health:** `GET /_gateway/health` reports NGINX liveness; it does not probe upstream services.
 - **Health:** `GET /api/v1/health` (process up) and `GET /api/v1/health/ready` (MongoDB, Neo4j, Redis, RustFS, LiteLLM serving every alias the app calls, the embedding service and Gotenberg, without a model call; 503 when one fails).
 
 ---
@@ -799,7 +802,7 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 |---|---|
 | Framework | Next.js 16 (App Router, Cache Components) + React 19 + TypeScript |
 | Rendering | Pages under `(app)` render in the browser once the session is restored; each exports `instant = false`, and the layout wraps the shell in Suspense |
-| Server state | TanStack Query; documents in `queued` or `processing` are polled |
+| Server state | TanStack Query caches API reads with a ten-second default freshness window and per-query overrides. Mutations invalidate affected data; documents in `queued` or `processing` are polled. Logout clears the browser cache |
 | UI | Tailwind CSS 4 + shadcn/ui (Base UI primitives). Slate neutrals with one indigo accent; each document status has its own color, icon and label |
 | Themes | Light, dark or device preference through `next-themes`, stored in the browser and selected from the account controls |
 | Phones and touch | Responsive navigation, chat drawers and graph cards preserve access on narrow screens. Touch controls have larger targets, visible actions and tap-based previews; Enter inserts a line in the composer |
@@ -811,7 +814,7 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 | Graph workspace | One toolbar holds space, view, search and document scope. A reserved back-action slot clears scope without moving the selector. Roles/Rules use sticky headings and narrow-screen cards; map data loads on demand |
 | Users page | Browser scrolling with sticky column headings; fixed desktop column proportions and account cards below 1024 pixels |
 | Chat composer and Insights | Chat answers share a source footer and grouped controls, including refusals. Insights separates privacy/period controls from gap, feedback and conflict cards; failed refreshes retain cached entries with retry |
-| Uploads | `XMLHttpRequest` reports progress through the `/api` rewrite. Drop zones and file selection share sequential batch uploads with a result per file |
+| Uploads | `XMLHttpRequest` reports progress through the same-origin `/api/` route. Drop zones and file selection share sequential batch uploads with a result per file |
 | Graph | Client-side sigma.js, graphology and ForceAtlas2 render Map, Roles and Rules. Document hubs show shared entities; entity lanes show incoming/outgoing relations and connection views show evidence paths. Document scope applies to the map, tables, panels and paths. Labels avoid overlaps and canvas boundaries; type colors and icons distinguish entities. Search and panels expose facts, quotes and pages. View, scope, selection, depth, expansions and connections are URL state |
 
 | Route | Content |
@@ -829,7 +832,7 @@ The dashboard metadata fixes the label colors: statuses in status colors, and al
 
 - The access token lives in memory. A single in-flight refresh serves concurrent 401s.
 - Document lists, room/history reads, the chat document picker and initial profile reads expose retryable errors. Cached content remains visible after a failed refresh. A completed stream stays visible until its saved history can be read. Document deep links block sending until their active scope resolves or the user explicitly chooses another scope. A document action returning 409 refreshes the current versions before replacement confirmation.
-- `apps/web/tests` hold Playwright tests that run the dev server on port 3100 against fixture API responses: failures and retries, related documents, a replacement confirmed again after its predecessor changed, and graph labels inside the canvas at 390, 768, 1,024 and 1,440 px. They need no running stack or model calls.
+- `apps/web/tests` build the app and run its standalone production server on port 3100 against intercepted API responses. They need no running stack or model calls.
 - The header's account menu holds the account page, the password change, the theme and logout; on phones the Account tab leads to the account page. Admins see the number of uploads waiting for review next to Documents, and Users and Insights in the header; on phones one Admin tab leads to both, which switch with tabs at the top.
 - A document's dialog provides its description, a title link and action to open the full page, and for an active document "Ask about this document" and "Explore in graph". Admins see extracted graph counts and validation results. Filenames open the dialog; desktop rows also provide full-page and PDF actions where applicable.
 - Document presentation and indexing/history disclosure rules are defined in the frontend table above.
@@ -927,7 +930,7 @@ docker compose --profile observability --profile analytics up -d # tools
 
 `configure_env.py` adds the variables `.env` lacks and fills empty passwords and keys, leaving set values alone. `OPENAI_API_KEY` and `TYPESAFE_API_KEY` are entered by hand; `LLM_MODE=mock` runs the stack without them.
 
-For frontend work, `docker compose stop web`, then `cd apps/web && npm install && npm run dev` on the same port.
+For frontend work, `docker compose stop nginx web`, then `cd apps/web && npm install && npm run dev` on the same port. Stop the dev server and run `docker compose up -d` to serve the production app through NGINX.
 
 `compose.dev.yaml` mounts the api source into `api` and `worker`: `docker compose -f compose.yaml -f compose.dev.yaml up -d`. The api reloads on change; the worker picks changes up on restart.
 
@@ -938,13 +941,15 @@ The web dev server answers on `localhost`, and on the other hostnames `apps/web/
 The full Compose stack targets an 8 GiB Docker allocation for development; concurrent inference and monitoring can use swap. Production sizing depends on sustained indexing, evaluation and analytics latency, peak anonymous memory and swap pressure. Working set includes active file cache and excludes swapped pages. Python containers cap glibc allocator arenas at 2; API, worker, LiteLLM, MLflow and Superset cap OpenBLAS threads at 1. Embedding inference uses float32 weights, batches of 8 and a single encoder worker, with Torch's default thread settings.
 
 ### Runtime modes
-`APP_ENV=development` exposes FastAPI's `/docs` and `/openapi.json`; other values disable them. `COOKIE_SECURE=true` marks refresh cookies Secure. Compose publishes application and management ports on loopback; the web container forwards browser API requests over the internal network. Deployment planning is in [future work](future-work.md#deployment).
+`APP_ENV=development` exposes FastAPI's `/docs` and `/openapi.json` on port 8000; other values disable them. `COOKIE_SECURE=true` marks refresh cookies Secure. Compose publishes application and management ports on loopback; NGINX forwards browser traffic to the internal web and API services over HTTP. For an HTTPS tunnel, run `ngrok http 3000`, enable secure cookies and recreate the API with `docker compose up -d api`; use the tunnel's HTTPS origin. Cloud TLS and domain planning are in [future work](future-work.md#deployment).
 
 ---
 
 ## 13. Verification
 
 CI runs API lint/unit tests, script and corpus checks, generated-guide validation, and web lint, types, fixture browser tests and a production build. Service-image checks cover encoder admission/cancellation and MLflow trace loading, checkpoints and schedule publication without network access or model calls.
+
+The gateway CI job checks NGINX syntax, routing, forwarded headers, request IDs, unbuffered SSE, upload limits and log redaction against HTTP fixtures on an isolated Docker network, without inference.
 
 `apps/api/tests/integration/test_flow.py` exercises accounts, permissions, document review/indexing/lifecycle, scoped chat, citations, feedback, conflicts and quotas against a running stack; model calls spend credits.
 

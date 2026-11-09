@@ -9,8 +9,8 @@
     {{diagram:runtime}}
     <figcaption>The browser uses one origin. MongoDB coordinates indexing through document records; shared service clients supply graph evidence, vectors, objects, and inference. Redis holds rate counters, repetition guards, and answer locks.</figcaption>
   </figure>
-  <h3>Three application processes</h3>
-  <p><strong>Next.js</strong> renders the interface and forwards <code>/api/:path*</code> to FastAPI. The browser uses the same origin for JSON requests, streamed answers, uploads, and signed PDF links. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
+  <h3>Application processes and gateway</h3>
+  <p><strong>NGINX</strong> is the browser entry point on port 3000: <code>/</code> routes to Next.js and <code>/api/</code> directly to FastAPI. JSON requests, streamed answers, uploads, and signed PDF links share one origin. <strong>Next.js</strong> renders the interface; its API rewrite also supports direct host development. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
   <table>
     <thead><tr><th>Store or service</th><th>Owned data or work</th></tr></thead>
     <tbody>
