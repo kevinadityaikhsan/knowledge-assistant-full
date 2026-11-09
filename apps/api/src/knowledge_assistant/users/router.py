@@ -99,12 +99,12 @@ async def change_password(
     body: PasswordChange, user: CurrentUser, request: Request, response: Response
 ) -> None:
     """A session that signed in with a temporary password sets the new one without repeating it."""
-    if not _signed_in_with_temporary_password(user, request) and not verify_password(
+    if not _signed_in_with_temporary_password(user, request) and not await verify_password(
         body.current_password or "", user["password_hash"]
     ):
         raise ApiError(401, "INVALID_CREDENTIALS", "The current password is wrong.")
     changed = {
-        "password_hash": hash_password(body.new_password),
+        "password_hash": await hash_password(body.new_password),
         "password_changed_at": now(),
         "must_change_password": False,
         "updated_at": now(),
@@ -182,7 +182,7 @@ async def reset_password(user_id: str, _: AdminUser) -> dict:
         {"_id": user["_id"]},
         {
             "$set": {
-                "password_hash": hash_password(password),
+                "password_hash": await hash_password(password),
                 "password_changed_at": now(),
                 "must_change_password": True,
                 "updated_at": now(),

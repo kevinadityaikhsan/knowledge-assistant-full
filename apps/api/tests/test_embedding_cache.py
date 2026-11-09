@@ -3,6 +3,8 @@
 import asyncio
 import json
 from collections import OrderedDict
+from contextlib import suppress
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -86,3 +88,127 @@ async def test_a_pending_request_retains_hits_evicted_by_an_earlier_request(
     await first
     assert await second == [[99.0], cached]
     assert len(embedding._queries) == 2
+
+
+@pytest.mark.parametrize("failure", [False, True])
+async def test_concurrent_misses_share_work_and_recover_from_failure(
+    monkeypatch: pytest.MonkeyPatch, failure: bool
+) -> None:
+    monkeypatch.setattr(embedding, "_queries", OrderedDict())
+    monkeypatch.setattr(embedding, "_pending", {})
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def vectors(
+        kind: str, inputs: list[str], titles: list[str] | None = None
+    ) -> list[list[float]]:
+        started.set()
+        await release.wait()
+        if failure:
+            raise RuntimeError("Encoder unavailable")
+        return [[float(len(text))] for text in inputs]
+
+    call = AsyncMock(side_effect=vectors)
+    monkeypatch.setattr(embedding, "_vectors", call)
+    first = asyncio.create_task(embedding.embed("query", ["claims", "policy"]))
+    await started.wait()
+    second = asyncio.create_task(embedding.embed("query", ["policy", "new"]))
+    await asyncio.sleep(0)
+    assert {tuple(args.args[1]) for args in call.await_args_list} <= {
+        ("claims", "policy"),
+        ("new",),
+    }
+    release.set()
+    results = await asyncio.gather(first, second, return_exceptions=True)
+    assert not embedding._pending
+    if failure:
+        assert all(isinstance(result, RuntimeError) for result in results)
+        failure = False
+        assert await embedding.embed_query("policy") == [6.0]
+    else:
+        assert results == [[[6.0], [6.0]], [[6.0], [3.0]]]
+        assert call.await_count == 2
+
+
+async def test_one_cancelled_waiter_does_not_cancel_a_shared_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(embedding, "_queries", OrderedDict())
+    monkeypatch.setattr(embedding, "_pending", {})
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def vectors(*args: object) -> list[list[float]]:
+        started.set()
+        await release.wait()
+        return [[1.0]]
+
+    call = AsyncMock(side_effect=vectors)
+    monkeypatch.setattr(embedding, "_vectors", call)
+    first = asyncio.create_task(embedding.embed_query("claims"))
+    await started.wait()
+    second = asyncio.create_task(embedding.embed_query("claims"))
+    await asyncio.sleep(0)
+    first.cancel()
+    with suppress(asyncio.CancelledError):
+        await first
+    release.set()
+    assert await second == [1.0] and call.await_count == 1
+    assert await embedding.embed_query("claims") == [1.0] and not embedding._pending
+
+
+async def test_encoder_overload_retries_without_changing_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[dict] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        if len(requests) < 3:
+            return httpx.Response(503, headers={"Retry-After": "1"})
+        return httpx.Response(200, json={"vectors": [[1.0]]})
+
+    monkeypatch.setattr(
+        embedding,
+        "_client",
+        httpx.AsyncClient(base_url="http://encoder", transport=httpx.MockTransport(answer)),
+    )
+    sleep = AsyncMock()
+    monkeypatch.setattr(embedding.asyncio, "sleep", sleep)
+    assert await embedding._vectors("document", ["Policy"], ["Title"]) == [[1.0]]
+    assert len(requests) == 3 and requests[0] == requests[1] == requests[2]
+    assert sleep.await_count == 2
+    assert 1 <= sleep.await_args_list[0].args[0] <= 1.25
+    assert 2 <= sleep.await_args_list[1].args[0] <= 2.5
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+async def test_unmarked_service_errors_are_not_retried(
+    monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    transport = AsyncMock(return_value=httpx.Response(status))
+    monkeypatch.setattr(
+        embedding,
+        "_client",
+        httpx.AsyncClient(base_url="http://encoder", transport=httpx.MockTransport(transport)),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        await embedding._vectors("query", ["Policy"])
+    assert transport.await_count == 1
+
+
+async def test_overload_deadline_releases_shared_work_for_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer = AsyncMock(return_value=httpx.Response(503, headers={"Retry-After": "1"}))
+    monkeypatch.setattr(
+        embedding,
+        "_client",
+        httpx.AsyncClient(base_url="http://encoder", transport=httpx.MockTransport(answer)),
+    )
+    monkeypatch.setattr(embedding, "REQUEST_TIMEOUT", 0.01)
+    monkeypatch.setattr(embedding, "_queries", OrderedDict())
+    monkeypatch.setattr(embedding, "_pending", {})
+    with pytest.raises(TimeoutError):
+        await embedding.embed_query("Policy")
+    assert not embedding._pending and not embedding._queries
+    answer.return_value = httpx.Response(200, json={"vectors": [[1.0]]})
+    assert await embedding.embed_query("Policy") == [1.0]

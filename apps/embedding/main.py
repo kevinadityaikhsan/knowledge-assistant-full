@@ -7,18 +7,20 @@ recommended by the model card. Vectors are L2-normalized, 768 dimensions.
 import asyncio
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from functools import partial
 from typing import Literal, Self
 
 import torch
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field, model_validator
 from sentence_transformers import SentenceTransformer
 
 MODEL_ID = "google/embeddinggemma-2"
 QUERY_PROMPT = "task: search result | query: "
+QUEUE_CAPACITY = 8
 
 model: SentenceTransformer | None = None
 encoder: ThreadPoolExecutor | None = None
@@ -45,6 +47,31 @@ class EmbedRequest(BaseModel):
         ]
 
 
+pending: asyncio.Queue[tuple[EmbedRequest, asyncio.Future[dict]]] = asyncio.Queue(
+    maxsize=QUEUE_CAPACITY
+)
+
+
+async def encode_requests() -> None:
+    while True:
+        request, result = await pending.get()
+        try:
+            if result.cancelled():
+                continue
+            vectors = await asyncio.get_running_loop().run_in_executor(
+                encoder,
+                partial(model.encode, request.texts(), normalize_embeddings=True, batch_size=8),
+            )
+            if not result.done():
+                result.set_result({"vectors": vectors.tolist()})
+        except Exception as error:
+            if not result.done():
+                result.set_exception(error)
+        finally:
+            pending.task_done()
+            del request, result
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     global model, encoder
@@ -57,7 +84,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     )
     # Cancelling a request does not stop an encode; one worker prevents overlapping CPU calls.
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="encoder") as encoder:
-        yield
+        consumer = asyncio.create_task(encode_requests())
+        try:
+            yield
+        finally:
+            consumer.cancel()
+            with suppress(asyncio.CancelledError):
+                await consumer
 
 
 app = FastAPI(title="Knowledge Assistant embedding", lifespan=lifespan)
@@ -68,13 +101,29 @@ Instrumentator(excluded_handlers=["/metrics", "/health"]).instrument(app).expose
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "model": MODEL_ID}
+    return {
+        "status": "ok",
+        "model": MODEL_ID,
+        "queued_requests": pending.qsize(),
+        "queue_capacity": QUEUE_CAPACITY,
+    }
 
 
-@app.post("/embed")
-async def embed(request: EmbedRequest) -> dict:
-    vectors = await asyncio.get_running_loop().run_in_executor(
-        encoder,
-        partial(model.encode, request.texts(), normalize_embeddings=True, batch_size=8),
-    )
-    return {"vectors": vectors.tolist()}
+@app.post("/embed", response_model=None)
+async def embed(request: EmbedRequest) -> dict | JSONResponse:
+    result = asyncio.get_running_loop().create_future()
+    try:
+        pending.put_nowait((request, result))
+    except asyncio.QueueFull:
+        return JSONResponse(
+            {
+                "error": {
+                    "code": "ENCODER_BUSY",
+                    "message": "Encoder queue is full.",
+                    "details": None,
+                }
+            },
+            status_code=503,
+            headers={"Retry-After": "1"},
+        )
+    return await result

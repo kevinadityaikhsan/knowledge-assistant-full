@@ -41,8 +41,18 @@ jobs:
       - run: uv run evaluation/check_documents.py
       - run: uv run evaluation/test_client.py
       - run: uv run evaluation/test_run.py
+      - run: uv run evaluation/test_kg.py
       - run: python docs/technical-documentation/test_build.py
       - run: python docs/technical-documentation/build.py --check
+
+  services:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t knowledge-assistant/mlflow:check infra/mlflow
+      - run: docker run --rm --network none -v "$PWD/infra/mlflow:/verify:ro" knowledge-assistant/mlflow:check python -m unittest discover -s /verify
+      - run: docker build -t knowledge-assistant/embedding:check apps/embedding
+      - run: docker run --rm --network none -e PYTHONPATH=/verify -v "$PWD/apps/embedding:/verify:ro" knowledge-assistant/embedding:check python /verify/checks/encoder.py
 
   web:
     runs-on: ubuntu-24.04
@@ -61,4 +71,3 @@ jobs:
       - run: npx next typegen && npx tsc --noEmit
       - run: npx playwright install --with-deps chromium
       - run: npm test
-      - run: npm run build

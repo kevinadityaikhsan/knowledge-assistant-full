@@ -121,6 +121,15 @@ async def finish_cleanup() -> None:
 
 SUPERSEDED = [
     {"$match": {"status": {"$in": list(KNOWLEDGE_STATUSES)}}},
+    {
+        "$project": {
+            "space_id": 1,
+            "filename_key": 1,
+            "processing.finished_at": 1,
+            "status": 1,
+            "replacement_ids": 1,
+        }
+    },
     {"$sort": {"processing.finished_at": -1}},
     {"$group": {"_id": ["$space_id", "$filename_key"], "versions": {"$push": "$$ROOT"}}},
     {"$match": {"versions.1": {"$exists": True}}},

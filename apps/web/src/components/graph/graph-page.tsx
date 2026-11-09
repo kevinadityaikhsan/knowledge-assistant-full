@@ -22,10 +22,11 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { SPACE_NAMES } from "@/lib/format";
-import type { EntityRef, GraphData, GraphEdge, GraphNode, KnowledgeDocument, Page, PathResult, SpaceId, SpaceOverview } from "@/lib/types";
+import type { EntityRef, FactPath, GraphData, GraphEdge, GraphNode, KnowledgeDocument, Page, PathResult, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const KnowledgeGraph = dynamic(() => import("@/components/graph/knowledge-graph"), { ssr: false });
+const NO_PATHS: FactPath[] = [];
 const VIEWS = [
   { value: "map", label: "Map" },
   { value: "roles", label: "Roles" },
@@ -395,7 +396,7 @@ export function GraphPage() {
               <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />
               <div className="relative min-h-0 flex-1">
                 <KnowledgeGraph data={shown} palette={palette} icons={icons} mode={mode} focus={focus} selected={selected}
-                  paths={paths.data?.paths ?? []} hubs={hubs} compact={compact} onOpen={open} onSelect={select} onDocument={showDocument} />
+                  paths={paths.data?.paths ?? NO_PATHS} hubs={hubs} compact={compact} onOpen={open} onSelect={select} onDocument={showDocument} />
                 {mode === "focus" && centre && shown.nodes.length === 1 && (
                   <p className="pointer-events-none absolute inset-x-4 bottom-20 text-center text-sm text-muted-foreground">
                     {data.nodes.length > 1 ? "The families picked in the legend hide its links." : `${centre.name} isn't linked to other entities.`}

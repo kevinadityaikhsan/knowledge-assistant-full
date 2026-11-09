@@ -1,5 +1,7 @@
 import asyncio
 import contextvars
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from types import SimpleNamespace
 
 import pytest
@@ -188,7 +190,9 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     events = []
 
     async def collect() -> None:
-        async for event in stream.answer_events(room, {"_id": ObjectId()}, "Question", "owner"):
+        async for event in stream.with_heartbeat(
+            stream.answer_events(room, {"_id": ObjectId()}, "Question", "owner")
+        ):
             events.append(event)
 
     if save_fails:
@@ -217,3 +221,49 @@ async def test_each_answer_step_sees_what_an_earlier_step_entered() -> None:
     finally:
         keeper.cancel()
     assert seen == ["first", "entered"]
+
+
+@pytest.mark.parametrize("ending", ["completed", "failed", "disconnected", "cancelled"])
+async def test_idle_stream_sends_comments_without_restarting_or_leaking_work(
+    monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    monkeypatch.setattr(stream, "HEARTBEAT_SECONDS", 0.001)
+    resume, closed = asyncio.Event(), asyncio.Event()
+    marker = contextvars.ContextVar("heartbeat_marker", default="unset")
+    calls = []
+
+    async def events() -> AsyncIterator[str]:
+        try:
+            marker.set("entered")
+            yield "first"
+            calls.append("waiting")
+            await resume.wait()
+            if ending == "failed":
+                raise ValueError("upstream failed")
+            yield marker.get()
+        finally:
+            closed.set()
+
+    async with aclosing(stream.with_heartbeat(events())) as heartbeat:
+        assert await anext(heartbeat) == "first"
+        assert await anext(heartbeat) == ": keepalive\n\n"
+        assert await anext(heartbeat) == ": keepalive\n\n"
+        assert calls == ["waiting"] and not closed.is_set()
+        if ending == "disconnected":
+            await heartbeat.aclose()
+        elif ending == "cancelled":
+            waiting = asyncio.create_task(anext(heartbeat))
+            await asyncio.sleep(0)
+            waiting.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiting
+        else:
+            resume.set()
+            if ending == "failed":
+                with pytest.raises(ValueError, match="upstream failed"):
+                    await anext(heartbeat)
+            else:
+                assert await anext(heartbeat) == "entered"
+                with pytest.raises(StopAsyncIteration):
+                    await anext(heartbeat)
+    assert closed.is_set()

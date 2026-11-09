@@ -1,6 +1,12 @@
+from collections.abc import AsyncIterator
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
 from bson import ObjectId
 
 from knowledge_assistant.indexing.suggest import Suggestion, Suggestions, checked, pick_facts
+from knowledge_assistant.spaces import questions
 from knowledge_assistant.spaces.questions import rank_next, round_robin
 
 
@@ -64,3 +70,38 @@ def test_next_questions_follow_the_passages_and_skip_what_was_asked() -> None:
     picked = rank_next(found, [str(first), str(second)], {"ent_x"}, ["asked already"], "id")
 
     assert picked == ["Tentang bagian ini?", "Dok kedua?", "Topik lain?"]
+
+
+async def test_next_questions_stream_history_and_stop_after_all_candidates_match(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    document_id = ObjectId()
+    found = [
+        {
+            "_id": document_id,
+            "questions": [
+                {"en": "Who approves?", "id": "Siapa menyetujui?", "entities": []},
+                {"en": "When is it due?", "id": "Kapan batasnya?", "entities": []},
+            ],
+        }
+    ]
+    monkeypatch.setattr(
+        questions,
+        "documents",
+        SimpleNamespace(find=lambda *_: SimpleNamespace(to_list=AsyncMock(return_value=found))),
+    )
+    monkeypatch.setattr(questions, "rows", AsyncMock(return_value=[]))
+
+    async def history() -> AsyncIterator[str]:
+        for _ in range(10_000):
+            yield "Unrelated old question"
+        yield "WHO APPROVES!!!"
+        yield "Kapan batasnya..."
+        raise AssertionError("History was consumed after every candidate was excluded")
+
+    assert (
+        await questions.next_questions(
+            [{"document_id": str(document_id), "chunk_id": "chunk"}], history(), "en"
+        )
+        == []
+    )

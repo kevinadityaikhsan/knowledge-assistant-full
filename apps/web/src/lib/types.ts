@@ -86,6 +86,11 @@ export interface Citation {
   document_status: DocumentStatus;
 }
 
+export interface MessagePage {
+  items: Message[];
+  has_more: boolean;
+}
+
 export interface Message {
   id: string;
   chatroom_id: string;

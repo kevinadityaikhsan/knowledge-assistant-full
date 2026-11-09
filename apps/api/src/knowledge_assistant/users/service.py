@@ -27,7 +27,7 @@ async def create_user(
     created = now()
     user = {
         "email": email.strip().lower(),
-        "password_hash": hash_password(password),
+        "password_hash": await hash_password(password),
         "password_changed_at": created,
         "must_change_password": must_change_password,
         "name": name.strip(),

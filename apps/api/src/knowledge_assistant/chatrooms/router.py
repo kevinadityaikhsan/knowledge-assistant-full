@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.auth.deps import CurrentUser
-from knowledge_assistant.chat.stream import SSE_HEADERS, answer_events
+from knowledge_assistant.chat.stream import SSE_HEADERS, answer_events, with_heartbeat
 from knowledge_assistant.chatrooms.service import (
     acquire_answer_lock,
     create_chatroom,
@@ -165,7 +165,7 @@ async def send_message(
             409, "MESSAGE_IN_PROGRESS", "An answer is still being written in this chatroom."
         )
     return StreamingResponse(
-        answer_events(chatroom, user, body.content, lock, body.reasoning_effort),
+        with_heartbeat(answer_events(chatroom, user, body.content, lock, body.reasoning_effort)),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )

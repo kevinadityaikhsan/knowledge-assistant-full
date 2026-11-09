@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AnswerMarkdown, CitationList } from "@/components/chat/answer";
@@ -17,17 +17,12 @@ import { api, patch } from "@/lib/api";
 import { SPACE_NAMES } from "@/lib/format";
 import type { ChatEvent } from "@/lib/sse";
 import { streamAnswer } from "@/lib/sse";
-import type { Chatroom, Citation, Message, ReasoningEffort, SpaceId } from "@/lib/types";
+import type { Chatroom, Citation, MessagePage, ReasoningEffort, SpaceId } from "@/lib/types";
 
 /** Questions typed on the chat start page, sent once their new chat opens. */
 export const firstQuestions = new Map<string, string>();
 
 const PAGE_SIZE = 50;
-
-interface MessagePage {
-  items: Message[];
-  has_more: boolean;
-}
 
 interface PendingAnswer {
   question: string;
@@ -134,7 +129,7 @@ export function ChatroomView({ chatroom }: { chatroom: Chatroom }) {
   const following = useRef(true);
   // Before earlier messages arrive above, how far the reader was from the bottom, to keep their place.
   const fromBottom = useRef<number | null>(null);
-  const ordered = (messages.data?.pages ?? []).flatMap((page) => page.items).reverse();
+  const ordered = useMemo(() => (messages.data?.pages ?? []).flatMap((page) => page.items).reverse(), [messages.data]);
   const anchor = pending?.afterId ? ordered.findIndex((message) => message.id === pending.afterId) : -1;
   const confirmed = pending?.finished && (pending.messageId
     ? ordered.some((message) => message.id === pending.messageId)

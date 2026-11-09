@@ -113,7 +113,6 @@ def schedule_detection(experiment_id: str) -> None:
         trace_filters=(ScheduleTraceFilter(field="tag", key="status", value="completed"),),
     )
     client = MlflowClient()
-    client.set_experiment_tag(experiment_id, MLFLOW_ISSUE_DETECTION_SCHEDULE, schedule.to_json())
     client.set_experiment_tag(
         experiment_id,
         MLFLOW_ISSUE_DETECTION_SCHEDULE_TRACE_FILTER,
@@ -124,6 +123,7 @@ def schedule_detection(experiment_id: str) -> None:
         MLFLOW_ISSUE_DETECTION_PRIORITIES,
         json.dumps({"instructions": PRIORITIES}),
     )
+    client.set_experiment_tag(experiment_id, MLFLOW_ISSUE_DETECTION_SCHEDULE, schedule.to_json())
     print(f"Issue detection runs daily at {schedule.fire_time} {schedule.timezone}", flush=True)
 
 

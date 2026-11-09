@@ -22,10 +22,10 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | End-to-end tests (stack running) | `cd apps/api && uv run pytest -m integration` |
 | Embedding, evaluation and scripts lint | `uvx ruff@0.16.10 check apps/embedding evaluation scripts infra/mlflow && uvx ruff@0.16.10 format --check apps/embedding evaluation scripts infra/mlflow` |
 | Corpus, settings and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
-| Offline evaluation client checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py` |
+| Offline evaluation checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py && uv run evaluation/test_kg.py` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort |
 | Web dev server | `docker compose stop web`, then `cd apps/web && npm run dev` |
-| Web lint, types, browser tests and build | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test && npm run build` |
+| Web lint, types, production build and browser tests | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test` |
 
 ## Conventions
 - **IT IS WHAT IT IS:** Code, comments and documentation describe current behavior, configuration and constraints as a fresh implementation. Keep conversation context, development history, before/after comparisons and justifications for development changes out of repository content. Explain current invariants and operational limits where needed. Before completing each task, review every added or edited line against this rule. Feature plans belong in `docs/future-work.md`.

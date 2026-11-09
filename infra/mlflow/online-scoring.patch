@@ -1,0 +1,219 @@
+--- a/mlflow/genai/scorers/online/trace_loader.py
++++ b/mlflow/genai/scorers/online/trace_loader.py
+@@ -33,14 +33,19 @@
+         if not trace_ids:
+             return []
+ 
+-        traces = self._tracking_store.batch_get_traces(trace_ids)
++        trace_infos = self._tracking_store.batch_get_trace_infos(trace_ids)
++        stored_ids = [
++            info.trace_id
++            for info in trace_infos
++            if info.tags.get(TraceTagKey.SPANS_LOCATION)
++            in (SpansLocation.TRACKING_STORE.value, SpansLocation.ARCHIVE_REPO.value)
++        ]
++        traces = self._tracking_store.batch_get_traces(stored_ids) if stored_ids else []
+         trace_map = {t.info.trace_id: t for t in traces}
+ 
+-        # Identify traces that were not returned by batch_get_traces. This
+-        # happens when span data lives in the artifact repo (e.g. S3) instead
+-        # of the SQL tracking store.
+-        if missing_ids := [tid for tid in trace_ids if tid not in trace_map]:
+-            artifact_traces = self._fetch_traces_from_artifact_repo(missing_ids)
++        artifact_ids = [info.trace_id for info in trace_infos if info.trace_id not in stored_ids]
++        if artifact_ids:
++            artifact_traces = self._fetch_traces_from_artifact_repo(artifact_ids)
+             trace_map.update({t.info.trace_id: t for t in artifact_traces})
+ 
+         # Preserve order, skip missing
+@@ -96,6 +101,7 @@
+         filter_string: str | None = None,
+         max_traces: int = 500,
+         page_size: int = 100,
++        after_trace_id: str | None = None,
+     ) -> list[TraceInfo]:
+         """
+         Fetch trace infos within a time window, optionally filtered.
+@@ -107,6 +113,7 @@
+             filter_string: Optional additional filter criteria.
+             max_traces: Maximum number of traces to return.
+             page_size: Number of traces to fetch per API call.
++            after_trace_id: Exclusive ID boundary at the inclusive start timestamp.
+ 
+         Returns:
+             List of TraceInfo objects matching the criteria.
+@@ -141,7 +148,14 @@
+                 break
+ 
+             remaining = max_traces - len(all_trace_infos)
+-            all_trace_infos.extend(trace_batch[:remaining])
++            trace_infos = [t.info if isinstance(t, Trace) else t for t in trace_batch]
++            if after_trace_id is not None:
++                trace_infos = [
++                    info
++                    for info in trace_infos
++                    if not (info.timestamp_ms == start_time_ms and info.trace_id <= after_trace_id)
++                ]
++            all_trace_infos.extend(trace_infos[:remaining])
+             _logger.debug(
+                 f"Fetched batch of {len(trace_batch)} traces, total: {len(all_trace_infos)}"
+             )
+@@ -155,4 +169,4 @@
+             f"Fetched {len(all_trace_infos)} trace infos in range [{start_time_ms}, {end_time_ms}]"
+         )
+ 
+-        return [t.info if isinstance(t, Trace) else t for t in all_trace_infos]
++        return all_trace_infos
+--- a/mlflow/genai/scorers/online/trace_processor.py
++++ b/mlflow/genai/scorers/online/trace_processor.py
+@@ -119,20 +119,21 @@
+         # A checkpoint created before the completion buffer was enabled can be ahead
+         # of the buffered upper bound. Wait instead of querying an inverted window or
+         # overwriting its trace ID tie-breaker.
+-        if checkpoint is not None and time_window.max_trace_timestamp_ms <= checkpoint.timestamp_ms:
++        if checkpoint is not None and (
++            time_window.max_trace_timestamp_ms < checkpoint.timestamp_ms
++            or (
++                time_window.max_trace_timestamp_ms == checkpoint.timestamp_ms
++                and checkpoint.trace_id is None
++            )
++        ):
+             _logger.debug("Buffered trace scoring window has not advanced, skipping")
+             return
+ 
+-        tasks = self._build_scoring_tasks(time_window, checkpoint)
++        tasks, next_checkpoint = self._build_scoring_tasks(time_window, checkpoint)
+ 
+         if not tasks:
+             _logger.debug("No traces selected after sampling, skipping")
+-            # Still need to advance checkpoint to avoid reprocessing the same time window
+-            checkpoint = OnlineTraceScoringCheckpoint(
+-                timestamp_ms=time_window.max_trace_timestamp_ms,
+-                trace_id=None,
+-            )
+-            self._checkpoint_manager.persist_checkpoint(checkpoint)
++            self._checkpoint_manager.persist_checkpoint(next_checkpoint)
+             return
+ 
+         _logger.debug(f"Running scoring: {len(tasks)} trace tasks")
+@@ -140,29 +141,15 @@
+         sampled_trace_ids = list(tasks.keys())
+         full_traces = self._trace_loader.fetch_traces(sampled_trace_ids)
+         trace_map = {t.info.trace_id: t for t in full_traces}
++        if set(trace_map) != set(tasks):
++            raise RuntimeError("Selected trace data is incomplete; checkpoint remains unchanged")
+ 
+         for trace_id, task in tasks.items():
+             task.trace = trace_map.get(trace_id)
+ 
+         self._execute_scoring(tasks)
+ 
+-        # Find the trace with the latest timestamp to use for checkpoint
+-        if full_traces:
+-            latest_trace = max(
+-                full_traces,
+-                key=lambda t: (tasks[t.info.trace_id].timestamp_ms, t.info.trace_id),
+-            )
+-            checkpoint = OnlineTraceScoringCheckpoint(
+-                timestamp_ms=tasks[latest_trace.info.trace_id].timestamp_ms,
+-                trace_id=latest_trace.info.trace_id,
+-            )
+-        else:
+-            # If no traces were fetched, use the end of the time window as checkpoint
+-            checkpoint = OnlineTraceScoringCheckpoint(
+-                timestamp_ms=time_window.max_trace_timestamp_ms,
+-                trace_id=None,
+-            )
+-        self._checkpoint_manager.persist_checkpoint(checkpoint)
++        self._checkpoint_manager.persist_checkpoint(next_checkpoint)
+ 
+         _logger.debug(f"Online trace scoring completed for experiment {self._experiment_id}")
+ 
+@@ -170,7 +157,7 @@
+         self,
+         time_window,
+         checkpoint,
+-    ) -> dict[str, TraceScoringTask]:
++    ) -> tuple[dict[str, TraceScoringTask], OnlineTraceScoringCheckpoint]:
+         """
+         Build scoring tasks by fetching trace infos and applying sampling.
+ 
+@@ -179,9 +166,17 @@
+             checkpoint: OnlineTraceScoringCheckpoint with last processed trace info.
+ 
+         Returns:
+-            Dictionary mapping trace_id to TraceScoringTask.
++            Selected tasks and the common scanned checkpoint across all filters.
+         """
+         tasks: dict[str, TraceScoringTask] = {}
++        scan_limit: tuple[int, str] | None = None
++        start_time_ms = time_window.min_trace_timestamp_ms
++        after_trace_id = None
++        if checkpoint is not None and checkpoint.timestamp_ms == start_time_ms:
++            if checkpoint.trace_id is None:
++                start_time_ms += 1
++            else:
++                after_trace_id = checkpoint.trace_id
+ 
+         # Group scorers by filter string to fetch matching traces in a single query per filter
+         for filter_string, scorers in self._sampler.group_scorers_by_filter(
+@@ -194,28 +189,21 @@
+             )
+             trace_infos = self._trace_loader.fetch_trace_infos_in_range(
+                 self._experiment_id,
+-                time_window.min_trace_timestamp_ms,
++                start_time_ms,
+                 time_window.max_trace_timestamp_ms,
+                 combined_filter,
+                 MAX_TRACES_PER_JOB,
++                after_trace_id=after_trace_id,
+             )
+ 
+             if not trace_infos:
+                 _logger.debug(f"No trace infos found for filter: {filter_string}")
+                 continue
+ 
+-            # Filter out traces at checkpoint boundary that have already been processed.
+-            # Traces are ordered by (timestamp_ms ASC, trace_id ASC), so we filter out
+-            # any traces with the checkpoint timestamp and trace_id <= checkpoint.trace_id.
+-            if checkpoint is not None and checkpoint.trace_id is not None:
+-                trace_infos = [
+-                    t
+-                    for t in trace_infos
+-                    if not (
+-                        t.timestamp_ms == checkpoint.timestamp_ms
+-                        and t.trace_id <= checkpoint.trace_id
+-                    )
+-                ]
++            if len(trace_infos) == MAX_TRACES_PER_JOB:
++                last = trace_infos[-1]
++                endpoint = (last.timestamp_ms, last.trace_id)
++                scan_limit = endpoint if scan_limit is None else min(scan_limit, endpoint)
+ 
+             _logger.debug(f"Found {len(trace_infos)} trace infos for filter: {filter_string}")
+ 
+@@ -233,10 +221,20 @@
+                         s for s in selected if s.name not in existing_scorer_names
+                     )
+ 
+-        # Sort tasks by timestamp (ascending) to ensure chronological processing
+-        # and truncate to MAX_TRACES_PER_JOB (list slicing handles len < MAX).
+-        sorted_trace_ids = sorted(tasks.keys(), key=lambda tid: (tasks[tid].timestamp_ms, tid))
+-        return {tid: tasks[tid] for tid in sorted_trace_ids[:MAX_TRACES_PER_JOB]}
++        keys = sorted(
++            (tasks[tid].timestamp_ms, tid)
++            for tid in tasks
++            if scan_limit is None or (tasks[tid].timestamp_ms, tid) <= scan_limit
++        )
++        if len(keys) > MAX_TRACES_PER_JOB:
++            keys = keys[:MAX_TRACES_PER_JOB]
++            scan_limit = keys[-1]
++        next_checkpoint = (
++            OnlineTraceScoringCheckpoint(*scan_limit)
++            if scan_limit is not None
++            else OnlineTraceScoringCheckpoint(time_window.max_trace_timestamp_ms, None)
++        )
++        return {tid: tasks[tid] for _, tid in keys}, next_checkpoint
+ 
+     def _log_error_assessments(
+         self,

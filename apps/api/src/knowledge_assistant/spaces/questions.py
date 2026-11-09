@@ -3,6 +3,7 @@ about an entity, and the next questions after an answer, in the language of the 
 
 import random
 import re
+from collections.abc import AsyncIterator
 from itertools import chain, zip_longest
 
 from bson import ObjectId
@@ -74,7 +75,9 @@ def rank_next(
     return [sentence for _, _, sentence in candidates[:RELATED]]
 
 
-async def next_questions(citations: list[dict], asked: list[str], language: str) -> list[str]:
+async def next_questions(
+    citations: list[dict], asked: AsyncIterator[str], language: str
+) -> list[str]:
     """What to ask next after an answer with these citations."""
     cited = list(dict.fromkeys(citation["document_id"] for citation in citations))
     if not cited:
@@ -90,4 +93,17 @@ async def next_questions(citations: list[dict], asked: list[str], language: str)
             CHUNK_ENTITIES, ids=chunk_ids, published_ids=[str(d["_id"]) for d in found]
         )
     }
-    return rank_next(found, cited, mentioned, asked, language)
+    pairs = [
+        (normalise(question["en"]), normalise(question["id"]))
+        for document in found
+        for question in document.get("questions") or []
+    ]
+    candidates = set(chain.from_iterable(pairs))
+    seen = set()
+    if candidates:
+        async for sentence in asked:
+            if (value := normalise(sentence)) in candidates:
+                seen.add(value)
+                if all(en in seen or id_ in seen for en, id_ in pairs):
+                    break
+    return rank_next(found, cited, mentioned, list(seen), language)

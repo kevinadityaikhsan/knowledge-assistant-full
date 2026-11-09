@@ -36,7 +36,7 @@ async def login(body: LoginBody, response: Response) -> dict:
     # Counted per account, since the client address is the web server's behind its proxy.
     await rate_limit.hit("login", email, 5, 60)
     user = await users.find_one({"email": email})
-    if not verify_password(body.password, user["password_hash"] if user else None):
+    if not await verify_password(body.password, user["password_hash"] if user else None):
         LOGIN_FAILURES.inc()
         raise ApiError(401, "INVALID_CREDENTIALS", "Wrong email or password.")
     if not user["is_active"]:

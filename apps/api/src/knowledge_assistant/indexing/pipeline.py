@@ -6,6 +6,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import closing
 from itertools import batched
 
 from bson import ObjectId
@@ -140,12 +141,12 @@ async def index_document(document: dict) -> None:
     with tracing.document_trace(document_id):
         # A previous attempt may have left partial graph data behind.
         await remove_document(document_id)
-        pages = split_pages(await storage.get_pdf(document_id))
+        with closing(split_pages(await storage.get_pdf(document_id))) as pages:
 
-        async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
-            return await transcribe(pages, tracker, progress)
+            async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
+                return await transcribe(pages, tracker, progress)
 
-        texts = await run_stage(document, "ocr", len(pages), ocr)
+            texts = await run_stage(document, "ocr", document["page_count"], ocr)
 
         async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
             summary = await describe(document["filename"], texts, tracker)
@@ -161,6 +162,7 @@ async def index_document(document: dict) -> None:
             return [{**c, "id": uuid.uuid4().hex} for c in chunk_pages(texts)]
 
         chunks = await run_stage(document, "chunk", None, chunk)
+        texts.clear()
 
         async def embed_stage(_: UsageTracker, progress: Progress) -> None:
             await _embed_chunks(chunks, document["filename"], progress)
@@ -180,6 +182,7 @@ async def index_document(document: dict) -> None:
             return knowledge
 
         knowledge = await run_stage(document, "merge", None, merge_stage)
+        extractions.clear()
 
         async def write_stage(_: UsageTracker, __: Progress) -> None:
             await write_document(document, chunks, knowledge, active=False)

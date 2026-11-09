@@ -35,22 +35,45 @@ async def check() -> None:
         ThreadPoolExecutor(max_workers=1) as encoder,
         patch.object(main, "encoder", encoder),
         patch.object(main, "model", SimpleNamespace(encode=encode)),
+        patch.object(main, "pending", asyncio.Queue(maxsize=main.QUEUE_CAPACITY)),
     ):
-        first = asyncio.create_task(main.embed(request))
-        assert await asyncio.to_thread(started.wait, 5)
-        first.cancel()
-        with suppress(asyncio.CancelledError):
-            await first
-        second = asyncio.create_task(main.embed(request))
+        consumer = asyncio.create_task(main.encode_requests())
         try:
-            await asyncio.sleep(0.05)
+            first = asyncio.create_task(main.embed(request))
+            assert await asyncio.to_thread(started.wait, 5)
+            first.cancel()
+            with suppress(asyncio.CancelledError):
+                await first
+            waiting = [asyncio.create_task(main.embed(request)) for _ in range(main.QUEUE_CAPACITY)]
+            await asyncio.sleep(0)
+            busy = await main.embed(request)
+            assert busy.status_code == 503 and busy.headers["Retry-After"] == "1"
+            assert (await main.health())["queued_requests"] == main.QUEUE_CAPACITY
+            waiting[0].cancel()
+            with suppress(asyncio.CancelledError):
+                await waiting[0]
             assert calls == 1
+            release.set()
+            replies = await asyncio.gather(*waiting[1:])
+            assert all(reply["vectors"] == [[1.0, 0.0]] for reply in replies)
+            await main.pending.join()
+            assert calls == main.QUEUE_CAPACITY and main.pending.empty()
+            with patch.object(main.model, "encode", side_effect=RuntimeError("Encoding failed")):
+                try:
+                    await main.embed(request)
+                except RuntimeError as error:
+                    assert str(error) == "Encoding failed"
+                else:
+                    raise AssertionError("Encoding errors must reach the caller")
+            assert (await main.embed(request))["vectors"] == [[1.0, 0.0]]
         finally:
             release.set()
-        assert (await second)["vectors"] == [[1.0, 0.0]]
-        await asyncio.gather(*(main.embed(request) for _ in range(4)))
-    assert maximum == 1 and calls == 6
-    print("CPU encoding stays serialized after caller cancellation and concurrent requests.")
+            consumer.cancel()
+            with suppress(asyncio.CancelledError):
+                await consumer
+    assert maximum == 1
+    assert main.EmbedRequest(type="query", inputs=["x" * 10_001]).inputs
+    print("Encoder admission, cancellation, serialization and failure recovery pass.")
 
 
 if __name__ == "__main__":

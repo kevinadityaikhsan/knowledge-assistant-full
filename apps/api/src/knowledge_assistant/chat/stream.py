@@ -38,6 +38,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 logger = logging.getLogger(__name__)
 
 TITLE_WAIT_SECONDS = 5
+HEARTBEAT_SECONDS = 15
 SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
 
 
@@ -97,6 +98,23 @@ async def _while_locked[T](
 
 async def _next[T](events: AsyncIterator[T]) -> T:
     return await anext(events)
+
+
+async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
+    """SSE comments keep idle connections open while the answer waits for upstream work."""
+    context = contextvars.copy_context()
+    async with aclosing(events):
+        while True:
+            pending = asyncio.create_task(_next(events), context=context)
+            try:
+                while not (await asyncio.wait((pending,), timeout=HEARTBEAT_SECONDS))[0]:
+                    yield ": keepalive\n\n"
+                yield pending.result()
+            except StopAsyncIteration:
+                return
+            finally:
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
 
 
 async def _locked_events(
@@ -200,14 +218,18 @@ class AnswerRun:
 
     async def next_questions(self, citations: list[dict]) -> list[str]:
         """Questions to ask next, from the cited documents; none when picking them fails."""
-        if self.status != "completed":
+        if self.status != "completed" or not citations:
             return []
         try:
             found = messages.find(
                 {"chatroom_id": self.chatroom["_id"], "role": "user"}, {"content": 1}
             )
-            asked = [message["content"] async for message in found]
-            return await next_questions(citations, asked, self.language)
+            try:
+                return await next_questions(
+                    citations, (message["content"] async for message in found), self.language
+                )
+            finally:
+                await found.close()
         except Exception:
             logger.warning("Picking the next questions failed", exc_info=True)
             return []

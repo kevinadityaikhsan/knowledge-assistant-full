@@ -443,6 +443,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
 }</code></pre>
   <p>A partial unique MongoDB index admits one queued/processing version per space and filename key. If another version occupies that reservation, approval returns <code>DOCUMENT_VERSION_IN_PROGRESS</code>. If current predecessors are missing from the confirmed IDs, it returns <code>REPLACE_CONFIRMATION_REQUIRED</code> with fresh replacement details. The interface refreshes the record and clears a stale confirmation.</p>
   <p>The worker checks the confirmed predecessor set before model calls and before publication. Successful publication retires only those predecessors. A replacement becomes indexed before its predecessor retires, preserving a usable version when preparation fails.</p>
+  <p>PDF responses stream 1 MiB chunks and close the storage body on every response exit. Previous-version reads use a compound replacement index and project their reference fields.</p>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/api/src/knowledge_assistant/documents/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/router.py">documents/router.py: upload(), approve(), reject()</a> · <a data-source="apps/api/src/knowledge_assistant/documents/conversion.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/conversion.py">documents/conversion.py: format and PDF validation</a></p>
@@ -462,7 +463,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <table>
     <thead><tr><th>Stages</th><th>Transformation</th><th>Result</th></tr></thead>
     <tbody>
-      <tr><td>ocr → summarize</td><td>Split the PDF in memory, transcribe pages to Markdown, sample page text for a description.</td><td>Page text and a document summary.</td></tr>
+      <tr><td>ocr → summarize</td><td>Serialize pages as OCR slots become free, transcribe them concurrently in page order, and sample text for a description.</td><td>Page text and a document summary.</td></tr>
       <tr><td>chunk → embed</td><td>Split inside each page using Markdown-aware separators; embed in batches of eight.</td><td>Page-bound chunks with section context and vectors.</td></tr>
       <tr><td>extract → merge</td><td>Extract structured mentions/facts, validate them, resolve identities, embed graph evidence.</td><td>Entities, mentions, facts, and rejection statistics.</td></tr>
       <tr><td>write</td><td>Persist chunks and facts under inactive labels; recompute supported entity metadata.</td><td>Stored evidence that is not yet public.</td></tr>
@@ -470,6 +471,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
       <tr><td>finalize</td><td>Activate graph evidence, mark the document indexed, and retire confirmed predecessors.</td><td>Published knowledge and retained lifecycle history.</td></tr>
     </tbody>
   </table>
+  <p>Stage concurrency defaults to eight calls and must be positive. PDF page buffers are released after OCR, page text after chunking, and extraction buffers after knowledge construction.</p>
   <h3>Pages remain the citation boundary</h3>
   <p>Chunking uses a 3,000-character target and 400-character overlap. Each chunk belongs to one PDF page and retains its start/end page, section, filename, and document ID. A heading from a preceding page can supply section context. Chunk embedding titles combine filename and section.</p>
   <h3>Extraction is followed by deterministic checks</h3>
@@ -545,6 +547,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   </table>
   <p>A supplied <code>reasoning_effort</code> overrides the generated answer's default. The selected effort appears in the writing event, persisted message, and trace. An in-scope question without supporting information can produce a completed no-information answer without citations; coverage is assessed separately.</p>
   <h3>Stream, then persist the result</h3>
+  <p>Idle streams send <code>: keepalive</code> comments every 15 seconds to keep proxy connections open; SSE parsers ignore comments.</p>
   <p><code>AnswerRun.graph_events()</code> forwards graph status events and text from the generation node. After generation, citations are built from valid numbered markers. <code>save()</code> records the assistant text, status, source references, effort, language, latency, returned usage, and next questions. Automatic title writes condition on the room's starting title/source, preserving a concurrent manual rename. The browser retains streamed text when saved-history retrieval fails and offers a retry.</p>
   <p class="code-label">Representative event sequence; identifiers and text are illustrative</p>
   <pre><code>event: status
@@ -558,9 +561,10 @@ data: {"citations":[{"n":1,"document_id":"…","filename":"Policy.pdf","page_sta
 
 event: done
 data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></pre>
+  <p>The browser memoizes saved Markdown and chronological history. Feedback updates the matching cached message; an overlapping history read is restarted to preserve freshness.</p>
   <h3>Memory and background work</h3>
-  <p>Analysis fetches at most ten recent messages after a timestamp-and-ID cursor, in chronological order; assistant excerpts omit markers and are limited to 800 characters. After five unsummarized turns, a background fold summarizes all but the last two into at most 120 words. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed answers also schedule coverage classification.</p>
-  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Every memory call accrues usage independently of its conditional summary write. Background coverage costs also accrue to the room. Optional suggestion reads and selection failures leave the saved answer intact.</p>
+  <p>Analysis fetches at most ten recent messages after a timestamp-and-ID cursor, in chronological order; assistant excerpts omit markers and are limited to 800 characters. Per-room triggers share one fold worker, which drains batches of at most 15 messages while retaining two trailing turns; each summary is at most 120 words. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed answers also schedule coverage classification.</p>
+  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Every memory call accrues usage independently of its conditional summary write. Background coverage costs also accrue to the room. Suggestions stream history while retaining only candidate matches; uncited answers skip history. Optional selection failures leave the saved answer intact.</p>
   <h3>Suggestions, feedback, and insights</h3>
   <p>Completed and refused messages share an answer footer. Available actions and metrics depend on the result; presentation rules are specified in the <a href="../architecture.md#9-frontend">architecture's frontend section</a>.</p>
   <p>Completed answers select up to three next questions from the cited documents' stored bilingual questions, without another model call. Selection follows the answer language, prioritizes related entities and citation order, and excludes questions already asked in either language.</p>
@@ -657,9 +661,10 @@ data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></
   <p>The single MLflow server uses the built-in <code>executor</code> job engine: local job subprocesses start on demand, and one periodic Huey consumer schedules automatic work. Online-scoring and scheduled issue-detection jobs each have concurrency 1, and scoring uses 2 worker threads. This engine supports one server instance; replacements require the running instance to stop before another starts.</p>
   <p>Open the <code>knowledge-assistant</code> experiment for application traces, online assessments and Issues. <code>knowledge-assistant-evaluation</code> stores golden-set answer evaluations; <code>knowledge-assistant-kg</code> stores graph-quality evaluations. <code>Default</code> is MLflow's fallback for clients that omit an experiment.</p>
   <p>MLflow's server jobs judge a quarter of the completed answers as their traces arrive: <code>relevance_to_query</code> on every completed answer and <code>retrieval_groundedness</code> on knowledge answers, against the retriever span's passages. Once a day, issue detection groups the recurring problems among the answers into the experiment's Issues tab, with the traces that show them. The jobs reach models only through the AI Gateway endpoints <code>judge</code> and <code>review</code>, which forward to the LiteLLM aliases of the same name with the <code>mlflow</code> key, so its budget and the spend log cover them. <code>mlflow-init</code> sets the endpoints, the judges and the schedule on every start.</p>
+  <p>Online scoring uses a five-minute start-time buffer and one-hour lookback. Storage-aware reads and a common timestamp/ID frontier keep filtered batches bounded at 500 selected traces. Missing selected trace data or escaping job failures preserve the checkpoint. The image applies a version-pinned SDK patch; CI checks this behavior offline.</p>
   <h3>Embedding is a local CPU operation</h3>
-  <p>The embedding service loads the text encoder of <code>google/embeddinggemma-2</code> in float32 on CPU. It returns 768-dimensional, L2-normalized vectors. Queries use the search-query prefix; document inputs use a title/text format. The service validates batch and title lengths and encodes with batch size eight.</p>
-  <p>A dedicated single-thread executor serializes model work. Cancelling an HTTP caller does not allow a second encode to overlap the CPU work still running. Weights remain cached in the <code>models</code> volume. The same vectors support chunk, entity, and fact similarity searches; the API keeps the 1,024 most recently used query vectors in memory, so a repeated question or search skips the service.</p>
+  <p>The embedding service loads the text encoder of <code>google/embeddinggemma-2</code> in float32 on CPU. It returns 768-dimensional, L2-normalized vectors. Queries use the search-query prefix; document inputs use a title/text format. The service validates batch size and matching title counts and encodes with batch size eight.</p>
+  <p>One consumer submits inference to a dedicated thread; at most eight requests wait in its queue. Saturation returns 503 with Retry-After: 1. Callers use jittered backoff within a 300-second total deadline. Cancelled queued tasks are skipped; active CPU work remains serialized. Weights remain cached in the <code>models</code> volume. The same vectors support chunk, entity, and fact similarity searches; the API keeps the 1,024 most recently used query vectors in memory, so a repeated question or search skips the service.</p>
   <h3>Application cost and gateway spend have different scopes</h3>
   <p>Application estimates use returned tokens, cache usage, and model coefficients. Assistant-message costs enforce the user's daily chat cap at midnight Asia/Jakarta, including messages in deleted rooms. Background memory/coverage increments room totals; indexing increments document/stage totals. Users see their own usage and upload costs; admins can view all account/document costs.</p>
   <p><code>LLM_MODE=mock</code> supplies deterministic responses, Jev's decisions included, through a local transport for flow tests. Live mode routes inference through LiteLLM. The readiness endpoint checks that LiteLLM serves every alias without making a model request.</p>
@@ -782,7 +787,7 @@ docker compose exec worker python -m knowledge_assistant.indexing.conflicts --sp
     </tbody>
   </table>
   <h3>Tests by dependency boundary</h3>
-  <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests start a local web server with intercepted API responses.</p>
+  <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests build the web app and start a local production server with intercepted API responses.</p>
   <pre><code># apps/api
 uv run ruff check
 uv run ruff format --check
@@ -790,12 +795,12 @@ uv run pytest
 
 # apps/web
 npm run lint
+npx next typegen
 npx tsc --noEmit
-npm test
-npm run build</code></pre>
-  <p>Native document-state checks create a unique MongoDB database and graph namespace, use fixture vectors, and clean that namespace. The encoder check substitutes model work and verifies serialization after cancellation. LiteLLM client tests replace the transport and check the aliases, the virtual key, and that retries stay with LiteLLM.</p>
+npm test</code></pre>
+  <p>CI runs encoder admission/cancellation and MLflow trace-loading, checkpoint and schedule-publication checks in service images without network access or model calls. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
   <h3>Evaluate answers and graph quality</h3>
-  <p>Seven fictional English documents cover PDF, DOCX, PPTX, and XLSX. Source text and golden references are maintained with the corpus generator. The answer runner submits questions through the API and measures page/document evidence, status, correctness, language, effort, latency, and cost. Graph evaluation measures supported facts, identities, document links, and structure against the independent source text. The answer runner renews expired sessions during setup and concurrent prediction; <code>uv run evaluation/test_client.py</code> checks renewal and upload replay; <code>uv run evaluation/test_run.py</code> checks completion polling by document ID. Both run offline. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
+  <p>The generated corpus contains seven fictional English documents across PDF, DOCX, PPTX and XLSX. The answer runner measures evidence, correctness, language, effort, latency and cost through the API; graph evaluation checks facts, identities, document links and structure against source text. Offline client, runner and graph tests cover session renewal, upload replay, completion polling and shared-passage evidence. Missing graph evidence stops evaluation. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
   <h3>Deployment constraints that affect code changes</h3>
   <ul>
     <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>

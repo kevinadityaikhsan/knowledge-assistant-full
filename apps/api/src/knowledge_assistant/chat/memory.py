@@ -5,6 +5,7 @@ answers cut; once FOLD_AFTER turns sit outside the summary, a background step fo
 last RECENT_TURNS into it, so the prompt stays bounded however long the chat runs.
 """
 
+import asyncio
 import logging
 import re
 
@@ -22,6 +23,9 @@ FOLD_AFTER = 5
 ANSWER_CHARS = 800
 # Recent messages kept when folding falls behind, so the prompt stays bounded.
 MAX_RECENT_MESSAGES = 2 * FOLD_AFTER
+FOLD_BATCH_MESSAGES = 2 * (FOLD_AFTER + RECENT_TURNS) + 1
+_folds: dict[ObjectId, asyncio.Task[None]] = {}
+_requested: set[ObjectId] = set()
 
 MARKERS = re.compile(r"\s*\[\d+\]")
 
@@ -71,7 +75,7 @@ def _unsummarized(chatroom: dict) -> AsyncCursor[dict]:
         else:
             # A timestamp alone includes its boundary so equal-time messages remain available.
             query["created_at"] = {"$gte": memory["through"]}
-    return messages.find(query)
+    return messages.find(query, {"created_at": 1, "role": 1, "content": 1})
 
 
 async def recall(chatroom: dict) -> tuple[str, list[tuple[str, str]]]:
@@ -100,40 +104,62 @@ async def _summarize(summary: str, turns: list[list[dict]], tracker: UsageTracke
 
 
 async def fold(chatroom_id: ObjectId) -> None:
-    """Folds all but the last RECENT_TURNS into the summary once FOLD_AFTER turns are outside it."""
+    """Coalesces triggers per room while the worker folds bounded prefixes into its summary."""
+    _requested.add(chatroom_id)
+    if chatroom_id in _folds:
+        return
+    task = asyncio.create_task(_fold(chatroom_id))
+    _folds[chatroom_id] = task
+    await asyncio.shield(task)
+
+
+async def _fold(chatroom_id: ObjectId) -> None:
     try:
-        chatroom = await chatrooms.find_one({"_id": chatroom_id})
-        memory = chatroom["memory"]
-        turns = split_turns(
-            await _unsummarized(chatroom).sort([("created_at", 1), ("_id", 1)]).to_list()
-        )
-        if len(turns) < FOLD_AFTER:
-            return
-        older = turns[:-RECENT_TURNS]
-        tracker = UsageTracker()
-        try:
-            summary = await _summarize(memory["summary"], older, tracker)
-        finally:
-            await chatrooms.update_one(
-                {"_id": chatroom_id},
-                {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}},
+        while True:
+            _requested.discard(chatroom_id)
+            chatroom = await chatrooms.find_one({"_id": chatroom_id})
+            if chatroom is None:
+                return
+            memory = chatroom["memory"]
+            turns = split_turns(
+                await _unsummarized(chatroom)
+                .sort([("created_at", 1), ("_id", 1)])
+                .limit(FOLD_BATCH_MESSAGES)
+                .to_list()
             )
-        # Matching the old position makes a concurrent fold of the same turns a no-op.
-        await chatrooms.update_one(
-            {
-                "_id": chatroom_id,
-                "memory.through": memory["through"],
-                "memory.through_id": memory.get("through_id"),
-            },
-            {
-                "$set": {
-                    "memory": {
-                        "summary": summary,
-                        "through": older[-1][-1]["created_at"],
-                        "through_id": older[-1][-1]["_id"],
+            if len(turns) < FOLD_AFTER:
+                if chatroom_id in _requested:
+                    continue
+                return
+            # Two trailing turns keep a partial final turn outside the summarized prefix.
+            older = turns[:-RECENT_TURNS]
+            tracker = UsageTracker()
+            try:
+                summary = await _summarize(memory["summary"], older, tracker)
+            finally:
+                await chatrooms.update_one(
+                    {"_id": chatroom_id},
+                    {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}},
+                )
+            await chatrooms.update_one(
+                {
+                    "_id": chatroom_id,
+                    "memory.through": memory["through"],
+                    "memory.through_id": memory.get("through_id"),
+                },
+                {
+                    "$set": {
+                        "memory": {
+                            "summary": summary,
+                            "through": older[-1][-1]["created_at"],
+                            "through_id": older[-1][-1]["_id"],
+                        }
                     }
                 },
-            },
-        )
+            )
     except Exception:
         logger.exception("Folding the memory of chatroom %s failed", chatroom_id)
+    finally:
+        if _folds.get(chatroom_id) is asyncio.current_task():
+            _folds.pop(chatroom_id)
+            _requested.discard(chatroom_id)

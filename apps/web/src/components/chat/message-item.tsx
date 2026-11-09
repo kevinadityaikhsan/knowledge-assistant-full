@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Brain, Copy, CornerDownRight, MessageSquareText, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { Textarea } from "@/components/ui/textarea";
 import { post, remove } from "@/lib/api";
 import { formatDuration, formatPages, formatUsd } from "@/lib/format";
-import type { FeedbackReason, Message, ReasoningEffort } from "@/lib/types";
+import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const REASONS: { value: FeedbackReason; label: string }[] = [
@@ -21,6 +21,7 @@ const REASONS: { value: FeedbackReason; label: string }[] = [
   { value: "outdated", label: "Out of date" },
   { value: "off_topic", label: "Didn't answer my question" },
 ];
+const NO_CITATIONS: Citation[] = [];
 
 export function UserBubble({ content }: { content: string }) {
   return (
@@ -44,26 +45,36 @@ export function AssistantAvatar() {
  * the chosen thumb again takes the rating back. */
 function Feedback({ message }: { message: Message }) {
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["messages", message.chatroom_id] });
+  async function update(feedback: Message["feedback"]) {
+    const queryKey = ["messages", message.chatroom_id];
+    const fetching = queryClient.getQueryState(queryKey)?.fetchStatus === "fetching";
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData<InfiniteData<MessagePage>>(queryKey,
+      (data) => data && ({ ...data, pages: data.pages.map((page) => ({ ...page,
+        items: page.items.map((item) => item.id === message.id ? { ...item, feedback } : item),
+      })) }),
+    );
+    if (fetching) await queryClient.refetchQueries({ queryKey, type: "active" });
+  }
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<FeedbackReason | null>(message.feedback?.reason ?? null);
   const [comment, setComment] = useState("");
   const rate = useMutation({
     mutationFn: (body: { rating: "up" | "down"; reason?: FeedbackReason | null; comment?: string }) =>
-      post(`/messages/${message.id}/feedback`, body),
-    onSuccess: (_, body) => {
+      post<NonNullable<Message["feedback"]>>(`/messages/${message.id}/feedback`, body),
+    onSuccess: async (feedback, body) => {
       setOpen(false);
       toast.success(body.rating === "up" ? "Thanks for the feedback." : "Thanks. This helps improve the answers.");
-      return refresh();
+      await update(feedback);
     },
     onError: (error) => toast.error(error.message),
   });
   const clear = useMutation({
     mutationFn: () => remove(`/messages/${message.id}/feedback`),
-    onSuccess: () => {
+    onSuccess: async () => {
       setReason(null);
       toast.success("Your rating is removed.");
-      return refresh();
+      await update(null);
     },
     onError: (error) => toast.error(error.message),
   });
@@ -181,7 +192,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
   entities?: EntityMatcher | null;
   onAsk?: (question: string, effort?: ReasoningEffort) => void;
 }) {
-  const citations = message.citations ?? [];
+  const citations = message.citations ?? NO_CITATIONS;
   const effort = message.reasoning_effort;
   const latency = message.latency;
   const cost = message.usage && message.usage.cost_usd > 0 ? message.usage.cost_usd : null;

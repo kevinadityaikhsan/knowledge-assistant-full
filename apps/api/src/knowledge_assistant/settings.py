@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -41,7 +42,7 @@ class Settings(BaseSettings):
     file_link_minutes: int = 5
 
     user_daily_cost_limit_usd: float = 1.00
-    llm_concurrency: int = 8
+    llm_concurrency: int = Field(default=8, ge=1)
 
     max_chatrooms: int = 5
     max_pending_uploads: int = 5

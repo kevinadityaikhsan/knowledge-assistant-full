@@ -83,10 +83,10 @@ uv run pytest -m integration   # end to end, against the running stack, with liv
 
 cd apps/web
 npx playwright install chromium
-npm test                       # browser tests with fixture API responses
+npm test                       # production build and browser tests with fixture API responses
 ```
 
-From the repository root, `python scripts/test_configure_env.py` checks settings and `uv run evaluation/check_documents.py` the sample corpus. `uv run evaluation/test_client.py` and `uv run evaluation/test_run.py` check session renewal, upload replay and indexing polling offline. With the stack up, two checks run against isolated records and a model stub:
+From the repository root, `python scripts/test_configure_env.py` checks settings and `uv run evaluation/check_documents.py` the sample corpus. The offline evaluation checks are `uv run evaluation/test_client.py`, `uv run evaluation/test_run.py` and `uv run evaluation/test_kg.py`. With the stack up, two checks run against isolated records and a model stub:
 
 ```sh
 docker compose run --rm --no-deps -e LLM_MODE=mock -e PYTHONPATH=/verify/src -v "${PWD}/apps/api:/verify:ro" --entrypoint python api /verify/checks/document_state.py

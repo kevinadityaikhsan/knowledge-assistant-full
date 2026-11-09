@@ -1,9 +1,8 @@
 """Page splitting and OCR: each PDF page goes inline to the LLM, which returns Markdown."""
 
-import asyncio
 import base64
 import io
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 
 from langchain_core.messages import HumanMessage
 from pypdf import PdfReader, PdfWriter
@@ -19,15 +18,13 @@ OCR_PROMPT = """Transcribe this document page to Markdown.
 - Output only the page content, with no comments of your own."""
 
 
-def split_pages(pdf: bytes) -> list[bytes]:
-    pages = []
+def split_pages(pdf: bytes) -> Iterator[bytes]:
     for page in PdfReader(io.BytesIO(pdf)).pages:
         writer = PdfWriter()
         writer.add_page(page)
         buffer = io.BytesIO()
         writer.write(buffer)
-        pages.append(buffer.getvalue())
-    return pages
+        yield buffer.getvalue()
 
 
 def _page_message(page: bytes, number: int) -> HumanMessage:
@@ -47,18 +44,22 @@ def _page_message(page: bytes, number: int) -> HumanMessage:
 
 
 async def transcribe(
-    pages: list[bytes], tracker: UsageTracker, progress: Callable[[int], Awaitable[None]]
+    pages: Iterable[bytes], tracker: UsageTracker, progress: Callable[[int], Awaitable[None]]
 ) -> list[str]:
     model = chat_model("ocr")
-    semaphore = asyncio.Semaphore(settings.llm_concurrency)
+    pending = iter(enumerate(pages, start=1))
+    texts: dict[int, str] = {}
 
-    async def one(number: int, page: bytes) -> str:
-        async with semaphore:
+    async def worker() -> None:
+        while (entry := next(pending, None)) is not None:
+            number, page = entry
             message = await model.ainvoke(
                 [_page_message(page, number)], config={"callbacks": [tracker]}
             )
-        OCR_PAGES.inc()
-        await progress(1)
-        return message.text
+            texts[number] = message.text
+            OCR_PAGES.inc()
+            await progress(1)
+            del entry, page
 
-    return await gather_calls(one(n, page) for n, page in enumerate(pages, start=1))
+    await gather_calls(worker() for _ in range(settings.llm_concurrency))
+    return [texts[number] for number in sorted(texts)]

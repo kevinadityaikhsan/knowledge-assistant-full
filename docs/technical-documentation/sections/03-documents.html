@@ -24,6 +24,7 @@
 }</code></pre>
   <p>A partial unique MongoDB index admits one queued/processing version per space and filename key. If another version occupies that reservation, approval returns <code>DOCUMENT_VERSION_IN_PROGRESS</code>. If current predecessors are missing from the confirmed IDs, it returns <code>REPLACE_CONFIRMATION_REQUIRED</code> with fresh replacement details. The interface refreshes the record and clears a stale confirmation.</p>
   <p>The worker checks the confirmed predecessor set before model calls and before publication. Successful publication retires only those predecessors. A replacement becomes indexed before its predecessor retires, preserving a usable version when preparation fails.</p>
+  <p>PDF responses stream 1 MiB chunks and close the storage body on every response exit. Previous-version reads use a compound replacement index and project their reference fields.</p>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/api/src/knowledge_assistant/documents/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/router.py">documents/router.py: upload(), approve(), reject()</a> · <a data-source="apps/api/src/knowledge_assistant/documents/conversion.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/conversion.py">documents/conversion.py: format and PDF validation</a></p>

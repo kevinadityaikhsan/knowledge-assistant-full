@@ -20,7 +20,7 @@
     </tbody>
   </table>
   <h3>Tests by dependency boundary</h3>
-  <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests start a local web server with intercepted API responses.</p>
+  <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests build the web app and start a local production server with intercepted API responses.</p>
   <pre><code># apps/api
 uv run ruff check
 uv run ruff format --check
@@ -28,12 +28,12 @@ uv run pytest
 
 # apps/web
 npm run lint
+npx next typegen
 npx tsc --noEmit
-npm test
-npm run build</code></pre>
-  <p>Native document-state checks create a unique MongoDB database and graph namespace, use fixture vectors, and clean that namespace. The encoder check substitutes model work and verifies serialization after cancellation. LiteLLM client tests replace the transport and check the aliases, the virtual key, and that retries stay with LiteLLM.</p>
+npm test</code></pre>
+  <p>CI runs encoder admission/cancellation and MLflow trace-loading, checkpoint and schedule-publication checks in service images without network access or model calls. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
   <h3>Evaluate answers and graph quality</h3>
-  <p>Seven fictional English documents cover PDF, DOCX, PPTX, and XLSX. Source text and golden references are maintained with the corpus generator. The answer runner submits questions through the API and measures page/document evidence, status, correctness, language, effort, latency, and cost. Graph evaluation measures supported facts, identities, document links, and structure against the independent source text. The answer runner renews expired sessions during setup and concurrent prediction; <code>uv run evaluation/test_client.py</code> checks renewal and upload replay; <code>uv run evaluation/test_run.py</code> checks completion polling by document ID. Both run offline. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
+  <p>The generated corpus contains seven fictional English documents across PDF, DOCX, PPTX and XLSX. The answer runner measures evidence, correctness, language, effort, latency and cost through the API; graph evaluation checks facts, identities, document links and structure against source text. Offline client, runner and graph tests cover session renewal, upload replay, completion polling and shared-passage evidence. Missing graph evidence stops evaluation. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
   <h3>Deployment constraints that affect code changes</h3>
   <ul>
     <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>

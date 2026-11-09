@@ -37,5 +37,6 @@ async def ensure_indexes() -> None:
     )
     await documents.create_index([("status", ASCENDING), ("processing.queued_at", ASCENDING)])
     await documents.create_index([("uploaded_by.user_id", ASCENDING), ("status", ASCENDING)])
+    await documents.create_index([("replaced_by", ASCENDING), ("replaced_at", DESCENDING)])
     await conflicts.create_index("key", unique=True)
     await conflicts.create_index([("space_id", ASCENDING), ("status", ASCENDING)])

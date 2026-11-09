@@ -21,7 +21,7 @@ async def test_forwarded_addresses_and_email_case_cannot_reset_login_attempts(
 
     monkeypatch.setattr(router.rate_limit, "hit", hit)
     monkeypatch.setattr(router, "users", SimpleNamespace(find_one=AsyncMock(return_value=None)))
-    monkeypatch.setattr(router, "verify_password", lambda *_: False)
+    monkeypatch.setattr(router, "verify_password", AsyncMock(return_value=False))
     app = FastAPI()
     install_error_handlers(app)
     app.include_router(router.router)

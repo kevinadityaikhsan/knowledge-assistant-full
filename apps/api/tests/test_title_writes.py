@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from bson import ObjectId
@@ -95,8 +95,17 @@ async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
     message_id = ObjectId()
     insert = AsyncMock(return_value=SimpleNamespace(inserted_id=message_id))
     update = AsyncMock()
+    cursor = MagicMock()
+    cursor.__aiter__.side_effect = broken_history
+    cursor.close = AsyncMock()
+
+    async def pick(citations: list, asked: AsyncIterator[str], language: str) -> list:
+        return [question async for question in asked]
+
+    monkeypatch.setattr(stream, "next_questions", pick)
+    monkeypatch.setattr(stream, "build_citations", lambda *_: [{"document_id": "document"}])
     monkeypatch.setattr(
-        stream, "messages", SimpleNamespace(find=lambda *_: broken_history(), insert_one=insert)
+        stream, "messages", SimpleNamespace(find=lambda *_: cursor, insert_one=insert)
     )
     monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(update_one=update))
     run = stream.AnswerRun(room, {"_id": ObjectId()}, "Question", None)
@@ -108,3 +117,4 @@ async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
     assert saved["content"] == "Completed answer" and saved["suggestions"] == []
     assert saved["usage"]["cost_usd"] == 0.01
     assert update.await_args.args[1]["$inc"]["usage.cost_usd"] == 0.01
+    cursor.close.assert_awaited_once()

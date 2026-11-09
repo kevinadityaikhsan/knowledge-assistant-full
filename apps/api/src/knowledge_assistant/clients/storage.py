@@ -3,11 +3,13 @@
 import asyncio
 import re
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from botocore.response import StreamingBody
 
 from knowledge_assistant.settings import settings
 
@@ -44,10 +46,34 @@ async def put_pdf(document_id: str, data: bytes) -> None:
 
 
 async def get_pdf(document_id: str) -> bytes:
-    response = await asyncio.to_thread(
-        s3.get_object, Bucket=settings.s3_bucket, Key=pdf_key(document_id)
+    async with open_pdf(document_id) as response:
+        return await asyncio.to_thread(response["Body"].read)
+
+
+@asynccontextmanager
+async def open_pdf(document_id: str) -> AsyncIterator[dict]:
+    opening = asyncio.create_task(
+        asyncio.to_thread(s3.get_object, Bucket=settings.s3_bucket, Key=pdf_key(document_id))
     )
-    return await asyncio.to_thread(response["Body"].read)
+    try:
+        response = await asyncio.shield(opening)
+    except asyncio.CancelledError:
+
+        def close_opened(task: asyncio.Task) -> None:
+            if not task.cancelled() and task.exception() is None:
+                task.result()["Body"].close()
+
+        opening.add_done_callback(close_opened)
+        raise
+    try:
+        yield response
+    finally:
+        await asyncio.shield(asyncio.to_thread(response["Body"].close))
+
+
+async def pdf_chunks(body: StreamingBody) -> AsyncIterator[bytes]:
+    while chunk := await asyncio.to_thread(body.read, 1024 * 1024):
+        yield chunk
 
 
 async def delete_pdf(document_id: str) -> None:

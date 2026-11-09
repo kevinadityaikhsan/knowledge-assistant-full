@@ -9,10 +9,11 @@ from urllib.parse import quote
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, Form, Query, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from starlette.types import Receive, Scope, Send
 
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
@@ -389,16 +390,26 @@ async def file_link(
     }
 
 
+class PDFResponse(StreamingResponse):
+    def __init__(self, document_id: str, headers: dict[str, str]) -> None:
+        self.document_id = document_id
+        super().__init__((), media_type="application/pdf", headers=headers)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async with storage.open_pdf(self.document_id) as source:
+            self.headers["Content-Length"] = str(source["ContentLength"])
+            self.body_iterator = storage.pdf_chunks(source["Body"])
+            await super().__call__(scope, receive, send)
+
+
 @router.get("/files/{token}")
 async def open_file(token: str) -> Response:
     document = await get_document(read_file_token(token))
     if document["status"] not in PDF_STATUSES:
         raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
-    pdf = await storage.get_pdf(str(document["_id"]))
     name = quote(f"{PurePath(document['filename']).stem}.pdf")
-    return Response(
-        pdf,
-        media_type="application/pdf",
+    return PDFResponse(
+        str(document["_id"]),
         headers={
             "Content-Disposition": f"inline; filename*=UTF-8''{name}",
             "Cache-Control": "private, max-age=300",

@@ -131,7 +131,10 @@ async def document_view(document: dict, viewer: dict) -> dict:
         )
         queue_position = ahead + 1
     out = document_out(document, viewer, would_replace, queue_position)
-    replaced = documents.find({"replaced_by": document["_id"]}).sort("replaced_at", -1)
+    replaced = documents.find(
+        {"replaced_by": document["_id"]},
+        {"filename": 1, "status": 1, "uploaded_by": 1, "processing.finished_at": 1},
+    ).sort("replaced_at", -1)
     out["previous_versions"] = [document_ref(d) for d in await replaced.to_list()]
     return out
 

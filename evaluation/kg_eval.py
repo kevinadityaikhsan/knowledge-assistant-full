@@ -33,7 +33,7 @@ from pathlib import Path
 
 import httpx
 import mlflow
-from neo4j import GraphDatabase
+from neo4j import GraphDatabase, Session
 
 from build_documents import DOCUMENTS
 
@@ -67,9 +67,10 @@ RETURN c.filename AS document, e.name AS name, m.description AS description"""
 ENTITIES = """MATCH (c)-[m:MENTIONS]->(e:Entity) WHERE c:Chunk OR c:InactiveChunk
 RETURN e.space_id AS space, e.id AS id, e.name AS name, e.type AS type,
        coalesce(e.aliases, []) AS aliases, collect(DISTINCT c.filename) AS documents,
-       collect({surface: m.surface, text: c.text}) AS mentions,
+       collect({surface: m.surface, chunk: elementId(c)}) AS mentions,
        COUNT { (e)<-[:SUBJECT|OBJECT]-() } AS facts"""
 FACT_COUNTS = "MATCH (f:Fact|InactiveFact) RETURN f.space_id AS space, count(*) AS facts"
+CHUNKS = "MATCH (c:Chunk|InactiveChunk) RETURN elementId(c) AS id, c.text AS text"
 
 
 def read_env() -> dict[str, str]:
@@ -95,21 +96,34 @@ def render_fact(row: dict) -> str:
     return f"{row['statement']} [{row['subject']} → {row['predicate']} → {target}{when}]"
 
 
-def load_graph(session, files: list[str]) -> dict:
+def load_graph(session: Session, files: list[str]) -> dict:
     """The graph's statements per sample document, every entity, and fact counts per space."""
     statements: dict[str, list[str]] = defaultdict(list)
     knowledge: dict[str, list[str]] = defaultdict(list)
     for row in session.run(FACTS, files=files).data():
-        statements[row["document"]].append(render_fact(row))
-        knowledge[row["document"]].append(render_fact(row))
+        rendered = render_fact(row)
+        statements[row["document"]].append(rendered)
+        knowledge[row["document"]].append(rendered)
     for row in session.run(MENTIONS, files=files).data():
         if row["description"]:
             knowledge[row["document"]].append(f"{row['name']}: {row['description']}")
     facts = {row["space"]: row["facts"] for row in session.run(FACT_COUNTS).data()}
+    chunks = {row["id"]: key(row["text"]) for row in session.run(CHUNKS)}
+    entities = []
+    for record in session.run(ENTITIES):
+        entity = record.data()
+        mentions = entity.pop("mentions")
+        if any(mention["chunk"] not in chunks for mention in mentions):
+            raise RuntimeError("Graph evidence changed during evaluation. Run with indexing idle.")
+        entity["grounded"] = any(
+            key(mention["surface"] or entity["name"]) in chunks[mention["chunk"]]
+            for mention in mentions
+        )
+        entities.append(entity)
     return {
         "statements": statements,
         "knowledge": knowledge,
-        "entities": session.run(ENTITIES).data(),
+        "entities": entities,
         "facts": facts,
     }
 
@@ -240,11 +254,7 @@ def structure(entities: list[dict], facts: dict[str, int]) -> dict[str, float]:
         keys = defaultdict(int)
         for e in items:
             keys[key(e["name"])] += 1
-        ungrounded = sum(
-            1
-            for e in items
-            if not any(key(m["surface"] or e["name"]) in key(m["text"]) for m in e["mentions"])
-        )
+        ungrounded = sum(1 for e in items if not e["grounded"])
         metrics |= {
             f"{space}_entities": len(items),
             f"{space}_facts": facts.get(space, 0),

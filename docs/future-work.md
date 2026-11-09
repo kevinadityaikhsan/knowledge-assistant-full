@@ -22,6 +22,12 @@ For each candidate, measure repeat frequency and saved latency/cost, then implem
 - Define container image publishing and deployment automation, including secrets, database backups and non-overlapping MLflow restarts.
 - Verify the target CPU architecture, cAdvisor metrics and capacity under concurrent indexing, evaluation and analytics.
 
+## Capacity and background processing
+
+- **Graph layout:** run the complete hub layout in a browser worker with the same iterations and settings. Keep every document hub, discard obsolete results, and terminate work when the map is hidden or disposed. Test navigation responsiveness with thousands of shared-document hubs.
+- **Conversation reconciliation:** fetch newly saved messages without refetching every loaded history page. Preserve older messages, pagination boundaries, citation freshness and interrupted-stream confirmation; retain an explicit full refresh.
+- **Question history lookup:** persist and index normalized questions by room for full-history suggestion exclusion. Preserve punctuation and bilingual matching, and cover records without the normalized field.
+
 ## Multi-replica coordination
 
 - Use shared quota serialization across API replicas.

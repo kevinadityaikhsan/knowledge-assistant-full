@@ -1,7 +1,7 @@
 "use client";
 
 import { FileText } from "lucide-react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -23,7 +23,7 @@ const MARKDOWN = cn(
 
 /** Answer text as Markdown: [n] markers become citations that preview their passage, and with a
  * matcher the first mention of each entity links to the graph. */
-export function AnswerMarkdown({ content, citations, entities = null }: {
+export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations, entities = null }: {
   content: string;
   citations: Citation[];
   entities?: EntityMatcher | null;
@@ -63,7 +63,7 @@ export function AnswerMarkdown({ content, citations, entities = null }: {
       </ReactMarkdown>
     </div>
   );
-}
+});
 
 export function CitationList({ citations }: { citations: Citation[] }) {
   if (citations.length === 0) return null;

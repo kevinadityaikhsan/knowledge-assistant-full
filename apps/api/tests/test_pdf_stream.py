@@ -1,0 +1,104 @@
+import asyncio
+import threading
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from starlette.requests import ClientDisconnect
+
+from knowledge_assistant.clients import storage
+from knowledge_assistant.documents.router import PDFResponse
+
+
+@pytest.mark.parametrize("mode", ["complete", "read_error", "disconnect", "cancel"])
+async def test_pdf_stream_is_bounded_and_closes_on_every_exit(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    reads: list[int] = []
+    closes = []
+    closed = threading.Event()
+    remaining = 3 * 1024 * 1024
+
+    def read(size: int) -> bytes:
+        nonlocal remaining
+        reads.append(size)
+        if mode == "read_error" and len(reads) == 2:
+            raise RuntimeError("Storage failed")
+        length = min(size, remaining)
+        remaining -= length
+        return b"x" * length
+
+    def close() -> None:
+        closes.append(True)
+        closed.set()
+
+    body = SimpleNamespace(read=read, close=close)
+    monkeypatch.setattr(
+        storage,
+        "s3",
+        SimpleNamespace(get_object=lambda **_: {"Body": body, "ContentLength": remaining}),
+    )
+    sent, first_chunk = [], asyncio.Event()
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+        if message["type"] == "http.response.body" and message.get("body"):
+            first_chunk.set()
+            if mode == "disconnect":
+                raise OSError("Disconnected")
+            if mode == "cancel":
+                await asyncio.Future()
+
+    response = PDFResponse("document", {"Cache-Control": "private, max-age=300"})
+    task = asyncio.create_task(
+        response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), send)
+    )
+    await asyncio.wait_for(first_chunk.wait(), 2)
+    assert reads[0] == 1024 * 1024
+    if mode == "cancel":
+        task.cancel()
+    if mode != "complete":
+        expected = {
+            "read_error": RuntimeError,
+            "disconnect": ClientDisconnect,
+            "cancel": asyncio.CancelledError,
+        }[mode]
+        with pytest.raises(expected):
+            await task
+    else:
+        await task
+        assert remaining == 0 and len(reads) == 4
+        headers = dict(sent[0]["headers"])
+        assert headers[b"content-length"] == b"3145728"
+        assert headers[b"content-type"] == b"application/pdf"
+    assert await asyncio.to_thread(closed.wait, 2)
+    assert closes == [True]
+
+
+async def test_cancelled_pdf_acquisition_closes_the_late_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started, release, closed = threading.Event(), threading.Event(), threading.Event()
+    closes = []
+
+    def close() -> None:
+        closes.append(True)
+        closed.set()
+
+    def get_object(**kwargs: object) -> dict:
+        started.set()
+        assert release.wait(3)
+        return {"Body": SimpleNamespace(close=close), "ContentLength": 0}
+
+    monkeypatch.setattr(storage, "s3", SimpleNamespace(get_object=get_object))
+    response = PDFResponse("document", {})
+    task = asyncio.create_task(
+        response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), AsyncMock())
+    )
+    assert await asyncio.to_thread(started.wait, 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    release.set()
+    assert await asyncio.to_thread(closed.wait, 2)
+    assert closes == [True]
