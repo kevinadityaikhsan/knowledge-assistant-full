@@ -97,12 +97,16 @@ def index_documents(admin: httpx.Client, reindex: bool) -> None:
 def evaluation_user(admin: httpx.Client, mode: str) -> httpx.Client:
     """Signs in as the evaluation user of `mode`, created on first use, with a fresh password."""
     email = f"evaluation-{mode}@example.com"
-    found = admin.get("/users", params={"q": email}).json()["items"]
+    response = admin.get("/users", params={"q": email})
+    response.raise_for_status()
+    found = next((user for user in response.json()["items"] if user["email"] == email), None)
     if found:
-        temporary = admin.post(f"/users/{found[0]['id']}/reset-password").json()
+        response = admin.post(f"/users/{found['id']}/reset-password")
     else:
         account = {"email": email, "name": f"Evaluation ({mode})", "department": "finance"}
-        temporary = admin.post("/users", json=account).json()
+        response = admin.post("/users", json=account)
+    response.raise_for_status()
+    temporary = response.json()
     client = login(email, temporary["temporary_password"])
     changed = client.post(
         "/me/password",
@@ -112,6 +116,7 @@ def evaluation_user(admin: httpx.Client, mode: str) -> httpx.Client:
         },
     )
     changed.raise_for_status()
+    client.patch("/me/memories/settings", json={"enabled": False}).raise_for_status()
     return client
 
 
@@ -125,9 +130,14 @@ def ask(client: httpx.Client, chatroom_id: str, question: str, effort: str | Non
     response.raise_for_status()
     events = []
     for block in response.text.strip().split("\n\n"):
-        fields = dict(line.split(": ", 1) for line in block.splitlines())
-        events.append((fields["event"], json.loads(fields["data"])))
-    done = next(data for event, data in events if event == "done")
+        fields = dict(
+            line.split(": ", 1) for line in block.splitlines() if line and not line.startswith(":")
+        )
+        if "event" in fields:
+            events.append((fields["event"], json.loads(fields["data"])))
+    done = next((data for event, data in events if event == "done"), None)
+    if done is None:
+        raise RuntimeError("The answer stream ended without completion.")
     messages = client.get(f"/chatrooms/{chatroom_id}/messages", params={"limit": 2}).json()
     message = next(m for m in messages["items"] if m["id"] == done["message_id"])
     return {
@@ -143,7 +153,7 @@ def ask(client: httpx.Client, chatroom_id: str, question: str, effort: str | Non
     }
 
 
-def answering(client: httpx.Client, effort: str | None):
+def answering(client: httpx.Client, effort: str | None) -> Callable[[str, str, list[str]], dict]:
     def predict(space: str, question: str, history: list[str]) -> dict:
         chatroom = client.post("/chatrooms", json={"space_ids": [space]}).json()
         try:

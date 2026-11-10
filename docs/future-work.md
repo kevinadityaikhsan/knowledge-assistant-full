@@ -19,4 +19,5 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Multi-replica coordination
 
 - Use shared quota serialization across API replicas.
+- Support multiple Mem0 processes with fenced job claims and shared history storage; the memory service runs one writer.
 - Add claim ownership tokens and fenced indexing writes for worker reassignment.

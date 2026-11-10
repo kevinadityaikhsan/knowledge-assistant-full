@@ -1,0 +1,255 @@
+"""Ownership, forgetting and background-memory failure boundaries."""
+
+import asyncio
+import threading
+import uuid
+from collections.abc import Iterator
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from bson import ObjectId
+
+from knowledge_assistant.personal_memory import runtime as service
+from knowledge_assistant.personal_memory.router import MemoryBody
+from knowledge_assistant.shared.errors import ApiError
+
+
+class Store:
+    def __init__(self) -> None:
+        self.records: dict[str, dict] = {}
+        self.entered: threading.Event | None = None
+        self.release: threading.Event | None = None
+        self.fail_delete = False
+
+    def begin(self) -> SimpleNamespace:
+        return SimpleNamespace(
+            totals=lambda: {"input_tokens": 50, "output_tokens": 10, "cost_usd": 0.001}
+        )
+
+    def remember(self, text: str, owner: str, source: str, room: str, infer: bool) -> list[dict]:
+        if self.entered:
+            self.entered.set()
+            assert self.release.wait(3)
+        identifier = str(uuid.uuid4())
+        self.records[identifier] = {
+            "id": identifier,
+            "memory": text,
+            "user_id": owner,
+            "metadata": {
+                "source_chatroom_id": room,
+                "source_message_id": source,
+                "source_account": room is None,
+            },
+        }
+        return [{"id": identifier}]
+
+    def get_all(self, *, filters: dict, top_k: int) -> dict:
+        return {
+            "results": [
+                record.copy()
+                for record in self.records.values()
+                if record["user_id"] == filters["user_id"]
+            ][:top_k]
+        }
+
+    def get(self, identifier: str) -> dict | None:
+        return self.records.get(identifier)
+
+    def update(
+        self, identifier: str, text: str | None = None, metadata: dict | None = None
+    ) -> None:
+        if text:
+            self.records[identifier]["memory"] = text
+        self.records[identifier]["metadata"].update(metadata or {})
+
+    def delete(self, identifier: str) -> None:
+        if not self.fail_delete:
+            self.records.pop(identifier, None)
+
+
+@pytest.fixture
+def memory() -> Iterator[service.PersonalMemory]:
+    instance = service.PersonalMemory()
+    instance.engine = Store()
+    yield instance
+    instance.executor.shutdown(wait=True)
+
+
+async def test_foreign_id_cannot_be_read_edited_or_deleted(memory: service.PersonalMemory) -> None:
+    memory.add("alice", "Concise answers", "source", "room", False)
+    identifier = next(iter(memory.engine.records))
+    for operation, args in (
+        (memory.owned, ("bob", identifier)),
+        (memory._edit, ("bob", identifier, "Changed")),
+        (memory._forget, ("bob", identifier, None)),
+    ):
+        with pytest.raises(ApiError) as failure:
+            await memory.call(operation, *args)
+        assert failure.value.code == "NOT_FOUND"
+    assert memory.engine.records[identifier]["memory"] == "Concise answers"
+    assert await memory.listing("bob") == []
+
+
+async def test_duplicate_provenance_survives_deleting_one_source(
+    memory: service.PersonalMemory,
+) -> None:
+    memory.add("alice", "Concise answers", "a", "room_a", False)
+    memory.add("alice", "Concise answers", "b", "room_b", False)
+    assert len(await memory.listing("alice")) == 1
+    await memory.call(memory._forget, "alice", None, "room_a")
+    remaining = await memory.listing("alice")
+    assert len(remaining) == 1
+    assert remaining[0]["metadata"]["source_chatroom_ids"] == ["room_b"]
+    await memory.call(memory._forget, "alice", None, "room_b")
+    assert await memory.listing("alice") == []
+
+
+async def test_partial_delete_never_reports_success(memory: service.PersonalMemory) -> None:
+    memory.add("alice", "Concise answers", "a", "room", False)
+    memory.add("bob", "Detailed answers", "b", "other", False)
+    memory.engine.fail_delete = True
+    with pytest.raises(ApiError) as failure:
+        await memory.call(memory._forget, "alice", None, None)
+    assert failure.value.code == "MEMORY_UNAVAILABLE"
+    assert len(await memory.listing("bob")) == 1
+
+
+async def test_listing_and_clear_include_records_above_a_lowered_save_limit(
+    memory: service.PersonalMemory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for index in range(135):
+        memory.engine.remember(f"Fact {index}", "alice", str(index), "room", False)
+    memory.engine.remember("Other user", "bob", "other", "other", False)
+    monkeypatch.setattr(service.settings, "max_saved_memories", 5)
+    assert len(await memory.listing("alice")) == 135
+    await memory.call(memory._forget, "alice", None, None)
+    assert await memory.listing("alice") == []
+    assert len(await memory.listing("bob")) == 1
+
+
+async def test_account_memory_survives_removing_all_repeated_chat_sources(
+    memory: service.PersonalMemory,
+) -> None:
+    memory.add("alice", "Concise answers", "account", None, False)
+    for source in ("room_a", "room_b", "room_c"):
+        memory.add("alice", "Concise answers", source, source, False)
+    records = await memory.listing("alice")
+    assert len(records) == 1
+    assert records[0]["metadata"]["source_chatroom_ids"] == ["room_a", "room_b", "room_c"]
+    for source in ("room_a", "room_b", "room_c"):
+        await memory.call(memory._forget, "alice", None, source)
+    assert len(await memory.listing("alice")) == 1
+
+
+async def test_disabled_or_busy_memory_does_not_block_chat(memory: service.PersonalMemory) -> None:
+    user = {"_id": ObjectId(), "memory_enabled": False}
+    assert await memory.recall(user, "Question") == []
+    user["memory_enabled"] = True
+    async with memory.serial:
+        assert await memory.recall(user, "Question") == []
+
+
+def mock_jobs(monkeypatch: pytest.MonkeyPatch, user: dict) -> tuple[dict, list[dict]]:
+    updates = []
+
+    async def find(*_: object, **kwargs: object) -> dict:
+        return dict(user)
+
+    async def update(query: dict, change: dict) -> SimpleNamespace:
+        if "memory_revision" in change.get("$inc", {}):
+            user["memory_revision"] = user.get("memory_revision", 0) + 1
+        updates.append(change)
+        return SimpleNamespace(modified_count=1)
+
+    monkeypatch.setattr(service, "users", SimpleNamespace(find_one=find, update_one=update))
+    monkeypatch.setattr(service, "messages", SimpleNamespace(update_one=update))
+    monkeypatch.setattr(service, "chatrooms", SimpleNamespace(update_one=AsyncMock()))
+    monkeypatch.setattr(service, "check_daily_cap", AsyncMock())
+    source = {
+        "_id": ObjectId(),
+        "user_id": user["_id"],
+        "memory_job": {
+            "revision": 0,
+            "attempts": 0,
+            "question": "Concise answers",
+            "room_id": ObjectId(),
+        },
+    }
+    return source, updates
+
+
+async def test_stale_job_is_skipped_without_inference(
+    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, updates = mock_jobs(monkeypatch, {"_id": ObjectId(), "memory_revision": 1})
+    await memory.learn(source)
+    assert memory.engine.records == {}
+    assert updates[-1]["$set"]["memory_job.status"] == "skipped"
+
+
+async def test_interrupted_job_cannot_exceed_two_attempts(
+    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, updates = mock_jobs(monkeypatch, {"_id": ObjectId()})
+    source["memory_job"]["attempts"] = 2
+    await memory.learn(source)
+    assert memory.engine.records == {}
+    assert updates[-1]["$set"]["memory_job.status"] == "failed"
+
+
+async def test_clear_during_extraction_cannot_resurrect_memory_and_records_usage(
+    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = {"_id": ObjectId()}
+    source, updates = mock_jobs(monkeypatch, user)
+    memory.engine.entered = threading.Event()
+    memory.engine.release = threading.Event()
+    work = asyncio.create_task(memory.learn(source))
+    assert await asyncio.to_thread(memory.engine.entered.wait, 2)
+    clear = asyncio.create_task(memory.forget(str(user["_id"])))
+    for _ in range(20):
+        if user.get("memory_revision"):
+            break
+        await asyncio.sleep(0)
+    assert user["memory_revision"] == 1
+    memory.engine.release.set()
+    await asyncio.gather(work, clear)
+    assert await memory.listing(str(user["_id"])) == []
+    charges = [
+        change["$inc"]["usage.cost_usd"]
+        for change in updates
+        if "usage.cost_usd" in change.get("$inc", {})
+    ]
+    assert charges == [0.001]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_shutdown_waits_for_billed_inference_and_preserves_charge(
+    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch, fails: bool
+) -> None:
+    source, updates = mock_jobs(monkeypatch, {"_id": ObjectId()})
+    memory.engine.entered = threading.Event()
+    memory.engine.release = threading.Event()
+    remember = memory.engine.remember
+
+    def extract(*args: object) -> list[dict]:
+        result = remember(*args)
+        if fails:
+            raise RuntimeError("Storage unavailable after inference")
+        return result
+
+    monkeypatch.setattr(memory.engine, "remember", extract)
+    work = asyncio.create_task(memory.learn(source))
+    assert await asyncio.to_thread(memory.engine.entered.wait, 2)
+    work.cancel()
+    memory.engine.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await work
+    assert any(change.get("$inc", {}).get("usage.cost_usd") == 0.001 for change in updates)
+
+
+def test_empty_saved_memory_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        MemoryBody(text="  ")

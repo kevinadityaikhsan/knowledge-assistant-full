@@ -1,6 +1,7 @@
 """Settings for unit tests; nothing here connects to a real service."""
 
 import os
+import tempfile
 
 os.environ.update(
     {
@@ -11,5 +12,7 @@ os.environ.update(
         "LITELLM_API_KEY": "test",
         "LLM_MODE": "mock",
         "JWT_SECRET": "unit-test-secret-0123456789abcdef0123456789",
+        "MEM0_TELEMETRY": "false",
+        "MEM0_DIR": tempfile.gettempdir() + "/knowledge-memory-tests",
     }
 )

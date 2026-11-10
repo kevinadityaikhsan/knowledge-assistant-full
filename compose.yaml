@@ -13,11 +13,31 @@ x-app-env: &app-env
   MLFLOW_TRACKING_URI: http://mlflow:5000
   # mock answers every model call with canned responses and needs no provider key.
   LLM_MODE: ${LLM_MODE:-live}
+  USER_DAILY_COST_LIMIT_USD: ${USER_DAILY_COST_LIMIT_USD:-1.00}
 
 x-healthcheck: &healthcheck
   interval: 10s
   timeout: 5s
   retries: 10
+
+x-mem0-env: &mem0-env
+  <<: *app-env
+  LITELLM_API_KEY: ${LITELLM_KEY_API}
+  MEM0_API_KEY: ${MEM0_API_KEY}
+  ADMIN_API_KEY: ${MEM0_API_KEY}
+  JWT_SECRET: ${MEM0_JWT_SECRET}
+  MEM0_ADMIN_PASSWORD: ${MEM0_ADMIN_PASSWORD}
+  FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL}
+  FIRST_ADMIN_NAME: ${FIRST_ADMIN_NAME:-Admin}
+  QDRANT_API_KEY: ${QDRANT_API_KEY}
+  MAX_SAVED_MEMORIES: ${MAX_SAVED_MEMORIES:-100}
+  MEM0_TELEMETRY: "false"
+  MEM0_DIR: /var/lib/knowledge-memory
+  POSTGRES_HOST: postgres
+  POSTGRES_USER: knowledge
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  APP_DB_NAME: mem0
+  DASHBOARD_URL: ${MEM0_DASHBOARD_URL:-http://localhost:3002}
 
 x-superset: &superset
   build: infra/superset
@@ -80,7 +100,8 @@ services:
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD}
       FIRST_ADMIN_NAME: ${FIRST_ADMIN_NAME:-Admin}
       FIRST_ADMIN_DEPARTMENT: ${FIRST_ADMIN_DEPARTMENT:-finance}
-      USER_DAILY_COST_LIMIT_USD: ${USER_DAILY_COST_LIMIT_USD:-0.30}
+      MEM0_API_KEY: ${MEM0_API_KEY}
+      MAX_SAVED_MEMORIES: ${MAX_SAVED_MEMORIES:-100}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -90,6 +111,7 @@ services:
       rustfs: { condition: service_healthy }
       embedding: { condition: service_healthy }
       gotenberg: { condition: service_healthy }
+      mem0: { condition: service_healthy }
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
@@ -98,6 +120,7 @@ services:
   worker:
     build: apps/api
     image: knowledge-assistant/api:dev
+    init: true
     command: ["python", "-m", "knowledge_assistant.worker"]
     environment:
       <<: *app-env
@@ -106,6 +129,69 @@ services:
       api: { condition: service_healthy }
       litellm: { condition: service_healthy }
       litellm-init: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    ports:
+      - "127.0.0.1:6333:6333"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/6333'"]
+    restart: unless-stopped
+
+  mem0-init:
+    image: knowledge-assistant/mem0:dev
+    command: ["python", "/opt/mem0server/initialize.py"]
+    environment: *mem0-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mem0:
+    build:
+      context: infra/mem0
+      additional_contexts:
+        app: service:api
+    image: knowledge-assistant/mem0:dev
+    environment: *mem0-env
+    volumes:
+      - memory-data:/var/lib/knowledge-memory
+    ports:
+      - "127.0.0.1:8888:8000"
+    depends_on:
+      mem0-init: { condition: service_completed_successfully }
+      mongodb: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+      embedding: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+      litellm-init: { condition: service_completed_successfully }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+    stop_grace_period: 90s
+    restart: unless-stopped
+
+  mem0-ui:
+    build:
+      context: infra/mem0
+      dockerfile: Dockerfile.ui
+    image: knowledge-assistant/mem0-ui:dev
+    environment:
+      API_INTERNAL_URL: http://mem0:8000
+      DASHBOARD_URL: ${MEM0_DASHBOARD_URL:-http://localhost:3002}
+    ports:
+      - "127.0.0.1:3002:3000"
+    depends_on:
+      mem0: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
     restart: unless-stopped
 
   embedding:
@@ -162,7 +248,7 @@ services:
 
   mongodb:
     image: mongo:9.0.2
-    command: ["--wiredTigerCacheSizeGB", "0.5"]
+    command: ["--wiredTigerCacheSizeGB", "${MONGODB_CACHE_SIZE_GB:-0.5}"]
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
@@ -181,9 +267,9 @@ services:
     image: neo4j:2026.09.0-community
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD}
-      NEO4J_server_memory_heap_initial__size: 512m
-      NEO4J_server_memory_heap_max__size: 512m
-      NEO4J_server_memory_pagecache_size: 512m
+      NEO4J_server_memory_heap_initial__size: ${NEO4J_HEAP_INITIAL_SIZE:-512m}
+      NEO4J_server_memory_heap_max__size: ${NEO4J_HEAP_MAX_SIZE:-512m}
+      NEO4J_server_memory_pagecache_size: ${NEO4J_PAGECACHE_SIZE:-512m}
     volumes:
       - neo4j-data:/data
     ports:
@@ -364,7 +450,7 @@ services:
     environment:
       MONGO_TRINO_PASSWORD: ${MONGO_TRINO_PASSWORD}
       POSTGRES_TRINO_PASSWORD: ${POSTGRES_TRINO_PASSWORD}
-      JAVA_TOOL_OPTIONS: -Xmx1G
+      JAVA_TOOL_OPTIONS: -Xmx${TRINO_JVM_MAX_HEAP:-1G}
     volumes:
       - ./infra/trino/catalog:/etc/trino/catalog:ro
     ports:
@@ -394,6 +480,8 @@ services:
     restart: unless-stopped
 
 volumes:
+  memory-data:
+  qdrant-data:
   mongodb-data:
   neo4j-data:
   rustfs-data:

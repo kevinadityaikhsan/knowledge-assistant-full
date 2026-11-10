@@ -18,9 +18,9 @@ from knowledge_assistant.settings import settings
 router = APIRouter(tags=["health"])
 
 
-async def _http_ok(url: str) -> None:
+async def _http_ok(url: str, headers: dict | None = None) -> None:
     async with httpx.AsyncClient(timeout=5) as client:
-        (await client.get(url)).raise_for_status()
+        (await client.get(url, headers=headers)).raise_for_status()
 
 
 async def _litellm_ready() -> None:
@@ -37,6 +37,7 @@ async def _litellm_ready() -> None:
 
 
 CHECKS: dict[str, Callable[[], Awaitable[object]]] = {
+    "mem0": lambda: _http_ok(f"{settings.mem0_url}/health/ready"),
     "mongodb": lambda: db.command("ping"),
     "neo4j": driver.verify_connectivity,
     "redis": redis.ping,

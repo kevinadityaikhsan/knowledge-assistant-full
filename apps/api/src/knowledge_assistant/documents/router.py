@@ -10,7 +10,7 @@ from urllib.parse import quote
 from bson import ObjectId
 from fastapi import APIRouter, Depends, Form, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from starlette.types import Receive, Scope, Send
@@ -86,7 +86,7 @@ class ApproveBody(BaseModel):
 
 
 class RejectBody(BaseModel):
-    note: str = Field(min_length=1, max_length=1000)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
 def _new_document(

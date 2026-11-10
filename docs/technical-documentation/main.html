@@ -289,6 +289,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <defs><marker id="runtime-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#runtime-arrow)">
     <path d="M195 66H240"/><path d="M410 66H455"/><path d="M540 100V155"/>
+    <path d="M625 66H655"/>
     <path d="M280 100L107 136V155"/>
     <path d="M655 190H625"/><path d="M455 90L373 155"/>
   </g>
@@ -301,6 +302,8 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <text x="107" y="184" font-weight="700">Next.js</text><text x="107" y="206" font-size="14">Pages + static assets</text>
     <rect x="455" y="32" width="170" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="540" y="61" font-weight="700">FastAPI</text><text x="540" y="83" font-size="14">REST + chat + SSE</text>
+    <rect x="655" y="32" width="165" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
+    <text x="737" y="61" font-weight="700">Mem0 → Qdrant</text><text x="737" y="83" font-size="14">Memory · UI :3002</text>
     <rect x="455" y="155" width="170" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="540" y="184" font-weight="700">MongoDB</text><text x="540" y="206" font-size="14">Records + queue</text>
     <rect x="655" y="155" width="165" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
@@ -334,6 +337,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
       <tr><td>Neo4j</td><td>Documents, page-bound chunks, entity mentions, facts, full-text indexes, vector indexes.</td></tr>
       <tr><td>RustFS</td><td>PDF objects and MLflow artifacts through the S3 API.</td></tr>
       <tr><td>Redis</td><td>Fixed-window limits, repeat detection, answer leases.</td></tr>
+      <tr><td>Mem0 / Qdrant</td><td>Owner-scoped personal memory with shared dense embeddings and BM25. The Mem0 service owns SQLite history and the sparse encoder cache; Postgres holds dashboard metadata.</td></tr>
       <tr><td>Gotenberg / embedding</td><td>Upload conversion to PDF / normalized text vectors on CPU.</td></tr>
       <tr><td>LiteLLM</td><td>Task aliases for OpenAI and TypeSafe models, virtual keys with daily budgets, and a spend log in Postgres.</td></tr>
       <tr><td>MLflow, Prometheus, Grafana</td><td>Traces and evaluation runs; metrics, dashboard and alerts (observability profile).</td></tr>
@@ -341,7 +345,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     </tbody>
   </table>
   <h3>Where a request enters the code</h3>
-  <p><code>create_app()</code> mounts route families under <code>/api/v1</code>, installs error handling and request-ID middleware, and attaches startup initialization. Its lifespan creates indexes and graph schema, ensures the storage bucket, seeds the configured first admin, and initializes tracing. Service readiness checks are separate from model inference.</p>
+  <p><code>create_app()</code> mounts route families under <code>/api/v1</code>, installs error handling and request-ID middleware, and attaches startup initialization. Its lifespan creates indexes and graph schema, ensures the storage bucket, seeds the configured first admin, initializes tracing and opens its authenticated Mem0 HTTP client. A dedicated Mem0 process owns the memory engine and durable job drain. Service readiness checks are separate from model inference.</p>
   <div class="callout"><p><strong>Data boundaries:</strong> MongoDB determines document eligibility and ownership. Neo4j provides searchable evidence. RustFS provides the PDF bytes. A document record, graph state, and PDF object represent different parts of one lifecycle.</p></div>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
@@ -362,7 +366,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <li>On page load, <code>AuthProvider</code> calls refresh, obtains an access token, and loads the profile. <code>apiFetch()</code> attaches the Bearer token and coordinates renewal on <code>TOKEN_EXPIRED</code>.</li>
     <li>Refresh work is shared by concurrent requests and coordinated across tabs. The cookie is restricted to <code>/api/v1/auth</code>, with <code>SameSite=Strict</code> and Secure enabled for HTTPS.</li>
   </ol>
-  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. An account disable or password reset revokes renewable sessions; the API also reads the active account on authenticated requests. Password changes use a timestamp condition so an overlapping admin reset takes precedence.</p>
+  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. Authentication reloads the active account and compares the token's password timestamp; password changes invalidate existing access tokens and revoke renewable sessions. Refresh rotation checks session revocation before issuing a token. Password writes use a timestamp condition so an overlapping admin reset takes precedence.</p>
   <h3>Roles, spaces, and ownership</h3>
   <div class="cards">
     <div class="card"><h4>Admin</h4><p>Creates and manages accounts; reviews uploads; retries, activates, deactivates, and retires documents; reads insights and account usage.</p></div>
@@ -370,13 +374,13 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   </div>
   <p>Every account can read shared knowledge in all three spaces. Department chooses the initial chat space. A room must keep at least one space or can use up to five selected active documents. Chatrooms and messages are owner-scoped. Unshared uploads are visible to their uploader and admins; another user's unshared record returns 404.</p>
   <h3>Rendering and invalidation</h3>
-  <p>The interface keeps account controls labelled and groups related information. Detailed layout and formatting rules belong to the <a href="../architecture.md#9-frontend">architecture frontend section</a>.</p>
+  <p>The interface uses labelled controls and shared components, with retryable errors and visible pagination controls when a later page becomes empty.</p>
   <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
   <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. Document, room/history, scope-picker and initial profile reads display retryable errors; cached records remain visible when a refresh fails.</p>
   <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
   <pre><code>Browser action
   → apiFetch() or streamAnswer()
-  → Next.js /api rewrite
+  → NGINX /api gateway (Next.js rewrite for host development)
   → CurrentUser / AdminUser dependency
   → owner and document-visibility checks
   → route handler and service operation</code></pre>
@@ -509,8 +513,8 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <p><code>answer_events()</code> recalls room memory, saves the user message, and applies the format/repetition guard. Empty or non-alphanumeric text, questions over 2,000 characters, and the third normalized repeat within ten minutes receive a canned response without inference. Accepted questions enter the graph, with a title task running alongside the answer when due.</p>
   <figure>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 445" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
-  <title id="chat-title">LangGraph routes and answer persistence</title>
-  <desc id="chat-description">Analysis, Jev's decisions with Luna's rewrite, routes an out-of-scope or unsafe question to refusal, a document discovery question to the catalog, and a knowledge question to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator saves either response before emitting done.</desc>
+  <title id="chat-title">Document answer routes and persistence</title>
+  <desc id="chat-description">The document-answer branches route an out-of-scope or unsafe question to refusal, document discovery to the catalog, and knowledge questions to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator persists responses before done. Saved-memory commands use a separate owner-scoped memory reply.</desc>
   <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#chat-arrow)">
     <path d="M340 88L130 148"/><path d="M420 88V148"/><path d="M500 88L710 148"/>
@@ -534,11 +538,11 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <g font-size="14" fill="#444444"><text x="45" y="116">Out of scope or unsafe</text><text x="432" y="125">Document discovery</text><text x="634" y="116">Document knowledge</text></g>
 </svg>
 
-    <figcaption>LangGraph selects refuse, catalog, or retrieve after analysis. The API's stream coordinator surrounds these nodes with guard checks, lock renewal, persistence, and terminal events.</figcaption>
+    <figcaption>The document-answer branches select refuse, catalog, or retrieve. Saved-memory requests use a separate owner-scoped memory reply. The stream coordinator provides guards, lock renewal, persistence, and terminal events.</figcaption>
   </figure>
   <h3>Analyze intent before choosing evidence</h3>
   <p><code>analyze_question()</code> first asks Jev, TypeSafe's System One model, five typed questions in one call: whether the message is in scope, its language, its intent, the reasoning effort it needs, and whether it tries to override the assistant's instructions or obtain internal instructions or credentials. Jev receives the selected spaces, document names, room summary, and recent messages as data. Code applies thresholds to the returned probabilities: scope accepts at 0.90 and refuses at 0.10, the guard refuses at 0.95 and passes at 0.10, language and intent need a confidence of 0.80, and effort 0.50.</p>
-  <p>Accepted decisions leave <code>gpt-6-luna</code> only the standalone question and keywords, and a confident refusal needs no further call. An uncertain or invalid answer, a timeout, or a provider error falls back to Luna's full structured analysis, which decides all five itself; an exhausted budget stops the answer. The rewrite resolves references such as a grade, date, or “this document” from the user's conversation.</p>
+  <p>Accepted decisions leave <code>gpt-6-luna</code> the standalone question, keywords and saved-memory operations; a confident refusal needs no further call. An uncertain or invalid answer, a timeout, or a provider error falls back to Luna's full structured analysis, which decides all five itself; an exhausted budget stops the answer. The rewrite resolves references such as a grade, date, or “this document” from the user's conversation.</p>
   <p><code>route()</code> sends an out-of-scope or unsafe question to a fixed English/Indonesian refusal; the guard's refusal is saved as guarded and left out of knowledge-gap insights. Document-discovery questions use <code>catalog_sources()</code>: descriptions, formats, page counts, and first-page citations. Knowledge questions use hybrid retrieval. Both evidence routes feed <code>generate()</code>.</p>
   <table>
     <thead><tr><th>Effort</th><th>Routing meaning</th></tr></thead>
@@ -566,8 +570,10 @@ event: done
 data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></pre>
   <p>TanStack Query caches API reads with a ten-second default freshness window and per-query overrides. Mutations invalidate affected data; logout clears the cache. The browser memoizes saved Markdown and chronological history. Feedback updates the matching cached message; an overlapping history read is restarted to preserve freshness.</p>
   <h3>Memory and background work</h3>
-  <p>Analysis fetches at most ten recent messages after a timestamp-and-ID cursor, in chronological order; assistant excerpts omit markers and are limited to 800 characters. Per-room triggers share one fold worker, which drains batches of at most 15 messages while retaining two trailing turns; each summary is at most 120 words. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed answers also schedule coverage classification.</p>
-  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Every memory call accrues usage independently of its conditional summary write. Background coverage costs also accrue to the room. Suggestions stream history while retaining only candidate matches; uncited answers skip history. Optional selection failures leave the saved answer intact.</p>
+  <p>Analysis fetches at most ten recent messages after a timestamp-and-ID cursor, in chronological order; assistant excerpts omit markers and are limited to 800 characters. Per-room fold workers drain batches of at most 15 messages while retaining two trailing turns. The summary prompt targets 160 words, preserving circumstances, constraints and open tasks. Generation receives bounded room context and saved user memories separately from current document evidence. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed document answers schedule coverage classification.</p>
+  <p>Mem0 learns durable preferences and personal facts from eligible new user messages through the <code>memory</code> alias. The shared Gemma service supplies 768-dimensional vectors, and Qdrant BM25 scores semantic candidates. Account and chat commands provide owner-scoped inspection and mutation; explicit corrections update records because automatic extraction is additive. Each user has at most 100 saved memories by default. Recall waits at most two seconds before falling back to room context.</p>
+  <p>Saved assistant responses carry recoverable memory-job markers. The API persists them directly in MongoDB; one Mem0 service executor processes writes, checks the owner's daily cap and charges returned model usage to the source message and room. User revisions invalidate stale jobs after forgetting or disabling. Per-source extraction runs prevent old Mem0 input context being reused; historical chats are not backfilled. Chat removal retains saved memories unless source-memory removal is selected. Forgetting removes active recall while original chat text and internal SQLite history remain stored.</p>
+  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Summary-fold usage accrues independently of its conditional summary write; background coverage also accrues to the room. Suggestions stream history while retaining only candidate matches; uncited answers skip history. Optional selection failures leave the saved answer intact.</p>
   <h3>Suggestions, feedback, and insights</h3>
   <p>Completed and refused messages share an answer footer. Available actions and metrics depend on the result; presentation rules are specified in the <a href="../architecture.md#9-frontend">architecture's frontend section</a>.</p>
   <p>Completed answers select up to three next questions from the cited documents' stored bilingual questions, without another model call. Selection follows the answer language, prioritizes related entities and citation order, and excludes questions already asked in either language.</p>
@@ -739,7 +745,7 @@ MongoDB:
 docker compose up -d --build
 docker compose --profile observability --profile analytics up -d
 docker compose ps</code></pre>
-  <p>The configuration script fills missing settings and generates local secrets while preserving existing values. Compose starts dependencies through health checks. The API initializes schema/bucket/admin state; <code>litellm-init</code> creates the virtual keys, and the worker starts once it has. The embedding service loads its cached model or downloads weights on first use.</p>
+  <p>The configuration script fills missing settings and generates local secrets while preserving existing values. Compose starts dependencies through health checks. The API initializes schema/bucket/admin state; <code>litellm-init</code> creates the virtual keys, and the worker starts once it has. The worker uses container init for stop signals and child reaping. The embedding service loads its cached model or downloads weights on first use.</p>
   <p>Open the application at <code>http://localhost:3000</code>. Sign in with the configured first-admin credentials. The application and management ports bind to loopback. Redis, Gotenberg, embedding inference, and RustFS S3 traffic use the internal Compose network. The production web container starts the Next.js standalone server with its traced dependencies.</p>
   <p>NGINX serves port 3000, routing pages to the internal web container and <code>/api/</code> to FastAPI. It streams uploads and answers, permits 21 MiB requests for 20 MiB files plus multipart overhead, and refreshes upstream addresses through Docker DNS. One unprivileged worker uses a read-only filesystem with temporary files in <code>/tmp</code>. For host frontend development, stop <code>nginx</code> and <code>web</code> before running <code>npm run dev</code>.</p>
   <p>For an HTTPS tunnel, run <code>ngrok http 3000</code>, set <code>COOKIE_SECURE=true</code> in <code>.env</code> and recreate the API with <code>docker compose up -d api</code>. Sign in through the tunnel's HTTPS URL. Plain local HTTP uses <code>COOKIE_SECURE=false</code>; cloud certificates, domain setup and public rate limits are deployment work.</p>
@@ -749,25 +755,28 @@ docker compose ps</code></pre>
       <tr><td>mongodb-data</td><td>Application accounts, records, messages, queue, and lifecycle history.</td></tr>
       <tr><td>neo4j-data</td><td>Graph entities/evidence and search indexes.</td></tr>
       <tr><td>rustfs-data</td><td>PDF objects and MLflow artifacts.</td></tr>
-      <tr><td>postgres-data</td><td>LiteLLM keys and spend log; MLflow and Superset metadata.</td></tr>
+      <tr><td>postgres-data</td><td>LiteLLM keys and spend log; MLflow, Superset and Mem0 dashboard metadata.</td></tr>
       <tr><td>prometheus-data, grafana-data</td><td>Metrics for 15 days; Grafana state.</td></tr>
       <tr><td>models</td><td>Embedding model weights.</td></tr>
+      <tr><td>qdrant-data, memory-data</td><td>Personal-memory vectors and payloads; Mem0-owned SQLite history and BM25 cache.</td></tr>
     </tbody>
   </table>
   <p>The project namespace is <code>knowledge-assistant</code>, for containers, volumes and images. <code>docker compose down</code> retains named volumes. Credentials must remain consistent with persisted data. A different project namespace selects different default volume names.</p>
   <h3>Observe the right boundary</h3>
-  <p><code>GET /api/v1/health</code> reports API liveness. <code>/health/ready</code> checks MongoDB, Neo4j, Redis, storage, Gotenberg, embedding, and the LiteLLM aliases without inference. The worker has a separate processing heartbeat. JSON application logs carry request IDs; MLflow holds model traces and evaluation artifacts. Prometheus scrapes the API, worker, embedding service, and cAdvisor; Grafana shows the dashboard and alerts, and Superset the usage and cost.</p>
+  <p><code>GET /api/v1/health</code> reports API liveness. <code>/health/ready</code> checks MongoDB, Neo4j, Redis, storage, Mem0, Gotenberg, embedding, and the LiteLLM aliases without inference. The worker has a separate processing heartbeat. JSON application logs carry request IDs; MLflow holds model traces and evaluation artifacts. Prometheus scrapes the API, worker, Mem0, embedding service, and cAdvisor; Grafana shows the dashboard and alerts, and Superset the usage and cost.</p>
+  <p>Qdrant requires API-key authentication. Its dashboard at <code>http://localhost:6333/dashboard</code> uses <code>QDRANT_API_KEY</code>; port 6333 binds to loopback. <code>MAX_SAVED_MEMORIES</code> defaults to 100 per user. One Mem0 process serializes memory operations, drains MongoDB jobs and owns the SQLite history file; Mem0 telemetry is disabled. Mem0 has a 90-second shutdown grace period. Back up both memory volumes and the Postgres metadata database. Forgetting removes active saved-memory recall while original chat text and internal history remain stored.</p>
+  <p>The separate Mem0 Next.js dashboard at <code>http://localhost:3002/</code> opens saved memories and requires sign-in with <code>FIRST_ADMIN_EMAIL</code> and <code>MEM0_ADMIN_PASSWORD</code>, seeded by <code>mem0-init</code>. Its REST docs are at <code>http://localhost:8888/docs</code>. <code>MEM0_API_KEY</code> authenticates internal owner-scoped calls; <code>MEM0_JWT_SECRET</code> signs independent dashboard sessions. Admin mutations use the application coordinator, and provider configuration is read-only. Reset the dashboard password with <code>docker compose exec -e EMAIL=&lt;email&gt; -e PASSWORD=&lt;password&gt; mem0 python scripts/reset_admin_password.py</code>. Mem0 images, server adapters, bootstrap and dashboard overrides live in <code>infra/mem0</code>; owner-scoped operations and learning live in <code>apps/api/src/knowledge_assistant/personal_memory</code>. The API and worker images exclude the memory SDK dependencies; the Mem0 image installs the <code>memory</code> dependency group.</p>
   <p><code>GET /_gateway/health</code> checks NGINX liveness. <code>docker compose logs nginx</code> shows request IDs shared with the API, sanitized paths, statuses, bytes and timings. Access logs omit query strings and signed file tokens; routine proxy failures are represented by their response status, and diagnostic logging is restricted to critical errors.</p>
   <p>For a document issue, inspect status, attempts, latest-stage error, progress, and retained maintenance markers. For an answer issue, inspect request ID, saved answer status, effort, citations, usage, and its internal trace. An exhausted key budget or provider credit is surfaced as <code>LLM_BUDGET_EXCEEDED</code>.</p>
   <h3>Maintenance commands</h3>
-  <p>Python services cap glibc allocator arenas at 2. API, worker, LiteLLM, MLflow and Superset cap OpenBLAS threads at 1. Embedding inference uses float32 weights, batches of 8 and a single encoder worker, with Torch's default thread settings. Working set includes active file cache and varies with swap pressure; inspect anonymous resident memory and swap alongside it. The 8 GiB Docker memory allocation needs headroom for concurrent indexing, evaluation and analytic queries.</p>
+  <p>Database sizing uses <code>MONGODB_CACHE_SIZE_GB</code>, <code>NEO4J_HEAP_INITIAL_SIZE</code>, <code>NEO4J_HEAP_MAX_SIZE</code>, <code>NEO4J_PAGECACHE_SIZE</code> and <code>TRINO_JVM_MAX_HEAP</code> in <code>.env</code>. Python services cap glibc allocator arenas at 2. API, worker, Mem0, LiteLLM, MLflow and Superset cap OpenBLAS threads at 1. Embedding inference uses float32 weights, batches of 8 and a single encoder worker, with Torch's default thread settings. Size the host for concurrent indexing, evaluation and analytics, inspecting latency, anonymous resident memory and swap alongside working set.</p>
   <pre><code>docker compose logs api worker litellm
 docker compose exec worker python -m knowledge_assistant.indexing.rebuild --space finance
 docker compose exec worker python -m knowledge_assistant.indexing.conflicts --space finance</code></pre>
-  <p>Rebuild and conflict review can consume provider credits. Development source mounts and API reload are available through <code>compose.dev.yaml</code>; worker code is loaded when its process starts.</p>
+  <p>Rebuild and conflict review can consume provider credits. <code>compose.dev.yaml</code> mounts application sources into API, worker and Mem0. The API reloads; worker and Mem0 sources load at process startup. Infrastructure adapters require an image rebuild.</p>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
-    <p><a data-source="scripts/configure_env.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/scripts/configure_env.py">scripts/configure_env.py: local settings</a> · <a data-source="apps/api/src/knowledge_assistant/health.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/health.py">health.py: readiness checks</a> · <a data-source="apps/api/src/knowledge_assistant/tracing.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/tracing.py">tracing.py: application spans</a></p>
+    <p><a data-source="scripts/configure_env.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/scripts/configure_env.py">scripts/configure_env.py: local settings</a> · <a data-source="apps/api/src/knowledge_assistant/health.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/health.py">health.py: readiness checks</a> · <a data-source="apps/api/src/knowledge_assistant/tracing.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/tracing.py">tracing.py: application spans</a> · <a data-source="infra/mem0/server.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/infra/mem0/server.py">infra/mem0/server.py: memory service</a></p>
   </div>
 </section>
 
@@ -806,7 +815,7 @@ npx tsc --noEmit
 npm test</code></pre>
   <p>CI runs encoder admission/cancellation and MLflow trace-loading, checkpoint and schedule-publication checks in service images without network access or model calls. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
   <h3>Evaluate answers and graph quality</h3>
-  <p>The generated corpus contains seven fictional English documents across PDF, DOCX, PPTX and XLSX. The answer runner measures evidence, correctness, language, effort, latency and cost through the API; graph evaluation checks facts, identities, document links and structure against source text. Offline client, runner and graph tests cover session renewal, upload replay, completion polling and shared-passage evidence. Missing graph evidence stops evaluation. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
+  <p>The generated corpus contains seven fictional English documents across PDF, DOCX, PPTX and XLSX. The answer runner measures evidence, correctness, language, effort, latency and cost through the API; its accounts disable cross-chat memory so cases remain independent while room follow-ups retain context. Graph evaluation checks facts, identities, document links and structure against source text. Offline tests cover token renewal, upload replay, SSE keepalives, completion polling and shared-passage evidence. Missing evidence or incomplete answers stop evaluation. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
   <h3>Deployment constraints that affect code changes</h3>
   <ul>
     <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>

@@ -9,10 +9,7 @@ export const FAMILIES = [
   { id: "other", label: "Concepts", types: ["concept"] },
 ] as const;
 
-// Theme palettes use card surfaces #ffffff and #0f172b; `dim` fades unrelated entities.
-// Documents are hubs in near-ink slate,
-// apart from every family by lightness, with the icon colour that reads on them. `halo` is the card
-// surface, drawn around labels so nodes and edges behind them never blur the text.
+// `halo` matches the card surface around labels; `dim` fades unrelated entities.
 const PALETTES = {
   light: {
     people: "#2a78d6",

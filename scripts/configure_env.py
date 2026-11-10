@@ -18,6 +18,10 @@ SECRET_NAMES = {
     "SUPERSET_SECRET_KEY",
     "SUPERSET_ADMIN_PASSWORD",
     "MLFLOW_CRYPTO_KEK_PASSPHRASE",
+    "QDRANT_API_KEY",
+    "MEM0_API_KEY",
+    "MEM0_JWT_SECRET",
+    "MEM0_ADMIN_PASSWORD",
 }
 # LiteLLM accepts keys that start with sk- only.
 KEY_NAMES = {

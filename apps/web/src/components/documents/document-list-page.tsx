@@ -27,7 +27,8 @@ export function DocumentListPage() {
   const searchParams = useSearchParams();
   const space = (searchParams.get("space") as SpaceId | null) ?? null;
   const q = searchParams.get("q") ?? "";
-  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const requestedPage = Number(searchParams.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const onlyMine = searchParams.get("mine") === "true";
   const [search, setSearch] = useState(q);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -106,10 +107,10 @@ export function DocumentListPage() {
             <div className="grid gap-3 p-4">
               {[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-9 w-full" />)}
             </div>
-          ) : documents.isSuccess && total === 0 ? (
+          ) : documents.isSuccess && documents.data.items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-14 text-center text-sm text-muted-foreground">
               <Inbox aria-hidden className="size-6 text-muted-foreground/60" />
-              {q ? `No documents match “${q}”.` : definition.empty}
+              {total ? "No documents on this page." : q ? `No documents match “${q}”.` : definition.empty}
             </div>
           ) : (
             <ul className="divide-y">
@@ -121,9 +122,9 @@ export function DocumentListPage() {
           )}
         </section>
 
-        {total > PAGE_SIZE && (
+        {(total > PAGE_SIZE || page > 1) && (
           <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-            <span className="tabular-nums">{first}–{last} of {total}</span>
+            <span className="tabular-nums">{documents.data?.items.length ? `${first}–${last} of ${total}` : `Page ${page} · ${total} total`}</span>
             <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => navigate({ page: String(page - 1) })}>
               Previous
             </Button>

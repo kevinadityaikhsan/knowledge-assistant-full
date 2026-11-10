@@ -55,7 +55,12 @@ async def refresh(request: Request, response: Response) -> dict:
         raise ApiError(401, "SESSION_EXPIRED", "Please log in again.")
     new_raw, digest = new_refresh_token()
     rotated = await auth_sessions.update_one(
-        {"_id": session["_id"], "token_hash": session["token_hash"]},
+        {
+            "_id": session["_id"],
+            "token_hash": session["token_hash"],
+            "revoked_at": None,
+            "expires_at": {"$gt": now()},
+        },
         {
             "$set": {
                 "token_hash": digest,
@@ -63,10 +68,13 @@ async def refresh(request: Request, response: Response) -> dict:
             }
         },
     )
-    # A refresh that lost a race with one from another tab gets its access token but no cookie, so
-    # the winner's cookie stays the browser's.
+    # Concurrent refreshes keep the winning cookie while revoked sessions cannot renew.
     if rotated.modified_count:
         set_refresh_cookie(response, new_raw)
+    elif not await auth_sessions.find_one(
+        {"_id": session["_id"], "revoked_at": None, "expires_at": {"$gt": now()}}
+    ):
+        raise ApiError(401, "SESSION_EXPIRED", "Please log in again.")
     return token_response(user)
 
 

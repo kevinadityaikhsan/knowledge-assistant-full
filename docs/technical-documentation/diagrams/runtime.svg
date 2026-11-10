@@ -4,6 +4,7 @@
   <defs><marker id="runtime-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#runtime-arrow)">
     <path d="M195 66H240"/><path d="M410 66H455"/><path d="M540 100V155"/>
+    <path d="M625 66H655"/>
     <path d="M280 100L107 136V155"/>
     <path d="M655 190H625"/><path d="M455 90L373 155"/>
   </g>
@@ -16,6 +17,8 @@
     <text x="107" y="184" font-weight="700">Next.js</text><text x="107" y="206" font-size="14">Pages + static assets</text>
     <rect x="455" y="32" width="170" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="540" y="61" font-weight="700">FastAPI</text><text x="540" y="83" font-size="14">REST + chat + SSE</text>
+    <rect x="655" y="32" width="165" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
+    <text x="737" y="61" font-weight="700">Mem0 → Qdrant</text><text x="737" y="83" font-size="14">Memory · UI :3002</text>
     <rect x="455" y="155" width="170" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="540" y="184" font-weight="700">MongoDB</text><text x="540" y="206" font-size="14">Records + queue</text>
     <rect x="655" y="155" width="165" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>

@@ -97,7 +97,7 @@ export function DocumentActivity({ document }: { document: KnowledgeDocument }) 
   );
 }
 
-function useDocumentAction(document: KnowledgeDocument, onDone?: () => void) {
+function useDocumentAction(onDone?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
@@ -116,7 +116,7 @@ function ReviewActions({ document }: { document: KnowledgeDocument }) {
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
-  const run = useDocumentAction(document);
+  const run = useDocumentAction();
   const replaces = document.would_replace.length > 0;
 
   if (rejecting) {
@@ -163,7 +163,7 @@ function ReviewActions({ document }: { document: KnowledgeDocument }) {
 
 function DeleteAction({ document, onDone, withdraw }: { document: KnowledgeDocument; onDone: () => void; withdraw: boolean }) {
   const [confirming, setConfirming] = useState(false);
-  const run = useDocumentAction(document, () => {
+  const run = useDocumentAction(() => {
     setConfirming(false);
     toast.success(withdraw ? "Upload withdrawn. Its slot is free again." : `${document.filename} was deleted.`);
     onDone();
@@ -192,7 +192,7 @@ function DeleteAction({ document, onDone, withdraw }: { document: KnowledgeDocum
 function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onClose: () => void }) {
   const me = useMe();
   const view = useDocumentViewer();
-  const run = useDocumentAction(document);
+  const run = useDocumentAction();
   const admin = me.data?.user.role === "admin";
   const own = document.uploaded_by.user_id === me.data?.user.id;
   const usage = document.usage;

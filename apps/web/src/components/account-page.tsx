@@ -4,6 +4,7 @@ import { KeyRound, LogOut } from "lucide-react";
 import Link from "next/link";
 
 import { Avatar } from "@/components/brand";
+import { SavedMemories } from "@/components/saved-memories";
 import { ThemeControl } from "@/components/theme";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -72,6 +73,7 @@ export function AccountPage() {
           <ThemeControl className="w-full sm:w-auto" />
         </section>
 
+        <SavedMemories />
         <div className="grid gap-4 sm:grid-cols-2">
           <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
             progress={(today.cost_usd / today.limit_usd) * 100}

@@ -46,6 +46,19 @@ class Users:
         self.count = update["$set"]["chatroom_count"]
 
 
+async def test_blank_initial_title_uses_the_automatic_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = {"_id": ObjectId()}
+    rooms = Rooms(user["_id"], 0)
+    rooms.resume.set()
+    monkeypatch.setattr(service, "chatrooms", rooms)
+    monkeypatch.setattr(service, "users", Users())
+    room = await service.create_chatroom(user, "  ", ["finance"])
+    assert room["title"] == service.DEFAULT_TITLE
+    assert room["title_source"] == "auto"
+
+
 class StreamRun:
     def __init__(self, save_fails: bool) -> None:
         self.status = "completed"
@@ -152,6 +165,7 @@ async def test_renewal_reports_lost_ownership_or_connection_failure(
 async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     monkeypatch: pytest.MonkeyPatch, renewal: Exception, save_fails: bool
 ) -> None:
+    active_streams = stream.CHAT_STREAMS._value.get()
     title_stopped = asyncio.Event()
     released = []
     room = {"_id": ObjectId(), "title": "New chat"}
@@ -204,6 +218,7 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     assert run.stopped.is_set() and title_stopped.is_set()
     assert run.saved == [("failed", "partial answer")]
     assert released == [(room["_id"], "owner")]
+    assert stream.CHAT_STREAMS._value.get() == active_streams
     assert any("event: error" in event for event in events)
 
 

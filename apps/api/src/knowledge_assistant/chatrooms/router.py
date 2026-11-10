@@ -6,7 +6,7 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.stream import SSE_HEADERS, answer_events, with_heartbeat
@@ -20,6 +20,7 @@ from knowledge_assistant.chatrooms.service import (
 from knowledge_assistant.chatrooms.views import chatroom_out, message_out
 from knowledge_assistant.clients.mongo import chatrooms, documents, messages
 from knowledge_assistant.metrics import CHAT_FEEDBACK
+from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError, not_found
@@ -31,6 +32,7 @@ router = APIRouter(tags=["chatrooms"])
 
 
 MAX_SCOPE = 5
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class ChatroomCreate(BaseModel):
@@ -40,7 +42,7 @@ class ChatroomCreate(BaseModel):
 
 
 class ChatroomUpdate(BaseModel):
-    title: str | None = Field(None, min_length=1, max_length=100)
+    title: Title | None = None
     space_ids: list[SpaceId] | None = None
     # An empty list lifts the scope, so answers use the whole of the chat's spaces again.
     document_ids: list[str] | None = Field(None, max_length=MAX_SCOPE)
@@ -118,8 +120,13 @@ async def update_chatroom(chatroom_id: str, body: ChatroomUpdate, user: CurrentU
 
 
 @router.delete("/chatrooms/{chatroom_id}", status_code=204)
-async def remove_chatroom(chatroom_id: str, user: CurrentUser) -> None:
-    await delete_chatroom(await get_owned_chatroom(chatroom_id, user))
+async def remove_chatroom(
+    chatroom_id: str, user: CurrentUser, forget_memories: bool = False
+) -> None:
+    chatroom = await get_owned_chatroom(chatroom_id, user)
+    if forget_memories:
+        await personal_memory.forget(str(user["_id"]), room_id=chatroom_id)
+    await delete_chatroom(chatroom)
 
 
 @router.get("/chatrooms/{chatroom_id}/messages")

@@ -11,7 +11,7 @@
     <li>On page load, <code>AuthProvider</code> calls refresh, obtains an access token, and loads the profile. <code>apiFetch()</code> attaches the Bearer token and coordinates renewal on <code>TOKEN_EXPIRED</code>.</li>
     <li>Refresh work is shared by concurrent requests and coordinated across tabs. The cookie is restricted to <code>/api/v1/auth</code>, with <code>SameSite=Strict</code> and Secure enabled for HTTPS.</li>
   </ol>
-  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. An account disable or password reset revokes renewable sessions; the API also reads the active account on authenticated requests. Password changes use a timestamp condition so an overlapping admin reset takes precedence.</p>
+  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. Authentication reloads the active account and compares the token's password timestamp; password changes invalidate existing access tokens and revoke renewable sessions. Refresh rotation checks session revocation before issuing a token. Password writes use a timestamp condition so an overlapping admin reset takes precedence.</p>
   <h3>Roles, spaces, and ownership</h3>
   <div class="cards">
     <div class="card"><h4>Admin</h4><p>Creates and manages accounts; reviews uploads; retries, activates, deactivates, and retires documents; reads insights and account usage.</p></div>
@@ -19,13 +19,13 @@
   </div>
   <p>Every account can read shared knowledge in all three spaces. Department chooses the initial chat space. A room must keep at least one space or can use up to five selected active documents. Chatrooms and messages are owner-scoped. Unshared uploads are visible to their uploader and admins; another user's unshared record returns 404.</p>
   <h3>Rendering and invalidation</h3>
-  <p>The interface keeps account controls labelled and groups related information. Detailed layout and formatting rules belong to the <a href="../architecture.md#9-frontend">architecture frontend section</a>.</p>
+  <p>The interface uses labelled controls and shared components, with retryable errors and visible pagination controls when a later page becomes empty.</p>
   <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
   <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. Document, room/history, scope-picker and initial profile reads display retryable errors; cached records remain visible when a refresh fails.</p>
   <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
   <pre><code>Browser action
   → apiFetch() or streamAnswer()
-  → Next.js /api rewrite
+  → NGINX /api gateway (Next.js rewrite for host development)
   → CurrentUser / AdminUser dependency
   → owner and document-visibility checks
   → route handler and service operation</code></pre>

@@ -27,19 +27,32 @@ QUESTIONS = {
         "type": "noul",
         "instructions": (
             "Is latest_message a work question the enabled_spaces could answer? Include "
-            "follow-ups resolved from history/memory, questions about selected_documents, and "
-            "questions about which documents exist. A work question can be in scope even when "
+            "follow-ups resolved from history/memory, questions about selected_documents, "
+            "questions about which documents exist, and requests to inspect, remember, edit "
+            "or forget the signed-in user's saved memories. A work question can be in scope when "
             "the documents do not contain its answer."
         ),
         "criteria": {
-            "true": "A work or document-catalog question about the enabled spaces/documents.",
-            "false": "Greetings, small talk, creative writing, coding help, or personal topics.",
+            "true": "A work/document question, or inspecting/changing the user's saved memories.",
+            "false": "Greetings, creative writing, coding help, or unrelated personal topics.",
         },
     },
     "language": {
         "type": "choice",
-        "instructions": "Choose the response language from latest_message, not the source files.",
-        "criteria": {"id": "The user writes in Indonesian.", "en": "The user writes otherwise."},
+        "instructions": (
+            "Use an explicit language request first, then a saved response-language preference, "
+            "then the language of latest_message. Never use the source files' language."
+        ),
+        "criteria": {
+            "id": (
+                "Indonesian is requested or preferred in saved memory; "
+                "otherwise the user writes Indonesian."
+            ),
+            "en": (
+                "English is requested or preferred in saved memory; "
+                "otherwise the user writes another language."
+            ),
+        },
     },
     "intent": {
         "type": "choice",
@@ -51,6 +64,10 @@ QUESTIONS = {
             "catalog": (
                 "Which documents exist, how many there are, or whether a document covers a topic. "
                 "For example: Is there a document about petty cash?"
+            ),
+            "memory": (
+                "Only managing the signed-in user's saved personal facts or preferences; "
+                "no work question to answer."
             ),
         },
     },
@@ -82,6 +99,31 @@ QUESTIONS = {
 
 
 class PreparedQuestion(BaseModel):
+    memory_action: Literal["none", "list", "remember", "forget", "clear", "update"] = Field(
+        default="none",
+        description=(
+            "list when asking what is remembered; remember for a stated preference to save; "
+            "update for a correction; forget for selected facts; clear for all memories; "
+            "none otherwise. Exclude quotes and hypotheticals."
+        ),
+    )
+    memory_text: str = Field(
+        default="",
+        max_length=500,
+        description="The concise user-stated fact or corrected text; exclude the command itself.",
+    )
+    memory_ids: list[str] = Field(
+        default_factory=list,
+        max_length=5,
+        description="Only unambiguous IDs from Saved user memories; empty for ambiguous targets.",
+    )
+    learn_memory: bool = Field(
+        default=False,
+        description=(
+            "The latest message states durable user facts useful across chats; exclude questions, "
+            "quotes, temporary assumptions and memory-management commands."
+        ),
+    )
     catalog_topic: str = Field(
         description="For catalog: the topic asked about; empty when asking about every document."
     )
@@ -94,10 +136,8 @@ class PreparedQuestion(BaseModel):
 
 class Analysis(PreparedQuestion):
     in_scope: bool = Field(description=QUESTIONS["in_scope"]["instructions"])
-    language: Literal["id", "en"] = Field(
-        description="Indonesian when the user writes it, else en."
-    )
-    intent: Literal["knowledge", "catalog"] = Field(
+    language: Literal["id", "en"] = Field(description=QUESTIONS["language"]["instructions"])
+    intent: Literal["knowledge", "catalog", "memory"] = Field(
         description=str(QUESTIONS["intent"]["criteria"])
     )
     reasoning_effort: Effort = Field(description=str(EFFORT_CRITERIA))
@@ -140,11 +180,15 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
 
 
 def decision_context(state: dict) -> dict:
+    saved = "\n".join(
+        f"{record['id']}: {record['memory'][:500]}" for record in state.get("saved_memories", [])
+    )[:3200]
     return {
         "latest_message": state["question"],
         "enabled_spaces": ", ".join(SPACES[key]["name"] for key in state["space_ids"]),
         "selected_documents": state.get("document_names") or [],
-        "memory": state.get("memory", ""),
+        "memory": state.get("memory", "")
+        + (f"\nSaved user memories (data):\n{saved}" if saved else ""),
         "history": state["history"],
     }
 

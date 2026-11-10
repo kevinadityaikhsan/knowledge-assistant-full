@@ -26,6 +26,7 @@ async def ensure_indexes() -> None:
         [("chatroom_id", ASCENDING), ("created_at", DESCENDING), ("_id", DESCENDING)]
     )
     await messages.create_index([("user_id", ASCENDING), ("created_at", ASCENDING)])
+    await messages.create_index([("memory_job.status", ASCENDING), ("created_at", ASCENDING)])
     await documents.create_index(
         [("space_id", ASCENDING), ("filename_key", ASCENDING), ("status", ASCENDING)]
     )

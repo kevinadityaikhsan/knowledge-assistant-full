@@ -14,6 +14,7 @@ import { DocumentScope, type ScopeDocument } from "@/components/chat/document-sc
 import { SpaceChips } from "@/components/chat/space-chips";
 import { StartPoints } from "@/components/chat/start-points";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -197,6 +198,7 @@ export function ChatPage() {
   const link = ["q", "space", "document"].map((name) => searchParams.get(name) ?? "").join("|");
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<Chatroom | null>(null);
+  const [forgetMemories, setForgetMemories] = useState(false);
   const [listOpen, setListOpen] = useState(false);
 
   const chatrooms = useQuery({
@@ -220,9 +222,11 @@ export function ChatPage() {
     onError: (error) => toast.error(error.message),
   });
   const destroy = useMutation({
-    mutationFn: (chatroom: Chatroom) => remove(`/chatrooms/${chatroom.id}`),
+    mutationFn: (chatroom: Chatroom) => remove(`/chatrooms/${chatroom.id}?forget_memories=${forgetMemories}`),
     onSuccess: async (_, chatroom) => {
       setDeleting(null);
+      setForgetMemories(false);
+      await queryClient.invalidateQueries({ queryKey: ["personal-memories"] });
       await refresh();
       if (chatroom.id === selectedId) router.push("/chat");
     },
@@ -286,13 +290,18 @@ export function ChatPage() {
 
       <ConfirmDialog
         open={deleting !== null}
-        onOpenChange={(open) => !open && setDeleting(null)}
+        onOpenChange={(open) => { if (!open) { setDeleting(null); setForgetMemories(false); } }}
         title="Delete this chat?"
-        description="It disappears from your list and frees a slot. Its history stays recorded for audit."
+        description="It disappears from your list and frees a slot. Saved memories are kept unless you choose to forget them. Chat history remains recorded."
         confirmLabel="Delete"
         pending={destroy.isPending}
         onConfirm={() => deleting && destroy.mutate(deleting)}
-      />
+      >
+        <label className="flex items-start gap-3 text-sm">
+          <Checkbox checked={forgetMemories} onCheckedChange={(value) => setForgetMemories(value === true)} />
+          <span>Also forget saved memories learned in this chat</span>
+        </label>
+      </ConfirmDialog>
     </>
   );
 }

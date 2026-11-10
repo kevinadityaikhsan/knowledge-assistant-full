@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "58dd72d8-5536-51c6-af08-4da99f7ea791",
     "name": "Knowledge Assistant API",
-    "description": "Contract between the web app and the API. Every request has saved example responses, and a Postman mock server built from this collection serves them.\n\n## Getting started\nThe local environment uses NGINX at `http://localhost:3000/api/v1`; direct API access is `http://localhost:8000/api/v1`.\n1. Select the **Knowledge Assistant Â· local** environment. Fill in `admin_password` (the first admin, from `.env`) and `new_password`.\n2. Run **Auth â†’ Login (admin)**.\n3. Run **Admin Â· Users â†’ Create user**. The new user's email and temporary password are saved to the environment.\n4. Run **Auth â†’ Login**, then **Account â†’ Change password**.\n5. Requests that create something save its id: `user_id`, `chatroom_id`, `message_id`, `document_id`, `entity_id`, `file_token`.\n\n## Conventions\n| Topic | Rule |\n|---|---|\n| Base URL | `{{base_url}}` is the API itself, e.g. `http://localhost:8000/api/v1`. The web app calls the same paths on its own origin (`/api/v1/...`), which Next.js forwards to the API |\n| Format | JSON, `snake_case`. IDs are strings. Timestamps are ISO 8601 UTC |\n| Auth | `Authorization: Bearer <access_token>` (15 min) everywhere except Health, Auth and Files. Login also sets an `HttpOnly` refresh cookie (path `/api/v1/auth`, 7 days); **Auth â†’ Refresh** returns a new access token |\n| Accounts | Created by admins. Until a user changes the temporary password, every endpoint except Auth, **Me** and **Change password** returns 403 `PASSWORD_CHANGE_REQUIRED` |\n| Lists | `{\"items\": [...], \"page\": 1, \"page_size\": 20, \"total\": 57}`; `page` starts at 1, `page_size` max 100 |\n| Errors | `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": null}}` |\n| Rate limits | 429 `RATE_LIMITED` includes `Retry-After` (seconds); `DAILY_COST_LIMIT_REACHED` supplies `details.resets_at` |\n| Tracing | Every response has `X-Request-ID` |\n| Usage and cost | `usage`, `latency`, and the token and cost fields in `processing.stages` are returned only to the owner and to admins |\n\n## Upload formats\nPDF; Word (DOC, DOCX); Excel (XLS, XLSX, CSV); PowerPoint (PPT, PPTX); images (PNG, JPG/JPEG). Max 20 MiB and 100 pages after conversion. Every file is stored as PDF.\n\nEach regular user has 5 upload slots: an upload waiting for review takes one until an admin reviews it or the uploader withdraws it. Admin uploads take no slot.\n\n## Chat streaming\n`POST /chatrooms/{id}/messages` responds with Server-Sent Events. Errors before the stream starts are JSON. Idle streams send `: keepalive` comments every 15 seconds; SSE parsers ignore comments.\n\n| Event | Data |\n|---|---|\n| `status` | `{\"step\": \"analyzing\" \\| \"searching\" \\| \"writing\", \"space_ids\": [...], \"effort\": \"low\" \\| \"medium\" \\| \"high\"}`; `space_ids` comes with `searching`, `effort` with `writing` |\n| `token` | `{\"text\": \"...\"}` |\n| `citations` | `{\"citations\": [{n, document_id, filename, page_start, page_end, snippet, document_status}]}` |\n| `done` | `{\"user_message_id\", \"message_id\", \"status\": \"completed\" \\| \"refused\" \\| \"failed\"}` |\n| `error` | `{\"code\": \"UPSTREAM_ERROR\" or \"LLM_BUDGET_EXCEEDED\", \"message\"}`; a `done` event with status `failed` follows |\n\n## Error codes\n| HTTP | Code | Meaning |\n|---|---|---|\n| 400 | `BAD_REQUEST` | Malformed request |\n| 401 | `UNAUTHORIZED` | Missing or invalid access token |\n| 401 | `TOKEN_EXPIRED` | Access token expired: call Auth â†’ Refresh, then retry |\n| 401 | `INVALID_CREDENTIALS` | Wrong email or password |\n| 401 | `SESSION_EXPIRED` | Refresh cookie missing, expired or revoked: log in again |\n| 401 | `LINK_EXPIRED` | File link expired: request a new one |\n| 403 | `FORBIDDEN` | Admin-only action, or another user's document |\n| 403 | `PASSWORD_CHANGE_REQUIRED` | The temporary password must be changed first |\n| 403 | `ACCOUNT_DISABLED` | The account is disabled |\n| 404 | `NOT_FOUND` | Does not exist, or belongs to another user |\n| 409 | `EMAIL_TAKEN` | Email already registered |\n| 409 | `CHATROOM_QUOTA_EXCEEDED` | 5 active chatrooms already |\n| 409 | `UPLOAD_SLOTS_FULL` | 5 uploads already wait for review: withdraw one or wait for an admin |\n| 409 | `MESSAGE_IN_PROGRESS` | An answer is still streaming in this chatroom |\n| 409 | `REPLACE_CONFIRMATION_REQUIRED` | Confirm the displayed predecessor IDs with `replace_confirmed: true` and `replacement_ids` |\n| 409 | `DOCUMENT_VERSION_IN_PROGRESS` | Another version of this space/filename is queued or processing |\n| 409 | `INVALID_STATE` | Not allowed in the document's current status, an upload reservation expired, or an admin disabling or demoting their own account |\n| 410 | `DOCUMENT_REPLACED` | Replaced by a newer version (`details.replaced_by`) |\n| 410 | `DOCUMENT_DELETED` | Document deleted |\n| 413 | `FILE_TOO_LARGE` | Over 20 MiB |\n| 415 | `UNSUPPORTED_FILE_TYPE` | Format not accepted, or the content doesn't match the extension |\n| 422 | `VALIDATION_ERROR` | Invalid fields (`details.fields`) |\n| 422 | `SPACE_REQUIRED` | A chatroom needs at least one space |\n| 422 | `DOCUMENT_NOT_ACTIVE` | Only active documents can scope a chatroom |\n| 422 | `SAME_ENTITY` | A connection needs two different entities |\n| 422 | `REASON_NEEDS_DOWN` | A feedback reason goes with a thumbs-down only |\n| 422 | `CONVERSION_FAILED` | The file couldn't be converted to PDF |\n| 422 | `TOO_MANY_PAGES` | More than 100 pages after conversion |\n| 429 | `RATE_LIMITED` | Too many requests |\n| 429 | `DAILY_COST_LIMIT_REACHED` | Daily LLM budget used (`details.limit_usd`, `details.resets_at`) |\n| 503 | `SEARCH_SYNC_PENDING` | Document state saved; maintenance retries search synchronization |\n| 500 | `INTERNAL_ERROR` | Unexpected server error; `X-Request-ID` locates it in the logs |\n\n## Mock server\nCreate a mock server from this collection and set the web app's `API_ORIGIN` to its URL. To get a specific example, send the header `x-mock-response-name: <example name>` or `x-mock-response-code: <status>`.\n",
+    "description": "Contract between the web app and the API. Saved response examples support a Postman mock server.\n\n## Getting started\nThe local environment uses NGINX at `http://localhost:3000/api/v1`; direct API access is `http://localhost:8000/api/v1`.\n1. Select the **Knowledge Assistant Â· local** environment. Fill in `admin_password` (the first admin, from `.env`) and `new_password`.\n2. Run **Auth â†’ Login (admin)**.\n3. Run **Admin Â· Users â†’ Create user**. The new user's email and temporary password are saved to the environment.\n4. Run **Auth â†’ Login**, then **Account â†’ Change password**.\n5. Requests that create something save its id: `user_id`, `chatroom_id`, `message_id`, `document_id`, `entity_id`, `file_token`.\n\n## Conventions\n| Topic | Rule |\n|---|---|\n| Base URL | `{{base_url}}` is the API itself, e.g. `http://localhost:8000/api/v1`. The web app calls the same paths on its own origin (`/api/v1/...`), which NGINX routes to FastAPI; host frontend development uses the Next.js rewrite |\n| Format | JSON, `snake_case`. IDs are strings. Timestamps are ISO 8601 UTC |\n| Auth | `Authorization: Bearer <access_token>` (15 min) everywhere except Health, Auth and Files. Login also sets an `HttpOnly` refresh cookie (path `/api/v1/auth`, 7 days); **Auth â†’ Refresh** returns a new access token |\n| Accounts | Created by admins. Until a user changes the temporary password, every endpoint except Auth, **Me** and **Change password** returns 403 `PASSWORD_CHANGE_REQUIRED` |\n| Lists | `{\"items\": [...], \"page\": 1, \"page_size\": 20, \"total\": 57}`; `page` starts at 1, `page_size` max 100 |\n| Text fields | Display names, renamed chat titles and review notes are trimmed and cannot be blank |\n| Errors | `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": null}}` |\n| Rate limits | 429 `RATE_LIMITED` includes `Retry-After` (seconds); `DAILY_COST_LIMIT_REACHED` supplies `details.resets_at` |\n| Tracing | Every response has `X-Request-ID` |\n| Usage and cost | `usage`, `latency`, and the token and cost fields in `processing.stages` are returned only to the owner and to admins |\n\n## Upload formats\nPDF; Word (DOC, DOCX); Excel (XLS, XLSX, CSV); PowerPoint (PPT, PPTX); images (PNG, JPG/JPEG). Max 20 MiB and 100 pages after conversion. Every file is stored as PDF.\n\nEach regular user has 5 upload slots: an upload waiting for review takes one until an admin reviews it or the uploader withdraws it. Admin uploads take no slot.\n\n## Chat streaming\n`POST /chatrooms/{id}/messages` responds with Server-Sent Events. Errors before the stream starts are JSON. Idle streams send `: keepalive` comments every 15 seconds; SSE parsers ignore comments.\n\n| Event | Data |\n|---|---|\n| `status` | `{\"step\": \"analyzing\" \\| \"searching\" \\| \"writing\", \"space_ids\": [...], \"effort\": \"low\" \\| \"medium\" \\| \"high\"}`; `space_ids` comes with `searching`, `effort` with `writing` |\n| `token` | `{\"text\": \"...\"}` |\n| `citations` | `{\"citations\": [{n, document_id, filename, page_start, page_end, snippet, document_status}]}` |\n| `done` | `{\"user_message_id\", \"message_id\", \"status\": \"completed\" \\| \"refused\" \\| \"failed\"}` |\n| `error` | `{\"code\": \"UPSTREAM_ERROR\" or \"LLM_BUDGET_EXCEEDED\", \"message\"}`; a `done` event with status `failed` follows |\n\n## Error codes\n| HTTP | Code | Meaning |\n|---|---|---|\n| 400 | `BAD_REQUEST` | Malformed request |\n| 401 | `UNAUTHORIZED` | Missing or invalid access token |\n| 401 | `TOKEN_EXPIRED` | Access token expired or password changed: call Auth â†’ Refresh, then retry |\n| 401 | `INVALID_CREDENTIALS` | Wrong email or password |\n| 401 | `SESSION_EXPIRED` | Refresh cookie missing, expired or revoked: log in again |\n| 401 | `LINK_EXPIRED` | File link expired: request a new one |\n| 403 | `FORBIDDEN` | Admin-only action, or another user's document |\n| 403 | `PASSWORD_CHANGE_REQUIRED` | The temporary password must be changed first |\n| 403 | `ACCOUNT_DISABLED` | The account is disabled |\n| 404 | `NOT_FOUND` | Does not exist, or belongs to another user |\n| 409 | `EMAIL_TAKEN` | Email already registered |\n| 409 | `CHATROOM_QUOTA_EXCEEDED` | 5 active chatrooms already |\n| 409 | `UPLOAD_SLOTS_FULL` | 5 uploads already wait for review: withdraw one or wait for an admin |\n| 409 | `MESSAGE_IN_PROGRESS` | An answer is still streaming in this chatroom |\n| 409 | `REPLACE_CONFIRMATION_REQUIRED` | Confirm the displayed predecessor IDs with `replace_confirmed: true` and `replacement_ids` |\n| 409 | `DOCUMENT_VERSION_IN_PROGRESS` | Another version of this space/filename is queued or processing |\n| 409 | `INVALID_STATE` | Not allowed in the document's current status, an upload reservation expired, or an admin disabling or demoting their own account |\n| 410 | `DOCUMENT_REPLACED` | Replaced by a newer version (`details.replaced_by`) |\n| 410 | `DOCUMENT_DELETED` | Document deleted |\n| 413 | `FILE_TOO_LARGE` | Over 20 MiB |\n| 415 | `UNSUPPORTED_FILE_TYPE` | Format not accepted, or the content doesn't match the extension |\n| 422 | `VALIDATION_ERROR` | Invalid fields (`details.fields`) |\n| 422 | `SPACE_REQUIRED` | A chatroom needs at least one space |\n| 422 | `DOCUMENT_NOT_ACTIVE` | Only active documents can scope a chatroom |\n| 422 | `SAME_ENTITY` | A connection needs two different entities |\n| 422 | `REASON_NEEDS_DOWN` | A feedback reason goes with a thumbs-down only |\n| 422 | `CONVERSION_FAILED` | The file couldn't be converted to PDF |\n| 422 | `TOO_MANY_PAGES` | More than 100 pages after conversion |\n| 429 | `RATE_LIMITED` | Too many requests |\n| 429 | `DAILY_COST_LIMIT_REACHED` | Daily LLM budget used (`details.limit_usd`, `details.resets_at`) |\n| 503 | `SEARCH_SYNC_PENDING` | Document state saved; maintenance retries search synchronization |\n| 500 | `INTERNAL_ERROR` | Unexpected server error; `X-Request-ID` locates it in the logs |\n\n## Mock server\nCreate a mock server from this collection and set the web app's `API_ORIGIN` to its URL. To get a specific example, send the header `x-mock-response-name: <example name>` or `x-mock-response-code: <status>`.\n\n## Saved memories\nOwner-scoped memories persist across chats. Chat deletion retains them unless `forget_memories=true`. Forgetting removes active saved-memory recall; chat text and internal history remain stored. `MEMORY_DISABLED` and `MEMORY_LIMIT_REACHED` are 409; `MEMORY_UNAVAILABLE` is 503. List memories to populate `memory_id`.\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -109,7 +109,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": \"ok\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"ok\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\",\n    \"gotenberg\": \"ok\"\n  }\n}"
+              "body": "{\n  \"status\": \"ok\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"ok\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\",\n    \"gotenberg\": \"ok\",\n    \"mem0\": \"ok\"\n  }\n}"
             },
             {
               "name": "Degraded",
@@ -142,7 +142,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": \"degraded\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"error\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\",\n    \"gotenberg\": \"ok\"\n  }\n}"
+              "body": "{\n  \"status\": \"degraded\",\n  \"checks\": {\n    \"mongodb\": \"ok\",\n    \"neo4j\": \"error\",\n    \"redis\": \"ok\",\n    \"storage\": \"ok\",\n    \"litellm\": \"ok\",\n    \"embedding\": \"ok\",\n    \"gotenberg\": \"ok\",\n    \"mem0\": \"ok\"\n  }\n}"
             }
           ]
         }
@@ -1072,6 +1072,365 @@
                   "}"
                 ]
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Saved memories",
+      "item": [
+        {
+          "name": "List saved memories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me/memories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "memories"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "List saved memories",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/me/memories",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "me",
+                    "memories"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"a9716cd8-11ef-4d72-a02a-527b8e183e89\",\n      \"text\": \"Prefer concise Indonesian answers.\",\n      \"created_at\": \"2026-11-09T00:00:00+00:00\",\n      \"updated_at\": null\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 1,\n  \"enabled\": true,\n  \"limit\": 100\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const items = pm.response.json().items;",
+                  "if (items.length) pm.environment.set(\"memory_id\", items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add saved memory",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/memories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "memories"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Prefer concise Indonesian answers.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Add saved memory",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/me/memories",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "me",
+                    "memories"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Prefer concise Indonesian answers.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "cookie": [],
+              "body": "{\n  \"saved\": true\n}"
+            }
+          ]
+        },
+        {
+          "name": "Edit saved memory",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/memories/{{memory_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "memories",
+                "{{memory_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Prefer detailed Indonesian answers.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Edit saved memory",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/me/memories/{{memory_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "me",
+                    "memories",
+                    "{{memory_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Prefer detailed Indonesian answers.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "cookie": [],
+              "body": "{\n  \"saved\": true\n}"
+            }
+          ]
+        },
+        {
+          "name": "Memory preference",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/me/memories/settings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "memories",
+                "settings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Memory preference",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/me/memories/settings",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "me",
+                    "memories",
+                    "settings"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"enabled\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "cookie": [],
+              "body": "{\n  \"enabled\": true\n}"
+            }
+          ]
+        },
+        {
+          "name": "Forget saved memory",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me/memories/{{memory_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "memories",
+                "{{memory_id}}"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "Forget saved memory",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/me/memories/{{memory_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "me",
+                    "memories",
+                    "{{memory_id}}"
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "cookie": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Forget all saved memories",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me/memories",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "memories"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "Forget all saved memories",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/me/memories",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "me",
+                    "memories"
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "json",
+              "header": [],
+              "cookie": [],
+              "body": ""
             }
           ]
         }
@@ -3132,13 +3491,20 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/chatrooms/{{chatroom_id}}",
+              "raw": "{{base_url}}/chatrooms/{{chatroom_id}}?forget_memories=false",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "chatrooms",
                 "{{chatroom_id}}"
+              ],
+              "query": [
+                {
+                  "key": "forget_memories",
+                  "value": "false",
+                  "description": "Also forget memories learned only in this chat."
+                }
               ]
             },
             "description": "Soft delete. Frees a quota slot; messages and usage are kept for audit."
@@ -6825,6 +7191,314 @@
       "auth": {
         "type": "noauth"
       }
+    },
+    {
+      "name": "Mem0 administration",
+      "description": "Loopback-only Mem0 REST service. Use admin_email and mem0_admin_password (MEM0_ADMIN_PASSWORD) to log in. The dashboard at http://localhost:3002 uses the same credentials. These admin endpoints can access all users. MEM0_API_KEY also authenticates with X-API-Key. Internal owner routes require that service key. Provider configuration is application-managed; manual saves require infer=false. Mem0 authentication and application memory errors use error.code/message/details; upstream diagnostic handlers retain their native format.",
+      "item": [
+        {
+          "name": "Login (Mem0 admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{mem0_url}}/auth/login",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{mem0_admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login succeeds', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('mem0_access_token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List user memories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mem0_url}}/memories?user_id={{user_id}}",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "memories"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "{{user_id}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List entities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mem0_url}}/entities",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "entities"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Read memory",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mem0_url}}/memories/{{memory_id}}",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "memories",
+                "{{memory_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Memory history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mem0_url}}/memories/{{memory_id}}/history",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "memories",
+                "{{memory_id}}",
+                "history"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Save explicit memory",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{mem0_url}}/memories",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "memories"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{user_id}}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Prefers concise answers.\"\n    }\n  ],\n  \"infer\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Edit memory",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{mem0_url}}/memories/{{memory_id}}",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "memories",
+                "{{memory_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Prefers tables for comparisons.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Forget memory",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{mem0_url}}/memories/{{memory_id}}",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "memories",
+                "{{memory_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Read managed configuration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mem0_url}}/configure",
+              "host": [
+                "{{mem0_url}}"
+              ],
+              "path": [
+                "configure"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{mem0_access_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     }
   ],
   "auth": {
@@ -6901,6 +7575,24 @@
     },
     {
       "key": "file_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "memory_id",
+      "value": ""
+    },
+    {
+      "key": "mem0_url",
+      "value": "http://localhost:8888"
+    },
+    {
+      "key": "mem0_access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "mem0_admin_password",
       "value": "",
       "type": "string"
     }

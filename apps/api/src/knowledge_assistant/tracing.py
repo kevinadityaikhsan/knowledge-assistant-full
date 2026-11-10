@@ -115,6 +115,16 @@ def retrieval_trace(question: str) -> Iterator[LiveSpan | None]:
         yield span
 
 
+@contextmanager
+def memory_trace(user_id: str, source_id: str) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    with mlflow.start_span(name="personal_memory"):
+        mlflow.update_current_trace(tags={"user_id": user_id, "source_message_id": source_id})
+        yield
+
+
 def tag_trace(tags: dict[str, str]) -> None:
     """Adds tags to the trace of the span that is open."""
     if enabled:

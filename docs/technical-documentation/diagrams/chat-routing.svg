@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 445" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
-  <title id="chat-title">LangGraph routes and answer persistence</title>
-  <desc id="chat-description">Analysis, Jev's decisions with Luna's rewrite, routes an out-of-scope or unsafe question to refusal, a document discovery question to the catalog, and a knowledge question to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator saves either response before emitting done.</desc>
+  <title id="chat-title">Document answer routes and persistence</title>
+  <desc id="chat-description">The document-answer branches route an out-of-scope or unsafe question to refusal, document discovery to the catalog, and knowledge questions to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator persists responses before done. Saved-memory commands use a separate owner-scoped memory reply.</desc>
   <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#chat-arrow)">
     <path d="M340 88L130 148"/><path d="M420 88V148"/><path d="M500 88L710 148"/>

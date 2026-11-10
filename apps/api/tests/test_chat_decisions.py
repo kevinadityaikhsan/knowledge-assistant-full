@@ -199,3 +199,32 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
     assert set(requests[1]["response_format"]["json_schema"]["schema"]["properties"]) == set(
         PreparedQuestion.model_fields
     )
+
+
+@pytest.mark.parametrize("unsafe", [False, True])
+async def test_memory_intent_defaults_to_read_only_and_respects_guard(
+    monkeypatch: pytest.MonkeyPatch, unsafe: bool
+) -> None:
+    analysis = chat_graph.Analysis(
+        in_scope=True,
+        unsafe=unsafe,
+        language="en",
+        intent="memory",
+        reasoning_effort="low",
+        catalog_topic="",
+        question="What do you remember about me?",
+        entity_keywords=[],
+        theme_keywords=[],
+    )
+    listing = AsyncMock(return_value=[{"memory": "Prefers concise answers."}])
+    monkeypatch.setattr(chat_graph, "analyze_question", AsyncMock(return_value=analysis))
+    monkeypatch.setattr(chat_graph.personal_memory, "listing", listing)
+    final = await chat_graph.graph.ainvoke({**STATE, "user": {"_id": ObjectId()}})
+    assert final["sources"] == []
+    if unsafe:
+        assert final["status"] == "refused"
+        listing.assert_not_awaited()
+    else:
+        assert final["status"] == "completed"
+        assert "Prefers concise answers." in final["answer"]
+        listing.assert_awaited_once()

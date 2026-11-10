@@ -44,9 +44,10 @@ async def create_chatroom(
     user: dict, title: str | None, space_ids: list[str], scope: list[dict] | None = None
 ) -> dict:
     """`scope` limits answers to some documents: their ids and filenames."""
+    title = title.strip() if title else ""
     chatroom = {
         "user_id": user["_id"],
-        "title": (title or DEFAULT_TITLE).strip(),
+        "title": title or DEFAULT_TITLE,
         "title_source": "user" if title else "auto",
         "space_ids": space_ids,
         "documents": scope or [],

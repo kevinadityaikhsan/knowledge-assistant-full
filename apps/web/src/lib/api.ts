@@ -63,6 +63,10 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
 }
 
+function endExpiredSession(error: ApiError): void {
+  if (error.status === 401 && !["INVALID_CREDENTIALS", "TOKEN_EXPIRED"].includes(error.code)) sessionEnded?.();
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const headers = new Headers(init.headers);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
@@ -75,8 +79,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, retry = tru
   if (retry && error.code === "TOKEN_EXPIRED" && (await refreshAccessToken())) {
     return apiFetch(path, init, false);
   }
-  // Any other 401, apart from a wrong password typed into a form, means the session is over.
-  if (error.status === 401 && !["INVALID_CREDENTIALS", "TOKEN_EXPIRED"].includes(error.code)) sessionEnded?.();
+  endExpiredSession(error);
   throw error;
 }
 
@@ -121,6 +124,7 @@ export function upload<T>(
         if (retry && error.code === "TOKEN_EXPIRED" && (await refreshAccessToken())) {
           return resolve(await upload<T>(path, form, onProgress, false));
         }
+        endExpiredSession(error);
         reject(error);
       } catch (error) {
         reject(error);

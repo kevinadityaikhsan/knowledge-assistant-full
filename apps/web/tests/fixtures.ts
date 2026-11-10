@@ -48,6 +48,7 @@ export async function mockApi(page: Page) {
     let result: unknown;
     if (path === "/auth/refresh") result = { access_token: "fixture", expires_in: 900, token_type: "bearer" };
     else if (path === "/me") result = state.me;
+    else if (path === "/me/memories") result = { items: [], total: 0, page: 1, page_size: 10, enabled: true, limit: 100 };
     else if (path === "/chatrooms") result = { items: [], max_chatrooms: 5 };
     else if (path === "/spaces") result = [{ id: "finance", name: "Finance", description: "Finance", indexed_documents: 1 }];
     else if (path === "/documents") {

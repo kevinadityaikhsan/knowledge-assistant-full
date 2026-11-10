@@ -34,8 +34,9 @@ assistant. Update the summary with the new exchanges. Keep only what later quest
 - facts the user gave about themselves and their situation (role, grade, department, dates, places,
   amounts);
 - what the user is trying to get done;
-- answers already given, with the names of the documents they came from.
-Drop greetings, repetition and anything left unresolved. Write at most 120 words of short bullet
+- answers already given, with the names of the documents they came from;
+- unresolved questions, current constraints and open tasks, labelled as unresolved or assumptions.
+Drop greetings and repetition. Write at most 160 words of short bullet
 points, in the language of the chat. Reply with the summary only."""
 
 

@@ -49,6 +49,8 @@ model_list:
     litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: title
     litellm_params: { <<: *luna, reasoning_effort: none }
+  - model_name: memory
+    litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: judge
     litellm_params: { <<: *terra, reasoning_effort: high, service_tier: flex, timeout: 900 }
     model_info: *terra-price

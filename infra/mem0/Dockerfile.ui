@@ -1,0 +1,26 @@
+FROM python:3.13.16-slim-trixie AS upstream
+COPY fetch_source.py /fetch.py
+RUN python /fetch.py /upstream
+COPY patch_dashboard.py /patch-ui.py
+RUN cd /upstream/server/dashboard && python /patch-ui.py
+
+FROM node:24.12.0-bookworm-slim AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_API_URL=/mem0-api NEXT_PUBLIC_INSTANCE_NAME="Knowledge Assistant Memory"
+COPY --from=upstream /upstream/server/dashboard/ ./
+RUN --mount=type=cache,target=/pnpm/store corepack enable && pnpm install --frozen-lockfile --store-dir /pnpm/store
+COPY dashboard/ ./
+RUN node --test tests/refresh-session.test.mjs
+RUN pnpm build
+
+FROM node:24.12.0-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=upstream /upstream/LICENSE ./LICENSE.mem0
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]

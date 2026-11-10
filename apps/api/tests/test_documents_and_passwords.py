@@ -1,12 +1,32 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import pytest
 from pymongo import ASCENDING, DESCENDING
 
 from knowledge_assistant.auth.tokens import password_stamp
-from knowledge_assistant.documents.router import _sort
+from knowledge_assistant.chatrooms.router import ChatroomUpdate
+from knowledge_assistant.documents.router import RejectBody, _sort
 from knowledge_assistant.documents.service import can_see, visible_to
-from knowledge_assistant.users.router import _signed_in_with_temporary_password
+from knowledge_assistant.users.router import (
+    UserCreate,
+    UserUpdate,
+    _signed_in_with_temporary_password,
+)
+
+
+@pytest.mark.parametrize(
+    "model,fields",
+    [
+        (UserCreate, {"name": "  ", "email": "person@example.com", "department": "hr"}),
+        (UserUpdate, {"name": "  "}),
+        (ChatroomUpdate, {"title": "  "}),
+        (RejectBody, {"note": "  "}),
+    ],
+)
+def test_visible_names_and_required_notes_cannot_be_blank(model: type, fields: dict) -> None:
+    with pytest.raises(ValueError):
+        model(**fields)
 
 
 def test_queues_list_oldest_first_and_the_rest_newest_first() -> None:

@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     # mock answers every model call in process with canned responses.
     llm_mode: Literal["live", "mock"] = "live"
     embedding_url: str = "http://embedding:8000"
+    mem0_url: str = "http://mem0:8000"
+    mem0_api_key: str = ""
+    mem0_admin_password: str = ""
+    qdrant_url: str = "http://qdrant:6333"
+    qdrant_api_key: str = ""
+    memory_directory: str = "/var/lib/knowledge-memory"
+    memory_collection: str = "personal_memories"
+    max_saved_memories: int = Field(default=100, ge=1)
     gotenberg_url: str = "http://gotenberg:3000"
     mlflow_tracking_uri: str = ""
 

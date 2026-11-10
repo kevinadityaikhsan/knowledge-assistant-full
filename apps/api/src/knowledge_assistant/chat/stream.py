@@ -31,6 +31,7 @@ from knowledge_assistant.chatrooms.views import citation_out
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mongo import chatrooms, messages
 from knowledge_assistant.metrics import CHAT_ANSWER, CHAT_ANSWERS, CHAT_FIRST_TOKEN, CHAT_STREAMS
+from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -155,6 +156,8 @@ class AnswerRun:
         self.language = "en"
         self.trace_id: str | None = None
         self.tracker = UsageTracker()
+        self.learn_memory = False
+        self.memory_only = False
 
     def token(self, text: str) -> str:
         if self.first_token_at is None:
@@ -166,6 +169,7 @@ class AnswerRun:
         return sse("token", {"text": text})
 
     async def graph_events(self, memory: str, history: list[tuple[str, str]]) -> AsyncIterator[str]:
+        saved = await personal_memory.recall(self.user, self.question)
         state = {
             "question": self.question,
             "memory": memory,
@@ -174,6 +178,9 @@ class AnswerRun:
             "document_ids": [d["id"] for d in self.chatroom.get("documents", [])] or None,
             "document_names": [d["filename"] for d in self.chatroom.get("documents", [])] or None,
             "effort_override": self.effort_override,
+            "user": self.user,
+            "chatroom_id": str(self.chatroom["_id"]),
+            "saved_memories": saved,
         }
         tags = {
             "user_id": str(self.user["_id"]),
@@ -215,6 +222,8 @@ class AnswerRun:
         if analysis := final.get("analysis"):
             self.language = analysis.language
             self.standalone = analysis.question
+            self.memory_only = analysis.intent == "memory"
+            self.learn_memory = analysis.learn_memory and analysis.memory_action == "none"
 
     async def next_questions(self, citations: list[dict]) -> list[str]:
         """Questions to ask next, from the cited documents; none when picking them fails."""
@@ -347,24 +356,35 @@ async def answer_events(
             await asyncio.gather(title_task, return_exceptions=True)
         yield sse("error", failure(error))
     finally:
-        # Shielded from cancellation so an answer cut off by a disconnecting client is still saved.
-        with anyio.CancelScope(shield=True):
-            try:
-                if title_task is not None and not title_task.done():
-                    title_task.cancel()
-                    await asyncio.gather(title_task, return_exceptions=True)
-                if keeper.done():
-                    run.status = "failed"
-                message_id = await run.save(title)
-            finally:
-                keeper.cancel()
-                await asyncio.gather(keeper, return_exceptions=True)
-                await release_answer_lock(chatroom["_id"], lock)
-        _in_background(fold(chatroom["_id"]))
-        if run.status == "completed":
-            question = run.standalone or run.question
-            checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
-            _in_background(checked)
-        CHAT_STREAMS.dec()
+        try:
+            # Partial answers and usage persist through client cancellation.
+            with anyio.CancelScope(shield=True):
+                try:
+                    if title_task is not None and not title_task.done():
+                        title_task.cancel()
+                        await asyncio.gather(title_task, return_exceptions=True)
+                    if keeper.done():
+                        run.status = "failed"
+                    message_id = await run.save(title)
+                finally:
+                    keeper.cancel()
+                    await asyncio.gather(keeper, return_exceptions=True)
+                    await release_answer_lock(chatroom["_id"], lock)
+            await _after_answer(run, chatroom, user, message_id)
+        finally:
+            CHAT_STREAMS.dec()
     done = {"user_message_id": user_message_id, "message_id": message_id, "status": run.status}
     yield sse("done", done)
+
+
+async def _after_answer(run: AnswerRun, chatroom: dict, user: dict, message_id: str) -> None:
+    _in_background(fold(chatroom["_id"]))
+    if run.status == "completed" and run.learn_memory:
+        try:
+            await personal_memory.schedule(message_id, user, run.question, chatroom["_id"])
+        except Exception:
+            logger.exception("Scheduling saved memory failed")
+    if run.status == "completed" and not run.memory_only:
+        question = run.standalone or run.question
+        checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
+        _in_background(checked)

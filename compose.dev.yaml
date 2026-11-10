@@ -1,4 +1,4 @@
-# Local development: api reloads on source changes; restart the worker to pick them up.
+# The API reloads mounted sources; worker and Mem0 sources load at process startup.
 # docker compose -f compose.yaml -f compose.dev.yaml up -d
 
 services:
@@ -19,5 +19,9 @@ services:
       - ./apps/api/src:/app/src:ro
 
   worker:
+    volumes:
+      - ./apps/api/src:/app/src:ro
+
+  mem0:
     volumes:
       - ./apps/api/src:/app/src:ro

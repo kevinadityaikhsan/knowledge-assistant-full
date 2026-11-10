@@ -1,0 +1,75 @@
+"""Password invalidation and refresh-session revocation boundaries."""
+
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from bson import ObjectId
+from fastapi import FastAPI, Response
+from fastapi.security import HTTPAuthorizationCredentials
+
+from knowledge_assistant.auth import deps, router, tokens
+from knowledge_assistant.main import lifespan
+from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.time import now
+
+
+@pytest.mark.parametrize("secret", ["", "short-key"])
+async def test_api_startup_rejects_a_weak_signing_secret(
+    monkeypatch: pytest.MonkeyPatch,
+    secret: str,
+) -> None:
+    monkeypatch.setattr(tokens.settings, "jwt_secret", secret)
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        async with lifespan(FastAPI()):
+            pass
+
+
+async def test_access_token_requires_the_current_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = {
+        "_id": ObjectId(),
+        "role": "user",
+        "department": "hr",
+        "password_changed_at": now(),
+        "is_active": True,
+        "must_change_password": False,
+    }
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer", credentials=tokens.access_token(user)
+    )
+    monkeypatch.setattr(deps, "users", SimpleNamespace(find_one=AsyncMock(return_value=user)))
+    monkeypatch.setattr(deps.rate_limit, "hit", AsyncMock())
+    request = SimpleNamespace(state=SimpleNamespace(), url=SimpleNamespace(path="/api/v1/me"))
+    assert await deps.current_user(request, credentials) == user
+    user["password_changed_at"] += timedelta(seconds=1)
+    with pytest.raises(ApiError) as failure:
+        await deps.current_user(request, credentials)
+    assert failure.value.code == "TOKEN_EXPIRED"
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+async def test_refresh_losing_a_rotation_requires_a_live_session(
+    monkeypatch: pytest.MonkeyPatch,
+    revoked: bool,
+) -> None:
+    session = {"_id": ObjectId(), "user_id": ObjectId(), "token_hash": "old"}
+    find = AsyncMock(side_effect=[session, None if revoked else session])
+    update = AsyncMock(return_value=SimpleNamespace(modified_count=0))
+    monkeypatch.setattr(router, "auth_sessions", SimpleNamespace(find_one=find, update_one=update))
+    monkeypatch.setattr(
+        router, "users", SimpleNamespace(find_one=AsyncMock(return_value={"id": 1}))
+    )
+    monkeypatch.setattr(router, "token_response", lambda _: {"access_token": "access"})
+    response = Response()
+    request = SimpleNamespace(cookies={router.COOKIE_NAME: "refresh"})
+    if revoked:
+        with pytest.raises(ApiError) as failure:
+            await router.refresh(request, response)
+        assert failure.value.code == "SESSION_EXPIRED"
+    else:
+        assert await router.refresh(request, response) == {"access_token": "access"}
+    assert "set-cookie" not in response.headers
+    assert update.await_args.args[0]["revoked_at"] is None

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.passwords import hash_password, temporary_password, verify_password
@@ -28,6 +28,7 @@ router = APIRouter(tags=["users"])
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["user", "admin"]
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class PasswordChange(BaseModel):
@@ -37,7 +38,7 @@ class PasswordChange(BaseModel):
 
 class UserCreate(BaseModel):
     email: str
-    name: str = Field(min_length=1, max_length=100)
+    name: DisplayName
     department: SpaceId
     role: Role = "user"
 
@@ -50,7 +51,7 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    name: str | None = Field(None, min_length=1, max_length=100)
+    name: DisplayName | None = None
     department: SpaceId | None = None
     role: Role | None = None
     is_active: bool | None = None

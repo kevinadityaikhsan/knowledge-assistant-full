@@ -22,6 +22,7 @@ ALIASES = (
     "coverage",
     "summarize",
     "title",
+    "memory",
 )
 # LiteLLM's virtual-key budget, and the provider account's credit or quota as its messages state it.
 BUDGET_ERRORS = {"budget_exceeded", "insufficient_quota", "credit_balance_exhausted"}
@@ -56,6 +57,11 @@ def _http_client(mode: str) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.MockTransport(respond) if mode == "mock" else None)
 
 
+@lru_cache
+def _sync_http_client(mode: str) -> httpx.Client:
+    return httpx.Client(transport=httpx.MockTransport(respond) if mode == "mock" else None)
+
+
 def chat_model(
     alias: str,
     *,
@@ -69,6 +75,7 @@ def chat_model(
         base_url=f"{settings.litellm_url}/v1",
         api_key=settings.litellm_api_key,
         http_async_client=_http_client(settings.llm_mode),
+        http_client=_sync_http_client(settings.llm_mode),
         streaming=streaming,
         stream_usage=True,
         disable_streaming=not streaming,

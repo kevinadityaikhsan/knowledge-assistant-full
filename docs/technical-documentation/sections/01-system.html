@@ -18,6 +18,7 @@
       <tr><td>Neo4j</td><td>Documents, page-bound chunks, entity mentions, facts, full-text indexes, vector indexes.</td></tr>
       <tr><td>RustFS</td><td>PDF objects and MLflow artifacts through the S3 API.</td></tr>
       <tr><td>Redis</td><td>Fixed-window limits, repeat detection, answer leases.</td></tr>
+      <tr><td>Mem0 / Qdrant</td><td>Owner-scoped personal memory with shared dense embeddings and BM25. The Mem0 service owns SQLite history and the sparse encoder cache; Postgres holds dashboard metadata.</td></tr>
       <tr><td>Gotenberg / embedding</td><td>Upload conversion to PDF / normalized text vectors on CPU.</td></tr>
       <tr><td>LiteLLM</td><td>Task aliases for OpenAI and TypeSafe models, virtual keys with daily budgets, and a spend log in Postgres.</td></tr>
       <tr><td>MLflow, Prometheus, Grafana</td><td>Traces and evaluation runs; metrics, dashboard and alerts (observability profile).</td></tr>
@@ -25,7 +26,7 @@
     </tbody>
   </table>
   <h3>Where a request enters the code</h3>
-  <p><code>create_app()</code> mounts route families under <code>/api/v1</code>, installs error handling and request-ID middleware, and attaches startup initialization. Its lifespan creates indexes and graph schema, ensures the storage bucket, seeds the configured first admin, and initializes tracing. Service readiness checks are separate from model inference.</p>
+  <p><code>create_app()</code> mounts route families under <code>/api/v1</code>, installs error handling and request-ID middleware, and attaches startup initialization. Its lifespan creates indexes and graph schema, ensures the storage bucket, seeds the configured first admin, initializes tracing and opens its authenticated Mem0 HTTP client. A dedicated Mem0 process owns the memory engine and durable job drain. Service readiness checks are separate from model inference.</p>
   <div class="callout"><p><strong>Data boundaries:</strong> MongoDB determines document eligibility and ownership. Neo4j provides searchable evidence. RustFS provides the PDF bytes. A document record, graph state, and PDF object represent different parts of one lifecycle.</p></div>
   <div class="sources">
     <p><strong>Code entry points</strong></p>

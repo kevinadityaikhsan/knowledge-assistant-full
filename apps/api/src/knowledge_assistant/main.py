@@ -13,6 +13,8 @@ from knowledge_assistant.clients import mongo, neo4j, storage
 from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.documents.router import router as documents_router
 from knowledge_assistant.insights.router import router as insights_router
+from knowledge_assistant.personal_memory.router import router as memory_router
+from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import install_error_handlers
 from knowledge_assistant.shared.logging import RequestIdMiddleware, setup_logging
@@ -24,14 +26,16 @@ from knowledge_assistant.users.service import seed_first_admin
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    if not settings.jwt_secret:
-        raise RuntimeError("JWT_SECRET must be set")
+    if len(settings.jwt_secret.encode()) < 32:
+        raise RuntimeError("JWT_SECRET must contain at least 32 bytes")
     await mongo.ensure_indexes()
     await neo4j.ensure_schema()
     await storage.ensure_bucket()
     await seed_first_admin()
     tracing.setup()
+    await personal_memory.start()
     yield
+    await personal_memory.stop()
     await mongo.client.close()
     await neo4j.driver.close()
     await redis.aclose()
@@ -64,6 +68,7 @@ def create_app() -> FastAPI:
         chatrooms_router,
         documents_router,
         insights_router,
+        memory_router,
     ):
         api.include_router(router)
     app.include_router(api)

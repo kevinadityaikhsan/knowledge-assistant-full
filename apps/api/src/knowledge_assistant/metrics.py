@@ -64,6 +64,7 @@ for purpose in (
     "coverage",
     "summarize",
     "title",
+    "memory",
 ):
     LLM_CALL.labels(purpose)
     LLM_COST.labels(purpose)

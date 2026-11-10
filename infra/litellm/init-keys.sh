@@ -1,7 +1,5 @@
 #!/bin/sh
-# Creates the api, worker, evaluation and mlflow virtual keys, each with a daily budget in USD;
-# existing keys are kept. A key that is missing and can't be created stops the script with
-# LiteLLM's answer.
+# Required virtual keys keep their daily budgets; a failed key creation stops startup.
 set -u
 
 admin() {

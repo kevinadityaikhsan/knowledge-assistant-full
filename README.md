@@ -2,21 +2,14 @@
 
 A department knowledge assistant. Users chat with shared knowledge spaces (Finance, HR, Marketing), and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
 
-- **Knowledge graph with evidence:** every fact quotes the passage and page it comes from and passes checks in code; entities merge across documents and languages, judged by a model. Answers draw on vector, full-text, fact and entity-graph retrieval on Neo4j, merged with Reciprocal Rank Fusion.
-- **Graph explorer:** a map of each space's documents and the entities they share; an entity in lanes, what points at it on the left and what it points at on the right; Roles and Rules tables of who approves what and of deadlines, limits and requirements; the chains of facts that connect two entities; search over entities and facts. Every fact carries its quote and a page link.
-- **Streaming chat:** a LangGraph flow streamed over Server-Sent Events. Citations preview their passage and open the PDF at the cited page; the entities an answer names link to the graph; a chat can be limited to one document.
-- **Ways in:** the start page offers questions the documents answer, each space at a glance and a fact worth knowing; completed answers can suggest follow-up questions from their cited documents. The questions are written once per document in English and Indonesian and follow the language of the user's latest chat.
-- **Document catalog:** questions about which documents exist, how many there are, or whether one covers a topic are answered from descriptions written at indexing, citing each document's first page.
-- **Conversation memory:** follow-ups build on a rolling summary of earlier turns plus the latest ones, so the prompt stays bounded however long a chat runs. A small model titles each chat from its questions.
-- **Three models, reasoning effort per question:** TypeSafe's `jev-1.14.0`, a System One model, decides as calibrated probabilities whether each question is in scope, its language and intent, how much `gpt-6.1-terra` reasons before it answers (`low`, `medium` or `high`), and whether it tries to override the assistant's instructions; `gpt-6-luna` rewrites the question, and decides itself when Jev is unsure. `gpt-6.1-terra` also extracts the knowledge graph's facts and writes the questions each document answers; Jev judges entity merges; `gpt-6-luna` transcribes pages, reviews new versions and possible conflicts, checks how much of a question the documents covered, describes documents, and writes chat titles and memory summaries.
-- **Indexing pipeline:** Office files and images → PDF (Gotenberg) → OCR → description → page-level chunks → embeddings (EmbeddingGemma 2) → entities and facts.
-- **Governance:** admin review with a PDF preview, upload slots, versioned replacement with what changed between versions, documents switched between active and inactive, chatroom quotas, rate limits and daily cost caps.
-- **Insights for admins:** questions the documents didn't cover, answers rated down with the reason, and possible conflicts between documents, found at indexing and judged by a model.
-- **Documents:** documents grouped by status (processing, pending review, active, inactive and the archive), with drag-and-drop upload anywhere on the page; each document has a page with what it says, what changed and the questions it answers.
-- **Phones and dark mode:** a tab bar and a chat drawer on phones, touch-sized controls, and light, dark or system themes.
-- **Cost tracking:** token usage and cost in USD per answer, per document and per user, cache reads and writes included.
-- **Evaluation:** a golden set scored in MLflow for cited pages, correctness, language, effort routing, latency and cost, comparing routed and fixed efforts; a knowledge-graph gold set scored for fact recall and precision, entity merges and structure.
-- **Operations:** MLflow traces, a Prometheus + Grafana dashboard with alerts, and a Superset dashboard over Trino.
+- **Evidence and graph exploration:** hybrid retrieval combines passages, facts and entity links. Answers cite source pages; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
+- **Streaming chat:** English and Indonesian answers, document-scoped conversations, catalog questions, starter questions and evidence-based follow-ups.
+- **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. Account and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
+- **Model routing:** Jev classifies intent, safety, language and reasoning effort, with an OpenAI fallback. LiteLLM supplies task aliases and budgets; one CPU embedding service serves document retrieval and personal memory.
+- **Document governance:** PDF, Office and image uploads pass through conversion, OCR and graph indexing. Admin review, version confirmation, active/inactive states, quotas and recoverable cleanup control availability.
+- **Insights and usage:** admins review coverage gaps, negative feedback and possible policy conflicts. Owners and admins can inspect token usage, provider-cache usage, latency and cost.
+- **Evaluation and operations:** golden-set and graph evaluations, MLflow traces with online judges and issue detection, Prometheus/Grafana monitoring, Superset analytics and a Mem0 administration dashboard.
+- **Responsive interface:** shared controls and formatting, keyboard interaction, narrow-screen layouts and light/dark themes.
 
 | Layer | Tools |
 |---|---|
@@ -24,10 +17,11 @@ A department knowledge assistant. Users chat with shared knowledge spaces (Finan
 | API and worker | FastAPI, LangGraph, LangChain, PyMongo (async), Neo4j |
 | Models | OpenAI `gpt-6.1-terra` and `gpt-6-luna`, TypeSafe `jev-1.14.0`, through LiteLLM; EmbeddingGemma 2 on CPU |
 | Data | MongoDB, Neo4j, RustFS (S3 API), Redis, Postgres |
+| Personal memory | Mem0 OSS service and dashboard, Qdrant, shared EmbeddingGemma 2, SQLite history |
 | Operations | Docker Compose, NGINX, MLflow, Prometheus, Grafana, cAdvisor, Trino, Superset |
 
 ## Quick start
-Requirements: Docker with 8 GB of memory, Python, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
+Requirements: Docker, Python, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
 
 1. Create `.env` with generated passwords and keys:
    ```sh
@@ -75,8 +69,15 @@ For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` 
 | Superset | http://localhost:8088/superset/dashboard/knowledge-assistant/ | `admin` / `SUPERSET_ADMIN_PASSWORD` |
 | Trino | http://localhost:8080 | any user name |
 | Neo4j Browser | http://localhost:7474 | `neo4j` / `NEO4J_PASSWORD` |
+| Mem0 dashboard | http://localhost:3002 | `FIRST_ADMIN_EMAIL` / `MEM0_ADMIN_PASSWORD` |
+| Mem0 REST docs | http://localhost:8888/docs | `MEM0_API_KEY` or Mem0 admin session |
+| Qdrant dashboard | http://localhost:6333/dashboard | `QDRANT_API_KEY` |
 | RustFS console | http://localhost:9001/rustfs/console/ | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` |
 | LiteLLM UI | http://localhost:4000/ui | `admin` / `LITELLM_MASTER_KEY` |
+
+Mem0 runs one memory writer and a separate Next.js dashboard. Qdrant serves its own dashboard. Mem0 administration and Account/chat controls use the same saved records; the application manages providers and extraction rules. The dashboard's first admin password is seeded once; reset it with `docker compose exec -e EMAIL=<email> -e PASSWORD=<password> mem0 python scripts/reset_admin_password.py`.
+
+`MAX_SAVED_MEMORIES` defaults to 100 per user. Forgetting removes saved-memory recall; original chat text and Mem0's internal history remain stored.
 
 ## Tests
 
@@ -97,7 +98,9 @@ docker compose run --rm --no-deps -e LLM_MODE=mock -e PYTHONPATH=/verify/src -v 
 docker compose run --rm --no-deps -e PYTHONPATH=/verify -v "${PWD}/apps/embedding:/verify:ro" --entrypoint python embedding /verify/checks/encoder.py
 ```
 
-The end-to-end tests cover accounts, upload, review, indexing with the document's questions, a cited answer with the questions to ask next, a catalog answer, chat titles, a chat limited to one document, feedback and knowledge gaps, the graph's facts with their quotes and pages, replacement with what changed, a possible conflict between two documents, deletion, upload slots and the chatroom rules. They take about two and a half minutes.
+The end-to-end tests cover account and document lifecycles, cited and catalog answers, room scope, graph evidence, feedback, conflicts and quota rules.
+
+`docker compose run --rm --no-deps -v "${PWD}/infra/mem0:/verify:ro" --entrypoint python mem0 /verify/check_memory.py` checks shared embeddings, mock extraction, hybrid search and CRUD in an isolated Qdrant collection. It makes no provider calls. The Mem0 image build checks concurrent dashboard session refresh.
 
 ## Evaluation
 
@@ -112,32 +115,7 @@ uv run evaluation/kg_eval.py            # the knowledge graph of the sample corp
 
 The runner indexes a sample corpus of 7 fictional English documents (26 pages; Word, PDF, PowerPoint and Excel), asks the 39 questions in `evaluation/golden.jsonl`, some in Indonesian, through the API, and records the scores in the MLflow experiment `knowledge-assistant-evaluation`. Each answerable question is labelled with the effort it needs: 25 lookups (`low`), five of them with facts on two pages, and 10 hard questions (`medium` or `high`) that apply a rule to a case or chain rules across pages. `gpt-6.1-terra` judges correctness and language.
 
-The scores below come from answers by `gpt-6.1-sol`, routed by `gpt-6-luna` and judged by `gpt-6.1-sol`, with the remote-work policy in Indonesian.
-
-| Metric | Routed | Fixed `low` | Fixed `high` |
-|---|---|---|---|
-| Correctness | 1.00 | 1.00 | 1.00 |
-| Correctness, hard questions | 1.00 | 1.00 | 1.00 |
-| Cites the page that holds the facts | 1.00 | 1.00 | 1.00 |
-| Citations to an expected document | 1.00 | 1.00 | 1.00 |
-| Expected status (answered or refused) | 1.00 | 1.00 | 1.00 |
-| Same language as the question | 1.00 | 1.00 | 1.00 |
-| Router chose the labelled effort | 0.81 | – | – |
-| Time to first token, lookups | 3.7 s | 3.5 s | 3.5 s |
-| Time to first token, hard questions | 5.7 s | 4.1 s | 5.2 s |
-| Time to first token, p90 | 6.1 s | 4.3 s | 5.0 s |
-| Cost per answer, hard questions | USD 0.0029 | USD 0.0025 | USD 0.0032 |
-| Cost per answer, mean | USD 0.0022 | USD 0.0021 | USD 0.0023 |
-
-`kg_eval.py` scores the knowledge graph against `evaluation/kg_golden.json` and records the scores in the MLflow experiment `knowledge-assistant-kg`. `gpt-6.1-terra` judges the graph's facts against the source text each sample document is built from. The scores below come from a graph extracted by `gpt-6.1-sol`, with merges judged by `gpt-6-luna`.
-
-| Metric | Score |
-|---|---|
-| Gold facts the graph states (71) | 1.00 |
-| Graph facts the transcribed documents support (128) | 1.00 |
-| Names merged into one entity | 3 of 3 |
-| Entities that link two documents | 3 of 3 |
-| Look-alike names kept apart | 13 of the 13 pairs the graph holds |
+`kg_eval.py` scores graph fact recall, grounded precision, entity merges and cross-document links against `evaluation/kg_golden.json` in the `knowledge-assistant-kg` experiment. MLflow records the model configuration, scores, latency and cost for each run.
 
 `evaluation/decision_cases.json` holds labelled English and Indonesian cases for Jev's routing, language, effort, guard and entity identity. The check calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong accepted labels, merge results, latency and usage:
 
@@ -153,9 +131,9 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `apps/api` | API and indexing worker (one image, two commands) |
 | `apps/embedding` | Embedding service |
 | `evaluation/` | Sample corpus and its checks, golden sets, Jev decision cases and MLflow evaluation runners |
-| `infra/` | Configuration for LiteLLM, Grafana, Prometheus, MLflow, Trino, Superset and database init |
+| `infra/` | Service images, configuration, bootstrap scripts and dashboards |
 | `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
-| `postman/` | API contract: every request with example responses |
-| `docs/architecture.md` | Design, data model, security, observability, milestones |
+| `postman/` | API contract and request/response examples |
+| `docs/architecture.md` | System boundaries, data ownership and operational constraints |
 | `docs/future-work.md` | Deployment, capacity and coordination plans |
 | `docs/technical-documentation/` | Engineering guide to the execution paths: chapters, diagrams and styles assembled into `main.html` with `python docs/technical-documentation/build.py` |
