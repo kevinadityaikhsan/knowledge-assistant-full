@@ -1,14 +1,12 @@
 "use client";
 
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import Link from "next/link";
 
 import { Avatar } from "@/components/brand";
-import { SavedMemories } from "@/components/saved-memories";
-import { ThemeControl } from "@/components/theme";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { useAuth, useMe } from "@/lib/auth";
+import { useMe } from "@/lib/auth";
 import { SPACE_NAMES, formatDate, formatTokens, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +34,6 @@ function StatCard({ title, value, of, hint, progress }: {
 
 export function AccountPage() {
   const me = useMe();
-  const { logout } = useAuth();
   if (!me.data) return null;
   const { user, quota, usage_today: today, usage_total: total } = me.data;
 
@@ -57,23 +54,13 @@ export function AccountPage() {
               <span className="py-0.5 font-normal text-muted-foreground">Member since {formatDate(user.created_at)}</span>
             </div>
           </div>
-          <div className="flex w-full gap-2 sm:w-auto sm:flex-col">
-            <Link href="/change-password" className={buttonVariants({ variant: "outline", className: "flex-1" })}>
+          <div className="w-full sm:w-auto">
+            <Link href="/change-password" className={buttonVariants({ variant: "outline", className: "w-full" })}>
               <KeyRound /> Change password
             </Link>
-            <Button variant="ghost" className="flex-1" onClick={() => logout()}><LogOut /> Log out</Button>
           </div>
         </section>
 
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 shadow-xs" aria-labelledby="appearance">
-          <div>
-            <h2 id="appearance" className="text-sm font-semibold">Appearance</h2>
-            <p className="text-xs text-muted-foreground">System follows the light or dark setting of this device.</p>
-          </div>
-          <ThemeControl className="w-full sm:w-auto" />
-        </section>
-
-        <SavedMemories />
         <div className="grid gap-4 sm:grid-cols-2">
           <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
             progress={(today.cost_usd / today.limit_usd) * 100}

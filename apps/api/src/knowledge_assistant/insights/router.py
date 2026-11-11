@@ -1,6 +1,4 @@
-"""What admins learn from the answers: questions the documents didn't cover, answers users rated
-down, and statements in different documents that may contradict each other. Questions are shown
-without who asked them."""
+"""Anonymous knowledge gaps, answer feedback and possible policy conflicts for admins."""
 
 from datetime import timedelta
 from typing import Annotated, Literal
@@ -26,8 +24,8 @@ KIND_ORDER = {"none": 0, "partial": 1, "outside": 2}
 Days = Annotated[int, Query(ge=1, le=365)]
 
 
-def _since(days: int, space_id: str | None) -> dict:
-    match: dict = {"role": "assistant", "created_at": {"$gte": now() - timedelta(days=days)}}
+def _since(days: int, space_id: str | None, timestamp: str = "created_at") -> dict:
+    match: dict = {"role": "assistant", timestamp: {"$gte": now() - timedelta(days=days)}}
     if space_id:
         match["space_ids"] = space_id
     return match
@@ -97,11 +95,15 @@ async def knowledge_gaps(
     ]
 
 
-@router.get("/rated-down")
-async def rated_down(_: AdminUser, space_id: SpaceId | None = None, days: Days = 30) -> list[dict]:
-    """Answers users rated down, newest first, with their citations and the reason and comment
-    the user gave."""
-    match = _since(days, space_id) | {"feedback.rating": "down"}
+@router.get("/feedback")
+async def rated_answers(
+    _: AdminUser,
+    rating: Literal["up", "down"] = "down",
+    space_id: SpaceId | None = None,
+    days: Days = 30,
+) -> list[dict]:
+    """Answers with the selected rating, newest feedback first, without account identities."""
+    match = _since(days, space_id, "feedback.at") | {"feedback.rating": rating}
     found = await messages.find(match).sort("feedback.at", -1).limit(SCANNED).to_list()
     statuses = await document_statuses(found)
     return [

@@ -21,6 +21,7 @@ MLflow -> Postgres, RustFS, LiteLLM
 Prometheus -> API, worker, Mem0, embedding, cAdvisor
 Grafana -> Prometheus
 Superset -> Trino -> MongoDB and LiteLLM Postgres
+Superset -> Postgres analytics views in LiteLLM, MLflow and Mem0
 ```
 
 API and worker use one application image with separate commands. Mem0 extends that image with its memory dependency group; its infrastructure adapter and Next.js dashboard live in `infra/mem0`. The API talks to Mem0 through authenticated, owner-scoped HTTP operations.
@@ -80,7 +81,7 @@ Room memory contains a compact summary plus recent turns. Background folding pre
 
 Saved personal memory is separate from document evidence. Mem0 learns durable user-stated facts through the `memory` model alias, reusing the Gemma embedding service and Qdrant BM25 scoring. Current requests override saved preferences; saved text cannot grant access or establish company policy.
 
-Account and chat provide listing, explicit saves, edits, forgetting, clearing and enable/disable controls. The save quota defaults to 100 per user and applies to new writes. Existing records remain visible and removable when that quota changes. Recall has a two-second wait budget and falls back to room context when unavailable.
+The Saved memories page and chat provide listing, explicit saves, edits, forgetting, clearing and enable/disable controls. The save quota defaults to 100 per user and applies to new writes. Existing records remain visible and removable when that quota changes. Recall has a two-second wait budget and falls back to room context when unavailable.
 
 The API persists learning jobs on source assistant messages in MongoDB. One Mem0 writer serializes SDK/SQLite operations, resumes interrupted jobs and permits two extraction attempts. Returned model usage is billed to the source answer and room. User revisions invalidate stale jobs after edits, forgetting or disabling memory.
 
@@ -127,7 +128,7 @@ MLflow records application traces, golden-set evaluations and knowledge-graph ev
 
 Prometheus scrapes API, worker, Mem0, embedding and cAdvisor metrics. Grafana provisions dashboards and alerts from `infra/grafana`. Labels use bounded task/service values; user and document IDs belong in protected traces and logs.
 
-Superset queries curated MongoDB views and LiteLLM spend through Trino with read-only database accounts. Message text, saved memories, password hashes and authentication sessions are excluded from analytics.
+Superset queries curated MongoDB fields and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration.
 
 Readiness checks dependencies without model inference. Worker heartbeats identify abandoned document claims. Request IDs connect gateway and application logs.
 
@@ -138,6 +139,8 @@ Execution details: [operation](technical-documentation/main.html#operation).
 Next.js App Router, TanStack Query, shadcn/ui components and shared formatting helpers form the web interface. Page components live under `src/app`; feature components live under `src/components`; transport, authentication and domain types live under `src/lib`.
 
 Authentication restores the session before protected reads. Query keys encode scope and pagination; mutations invalidate affected documents, graph evidence, citations and account data. Failed initial reads provide retry actions, and failed refreshes retain cached content. Later pages retain a route back when their contents disappear.
+
+Account contains profile, quotas, usage and password changes. `/memories` manages saved personal memory. The shared desktop/phone account menu provides page navigation, theme selection and logout. Admin Insights filters positive and negative answer feedback by rating time and knowledge space without exposing account identity.
 
 Chat SSE and upload progress remain separate transports with consistent session-error handling. The graph canvas uses sigma.js, while document/insight views use shared containers and controls. Components support keyboard interaction, narrow layouts and light/dark themes.
 

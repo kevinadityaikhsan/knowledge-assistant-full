@@ -206,7 +206,9 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
         f"/messages/{history[0]['id']}/feedback", json={"rating": "down", "reason": "incomplete"}
     )
     assert rated.json()["reason"] == "incomplete"
-    disliked = admin.get("/insights/rated-down", params={"space_id": "finance"}).json()
+    disliked = admin.get(
+        "/insights/feedback", params={"rating": "down", "space_id": "finance"}
+    ).json()
     assert any(item["message_id"] == history[0]["id"] for item in disliked)
     # A rating can be taken back.
     assert user.delete(f"/messages/{history[0]['id']}/feedback").status_code == 204

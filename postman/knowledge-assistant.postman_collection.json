@@ -6678,20 +6678,25 @@
           ]
         },
         {
-          "name": "Rated down",
+          "name": "Answer feedback",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/insights/rated-down",
+              "raw": "{{base_url}}/insights/feedback?rating=down",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "insights",
-                "rated-down"
+                "feedback"
               ],
               "query": [
+                {
+                  "key": "rating",
+                  "value": "down",
+                  "description": "up or down"
+                },
                 {
                   "key": "space_id",
                   "value": "finance",
@@ -6701,12 +6706,12 @@
                 {
                   "key": "days",
                   "value": "30",
-                  "description": "1-365",
+                  "description": "1-365, by rating date",
                   "disabled": true
                 }
               ]
             },
-            "description": "Answers rated down in the last `days`, newest first: the question, the whole answer with its citations (as in the chat), and the reason and comment given."
+            "description": "Admin-only anonymous answers filtered by rating=up or rating=down (default down), optional space_id and days (1-365, default 30). Returns up to 500 answers, newest feedback first; the date window uses the rating time."
           },
           "response": [
             {
@@ -6715,15 +6720,20 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{base_url}}/insights/rated-down",
+                  "raw": "{{base_url}}/insights/feedback?rating=down",
                   "host": [
                     "{{base_url}}"
                   ],
                   "path": [
                     "insights",
-                    "rated-down"
+                    "feedback"
                   ],
                   "query": [
+                    {
+                      "key": "rating",
+                      "value": "down",
+                      "description": "up or down"
+                    },
                     {
                       "key": "space_id",
                       "value": "finance",
@@ -6733,7 +6743,7 @@
                     {
                       "key": "days",
                       "value": "30",
-                      "description": "1-365",
+                      "description": "1-365, by rating date",
                       "disabled": true
                     }
                   ]
@@ -6755,6 +6765,58 @@
               ],
               "cookie": [],
               "body": "[\n  {\n    \"message_id\": \"6706a3c9c2b1a4d3e5f60733\",\n    \"question\": \"What is the deadline for submitting a reimbursement?\",\n    \"answer\": \"Claims must be submitted within **30 days** of the expense date, with the original receipts attached [1].\",\n    \"citations\": [\n      {\n        \"n\": 1,\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Reimbursement Policy.pdf\",\n        \"page_start\": 4,\n        \"page_end\": 4,\n        \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n        \"document_status\": \"indexed\"\n      }\n    ],\n    \"reason\": \"outdated\",\n    \"comment\": \"Cited the old policy\",\n    \"at\": \"2026-10-09T08:40:00Z\",\n    \"space_ids\": [\n      \"finance\"\n    ]\n  }\n]"
+            },
+            {
+              "name": "200 - Rated up",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/insights/feedback?rating=up",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "insights",
+                    "feedback"
+                  ],
+                  "query": [
+                    {
+                      "key": "rating",
+                      "value": "up",
+                      "description": "up or down"
+                    },
+                    {
+                      "key": "space_id",
+                      "value": "finance",
+                      "description": "One space; all when left out",
+                      "disabled": true
+                    },
+                    {
+                      "key": "days",
+                      "value": "30",
+                      "description": "1-365, by rating date",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Answers rated down in the last `days`, newest first: the question, the whole answer with its citations (as in the chat), and the reason and comment given."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "[\n  {\n    \"message_id\": \"6706a3c9c2b1a4d3e5f60733\",\n    \"question\": \"What is the deadline for submitting a reimbursement?\",\n    \"answer\": \"Claims must be submitted within **30 days** of the expense date, with the original receipts attached [1].\",\n    \"citations\": [\n      {\n        \"n\": 1,\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Reimbursement Policy.pdf\",\n        \"page_start\": 4,\n        \"page_end\": 4,\n        \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n        \"document_status\": \"indexed\"\n      }\n    ],\n    \"reason\": null,\n    \"comment\": null,\n    \"at\": \"2026-10-09T08:40:00Z\",\n    \"space_ids\": [\n      \"finance\"\n    ]\n  }\n]"
             }
           ]
         },

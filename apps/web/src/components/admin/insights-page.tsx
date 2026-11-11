@@ -17,13 +17,13 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, post } from "@/lib/api";
 import { SPACES, SPACE_NAMES, formatDate, formatRelative, plainWords } from "@/lib/format";
-import type { Conflict, KnowledgeGap, RatedDown, SpaceId } from "@/lib/types";
+import type { Conflict, KnowledgeGap, RatedAnswer, SpaceId } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { value: "gaps", label: "Knowledge gaps", short: "Gaps" },
-  { value: "rated", label: "Rated down", short: "Rated down" },
+  { value: "rated", label: "Answer feedback", short: "Feedback" },
   { value: "conflicts", label: "Possible conflicts", short: "Conflicts" },
 ] as const;
 const SPACE_FILTER = [{ value: "all", label: "All spaces" }, ...SPACES.map((space) => ({ value: space.id, label: space.name }))];
@@ -32,7 +32,7 @@ const GAP_KINDS: Record<KnowledgeGap["kind"], { label: string; className: string
   partial: { label: "Partly covered", className: "bg-amber-50 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200" },
   outside: { label: "Outside the spaces", className: "bg-muted text-muted-foreground" },
 };
-const REASONS: Record<NonNullable<RatedDown["reason"]>, string> = {
+const REASONS: Record<NonNullable<RatedAnswer["reason"]>, string> = {
   wrong: "Wrong or inaccurate",
   incomplete: "Something is missing",
   outdated: "Out of date",
@@ -91,8 +91,8 @@ function Gaps({ items, space }: { items: KnowledgeGap[]; space: string }) {
   );
 }
 
-function Rated({ items }: { items: RatedDown[] }) {
-  if (!items.length) return <Empty>No answers were rated down in the last 30 days.</Empty>;
+function Rated({ items, rating }: { items: RatedAnswer[]; rating: "up" | "down" }) {
+  if (!items.length) return <Empty>No answers were rated {rating} in the last 30 days.</Empty>;
   return (
     <ul className="grid gap-2">
       {items.map((item) => (
@@ -181,14 +181,14 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
   );
 }
 
-/** What the answers teach admins: gaps to fill with documents, answers users disliked, and
- * documents that may contradict each other. */
+/** Anonymous gaps, answer feedback and possible conflicts in the active documents. */
 export function InsightsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = TABS.find(({ value }) => value === searchParams.get("tab"))?.value ?? "gaps";
-  const space = searchParams.get("space") ?? "all";
+  const space = SPACES.find(({ id }) => id === searchParams.get("space"))?.id ?? "all";
   const status = searchParams.get("status") === "dismissed" ? "dismissed" : "open";
+  const rating = searchParams.get("rating") === "up" ? "up" : "down";
   const filter = space === "all" ? "" : `space_id=${space}`;
   // Phones name the tabs shortly, so all three fit the screen.
   const phone = useMediaQuery("(max-width: 639px)");
@@ -209,8 +209,8 @@ export function InsightsPage() {
     enabled: tab === "gaps",
   });
   const rated = useQuery({
-    queryKey: ["insights", "rated", space],
-    queryFn: () => api<RatedDown[]>(`/insights/rated-down?${filter}`),
+    queryKey: ["insights", "rated", space, rating],
+    queryFn: () => api<RatedAnswer[]>(`/insights/feedback?rating=${rating}${filter ? `&${filter}` : ""}`),
     enabled: tab === "rated",
   });
   const conflicts = useQuery({
@@ -249,6 +249,10 @@ export function InsightsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl label="Show" options={tabs} value={tab} onChange={(value) => navigate({ tab: value === "gaps" ? null : value })} />
           <SegmentedControl label="Space" options={SPACE_FILTER} value={space} onChange={(value) => navigate({ space: value === "all" ? null : value })} />
+          {tab === "rated" && (
+            <SegmentedControl label="Rating" options={[{ value: "down", label: "Rated down" }, { value: "up", label: "Rated up" }]}
+              value={rating} onChange={(value) => navigate({ rating: value === "down" ? null : value })} />
+          )}
           {tab === "conflicts" && (
             <SegmentedControl label="Status" options={[{ value: "open", label: "Open" }, { value: "dismissed", label: "Dismissed" }]}
               value={status} onChange={(value) => navigate({ status: value === "open" ? null : value })} />
@@ -260,7 +264,7 @@ export function InsightsPage() {
         ) : !current.data ? null : tab === "gaps" ? (
           <Gaps items={gaps.data ?? []} space={space} />
         ) : tab === "rated" ? (
-          <Rated items={rated.data ?? []} />
+          <Rated items={rated.data ?? []} rating={rating} />
         ) : (
           <Conflicts items={conflicts.data ?? []} status={status} />
         )}

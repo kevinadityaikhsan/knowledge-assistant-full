@@ -6,10 +6,18 @@ default_endpoint: null
 offset: 0
 cache_timeout: null
 catalog: litellm
-schema: public
-sql: "SELECT\n  starttime,\n  model_group AS alias,\n  model,\n  spend,\n  prompt_tokens,\n\
-  \  completion_tokens,\n  request_duration_ms / 1000.0 AS seconds,\n  status\nFROM\
-  \ litellm_spendlogs"
+schema: analytics
+sql: |-
+  SELECT
+    started_at AS starttime,
+    alias,
+    model,
+    spend,
+    prompt_tokens,
+    completion_tokens,
+    request_duration_ms / 1000.0 AS seconds,
+    status
+  FROM spend
 params: null
 template_params: null
 filter_select_enabled: true

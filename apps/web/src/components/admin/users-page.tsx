@@ -194,8 +194,8 @@ function UserRow(props: UserProps) {
         <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
       </TableCell>
       <TableCell>
-        <Button size="sm" variant="ghost" disabled={reset.isPending} onClick={() => reset.mutate()}>
-          <KeyRound /> Reset password
+        <Button size="icon" variant="ghost" className="size-11" aria-label={`Reset password for ${user.name}`} title="Reset password" disabled={reset.isPending} onClick={() => reset.mutate()}>
+          <KeyRound aria-hidden />
         </Button>
       </TableCell>
     </TableRow>
@@ -226,8 +226,8 @@ function UserCard(props: UserProps) {
           {formatUsd(user.usage_today.cost_usd)} today
           <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
         </span>
-        <Button size="sm" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate()}>
-          <KeyRound /> Reset password
+        <Button size="icon" variant="outline" className="size-11" aria-label={`Reset password for ${user.name}`} title="Reset password" disabled={reset.isPending} onClick={() => reset.mutate()}>
+          <KeyRound aria-hidden />
         </Button>
       </div>
     </li>
@@ -276,8 +276,8 @@ export function UsersPage() {
         <div className="hidden rounded-xl border bg-card shadow-xs lg:block [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4">
         <Table className="table-fixed">
           <colgroup>
-            <col className="w-[32%]" /><col className="w-[14%]" /><col className="w-[11%]" />
-            <col className="w-[12%]" /><col className="w-[14%]" /><col className="w-[17%]" />
+            <col /><col className="w-[16%]" /><col className="w-[12%]" />
+            <col className="w-[14%]" /><col className="w-[17%]" /><col className="w-20" />
           </colgroup>
           <TableHeader className="sticky top-12 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)] [&_th]:font-semibold">
             <TableRow>

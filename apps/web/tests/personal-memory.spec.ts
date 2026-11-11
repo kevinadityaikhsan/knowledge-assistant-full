@@ -13,8 +13,8 @@ test("a shrinking memory list keeps a route back from an empty later page", asyn
       total: shrunk ? 1 : 11, enabled: true, limit: 100,
     } });
   });
-  await page.goto("/account");
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Saved memories", exact: true }) });
+  await page.goto("/memories");
+  const section = page.getByRole("region", { name: "Personal memory", exact: true });
   await section.getByRole("button", { name: "Next", exact: true }).click();
   await expect(section.getByText("No memories on this page.", { exact: false })).toBeVisible();
   await section.getByRole("button", { name: "Previous", exact: true }).click();
@@ -36,8 +36,8 @@ test("saved memories support editing, forgetting and disabling without hiding re
     }
     return route.fulfill({ json: { items: records, total: records.length, enabled, limit: 100 } });
   });
-  await page.goto("/account");
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Saved memories", exact: true }) });
+  await page.goto("/memories");
+  const section = page.getByRole("region", { name: "Personal memory", exact: true });
   await expect(section.getByText("Prefer concise Indonesian answers.", { exact: true })).toBeVisible();
   const enabledColor = await section.getByRole("switch").evaluate((element) => getComputedStyle(element).backgroundColor);
   await section.getByRole("switch").click();

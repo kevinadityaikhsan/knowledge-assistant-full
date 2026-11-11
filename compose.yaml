@@ -48,6 +48,8 @@ x-superset: &superset
     SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
     ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL}
     DATABASE_URL: postgresql+psycopg2://knowledge:${POSTGRES_PASSWORD}@postgres:5432/superset
+    POSTGRES_SUPERSET_PASSWORD: ${POSTGRES_SUPERSET_PASSWORD}
+    POSTGRES_TRINO_PASSWORD: ${POSTGRES_TRINO_PASSWORD}
     REDIS_URL: redis://redis:6379/1
     SERVER_WORKER_AMOUNT: 1
     ENABLE_PROXY_FIX: "false"
@@ -314,6 +316,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
     healthcheck:
       <<: *healthcheck
       test: ["CMD-SHELL", "pg_isready -U knowledge"]
@@ -465,10 +469,14 @@ services:
     command: ["sh", "/app/init.sh"]
     volumes:
       - ./infra/superset/init.sh:/app/init.sh:ro
+      - ./infra/superset/configure_postgres.py:/app/configure_postgres.py:ro
       - ./infra/superset/dashboards:/app/dashboards:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      mem0-init: { condition: service_completed_successfully }
+      litellm: { condition: service_healthy }
+      mlflow: { condition: service_healthy, required: false }
 
   superset:
     <<: *superset

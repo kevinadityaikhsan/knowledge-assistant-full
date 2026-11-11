@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, FileText, KeyRound, Lightbulb, LogOut, MessageSquare, Network, ShieldCheck, UserRound, Users } from "lucide-react";
+import { Brain, ChevronDown, FileText, Lightbulb, LogOut, MessageSquare, Monitor, Moon, Network, ShieldCheck, Sun, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -11,7 +11,6 @@ import { Avatar, Logo } from "@/components/brand";
 import { DocumentViewerProvider } from "@/components/document-viewer";
 import { documentsPath } from "@/components/documents/views";
 import { QueryError } from "@/components/query-error";
-import { THEMES } from "@/components/theme";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,20 +45,30 @@ const USERS: NavItem = { href: "/admin/users", label: "Users", short: "Users", i
 const INSIGHTS: NavItem = { href: "/admin/insights", label: "Insights", short: "Insights", icon: Lightbulb };
 // Phones keep five tabs: one leads to the admin pages, which switch between users and insights.
 const ADMIN: NavItem = { href: "/admin/users", label: "Admin", short: "Admin", icon: ShieldCheck, match: "/admin" };
-const ACCOUNT: NavItem = { href: "/account", label: "Account", short: "Account", icon: UserRound };
+const THEMES = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+] as const;
 
-function UserMenu({ user }: { user: User }) {
+function UserMenu({ user, mobile = false }: { user: User; mobile?: boolean }) {
   const { logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const router = useRouter();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-sm transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-expanded:bg-muted"
+        className={cn("transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-expanded:bg-muted",
+          mobile ? "flex flex-col items-center gap-1 pt-2 pb-2.5 text-[11px] font-medium text-muted-foreground" : "flex items-center gap-2 rounded-full py-1 pr-2 pl-1 text-sm")}
         aria-label={`Account menu for ${user.name}`}>
-        <Avatar name={user.name} />
-        <span className="hidden max-w-40 truncate font-medium md:inline">{user.name}</span>
-        <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+        {mobile ? <>
+          <span className="flex h-7 w-14 items-center justify-center"><UserRound aria-hidden className="size-5" /></span>
+          Account
+        </> : <>
+          <Avatar name={user.name} />
+          <span className="hidden max-w-40 truncate font-medium md:inline">{user.name}</span>
+          <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+        </>}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuGroup>
@@ -70,7 +79,7 @@ function UserMenu({ user }: { user: User }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => router.push("/account")}><UserRound /> Account and usage</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/change-password")}><KeyRound /> Change password</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push("/memories")}><Brain /> Saved memories</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Theme</DropdownMenuLabel>
@@ -162,9 +171,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className={cn("flex flex-1", !pageScroll && "min-h-0")}>
         <DocumentViewerProvider>{children}</DocumentViewerProvider>
       </div>
-      {/* Phones navigate with a tab bar at the thumb; the account tab holds the menu's actions. */}
+      {/* The account menu shares its actions across desktop and phone navigation. */}
       <nav aria-label="Main" className={cn("grid shrink-0 auto-cols-fr grid-flow-col border-t bg-card sm:hidden", pageScroll && "sticky bottom-0 z-20")}>
-        {[...phoneNav, ACCOUNT].map((item) => {
+        {phoneNav.map((item) => {
           const { href, short, icon: Icon } = item;
           const active = current(item);
           return (
@@ -184,6 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })}
+        <UserMenu user={me.data.user} mobile />
       </nav>
     </div>
   );

@@ -207,7 +207,7 @@ export interface KnowledgeGap {
   last_at: string;
 }
 
-export interface RatedDown {
+export interface RatedAnswer {
   message_id: string;
   question: string;
   answer: string;

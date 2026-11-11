@@ -81,7 +81,8 @@ test("Insights validates its tab, retries reads and retains cached questions aft
     ? route.fulfill({ status: 503, json: unavailable })
     : route.fulfill({ json: [{ kind: "none", question: "What is the travel limit?", missing: "The limit.",
       space_ids: ["finance"], count: 1, last_at: "2026-10-27T00:00:00Z" }] }));
-  await page.goto("/admin/insights?tab=unknown");
+  await page.goto("/admin/insights?tab=unknown&space=unknown");
+  await expect(page.getByRole("group", { name: "Space", exact: true }).getByRole("button", { name: "All spaces", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toContainText("Temporarily unavailable");
   await expect(page.getByText("No knowledge gaps were recorded in the last 30 days.", { exact: true })).toHaveCount(0);
   failed = false;

@@ -4,7 +4,7 @@ A department knowledge assistant. Users chat with shared knowledge spaces (Finan
 
 - **Evidence and graph exploration:** hybrid retrieval combines passages, facts and entity links. Answers cite source pages; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
 - **Streaming chat:** English and Indonesian answers, document-scoped conversations, catalog questions, starter questions and evidence-based follow-ups.
-- **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. Account and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
+- **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. The Saved memories page and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
 - **Model routing:** Jev classifies intent, safety, language and reasoning effort, with an OpenAI fallback. LiteLLM supplies task aliases and budgets; one CPU embedding service serves document retrieval and personal memory.
 - **Document governance:** PDF, Office and image uploads pass through conversion, OCR and graph indexing. Admin review, version confirmation, active/inactive states, quotas and recoverable cleanup control availability.
 - **Insights and usage:** admins review coverage gaps, negative feedback and possible policy conflicts. Owners and admins can inspect token usage, provider-cache usage, latency and cost.
@@ -63,6 +63,7 @@ For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` 
 |---|---|---|
 | Web app (NGINX) | http://localhost:3000 | `FIRST_ADMIN_EMAIL` / `FIRST_ADMIN_PASSWORD` |
 | API docs | http://localhost:8000/docs | – |
+| PostgreSQL | `127.0.0.1:5432` | `knowledge` / `POSTGRES_PASSWORD` |
 | Grafana | http://localhost:3001 | `admin` / `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus | http://localhost:9090 | – |
 | MLflow | http://localhost:5000 | – |
@@ -75,7 +76,9 @@ For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` 
 | RustFS console | http://localhost:9001/rustfs/console/ | `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` |
 | LiteLLM UI | http://localhost:4000/ui | `admin` / `LITELLM_MASTER_KEY` |
 
-Mem0 runs one memory writer and a separate Next.js dashboard. Qdrant serves its own dashboard. Mem0 administration and Account/chat controls use the same saved records; the application manages providers and extraction rules. The dashboard's first admin password is seeded once; reset it with `docker compose exec -e EMAIL=<email> -e PASSWORD=<password> mem0 python scripts/reset_admin_password.py`.
+Mem0 runs one memory writer and a separate Next.js dashboard. Qdrant serves its own dashboard. Mem0 administration, the Saved memories page and chat controls use the same saved records; the application manages providers and extraction rules. The dashboard's first admin password is seeded once; reset it with `docker compose exec -e EMAIL=<email> -e PASSWORD=<password> mem0 python scripts/reset_admin_password.py`.
+
+Superset's SQL Lab provides **LiteLLM (PostgreSQL)**, **MLflow (PostgreSQL)** and **Mem0 (PostgreSQL)** connections. Select the `analytics` schema to browse spend, experiment/run metrics and request activity. The `superset_ro` role uses `POSTGRES_SUPERSET_PASSWORD` and cannot read source tables or write data.
 
 `MAX_SAVED_MEMORIES` defaults to 100 per user. Forgetting removes saved-memory recall; original chat text and Mem0's internal history remain stored.
 
@@ -101,6 +104,8 @@ docker compose run --rm --no-deps -e PYTHONPATH=/verify -v "${PWD}/apps/embeddin
 The end-to-end tests cover account and document lifecycles, cited and catalog answers, room scope, graph evidence, feedback, conflicts and quota rules.
 
 `docker compose run --rm --no-deps -v "${PWD}/infra/mem0:/verify:ro" --entrypoint python mem0 /verify/check_memory.py` checks shared embeddings, mock extraction, hybrid search and CRUD in an isolated Qdrant collection. It makes no provider calls. The Mem0 image build checks concurrent dashboard session refresh.
+
+With observability and analytics running, `docker compose --profile analytics run --rm --no-deps -v "${PWD}/infra/superset:/verify:ro" --entrypoint python superset-init /verify/check_postgres.py` checks analytics reads and denied source-table/write access.
 
 ## Evaluation
 

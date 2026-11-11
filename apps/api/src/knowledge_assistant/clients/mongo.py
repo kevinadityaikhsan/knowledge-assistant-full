@@ -27,6 +27,10 @@ async def ensure_indexes() -> None:
     )
     await messages.create_index([("user_id", ASCENDING), ("created_at", ASCENDING)])
     await messages.create_index([("memory_job.status", ASCENDING), ("created_at", ASCENDING)])
+    await messages.create_index(
+        [("feedback.rating", ASCENDING), ("feedback.at", DESCENDING)],
+        partialFilterExpression={"role": "assistant", "feedback.rating": {"$exists": True}},
+    )
     await documents.create_index(
         [("space_id", ASCENDING), ("filename_key", ASCENDING), ("status", ASCENDING)]
     )
