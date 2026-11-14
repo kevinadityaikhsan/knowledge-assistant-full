@@ -1,0 +1,66 @@
+"use client";
+
+import type { ActivityMessage } from "@ag-ui/core";
+import { OpenGenerativeUIActivityRenderer, OpenGenerativeUIContentSchema } from "@copilotkit/react-core/v2";
+import { Maximize2, Minimize2, Pencil, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+export function hasVisualContent(content: ActivityMessage["content"]): boolean {
+  return !!content.cssComplete && Array.isArray(content.html) && content.html.some((item) => typeof item === "string" && item.trim());
+}
+
+export function NativeVisualization({ activity, onFocus, active = true }: { activity: ActivityMessage; onFocus?: () => void; active?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const [error, setError] = useState(false);
+  const [version, setVersion] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(360);
+  const [flowHeight, setFlowHeight] = useState(360);
+  const parsed = OpenGenerativeUIContentSchema.safeParse(activity.content);
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const fail = () => setError(true);
+    const escape = () => setExpanded(false);
+    element.addEventListener("visualization-error", fail);
+    element.addEventListener("visualization-escape", escape);
+    const observer = new ResizeObserver(() => { const value = element.querySelector(".document-ui")?.getBoundingClientRect().height; if (value && value > 100) setHeight(Math.ceil(value)); });
+    observer.observe(element);
+    return () => { observer.disconnect(); element.removeEventListener("visualization-error", fail); element.removeEventListener("visualization-escape", escape); };
+  }, []);
+  useEffect(() => {
+    if (!expanded) return;
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const siblings = new Map<HTMLElement, boolean>();
+    let branch: HTMLElement | null = root.current;
+    while (branch?.parentElement) {
+      for (const sibling of branch.parentElement.children) if (sibling instanceof HTMLElement && sibling !== branch) { siblings.set(sibling, sibling.inert); sibling.toggleAttribute("inert", true); }
+      branch = branch.parentElement;
+    }
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
+    document.addEventListener("keydown", close);
+    root.current?.querySelector<HTMLButtonElement>('button[aria-label="Close expanded view"]')?.focus();
+    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", close); for (const [element, inert] of siblings) element.toggleAttribute("inert", inert); focused?.focus(); };
+  }, [expanded]);
+  if (!parsed.success) return <p className="text-sm text-destructive">This interactive view could not be read.</p>;
+  const content = { ...parsed.data, initialHeight: Math.max(120, Math.min(12_000, parsed.data.initialHeight ?? 360)) };
+  const hasMarkup = hasVisualContent(content);
+  return <div style={expanded ? { height: flowHeight } : undefined}><div ref={root} data-activity-id={activity.id} role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label={expanded ? "Interactive document explanation" : undefined} className={cn("group/view min-w-0", expanded && "fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8")}>
+    <div className={cn(expanded && "mx-auto max-w-6xl")}>
+      <div className="document-ui min-w-0">
+        {hasMarkup ? active || expanded ? <OpenGenerativeUIActivityRenderer key={version} activityType={activity.activityType} content={content} message={activity} agent={null} /> : <div style={{ height }} /> : <p role="status" className="text-sm text-muted-foreground">Preparing the interactive explanation…</p>}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-destructive">The interactive controls could not finish. Reload the view or ask for an adjustment.</p>}
+      <div role="group" aria-label="Interactive view controls" className="mt-1 flex justify-end gap-0.5 text-muted-foreground">
+        {onFocus && <Button size="xs" variant="ghost" onClick={onFocus}><Pencil /> Adjust</Button>}
+        <Button size="icon-xs" variant="ghost" aria-label="Reload interactive view" title="Reload interactive view" onClick={() => { setError(false); setVersion((current) => current + 1); }}><RotateCcw /></Button>
+        <Button size="icon-xs" variant="ghost" aria-label={expanded ? "Close expanded view" : "Expand interactive view"} title={expanded ? "Close expanded view" : "Expand interactive view"} onClick={() => { if (!expanded) setFlowHeight(root.current?.offsetHeight ?? height); setExpanded((current) => !current); }}>{expanded ? <Minimize2 /> : <Maximize2 />}</Button>
+      </div>
+    </div>
+  </div></div>;
+}

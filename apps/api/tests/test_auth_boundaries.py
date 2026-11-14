@@ -9,7 +9,7 @@ from bson import ObjectId
 from fastapi import FastAPI, Response
 from fastapi.security import HTTPAuthorizationCredentials
 
-from knowledge_assistant.auth import deps, router, tokens
+from knowledge_assistant.auth import deps, router, sessions, tokens
 from knowledge_assistant.main import lifespan
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
@@ -55,7 +55,12 @@ async def test_refresh_losing_a_rotation_requires_a_live_session(
     monkeypatch: pytest.MonkeyPatch,
     revoked: bool,
 ) -> None:
-    session = {"_id": ObjectId(), "user_id": ObjectId(), "token_hash": "old"}
+    session = {
+        "_id": ObjectId(),
+        "user_id": ObjectId(),
+        "token_hash": "old",
+        "password_changed_at": now(),
+    }
     find = AsyncMock(side_effect=[session, None if revoked else session])
     update = AsyncMock(return_value=SimpleNamespace(modified_count=0))
     monkeypatch.setattr(router, "auth_sessions", SimpleNamespace(find_one=find, update_one=update))
@@ -73,3 +78,39 @@ async def test_refresh_losing_a_rotation_requires_a_live_session(
         assert await router.refresh(request, response) == {"access_token": "access"}
     assert "set-cookie" not in response.headers
     assert update.await_args.args[0]["revoked_at"] is None
+    assert (
+        router.users.find_one.await_args.args[0]["password_changed_at"]
+        == session["password_changed_at"]
+    )
+
+
+async def test_session_created_after_password_reset_cannot_refresh_old_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    authenticated = {"_id": ObjectId(), "password_changed_at": now()}
+    current = {**authenticated, "password_changed_at": now() + timedelta(seconds=1)}
+    stored = {}
+
+    async def insert(record: dict) -> None:
+        stored.update(record, _id=ObjectId())
+
+    async def account(query: dict) -> dict | None:
+        return current if all(current.get(key) == value for key, value in query.items()) else None
+
+    current["is_active"] = True
+    collection = SimpleNamespace(
+        insert_one=insert,
+        find_one=AsyncMock(side_effect=lambda _: stored),
+        update_one=AsyncMock(return_value=SimpleNamespace(modified_count=1)),
+    )
+    monkeypatch.setattr(sessions, "auth_sessions", collection)
+    monkeypatch.setattr(router, "auth_sessions", collection)
+    monkeypatch.setattr(router, "users", SimpleNamespace(find_one=account))
+    monkeypatch.setattr(sessions, "token_response", lambda _: {})
+    monkeypatch.setattr(router, "token_response", lambda _: {"access_token": "renewed"})
+    await sessions.start_session(authenticated, Response())
+    request = SimpleNamespace(cookies={router.COOKIE_NAME: "refresh"})
+    with pytest.raises(ApiError) as failure:
+        await router.refresh(request, Response())
+    assert failure.value.code == "SESSION_EXPIRED"
+    collection.update_one.assert_not_awaited()

@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { mockApi } from "./fixtures";
+import { mockApi, mockRooms } from "./fixtures";
 
 const date = "2026-11-09T00:00:00Z";
-const room = { id: "room", title: "Policy", title_source: "user", space_ids: ["finance"], documents: [],
+const room = { id: "room", title: "Policy", title_source: "user", section_id: null, space_ids: ["finance"], documents: [],
   usage: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, created_at: date, updated_at: date, last_message_at: date };
 
 test("drafts and feedback preserve parsed history and avoid reloading older pages", async ({ page }) => {
@@ -18,7 +18,7 @@ test("drafts and feedback preserve parsed history and avoid reloading older page
     } });
   });
   let reads = 0;
-  await page.route("**/api/v1/chatrooms", (route) => route.fulfill({ json: { items: [room], max_chatrooms: 5 } }));
+  await mockRooms(page, [room]);
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => {
     reads++;
     const earlier = new URL(route.request().url()).searchParams.has("before");
@@ -57,7 +57,7 @@ for (const remove of [false, true]) {
     let reads = 0;
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => { release = resolve; });
-    await page.route("**/api/v1/chatrooms", (route) => route.fulfill({ json: { items: [room], max_chatrooms: 5 } }));
+    await mockRooms(page, [room]);
     await page.route("**/api/v1/chatrooms/room/messages?**", async (route) => {
       const current = ++reads;
       const snapshot = feedback;

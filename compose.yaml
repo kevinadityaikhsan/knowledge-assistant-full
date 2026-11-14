@@ -95,6 +95,7 @@ services:
     image: knowledge-assistant/api:dev
     environment:
       <<: *app-env
+      CHAT_COMPACTION_TOKENS: ${CHAT_COMPACTION_TOKENS:-16000}
       LITELLM_API_KEY: ${LITELLM_KEY_API}
       JWT_SECRET: ${JWT_SECRET}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
@@ -104,6 +105,10 @@ services:
       FIRST_ADMIN_DEPARTMENT: ${FIRST_ADMIN_DEPARTMENT:-finance}
       MEM0_API_KEY: ${MEM0_API_KEY}
       MAX_SAVED_MEMORIES: ${MAX_SAVED_MEMORIES:-100}
+      UI_MCP_URL: ${UI_MCP_URL:-http://open-intelligent-ui:3100/mcp}
+    networks:
+      - default
+      - visualization
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -114,9 +119,27 @@ services:
       embedding: { condition: service_healthy }
       gotenberg: { condition: service_healthy }
       mem0: { condition: service_healthy }
+      open-intelligent-ui: { condition: service_healthy }
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+    restart: unless-stopped
+
+  open-intelligent-ui:
+    build: infra/open-intelligent-ui
+    image: knowledge-assistant/open-intelligent-ui:dev
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - visualization
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3100/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
     restart: unless-stopped
 
   worker:
@@ -486,6 +509,10 @@ services:
       superset-init: { condition: service_completed_successfully }
       trino: { condition: service_started }
     restart: unless-stopped
+
+networks:
+  visualization:
+    internal: true
 
 volumes:
   memory-data:

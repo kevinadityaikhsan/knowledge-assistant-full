@@ -10,7 +10,7 @@ schema: knowledge
 sql: "SELECT\n  space_id,\n  filename,\n  source_format,\n  status,\n  page_count,\n\
   \  size_bytes,\n  uploaded_at,\n  uploaded_by.name AS uploaded_by,\n  processing.duration_ms\
   \ / 1000.0 AS indexing_seconds,\n  processing.attempts AS attempts,\n  usage.cost_usd\
-  \ AS cost_usd\nFROM documents"
+  \ AS cost_usd\nFROM analytics_documents"
 params: null
 template_params: null
 filter_select_enabled: true

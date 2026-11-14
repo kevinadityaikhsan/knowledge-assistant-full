@@ -3,19 +3,19 @@ from datetime import UTC, datetime
 from bson import ObjectId
 
 from knowledge_assistant.chat.graph import Analysis, _counts, route
-from knowledge_assistant.chat.memory import ANSWER_CHARS, compact, split_turns
+from knowledge_assistant.chat.memory import context_message, split_turns
 from knowledge_assistant.chat.titles import clean, due
 from knowledge_assistant.indexing.summary import MIN_PAGE_CHARS, excerpt
 from knowledge_assistant.retrieval.catalog import card
 
 
-def test_answers_lose_markers_and_are_cut_for_memory() -> None:
+def test_context_keeps_full_answers_without_citation_markers() -> None:
     answer = {"role": "assistant", "content": "The cap is IDR 1,500,000 [1][2].\n\nMore " * 60}
-    role, text = compact(answer)
+    role, text = context_message(answer)
     assert role == "ai"
     assert "[1]" not in text and "\n" not in text
-    assert len(text) <= ANSWER_CHARS + 2 and text.endswith(" …")
-    assert compact({"role": "user", "content": "Hi [1]"}) == ("human", "Hi [1]")
+    assert len(text) > 800 and text.endswith("More")
+    assert context_message({"role": "user", "content": "Hi [1]"}) == ("human", "Hi [1]")
 
 
 def test_messages_group_into_turns() -> None:

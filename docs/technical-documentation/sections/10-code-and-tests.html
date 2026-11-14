@@ -9,18 +9,20 @@
   <table>
     <thead><tr><th>Area</th><th>Start here</th><th>Follow into</th></tr></thead>
     <tbody>
-      <tr><td>Browser/session</td><td><code>apps/web/src/lib/</code></td><td>Auth context, API refresh, SSE decoding, typed DTOs.</td></tr>
+      <tr><td>Browser/session</td><td><code>lib/</code></td><td>Auth context, API refresh, typed DTOs.</td></tr>
       <tr><td>Chat UI</td><td><code>components/chat/</code></td><td>Room scope, event handling, Markdown, citations, feedback.</td></tr>
       <tr><td>Documents UI</td><td><code>components/documents/</code></td><td>Upload progress, review confirmation, state controls, history.</td></tr>
       <tr><td>Graph UI</td><td><code>components/graph/</code></td><td>URL state, map layouts, Rules/Roles, entity evidence and paths.</td></tr>
       <tr><td>API domains</td><td><code>auth/</code>, <code>chatrooms/</code>, <code>documents/</code></td><td>Route models, authorization, transitions, API representations.</td></tr>
       <tr><td>Answer engine</td><td><code>chat/</code>, <code>retrieval/</code></td><td>Analysis/routing, ranking fusion, streaming, memory, markers.</td></tr>
+      <tr><td>Document visuals</td><td><code>visualizations/</code>, <code>components/chat/visualization.tsx</code></td><td>Grounded source bundles, native tool streaming, saved snapshots, control-state CAS and sandbox boundaries.</td></tr>
       <tr><td>Knowledge engine</td><td><code>worker.py</code>, <code>indexing/</code></td><td>Queue claims, stage orchestration, identity, graph publication.</td></tr>
       <tr><td>Integrations</td><td><code>clients/</code>, <code>infra/litellm/</code></td><td>Model aliases and prices, System One decisions, storage, conversion, vectors, key budgets.</td></tr>
     </tbody>
   </table>
   <h3>Tests by dependency boundary</h3>
   <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests build the web app and start a local production server with intercepted API responses.</p>
+  <p>Generative-UI unit tests cover text/tool ordering, bounded code, owner-scoped acknowledgements, source retirement, control-state CAS, cancellation and replay. Browser tests exercise the actual CopilotKit runtime against a local protocol fixture, alongside isolated UI fixtures. They cover progressive previews, tool forwarding, one composer, state restoration, theme/expansion, phone and desktop sizing, and sandbox/RPC isolation. These checks do not establish live-model factual accuracy or latency; those require cost-recorded model evaluation.</p>
   <pre><code># apps/api
 uv run ruff check
 uv run ruff format --check
@@ -31,17 +33,17 @@ npm run lint
 npx next typegen
 npx tsc --noEmit
 npm test</code></pre>
-  <p>CI runs encoder admission/cancellation and MLflow trace-loading, checkpoint and schedule-publication checks in service images without network access or model calls. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
+  <p>CI runs encoder admission/cancellation, MLflow trace-loading/checkpoint/schedule checks, and OpenIntelligentUI resource/path checks in service images without network access or model calls. MongoDB analytics checks use temporary canaries to verify nested field exclusion and denied source reads/writes. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
   <h3>Evaluate answers and graph quality</h3>
   <p>The generated corpus contains seven fictional English documents across PDF, DOCX, PPTX and XLSX. The answer runner measures evidence, correctness, language, effort, latency and cost through the API; its accounts disable cross-chat memory so cases remain independent while room follow-ups retain context. Graph evaluation checks facts, identities, document links and structure against source text. Offline tests cover token renewal, upload replay, SSE keepalives, completion polling and shared-passage evidence. Missing evidence or incomplete answers stop evaluation. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
   <h3>Deployment constraints that affect code changes</h3>
   <ul>
-    <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>
+    <li>The configured runtime uses one API process and one worker. Answer leases use Redis; section order uses MongoDB compare-and-swap.</li>
     <li>Worker claims have heartbeats but no ownership tokens. Multiple workers and stalled claims require a stronger ownership boundary. Heartbeats report liveness separately from stage progress.</li>
     <li>Pending-upload counts are checked before conversion. The document selector filters the first 100 active documents returned by the API.</li>
     <li>MongoDB and Neo4j changes rely on eligibility filters and retryable maintenance. Their updates are not one distributed transaction.</li>
   </ul>
-  <div class="callout"><p><strong>Documentation ownership:</strong> the architecture Markdown holds detailed settings and contracts. This guide follows execution paths. Chapter sources, SVG diagrams, and shared styles assemble into the portable HTML with one standard-library Python command.</p></div>
+  <div class="callout"><p><strong>Documentation ownership:</strong> the architecture describes system boundaries, and this guide follows execution paths. Service configuration and the API collection define operational settings and contracts. Chapter sources, SVG diagrams, and shared styles assemble into the portable HTML with one standard-library Python command.</p></div>
   <div class="sources">
     <p><strong>Supporting source and contracts</strong></p>
     <p><a data-source="apps/api/tests/conftest.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/tests/conftest.py">API test settings</a> · <a data-source="apps/web/tests/knowledge.spec.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/tests/knowledge.spec.ts">Browser regressions</a> · <a data-source="evaluation/run.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/run.py">Answer evaluation</a> · <a data-source="evaluation/kg_eval.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/kg_eval.py">Graph evaluation</a></p>

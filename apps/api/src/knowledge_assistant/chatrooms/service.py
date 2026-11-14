@@ -1,24 +1,22 @@
-"""Chatroom ownership, quota and the one-answer-at-a-time lock."""
+"""Chatroom ownership, persistence and the one-answer-at-a-time lock."""
 
 import asyncio
+import contextvars
 import secrets
-from collections import defaultdict
+from collections.abc import Awaitable
 
-import anyio
 from bson import ObjectId
 from bson.errors import InvalidId
 
 from knowledge_assistant.chat.memory import empty_memory
-from knowledge_assistant.clients.mongo import chatrooms, documents, messages, users
+from knowledge_assistant.chatrooms.sections import current_section
+from knowledge_assistant.clients.mongo import chatrooms, documents, messages
 from knowledge_assistant.clients.redis import redis
-from knowledge_assistant.settings import settings
-from knowledge_assistant.shared.errors import ApiError, not_found
+from knowledge_assistant.shared.errors import not_found
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.pricing import zero_usage
 
 DEFAULT_TITLE = "New chat"
-# shortcut: one API process owns quota writes; use a shared lock before adding API processes.
-_quota_locks: defaultdict[ObjectId, asyncio.Lock] = defaultdict(asyncio.Lock)
 # The answer that holds the lock extends it every third of this; a lock left by a crash expires.
 LOCK_SECONDS = 60
 # Each touches the lock only for the answer whose token it holds.
@@ -37,7 +35,7 @@ async def get_owned_chatroom(chatroom_id: str, user: dict) -> dict:
         chatroom = None
     if chatroom is None:
         raise not_found()
-    return chatroom
+    return {**chatroom, "section_id": current_section(chatroom, user)}
 
 
 async def create_chatroom(
@@ -57,39 +55,18 @@ async def create_chatroom(
         "updated_at": now(),
         "last_message_at": None,
         "deleted_at": None,
+        "section_id": None,
     }
-    async with _quota_locks[user["_id"]]:
-        try:
-            active = await chatrooms.count_documents({"user_id": user["_id"], "deleted_at": None})
-            if active >= settings.max_chatrooms:
-                raise ApiError(
-                    409,
-                    "CHATROOM_QUOTA_EXCEEDED",
-                    f"You already have {settings.max_chatrooms} active chatrooms.",
-                    {"max_chatrooms": settings.max_chatrooms},
-                )
-            result = await chatrooms.insert_one(chatroom)
-        finally:
-            with anyio.CancelScope(shield=True):
-                await _sync_room_count(user["_id"])
+    result = await chatrooms.insert_one(chatroom)
     return {**chatroom, "_id": result.inserted_id}
 
 
-async def _sync_room_count(user_id: ObjectId) -> None:
-    active = await chatrooms.count_documents({"user_id": user_id, "deleted_at": None})
-    await users.update_one({"_id": user_id}, {"$set": {"chatroom_count": active}})
-
-
 async def delete_chatroom(chatroom: dict) -> None:
-    """Frees the chatroom's slot once, however many requests delete it."""
-    async with _quota_locks[chatroom["user_id"]]:
-        try:
-            await chatrooms.update_one(
-                {"_id": chatroom["_id"], "deleted_at": None}, {"$set": {"deleted_at": now()}}
-            )
-        finally:
-            with anyio.CancelScope(shield=True):
-                await _sync_room_count(chatroom["user_id"])
+    """Hides the owned chat while retaining its transcript and usage."""
+    await chatrooms.update_one(
+        {"_id": chatroom["_id"], "user_id": chatroom["user_id"], "deleted_at": None},
+        {"$set": {"deleted_at": now()}},
+    )
 
 
 async def document_statuses(found: list[dict]) -> dict[str, str]:
@@ -128,3 +105,23 @@ async def keep_answer_lock(chatroom_id: ObjectId, token: str) -> None:
 
 async def release_answer_lock(chatroom_id: ObjectId, token: str) -> None:
     await redis.eval(RELEASE_LOCK, 1, f"chat-lock:{chatroom_id}", token)
+
+
+async def while_locked[T](
+    work: Awaitable[T], keeper: asyncio.Task[None], context: contextvars.Context | None = None
+) -> T:
+    pending = (
+        asyncio.ensure_future(work)
+        if context is None
+        else asyncio.create_task(work, context=context)
+    )
+    try:
+        if not keeper.done():
+            await asyncio.wait((pending, keeper), return_when=asyncio.FIRST_COMPLETED)
+        if keeper.done():
+            await keeper
+            raise RuntimeError("Answer lock renewal stopped.")
+        return pending.result()
+    finally:
+        pending.cancel()
+        await asyncio.gather(pending, return_exceptions=True)

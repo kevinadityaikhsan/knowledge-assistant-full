@@ -13,7 +13,7 @@ from knowledge_assistant.auth.passwords import hash_password, temporary_password
 from knowledge_assistant.auth.sessions import revoke_sessions, start_session
 from knowledge_assistant.auth.tokens import password_stamp
 from knowledge_assistant.chatrooms.service import chat_language
-from knowledge_assistant.clients.mongo import users
+from knowledge_assistant.clients.mongo import chatrooms, users
 from knowledge_assistant.documents.service import pending_uploads
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, not_found
@@ -75,8 +75,9 @@ async def me(user: CurrentUser) -> dict:
     return {
         "user": user_out(user),
         "quota": {
-            "active_chatrooms": user["chatroom_count"],
-            "max_chatrooms": settings.max_chatrooms,
+            "active_chatrooms": await chatrooms.count_documents(
+                {"user_id": user["_id"], "deleted_at": None}
+            ),
             "pending_uploads": await pending_uploads(user["_id"]),
             "max_pending_uploads": None if is_admin else settings.max_pending_uploads,
         },

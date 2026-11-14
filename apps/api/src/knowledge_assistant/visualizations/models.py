@@ -1,0 +1,47 @@
+"""Bounds for agent-authored UI code and persisted local control state."""
+
+import json
+import math
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class UiCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    initial_height: int = Field(default=360, alias="initialHeight", ge=120, le=12_000)
+    placeholder_messages: list[str] = Field(
+        default_factory=list, alias="placeholderMessages", max_length=10
+    )
+    css: str = Field(default="", max_length=30_000)
+    html: str = Field(min_length=1, max_length=80_000)
+    js_functions: str = Field(default="", alias="jsFunctions", max_length=60_000)
+    js_expressions: list[str] = Field(default_factory=list, alias="jsExpressions", max_length=30)
+
+    @model_validator(mode="after")
+    def bounded(self) -> Self:
+        if len(self.model_dump_json()) > 128_000:
+            raise ValueError("The interactive answer exceeds its code limit.")
+        return self
+
+
+class ControlState(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: dict[str, str | float | bool | None]
+
+    @model_validator(mode="after")
+    def bounded(self) -> Self:
+        if (
+            len(self.state) > 40
+            or len(json.dumps(self.state)) > 8000
+            or any(
+                len(key) > 100 or key in {"__proto__", "constructor", "prototype"}
+                for key in self.state
+            )
+            or any(
+                isinstance(value, float) and not math.isfinite(value)
+                for value in self.state.values()
+            )
+        ):
+            raise ValueError("Control state must contain small finite scalar values.")
+        return self

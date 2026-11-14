@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     memory_collection: str = "personal_memories"
     max_saved_memories: int = Field(default=100, ge=1)
     gotenberg_url: str = "http://gotenberg:3000"
+    ui_mcp_url: str = "http://open-intelligent-ui:3100/mcp"
     mlflow_tracking_uri: str = ""
 
     # Used by the api only; the worker leaves them empty.
@@ -52,7 +53,7 @@ class Settings(BaseSettings):
     user_daily_cost_limit_usd: float = 1.00
     llm_concurrency: int = Field(default=8, ge=1)
 
-    max_chatrooms: int = 5
+    chat_compaction_tokens: int = Field(default=16_000, ge=4096)
     max_pending_uploads: int = 5
     max_upload_bytes: int = 20 * 1024 * 1024
     max_pages: int = 100

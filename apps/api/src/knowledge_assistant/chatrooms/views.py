@@ -7,6 +7,7 @@ def chatroom_out(chatroom: dict) -> dict:
     return {
         "id": str(chatroom["_id"]),
         "title": chatroom["title"],
+        "section_id": chatroom.get("section_id"),
         "space_ids": chatroom["space_ids"],
         "documents": chatroom.get("documents", []),
         "usage": chatroom["usage"],
@@ -50,5 +51,13 @@ def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
             "reasoning_effort": message.get("reasoning_effort"),
             "feedback": message["feedback"],
             "suggestions": message.get("suggestions", []),
+            "parts": message.get("parts", []),
+            "visualization_parent_id": message.get("visualization_parent_id"),
+            "visualization_id": str(message["_id"])
+            if message.get("visualization", {}).get("activities")
+            else None,
+            "visualization_error": None
+            if message.get("visualization", {}).get("activities")
+            else message.get("visualization_error"),
         }
     return out

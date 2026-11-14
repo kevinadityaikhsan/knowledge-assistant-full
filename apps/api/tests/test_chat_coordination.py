@@ -9,7 +9,6 @@ from bson import ObjectId
 
 from knowledge_assistant.chat import stream
 from knowledge_assistant.chatrooms import service
-from knowledge_assistant.shared.errors import ApiError
 
 
 class Rooms:
@@ -39,13 +38,6 @@ class Rooms:
                 room.update(update["$set"])
 
 
-class Users:
-    count = 0
-
-    async def update_one(self, _: dict, update: dict) -> None:
-        self.count = update["$set"]["chatroom_count"]
-
-
 async def test_blank_initial_title_uses_the_automatic_title(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -53,7 +45,6 @@ async def test_blank_initial_title_uses_the_automatic_title(
     rooms = Rooms(user["_id"], 0)
     rooms.resume.set()
     monkeypatch.setattr(service, "chatrooms", rooms)
-    monkeypatch.setattr(service, "users", Users())
     room = await service.create_chatroom(user, "  ", ["finance"])
     assert room["title"] == service.DEFAULT_TITLE
     assert room["title_source"] == "auto"
@@ -71,7 +62,7 @@ class StreamRun:
 
     async def graph_events(self, *_: object):
         try:
-            yield stream.sse("token", {"text": self.parts[0]})
+            yield {"event": "token", "data": {"text": self.parts[0]}}
             self.generating.set()
             await asyncio.Event().wait()
         finally:
@@ -84,62 +75,21 @@ class StreamRun:
         return str(ObjectId())
 
 
-async def test_concurrent_creations_do_not_erase_an_inflight_slot(
+async def test_concurrent_creations_have_no_chat_count_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user = {"_id": ObjectId()}
-    rooms, users = Rooms(user["_id"], 4), Users()
-    monkeypatch.setattr(service, "chatrooms", rooms)
-    monkeypatch.setattr(service, "users", users)
-    first = asyncio.create_task(service.create_chatroom(user, None, ["finance"]))
-    await rooms.entered.wait()
-    second = asyncio.create_task(service.create_chatroom(user, None, ["finance"]))
-    await asyncio.sleep(0)
-    assert not second.done()
+    rooms = Rooms(user["_id"], 5)
     rooms.resume.set()
-    await first
-    with pytest.raises(ApiError) as error:
-        await second
-    assert error.value.code == "CHATROOM_QUOTA_EXCEEDED"
-    assert len(rooms.items) == users.count == 5
-
-
-async def test_deleting_twice_frees_one_slot_and_recounts_before_creation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    user = {"_id": ObjectId()}
-    rooms, users = Rooms(user["_id"], 5), Users()
     monkeypatch.setattr(service, "chatrooms", rooms)
-    monkeypatch.setattr(service, "users", users)
-    await asyncio.gather(
-        service.delete_chatroom(rooms.items[0]), service.delete_chatroom(rooms.items[0])
+    created = await asyncio.gather(
+        *(service.create_chatroom(user, None, ["finance"]) for _ in range(8))
     )
-    assert users.count == 4
-    rooms.resume.set()
-    await service.create_chatroom(user, None, ["finance"])
-    assert users.count == 5
-    assert await rooms.count_documents({"user_id": user["_id"]}) == 5
-
-
-async def test_cancelled_insert_repairs_counter_from_actual_room_state(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    user = {"_id": ObjectId()}
-    rooms, users = Rooms(user["_id"], 4), Users()
-    users.count = 2
-
-    async def cancelled_insert(room: dict) -> None:
-        rooms.items.append({**room, "_id": ObjectId()})
-        raise asyncio.CancelledError
-
-    monkeypatch.setattr(rooms, "insert_one", cancelled_insert)
-    monkeypatch.setattr(service, "chatrooms", rooms)
-    monkeypatch.setattr(service, "users", users)
-    with pytest.raises(asyncio.CancelledError):
-        await service.create_chatroom(user, None, ["finance"])
-    assert users.count == 5
-    with pytest.raises(ApiError):
-        await service.create_chatroom(user, None, ["finance"])
+    assert len(rooms.items) == 13
+    assert len({room["_id"] for room in created}) == 8
+    await service.delete_chatroom(created[0])
+    await service.delete_chatroom(created[0])
+    assert await rooms.count_documents({"user_id": user["_id"]}) == 12
 
 
 @pytest.mark.parametrize("renewal", [0, ConnectionError("Redis unavailable")])
@@ -171,9 +121,6 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     room = {"_id": ObjectId(), "title": "New chat"}
     run = StreamRun(save_fails)
 
-    async def recall(_: dict) -> tuple[str, list]:
-        return "", []
-
     async def insert(_: dict) -> SimpleNamespace:
         return SimpleNamespace(inserted_id=ObjectId())
 
@@ -194,7 +141,6 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
         released.append(args)
 
     monkeypatch.setattr(stream, "AnswerRun", lambda *_: run)
-    monkeypatch.setattr(stream, "recall", recall)
     monkeypatch.setattr(stream, "messages", SimpleNamespace(insert_one=insert))
     monkeypatch.setattr(stream.guard, "repeat_problem", repeat)
     monkeypatch.setattr(stream, "retitle", title)

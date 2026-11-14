@@ -1,7 +1,7 @@
 """One chat answer as Server-Sent Events: guard, graph run, citations, and saving the result.
 
-The chat title is written alongside the answer when one is due, and the conversation memory is
-folded in the background once the answer is saved.
+The graph prepares token-budgeted conversation context and writes the answer; due titles run
+alongside it. Saved-memory learning and coverage classification run after the answer is saved.
 """
 
 import asyncio
@@ -9,8 +9,9 @@ import contextvars
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator
 from contextlib import aclosing
+from uuid import uuid4
 
 import anyio
 from bson import ObjectId
@@ -19,13 +20,15 @@ from knowledge_assistant import tracing
 from knowledge_assistant.chat.citations import build_citations, drop_invalid_markers
 from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
-from knowledge_assistant.chat.memory import fold, recall
 from knowledge_assistant.chat.titles import TITLE_CHARS, retitle
 from knowledge_assistant.chatrooms import guard
 from knowledge_assistant.chatrooms.service import (
     DEFAULT_TITLE,
     keep_answer_lock,
     release_answer_lock,
+)
+from knowledge_assistant.chatrooms.service import (
+    while_locked as _while_locked,
 )
 from knowledge_assistant.chatrooms.views import citation_out
 from knowledge_assistant.clients.llm import is_budget_error
@@ -35,6 +38,8 @@ from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
+from knowledge_assistant.visualizations import service as visuals
+from knowledge_assistant.visualizations.generate import answer_for_review, evidence
 
 logger = logging.getLogger(__name__)
 
@@ -77,26 +82,6 @@ async def _title(task: asyncio.Task | None) -> str | None:
         return None
 
 
-async def _while_locked[T](
-    work: Awaitable[T], keeper: asyncio.Task[None], context: contextvars.Context | None = None
-) -> T:
-    pending = (
-        asyncio.ensure_future(work)
-        if context is None
-        else asyncio.create_task(work, context=context)
-    )
-    try:
-        if not keeper.done():
-            await asyncio.wait((pending, keeper), return_when=asyncio.FIRST_COMPLETED)
-        if keeper.done():
-            await keeper
-            raise RuntimeError("Answer lock renewal stopped.")
-        return pending.result()
-    finally:
-        pending.cancel()
-        await asyncio.gather(pending, return_exceptions=True)
-
-
 async def _next[T](events: AsyncIterator[T]) -> T:
     return await anext(events)
 
@@ -119,8 +104,8 @@ async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
 
 
 async def _locked_events(
-    events: AsyncIterator[str], keeper: asyncio.Task[None]
-) -> AsyncIterator[str]:
+    events: AsyncIterator[dict], keeper: asyncio.Task[None]
+) -> AsyncIterator[dict]:
     # Every step runs in one context, so what a step enters, such as the answer's trace span,
     # the later steps still see.
     context = contextvars.copy_context()
@@ -151,6 +136,12 @@ class AnswerRun:
         self.started = time.perf_counter()
         self.first_token_at: float | None = None
         self.parts: list[str] = []
+        self.body_parts: list[dict] = []
+        self.frontend_tools: list[dict] = []
+        self.frontend_context: list[dict] = []
+        self.tool_call_ids: list[str] = []
+        self.run_id: str | None = None
+        self.user_message_id: str | None = None
         self.sources: list[dict] = []
         self.status = "failed"
         self.language = "en"
@@ -158,29 +149,46 @@ class AnswerRun:
         self.tracker = UsageTracker()
         self.learn_memory = False
         self.memory_only = False
+        self.visualization_target: str | None = None
+        self.visualization_requested = False
+        self.activity_target: str | None = None
+        self.visualization: dict | None = None
+        self.visualization_context: dict | None = None
 
-    def token(self, text: str) -> str:
+    def token(self, text: str) -> dict:
         if self.first_token_at is None:
             self.first_token_at = time.perf_counter()
             CHAT_FIRST_TOKEN.labels(self.effort or "none").observe(
                 self.first_token_at - self.started
             )
         self.parts.append(text)
-        return sse("token", {"text": text})
+        if not self.body_parts or self.body_parts[-1]["type"] != "text":
+            self.body_parts.append({"type": "text", "id": str(uuid4()), "text": ""})
+        self.body_parts[-1]["text"] += text
+        return {"event": "token", "data": {"text": text, "id": self.body_parts[-1]["id"]}}
 
-    async def graph_events(self, memory: str, history: list[tuple[str, str]]) -> AsyncIterator[str]:
+    async def graph_events(self) -> AsyncIterator[dict]:
         saved = await personal_memory.recall(self.user, self.question)
         state = {
             "question": self.question,
-            "memory": memory,
-            "history": history,
+            "context_memory": self.chatroom["memory"],
+            "current_message_id": self.user_message_id,
             "space_ids": self.chatroom["space_ids"],
             "document_ids": [d["id"] for d in self.chatroom.get("documents", [])] or None,
             "document_names": [d["filename"] for d in self.chatroom.get("documents", [])] or None,
             "effort_override": self.effort_override,
+            "visualization_requested": self.visualization_requested,
             "user": self.user,
             "chatroom_id": str(self.chatroom["_id"]),
             "saved_memories": saved,
+            "frontend_tools": self.frontend_tools,
+            "frontend_context": self.frontend_context,
+            "visualization_target": self.visualization_target,
+            "visualization_context": await visuals.context(
+                self.chatroom, self.user, self.visualization_target, self.activity_target
+            )
+            if self.visualization_target
+            else None,
         }
         tags = {
             "user_id": str(self.user["_id"]),
@@ -192,17 +200,18 @@ class AnswerRun:
             self.trace_id = span.trace_id if span else None
             async for mode, chunk in graph.astream(
                 state,
-                stream_mode=["custom", "messages", "values"],
+                stream_mode=["custom", "values"],
                 config={"callbacks": [self.tracker]},
             ):
                 if mode == "custom" and chunk["event"] == "token":
                     yield self.token(chunk["data"]["text"])
                 elif mode == "custom":
                     self.effort = chunk["data"].get("effort", self.effort)
-                    yield sse(chunk["event"], chunk["data"])
-                elif mode == "messages" and chunk[1].get("langgraph_node") == "generate":
-                    if text := chunk[0].text:
-                        yield self.token(text)
+                    if chunk["event"] == "protocol" and chunk["data"]["type"] == "TOOL_CALL_START":
+                        self.body_parts.append(
+                            {"type": "activity", "id": chunk["data"]["toolCallId"] + "-activity"}
+                        )
+                    yield chunk
                 elif mode == "values":
                     final = chunk
             analysis = final.get("analysis")
@@ -215,10 +224,14 @@ class AnswerRun:
                 }
             )
             if span:
-                span.set_outputs("".join(self.parts))
+                span.set_outputs(answer_for_review("".join(self.parts), final.get("visualization")))
         self.status = final.get("status", "failed")
         self.guarded = final.get("guarded", False)
         self.sources = final.get("sources", [])
+        self.visualization = final.get("visualization")
+        self.tool_call_ids = final.get("tool_call_ids", [])
+        self.visualization_context = final.get("visualization_context")
+        self.visualization_target = final.get("visualization_target") or self.visualization_target
         if analysis := final.get("analysis"):
             self.language = analysis.language
             self.standalone = analysis.question
@@ -243,15 +256,47 @@ class AnswerRun:
             logger.warning("Picking the next questions failed", exc_info=True)
             return []
 
+    async def visual_fields(self) -> dict:
+        if self.status != "completed" or not self.visualization:
+            return {}
+        room = await visuals.get_owned_chatroom(str(self.chatroom["_id"]), self.user)
+        sources = evidence(self.sources)
+        if await visuals.active_sources({"visualization_sources": sources}, room) != sources:
+            self.visualization = None
+            return {"visualization_error": "The document evidence changed. Try again."}
+        return {
+            "visualization": visuals.stored(self.visualization, sources),
+            "visualization_sources": sources,
+            "visualization_parent_id": self.visualization_target,
+            "visualization_parent_activity_id": self.activity_target,
+        }
+
     async def save(self, title: str | None) -> str:
         answer = drop_invalid_markers("".join(self.parts), len(self.sources))
         self.answer = answer
         citations = build_citations(answer, self.sources)
+        if self.visualization:
+            citations = build_citations(
+                " ".join(f"[{n}]" for n in range(1, len(self.sources) + 1)), self.sources
+            )
         usage = self.tracker.totals()
         finished = time.perf_counter()
         first_token = self.first_token_at or finished
+        extra = await self.visual_fields()
+        self.answer = answer_for_review(
+            answer, self.visualization if not extra.get("visualization_error") else None
+        )
         result = await messages.insert_one(
             {
+                **extra,
+                "parts": [
+                    part
+                    for part in self.body_parts
+                    if part["type"] == "text" or extra.get("visualization")
+                ],
+                "run_id": self.run_id,
+                "visualization_requested": self.visualization_requested,
+                "tool_call_ids": self.tool_call_ids,
                 "chatroom_id": self.chatroom["_id"],
                 "user_id": self.user["_id"],
                 "role": "assistant",
@@ -304,19 +349,34 @@ class AnswerRun:
         return str(result.inserted_id)
 
 
-async def answer_events(
-    chatroom: dict, user: dict, question: str, lock: str, effort_override: str | None = None
-) -> AsyncIterator[str]:
+async def answer_data(
+    chatroom: dict,
+    user: dict,
+    question: str,
+    lock: str,
+    effort_override: str | None = None,
+    visualization_target: str | None = None,
+    frontend_tools: list[dict] | None = None,
+    frontend_context: list[dict] | None = None,
+    run_id: str | None = None,
+    activity_target: str | None = None,
+    visualization_requested: bool = False,
+) -> AsyncIterator[dict]:
     """Streams status, token, citations, done (or error) events for one question, holding the
     chatroom's answer lock (`lock`, its token) until the answer is saved."""
     run = AnswerRun(chatroom, user, question, effort_override)
+    run.visualization_target = visualization_target
+    run.activity_target = activity_target
+    run.frontend_tools = frontend_tools or []
+    run.frontend_context = frontend_context or []
+    run.run_id = run_id
+    run.visualization_requested = visualization_requested
     user_message_id = ""
     title_task: asyncio.Task | None = None
     title: str | None = None
     keeper = asyncio.create_task(keep_answer_lock(chatroom["_id"], lock))
     CHAT_STREAMS.inc()
     try:
-        memory, history = await _while_locked(recall(chatroom), keeper)
         inserted = await messages.insert_one(
             {
                 "chatroom_id": chatroom["_id"],
@@ -327,6 +387,8 @@ async def answer_events(
             }
         )
         user_message_id = str(inserted.inserted_id)
+        run.user_message_id = user_message_id
+        yield {"event": "accepted", "data": {"user_message_id": user_message_id}}
         canned = guard.format_problem(question) or await guard.repeat_problem(
             chatroom["_id"], question
         )
@@ -339,11 +401,14 @@ async def answer_events(
             title_task = asyncio.create_task(
                 _while_locked(retitle(chatroom, current, run.tracker), keeper)
             )
-            async for event in _locked_events(run.graph_events(memory, history), keeper):
+            async for event in _locked_events(run.graph_events(), keeper):
                 yield event
             citations = build_citations("".join(run.parts), run.sources)
             if citations:
-                yield sse("citations", {"citations": [citation_out(c) for c in citations]})
+                yield {
+                    "event": "citations",
+                    "data": {"citations": [citation_out(c) for c in citations]},
+                }
         title = await _while_locked(_title(title_task), keeper)
     except asyncio.CancelledError:
         run.status = "failed"
@@ -354,7 +419,7 @@ async def answer_events(
         if title_task is not None:
             title_task.cancel()
             await asyncio.gather(title_task, return_exceptions=True)
-        yield sse("error", failure(error))
+        yield {"event": "error", "data": failure(error)}
     finally:
         try:
             # Partial answers and usage persist through client cancellation.
@@ -374,11 +439,10 @@ async def answer_events(
         finally:
             CHAT_STREAMS.dec()
     done = {"user_message_id": user_message_id, "message_id": message_id, "status": run.status}
-    yield sse("done", done)
+    yield {"event": "done", "data": done}
 
 
 async def _after_answer(run: AnswerRun, chatroom: dict, user: dict, message_id: str) -> None:
-    _in_background(fold(chatroom["_id"]))
     if run.status == "completed" and run.learn_memory:
         try:
             await personal_memory.schedule(message_id, user, run.question, chatroom["_id"])
@@ -388,3 +452,29 @@ async def _after_answer(run: AnswerRun, chatroom: dict, user: dict, message_id: 
         question = run.standalone or run.question
         checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
         _in_background(checked)
+
+
+async def answer_events(
+    chatroom: dict,
+    user: dict,
+    question: str,
+    lock: str,
+    effort_override: str | None = None,
+    visualization_target: str | None = None,
+    activity_target: str | None = None,
+    visualization_requested: bool = False,
+) -> AsyncIterator[str]:
+    async with aclosing(
+        answer_data(
+            chatroom,
+            user,
+            question,
+            lock,
+            effort_override,
+            visualization_target,
+            activity_target=activity_target,
+            visualization_requested=visualization_requested,
+        )
+    ) as source:
+        async for item in source:
+            yield sse(item["event"], item["data"])

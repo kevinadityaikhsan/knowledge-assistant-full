@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { mockApi } from "./fixtures";
+import { mockApi, mockRooms } from "./fixtures";
 
 test("a shrinking memory list keeps a route back from an empty later page", async ({ page }) => {
   await mockApi(page);
@@ -55,18 +55,19 @@ test("saved memories support editing, forgetting and disabling without hiding re
 
 test("chat deletion retains memories by default and offers source-memory removal", async ({ page }) => {
   await mockApi(page);
-  await page.route("**/api/v1/chatrooms", (route) => route.fulfill({ json: { items: [{
-    id: "room", title: "Memory test", space_ids: ["finance"], documents: [],
+  await mockRooms(page, [{
+    id: "room", title: "Memory test", section_id: null, space_ids: ["finance"], documents: [],
     usage: { input_tokens: 0, output_tokens: 0, cost_usd: 0 },
     created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", last_message_at: null,
-  }], max_chatrooms: 5 } }));
+  }]);
   let removed = "";
   await page.route("**/api/v1/chatrooms/room?**", (route) => {
     removed = route.request().url();
     return route.fulfill({ status: 204 });
   });
   await page.goto("/chat");
-  await page.getByRole("button", { name: "Delete Memory test", exact: true }).click();
+  await page.getByRole("button", { name: "Chat options Memory test", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete chat", exact: true }).click();
   const checkbox = page.getByRole("checkbox", { name: "Also forget saved memories learned in this chat" });
   await expect(checkbox).not.toBeChecked();
   await checkbox.check();

@@ -1,7 +1,8 @@
-"""JSON logs and the request id carried by every log line and response."""
+"""Structured application logs and request IDs."""
 
 import json
 import logging
+import re
 import sys
 import uuid
 from contextvars import ContextVar
@@ -32,7 +33,7 @@ def setup_logging(level: str = "INFO") -> None:
 
 
 class RequestIdMiddleware:
-    """Uses the incoming X-Request-ID or creates one, and returns it on the response."""
+    """Carries a bounded ASCII request ID in logs and responses."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -42,8 +43,12 @@ class RequestIdMiddleware:
             await self.app(scope, receive, send)
             return
 
-        incoming = dict(scope["headers"]).get(b"x-request-id", b"").decode()[:64]
-        rid = incoming or uuid.uuid4().hex
+        incoming = dict(scope["headers"]).get(b"x-request-id", b"")
+        rid = (
+            incoming.decode("ascii")
+            if re.fullmatch(rb"[A-Za-z0-9._:-]{1,64}", incoming)
+            else uuid.uuid4().hex
+        )
         token = request_id.set(rid)
 
         async def send_with_id(message: Message) -> None:

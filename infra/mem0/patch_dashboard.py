@@ -29,7 +29,7 @@ def main() -> None:
     text = text.replace('  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "";\n', "")
     text = text.replace(
         "Create your first memory by sending a POST /memories request.",
-        "Save memories in Knowledge Assistant Account or through chat.",
+        "Save memories on Knowledge Assistant's Saved memories page or through chat.",
     ).replace(
         "This memory will be permanently removed. This cannot be undone.",
         "This memory will no longer be recalled. Chat text and internal history remain stored.",

@@ -65,9 +65,7 @@ export function AccountPage() {
           <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
             progress={(today.cost_usd / today.limit_usd) * 100}
             hint={`Your daily limit resets ${formatDate(today.resets_at)}.`} />
-          <StatCard title="Chats" value={String(quota.active_chatrooms)} of={`of ${quota.max_chatrooms}`}
-            progress={(quota.active_chatrooms / quota.max_chatrooms) * 100}
-            hint="Delete a chat to free its slot." />
+          <StatCard title="Chats" value={String(quota.active_chatrooms)} hint="Saved conversations in your chat list." />
           {quota.max_pending_uploads !== null && (
             <StatCard title="Upload slots in review" value={String(quota.pending_uploads)} of={`of ${quota.max_pending_uploads}`}
               progress={(quota.pending_uploads / quota.max_pending_uploads) * 100}

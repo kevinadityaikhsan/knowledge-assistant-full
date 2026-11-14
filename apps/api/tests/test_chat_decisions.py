@@ -11,10 +11,12 @@ from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat import stream
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
-from knowledge_assistant.clients.mock_llm import decision_response, respond
+from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.usage.tracker import UsageTracker
 
 STATE = {
+    "chatroom_id": str(ObjectId()),
+    "context_memory": {"summary": "", "through": None, "through_id": None},
     "question": "What is the deadline for this form?",
     "space_ids": ["finance"],
     "memory": "The user is a Grade M2 manager.",
@@ -22,6 +24,95 @@ STATE = {
     "document_names": ["Travel Policy.pdf"],
     "document_ids": ["doc-1"],
 }
+
+
+async def test_visual_data_requests_inspect_content_despite_a_catalog_decision(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
+) -> None:
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            change_choice(raw, "intent", "catalog")
+            change_choice(raw, "visualization_action", "create")
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    monkeypatch.setitem(
+        RESPONSES, "analyze", {**RESPONSES["analyze"], "visualization_action": "create"}
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke(
+            {**STATE, "question": "Any data suitable for a line chart?"}
+        )
+    assert final["analysis"].intent == "knowledge" and final["status"] == "completed"
+    retrieval.assert_awaited_once()
+    chat_graph.catalog_sources.assert_not_awaited()
+
+
+@pytest.mark.parametrize("manual", [False, True])
+async def test_jev_visual_intent_and_manual_request_reach_generation(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, manual: bool
+) -> None:
+    requests = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append({**payload, "model": task(request, payload)})
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            change_choice(raw, "visualization_action", "none" if manual else "create")
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke(
+            {
+                **STATE,
+                "question": "Compare the reimbursement rules",
+                "visualization_requested": manual,
+            }
+        )
+    assert final["analysis"].visualization_action == "create"
+    assert final["reasoning_effort"] == "medium"
+    assert [item["model"] for item in requests] == ["decide", "analyze", "chat"]
+    assert requests[0]["state"]["visualization_requested"] is manual
+    assert (
+        "visualization_action"
+        not in requests[1]["response_format"]["json_schema"]["schema"]["properties"]
+    )
+
+
+async def test_visual_catalog_uses_metadata_when_full_analysis_confirms_discovery(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
+) -> None:
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            change_choice(raw, "intent", "catalog")
+            change_choice(raw, "visualization_action", "create")
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    monkeypatch.setitem(
+        RESPONSES,
+        "analyze",
+        {**RESPONSES["analyze"], "intent": "catalog", "visualization_action": "create"},
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke({**STATE, "question": "Compare the files available"})
+    assert final["analysis"].intent == "catalog"
+    retrieval.assert_not_awaited()
+    chat_graph.catalog_sources.assert_awaited_once()
+
+
 SOURCE = {
     "filename": "Travel Policy.pdf",
     "page_start": 1,
@@ -42,6 +133,13 @@ def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99)
             key: top if key == selected else (1 - top) / (count - 1)
             for key in answer["probabilities"]
         },
+    )
+
+
+@pytest.fixture(autouse=True)
+def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        chat_graph, "recall", AsyncMock(return_value=(STATE["memory"], STATE["history"]))
     )
 
 
@@ -111,13 +209,14 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
         change_choice(raw, "reasoning_effort", "high", confidence=0.1)
         return httpx.Response(200, json=raw)
 
-    room = {"_id": ObjectId(), "space_ids": ["finance"]}
+    room = {"_id": ObjectId(), "space_ids": ["finance"], "memory": STATE["context_memory"]}
     run = stream.AnswerRun(room, {"_id": ObjectId()}, "A request", None)
+    run.visualization_requested = True
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
         monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
-        events = [event async for event in run.graph_events("", [])]
+        events = [event async for event in run.graph_events()]
     assert run.status == "refused" and run.guarded is unsafe
-    assert run.language == "id" and any("Saya" in event for event in events)
+    assert run.language == "id" and any("Saya" in json.dumps(event) for event in events)
     assert calls == ["decide"] and not retrieval.called
     assert run.tracker.input_tokens == 50
 

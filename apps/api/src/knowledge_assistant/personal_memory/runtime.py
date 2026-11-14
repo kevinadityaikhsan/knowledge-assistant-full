@@ -150,7 +150,9 @@ class PersonalMemory:
 
     async def save(self, user: dict, text: str, room_id: str | None = None) -> None:
         if not enabled(user):
-            raise ApiError(409, "MEMORY_DISABLED", "Enable saved memories in Account first.")
+            raise ApiError(
+                409, "MEMORY_DISABLED", "Enable personal memory on the Saved memories page."
+            )
         await self.call(self.add, str(user["_id"]), text, uuid.uuid4().hex, room_id, False)
 
     async def edit(self, user_id: str, memory_id: str, text: str) -> None:

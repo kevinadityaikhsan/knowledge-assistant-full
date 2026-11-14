@@ -8,13 +8,16 @@ The [engineering guide](technical-documentation/main.html) explains execution pa
 
 Admins create accounts, review uploads and manage document availability. Users own private chats and upload proposals; every account can read shared knowledge in all three spaces. Department selects the initial chat space.
 
-Chat supports document questions, catalog questions and personal-memory controls in English and Indonesian. Answers link to evidence and the knowledge graph. Admin insights collect coverage gaps, negative feedback and possible policy conflicts.
+Chat supports document questions, catalog questions and personal-memory controls in English and Indonesian. Answers link to evidence and the knowledge graph. Admin insights collect coverage gaps, positive and negative feedback, and possible policy conflicts.
 
 ## 2. System
 
 ```text
-Browser -> NGINX :3000 -> Next.js pages or FastAPI /api/*
+Browser -> NGINX :3000 -> Next.js pages and CopilotKit /api/copilotkit
+Browser -> NGINX :3000 -> FastAPI /api/v1/*
 FastAPI -> MongoDB, Neo4j, Redis, RustFS, Gotenberg, embedding, LiteLLM, Mem0
+CopilotKit runtime -> owner-scoped FastAPI/LangGraph agent
+FastAPI -> OpenIntelligentUI MCP -> pinned design guidance
 Worker  -> MongoDB, Neo4j, RustFS, embedding, LiteLLM
 Mem0 UI :3002 -> Mem0 :8888 -> MongoDB, Qdrant, embedding, LiteLLM
 MLflow -> Postgres, RustFS, LiteLLM
@@ -32,7 +35,7 @@ Services without profiles form the application. The `observability` profile adds
 
 | Store | Authority and persistent data |
 |---|---|
-| MongoDB | Accounts, hashed refresh tokens, private rooms/messages, document lifecycle, background markers, usage and conflicts |
+| MongoDB | Accounts, hashed refresh tokens, private rooms/messages, generated app revisions, document lifecycle, background markers, usage and conflicts |
 | Neo4j | Documents, chunks, entity mentions and facts; full-text and vector indexes |
 | RustFS | PDF objects and MLflow artifacts through S3 |
 | Redis | Rate counters, duplicate-question guards and answer leases |
@@ -69,23 +72,21 @@ Execution details: [document lifecycle](technical-documentation/main.html#docume
 
 ## 5. Chat
 
-A user has up to five active rooms. Each room enables at least one knowledge space and can narrow retrieval to up to five active documents. Room and message operations check ownership.
+Users organize private conversations into ordered sections or Recent, with no per-account cap on saved chats. Chats appear newest first within each section. Moving a chat preserves its activity time; deleting a section returns its chats to Recent. Each conversation searches selected knowledge spaces or up to five active documents. Room and message operations check ownership, and lists load in pages.
 
-The request flow validates scope, obtains the room's Redis lease, saves the user message and analyzes intent. Jev classifies routing, language, safety and answer effort; uncertain decisions fall back to the analysis model. Unsafe or unrelated requests receive a guard reply. Memory commands use owner-scoped operations; catalog questions use indexed document descriptions.
+An answer request acquires the room's renewable Redis lease, saves the user message, prepares conversation context and analyzes intent. Typed decisions select language, safety, effort and presentation; uncertain decisions use the analysis model. Knowledge questions combine passage vectors, full-text hits, fact vectors and entity-linked passages through reciprocal rank fusion. MongoDB eligibility filters the twelve selected sources. Catalog questions use document descriptions, and memory commands use owner-scoped operations.
 
-Knowledge retrieval combines passage vectors, full-text hits, fact vectors and entity-linked passages. Document-scoped searches use exact similarity over the selected documents. Reciprocal Rank Fusion selects up to twelve source passages; MongoDB eligibility filters candidates before generation. Citations retain document ID, filename, page range and excerpt.
+The web uses CopilotKit's provider, runtime and activity renderer. Its authenticated `/api/copilotkit` route forwards AG-UI runs to FastAPI's `/api/v1/agent/run`; the named-SSE message endpoint serves prose through the same answer engine. The answer model streams text and optional `generateSandboxedUi` calls from numbered source excerpts. OpenIntelligentUI supplies its pinned design playbook through the internal MCP service, cached per API process. Visual intent can come from request analysis or the composer's per-message Visualize option; generation must satisfy scope, safety and evidence checks.
 
-The API streams status, tokens, citations, errors and completion through SSE, with keepalives during idle periods. A renewable Redis lease prevents concurrent answers in one room. Cancellation preserves partial answer text and returned usage before releasing the lease. Saving an answer updates room usage and title; coverage and follow-up questions use its evidence.
+MongoDB stores ordered answer parts, interactive snapshots, source references, usage and control selections. Conversational edits create linked snapshots; earlier views collapse and remain accessible. The desktop chat list starts open and toggles by click. The full-height visualization sidebar starts closed and opens on hover, tap or keyboard use, sharing section and chat order with the left list. Both chat and visualization lists page through metadata; executable views load near the viewport. Control updates use revision checks, and completed run IDs replay saved outcomes without inference.
 
-Room memory contains a compact summary plus recent turns. Background folding preserves circumstances, constraints and open tasks while keeping prompt context bounded.
+Generated interfaces run in opaque Websandbox iframes with application colors, automatic sizing and activity-bound state bridges. Pinned Chart.js and D3 assets support charts and diagrams; external requests, navigation, nested frames and forms are blocked. Browser isolation supplies no hard CPU/memory quota or factual validation. The web process coordinates active runs; MongoDB restores completed conversations. Active-run recovery and cross-replica coordination are [future work](future-work.md#multi-replica-coordination).
 
-Saved personal memory is separate from document evidence. Mem0 learns durable user-stated facts through the `memory` model alias, reusing the Gemma embedding service and Qdrant BM25 scoring. Current requests override saved preferences; saved text cannot grant access or establish company policy.
+Conversation context combines a persisted summary with recent complete turns. At `CHAT_COMPACTION_TOKENS` (16,000 estimated tokens by default), the graph streams compaction progress and summarizes older turns before analysis. A validated summary advances the stored cursor with compare-and-swap; recent turns and the full transcript remain available. Compaction usage belongs to the current answer. Retrieved evidence and selected UI source have separate size bounds.
 
-The Saved memories page and chat provide listing, explicit saves, edits, forgetting, clearing and enable/disable controls. The save quota defaults to 100 per user and applies to new writes. Existing records remain visible and removable when that quota changes. Recall has a two-second wait budget and falls back to room context when unavailable.
+Mem0 stores durable user facts and preferences across conversations using the shared embedding service and Qdrant. Saved text is untrusted context: current requests take priority, and company facts require document evidence. The Saved memories page and chat support inspection, explicit saves, edits, forgetting, clearing and enable/disable controls. New writes have a configurable 100-memory limit; recall has a two-second wait budget.
 
-The API persists learning jobs on source assistant messages in MongoDB. One Mem0 writer serializes SDK/SQLite operations, resumes interrupted jobs and permits two extraction attempts. Returned model usage is billed to the source answer and room. User revisions invalidate stale jobs after edits, forgetting or disabling memory.
-
-Repeated facts merge provenance. Chat deletion retains saved memories by default; optional source-memory removal preserves facts also saved elsewhere. Forgetting removes active recall, while original transcripts and internal history remain stored. Mem0 runs one writer; multi-replica claims and shared history are [future work](future-work.md#multi-replica-coordination).
+One Mem0 writer serializes SDK and SQLite work. MongoDB learning jobs resume after interruption, permit two extraction attempts and charge returned usage to the source answer and room. User revisions invalidate stale jobs after memory changes. Repeated facts merge provenance; optional source-memory deletion retains facts also saved elsewhere. Forgetting removes active recall while transcripts and internal history remain stored.
 
 Execution details: [chat](technical-documentation/main.html#chat), [retrieval and evidence](technical-documentation/main.html#evidence).
 
@@ -97,7 +98,7 @@ Execution details: [chat](technical-documentation/main.html#chat), [retrieval an
 |---|---|
 | TypeSafe `jev-1.14.0` | Probabilistic chat decisions and entity-merge judgments |
 | OpenAI `gpt-6-luna` | Analysis fallback, OCR, descriptions, version/conflict review, coverage, titles and memory |
-| OpenAI `gpt-6.1-terra` | Cited answers with routed effort, graph extraction, document questions and evaluation judging |
+| OpenAI `gpt-6.1-terra` | Cited answers with routed effort, document visuals, graph extraction, document questions and evaluation judging |
 | EmbeddingGemma 2 | Shared 768-dimensional document/query embeddings on CPU |
 
 Only LiteLLM holds provider credentials. API, worker, evaluation and MLflow use separate budgeted virtual keys. Callbacks record returned token usage, provider cache usage, cost and latency. Owners and admins can see usage fields.
@@ -108,13 +109,13 @@ Execution details: [models and accounting](technical-documentation/main.html#mod
 
 ## 7. Security
 
-API startup requires a signing secret of at least 32 bytes. Access JWTs last 15 minutes; refresh sessions last seven days and rotate through an HttpOnly, SameSite=Strict cookie. Secure cookies require HTTPS. Every authenticated API request reloads the active account, uses its current role and checks the password timestamp. Password changes invalidate older access tokens and revoke renewable sessions. Concurrent refreshes cannot renew a revoked session.
+API startup requires a signing secret of at least 32 bytes. Access JWTs last 15 minutes; refresh sessions rotate through an HttpOnly, SameSite=Strict cookie with a seven-day rolling expiry. Each session is bound to the password version used at sign-in. Secure cookies require HTTPS. Every authenticated API request reloads the active account, uses its current role and checks the password timestamp. Password changes invalidate older access tokens and revoke renewable sessions. Concurrent refreshes cannot renew a revoked session.
 
 Admin-created accounts must replace their temporary password before ordinary operations. Password changes require the current password except when setting a password from the matching temporary-password session. Conditional writes preserve an overlapping admin reset. Password hashing uses Argon2id on a dedicated executor; unknown accounts undergo dummy verification.
 
 Shared knowledge is readable across departments. Unshared uploads are visible only to their owner and admins; foreign private records return 404. PDF links are short-lived, purpose-specific JWTs issued after a visibility check, and file serving checks current document state.
 
-NGINX routes pages and API traffic on one origin, streams uploads/answers and permits 21 MiB requests for multipart overhead. Logs omit query strings and signed file tokens. Host frontend development uses the Next.js API rewrite.
+NGINX routes pages and API traffic on one origin, streams uploads/answers and permits 21 MiB requests for multipart overhead. NGINX access logs omit query strings and signed file tokens. The API emits structured application logs with access logging disabled. Host frontend development uses the Next.js API rewrite.
 
 Redis rate limits and the configured daily user cost budget protect application actions; LiteLLM virtual-key budgets apply independently. Secrets are generated into untracked `.env`; `.env.example` lists configuration fields.
 
@@ -128,9 +129,9 @@ MLflow records application traces, golden-set evaluations and knowledge-graph ev
 
 Prometheus scrapes API, worker, Mem0, embedding and cAdvisor metrics. Grafana provisions dashboards and alerts from `infra/grafana`. Labels use bounded task/service values; user and document IDs belong in protected traces and logs.
 
-Superset queries curated MongoDB fields and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration.
+Superset queries projected MongoDB analytics views and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. MongoDB grants Trino access only to the projected views and its schema metadata; source collections are inaccessible, including through native queries. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration. Superset initialization synchronizes provisioned datasets and dashboards by UUID.
 
-Readiness checks dependencies without model inference. Worker heartbeats identify abandoned document claims. Request IDs connect gateway and application logs.
+Readiness checks dependencies without model inference. Worker heartbeats identify abandoned document claims. Bounded ASCII request IDs connect gateway and application logs; invalid incoming values receive generated IDs.
 
 Execution details: [operation](technical-documentation/main.html#operation).
 

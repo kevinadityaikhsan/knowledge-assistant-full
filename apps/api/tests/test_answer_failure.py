@@ -39,6 +39,13 @@ def test_other_failures_are_upstream_errors() -> None:
     assert failure(TimeoutError())["code"] == "UPSTREAM_ERROR"
 
 
+def test_mcp_task_groups_preserve_the_budget_error_code() -> None:
+    grouped = ExceptionGroup(
+        "MCP session", [ExceptionGroup("transport", [_status_error(429, "insufficient_quota")])]
+    )
+    assert failure(grouped)["code"] == "LLM_BUDGET_EXCEEDED"
+
+
 def test_metrics_tell_a_spent_budget_from_a_rate_limit() -> None:
     spent = _status_error(429, "throttling_error", NO_CREDIT, openai.RateLimitError)
     limited = _status_error(429, "throttling_error", "Rate limit reached", openai.RateLimitError)

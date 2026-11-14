@@ -9,6 +9,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from knowledge_assistant import health, tracing
 from knowledge_assistant.auth.router import router as auth_router
 from knowledge_assistant.chatrooms.router import router as chatrooms_router
+from knowledge_assistant.chatrooms.sections import router as sections_router
 from knowledge_assistant.clients import mongo, neo4j, storage
 from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.documents.router import router as documents_router
@@ -22,6 +23,7 @@ from knowledge_assistant.spaces.facts import router as facts_router
 from knowledge_assistant.spaces.router import router as spaces_router
 from knowledge_assistant.users.router import router as users_router
 from knowledge_assistant.users.service import seed_first_admin
+from knowledge_assistant.visualizations.router import router as visualizations_router
 
 
 @asynccontextmanager
@@ -66,9 +68,11 @@ def create_app() -> FastAPI:
         spaces_router,
         facts_router,
         chatrooms_router,
+        sections_router,
         documents_router,
         insights_router,
         memory_router,
+        visualizations_router,
     ):
         api.include_router(router)
     app.include_router(api)

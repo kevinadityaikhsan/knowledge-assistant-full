@@ -19,6 +19,13 @@ from knowledge_assistant.spaces.questions import normalise
 router = APIRouter(prefix="/insights", tags=["insights"])
 
 SCANNED = 500
+QUESTION_FIELDS = {
+    "standalone": 1,
+    "question": 1,
+    "chatroom_id": 1,
+    "created_at": 1,
+    "space_ids": 1,
+}
 # Gaps the documents could fill come first; questions outside the spaces last.
 KIND_ORDER = {"none": 0, "partial": 1, "outside": 2}
 Days = Annotated[int, Query(ge=1, le=365)]
@@ -39,9 +46,13 @@ async def _question(message: dict) -> str:
         {
             "chatroom_id": message["chatroom_id"],
             "role": "user",
-            "created_at": {"$lt": message["created_at"]},
+            "$or": [
+                {"created_at": {"$lt": message["created_at"]}},
+                {"created_at": message["created_at"], "_id": {"$lt": message["_id"]}},
+            ],
         },
-        sort=[("created_at", -1)],
+        {"content": 1},
+        sort=[("created_at", -1), ("_id", -1)],
     )
     return asked["content"] if asked else ""
 
@@ -62,7 +73,12 @@ async def knowledge_gaps(
         "$or": [{"coverage.level": {"$in": ["partial", "none"]}}, {"status": "refused"}],
         "guarded": {"$ne": True},
     }
-    found = await messages.find(match).sort("created_at", -1).limit(SCANNED).to_list()
+    found = (
+        await messages.find(match, {**QUESTION_FIELDS, "status": 1, "coverage": 1})
+        .sort("created_at", -1)
+        .limit(SCANNED)
+        .to_list()
+    )
     groups: dict[str, dict] = {}
     for message in found:
         question = await _question(message)
@@ -104,7 +120,12 @@ async def rated_answers(
 ) -> list[dict]:
     """Answers with the selected rating, newest feedback first, without account identities."""
     match = _since(days, space_id, "feedback.at") | {"feedback.rating": rating}
-    found = await messages.find(match).sort("feedback.at", -1).limit(SCANNED).to_list()
+    found = (
+        await messages.find(match, {**QUESTION_FIELDS, "content": 1, "citations": 1, "feedback": 1})
+        .sort("feedback.at", -1)
+        .limit(SCANNED)
+        .to_list()
+    )
     statuses = await document_statuses(found)
     return [
         {

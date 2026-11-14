@@ -343,10 +343,8 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
 
 
 def test_chatroom_rules(user: httpx.Client) -> None:
-    created = [user.post("/chatrooms", json={}).json() for _ in range(5)]
-    quota = user.post("/chatrooms", json={})
-    assert quota.status_code == 409
-    assert quota.json()["error"]["code"] == "CHATROOM_QUOTA_EXCEEDED"
+    created = [user.post("/chatrooms", json={}).json() for _ in range(7)]
+    assert all("id" in room for room in created)
 
     chatroom = next(c for c in created if "id" in c)
     no_space = user.patch(f"/chatrooms/{chatroom['id']}", json={"space_ids": []})
@@ -361,7 +359,7 @@ def test_chatroom_rules(user: httpx.Client) -> None:
         if "id" in c:
             assert user.delete(f"/chatrooms/{c['id']}").status_code == 204
     assert user.post("/chatrooms", json={}).status_code == 201
-    # The count behind the quota matches the chatrooms the user has.
+    # Account totals count active rooms independently of list pages.
     listed = len(user.get("/chatrooms").json()["items"])
     assert user.get("/me").json()["quota"]["active_chatrooms"] == listed
 

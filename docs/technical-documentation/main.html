@@ -285,12 +285,13 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <figure>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 405" role="img" aria-labelledby="runtime-title runtime-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
   <title id="runtime-title">Runtime components and processing boundaries</title>
-  <desc id="runtime-description">The browser calls NGINX on port 3000, which routes pages to Next.js and API requests to FastAPI. The API writes document records to MongoDB; the worker claims them. Gotenberg converts uploads. Neo4j, embedding, RustFS and LiteLLM serve the API and worker.</desc>
+  <desc id="runtime-description">The browser calls NGINX on port 3000, which routes pages and CopilotKit requests to Next.js, and REST requests to FastAPI. Next.js forwards AG-UI runs to FastAPI. The API writes document records to MongoDB; the worker claims them. Gotenberg converts uploads. Neo4j, embedding, RustFS and LiteLLM serve the API and worker.</desc>
   <defs><marker id="runtime-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#runtime-arrow)">
     <path d="M195 66H240"/><path d="M410 66H455"/><path d="M540 100V155"/>
     <path d="M625 66H655"/>
     <path d="M280 100L107 136V155"/>
+    <path d="M195 190H218V116H440V82H455"/>
     <path d="M655 190H625"/><path d="M455 90L373 155"/>
   </g>
   <g font-size="16" text-anchor="middle">
@@ -299,7 +300,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <rect x="240" y="32" width="170" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="325" y="61" font-weight="700">NGINX :3000</text><text x="325" y="83" font-size="14">Same-origin gateway</text>
     <rect x="20" y="155" width="175" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="107" y="184" font-weight="700">Next.js</text><text x="107" y="206" font-size="14">Pages + static assets</text>
+    <text x="107" y="184" font-weight="700">Next.js</text><text x="107" y="206" font-size="14">Pages + CopilotKit</text>
     <rect x="455" y="32" width="170" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="540" y="61" font-weight="700">FastAPI</text><text x="540" y="83" font-size="14">REST + chat + SSE</text>
     <rect x="655" y="32" width="165" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
@@ -311,6 +312,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <rect x="240" y="155" width="170" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="325" y="184" font-weight="700">Gotenberg</text><text x="325" y="206" font-size="14">Office / image to PDF</text>
   </g>
+  <text x="250" y="130" font-size="12" fill="#444444">AG-UI runs</text>
   <g font-size="14" fill="#444444"><text x="552" y="135">records</text><text x="667" y="143">claims and heartbeats</text><text x="398" y="130" text-anchor="end">conversion</text></g>
   <path d="M20 263H820" stroke="#d0d0d0"/>
   <text x="20" y="288" font-size="14" fill="#444444">Shared service clients used by the API and indexing worker</text>
@@ -329,7 +331,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <figcaption>The browser uses one origin. MongoDB coordinates indexing through document records; shared service clients supply graph evidence, vectors, objects, and inference. Redis holds rate counters, repetition guards, and answer locks.</figcaption>
   </figure>
   <h3>Application processes and gateway</h3>
-  <p><strong>NGINX</strong> is the browser entry point on port 3000: <code>/</code> routes to Next.js and <code>/api/</code> directly to FastAPI. JSON requests, streamed answers, uploads, and signed PDF links share one origin. <strong>Next.js</strong> renders the interface; its API rewrite also supports direct host development. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
+  <p><strong>NGINX</strong> is the browser entry point on port 3000: pages and <code>/api/copilotkit</code> route to Next.js; <code>/api/v1/</code> routes to FastAPI. JSON requests, streamed answers, uploads, and signed PDF links share one origin. <strong>Next.js</strong> renders the interface and hosts the authenticated CopilotKit runtime; its API rewrite also supports direct host development. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
   <table>
     <thead><tr><th>Store or service</th><th>Owned data or work</th></tr></thead>
     <tbody>
@@ -341,7 +343,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
       <tr><td>Gotenberg / embedding</td><td>Upload conversion to PDF / normalized text vectors on CPU.</td></tr>
       <tr><td>LiteLLM</td><td>Task aliases for OpenAI and TypeSafe models, virtual keys with daily budgets, and a spend log in Postgres.</td></tr>
       <tr><td>MLflow, Prometheus, Grafana</td><td>Traces and evaluation runs; metrics, dashboard and alerts (observability profile).</td></tr>
-      <tr><td>Superset, Trino</td><td>Usage dashboards over curated MongoDB and LiteLLM data; direct read-only PostgreSQL views for spend, MLflow metadata and Mem0 request activity (analytics profile).</td></tr>
+      <tr><td>Superset, Trino</td><td>Usage dashboards over projected MongoDB views and LiteLLM data; direct read-only PostgreSQL views for spend, MLflow metadata and Mem0 request activity (analytics profile).</td></tr>
     </tbody>
   </table>
   <h3>Where a request enters the code</h3>
@@ -362,11 +364,11 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <h3>Sign-in and refresh</h3>
   <ol>
     <li><code>POST /auth/login</code> normalizes the email, applies its five-attempt minute limit, verifies the Argon2id password hash, and checks account state. Unknown accounts use a dummy hash.</li>
-    <li>The response returns a 15-minute access JWT and sets a rotating HttpOnly refresh cookie. The browser keeps the access token in memory; MongoDB stores only the refresh token's hash.</li>
+    <li>The response returns a 15-minute access JWT and sets a rotating HttpOnly refresh cookie. The browser keeps the access token in memory; MongoDB stores the refresh token's hash and the authenticated password version.</li>
     <li>On page load, <code>AuthProvider</code> calls refresh, obtains an access token, and loads the profile. <code>apiFetch()</code> attaches the Bearer token and coordinates renewal on <code>TOKEN_EXPIRED</code>.</li>
     <li>Refresh work is shared by concurrent requests and coordinated across tabs. The cookie is restricted to <code>/api/v1/auth</code>, with <code>SameSite=Strict</code> and Secure enabled for HTTPS.</li>
   </ol>
-  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. Authentication reloads the active account and compares the token's password timestamp; password changes invalidate existing access tokens and revoke renewable sessions. Refresh rotation checks session revocation before issuing a token. Password writes use a timestamp condition so an overlapping admin reset takes precedence.</p>
+  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. Authentication reloads the active account and compares the token's password timestamp; password changes invalidate existing access tokens and revoke renewable sessions. Refresh rotation checks session revocation, expiry and its password version before issuing a token. Password writes use a timestamp condition so an overlapping admin reset takes precedence.</p>
   <h3>Roles, spaces, and ownership</h3>
   <div class="cards">
     <div class="card"><h4>Admin</h4><p>Creates and manages accounts; reviews uploads; retries, activates, deactivates, and retires documents; reads insights and account usage.</p></div>
@@ -378,13 +380,12 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <p>The interface uses labelled controls and shared components, with retryable errors and visible pagination controls when a later page becomes empty.</p>
   <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
   <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. Document, room/history, scope-picker and initial profile reads display retryable errors; cached records remain visible when a refresh fails.</p>
-  <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
+  <p>Chat streaming uses CopilotKit's headless agent lifecycle and AG-UI events through the authenticated Next.js runtime. The room view handles progress, ordered text/activities and saved message IDs. Upload progress uses XMLHttpRequest for per-file transfer updates.</p>
   <pre><code>Browser action
-  → apiFetch() or streamAnswer()
-  → NGINX /api gateway (Next.js rewrite for host development)
-  → CurrentUser / AdminUser dependency
-  → owner and document-visibility checks
-  → route handler and service operation</code></pre>
+  &rarr; apiFetch() / upload() &rarr; NGINX &rarr; FastAPI
+  &rarr; CopilotKit agent &rarr; NGINX &rarr; Next.js runtime &rarr; FastAPI AG-UI
+  &rarr; current account, resource ownership and document-visibility checks
+  &rarr; route handler and domain operation</code></pre>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/web/src/lib/auth.tsx" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/auth.tsx">lib/auth.tsx: AuthProvider</a> · <a data-source="apps/web/src/lib/api.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/api.ts">lib/api.ts: refreshAccessToken(), apiFetch(), upload()</a></p>
@@ -441,7 +442,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
   <h3>Who approves the document</h3>
   <p>A regular user's upload enters <code>pending_review</code>. Admin uploads enter <code>queued</code> automatically when there is no matching indexed, inactive, queued, or processing version in that space. Otherwise, they enter review. Admins inspect the PDF and metadata, approve indexing, or reject the upload with a note. The uploader can withdraw their own pending proposal.</p>
   <p>The five-slot pending limit is checked before conversion. Concurrent requests can observe the same count; upload slots do not use an atomic reservation. Approval, rejection, and withdrawal remove a document from the pending count.</p>
-  <p>Document lists and details share lifecycle actions. Failed reads offer a retry while cached records remain visible; layout and formatting rules are specified in the <a href="../architecture.md#9-frontend">architecture's frontend section</a>.</p>
+  <p>Document lists and details share lifecycle actions. Failed reads offer a retry while cached records remain visible.</p>
   <h3>Replacement is consent to specific predecessors</h3>
   <p>A version key is the normalized filename stem within one space: lower-case text with collapsed whitespace, independent of extension. <code>Policy.docx</code> and <code>Policy.pdf</code> therefore share a version identity. Review responses expose indexed/inactive predecessors in <code>would_replace</code>.</p>
   <p class="code-label">Approval body for a displayed predecessor</p>
@@ -508,42 +509,52 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <h2 id="chat">From a question to an answer</h2>
     <p class="lead">The route admits one answer per room. The stream coordinator owns persistence, while LangGraph owns analysis, evidence selection, and generation.</p>
   </header>
-  <h3>Admission and the answer lease</h3>
+  <h3>Chat organization and admission</h3>
+  <p>Users organize private chats into ordered sections, with Recent for unassigned conversations and no per-account count cap. Each room has an optional section ID. Recent contains chats without a currently owned section. Section reordering compares the complete stored array; chat moves preserve recency. Deleting a section removes its ownership before clearing room assignments, so interrupted cleanup still leaves chats visible in Recent. <code>GET /chatrooms</code> pages by activity timestamp and ID, optionally within a section; <code>GET /chatrooms/{id}</code> loads an owned room independently of its list page. Both sidebars share section order and paginated chat queries.</p>
   <p>The composer separates the question field and send action from a wrapping source-control footer, in both new and existing chats. Space and document choices stay visible on narrow screens; a document deep link blocks sending until its scope resolves or the user explicitly changes it.</p>
-  <p><code>send_message()</code> loads the caller's room, checks the chat rate and daily cost cap, and acquires a Redis ownership-token lock. The lease lasts 60 seconds and renews every 20 seconds. A concurrent answer receives <code>MESSAGE_IN_PROGRESS</code>. Lost ownership or a renewal failure stops the generation path.</p>
-  <p><code>answer_events()</code> recalls room memory, saves the user message, and applies the format/repetition guard. Empty or non-alphanumeric text, questions over 2,000 characters, and the third normalized repeat within ten minutes receive a canned response without inference. Accepted questions enter the graph, with a title task running alongside the answer when due.</p>
+  <p><code>answer_response()</code> loads the caller's room, checks the chat rate and daily cost cap, and acquires a Redis ownership-token lock. The lease lasts 60 seconds and renews every 20 seconds. A concurrent answer receives <code>MESSAGE_IN_PROGRESS</code>. Lost ownership or a renewal failure stops the generation path.</p>
+  <p><code>answer_data()</code> saves the user message and applies the format/repetition guard. Empty or non-alphanumeric text, questions over 2,000 characters, and the third normalized repeat within ten minutes receive a canned response without inference. Accepted questions enter the graph through <code>prepare()</code>, which loads and compacts session context before analysis; the current user message is excluded from recalled history. A title task runs alongside the answer when due.</p>
   <figure>
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 445" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
-  <title id="chat-title">Document answer routes and persistence</title>
-  <desc id="chat-description">The document-answer branches route an out-of-scope or unsafe question to refusal, document discovery to the catalog, and knowledge questions to hybrid retrieval. Catalog and retrieval feed generation. The stream coordinator persists responses before done. Saved-memory commands use a separate owner-scoped memory reply.</desc>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -95 880 645" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
+  <title id="chat-title">Document answers and native interactive views</title>
+  <desc id="chat-description">Preparation loads token-budgeted context and compacts older turns when required. Analysis routes questions to refusal, saved-memory handling, document discovery or retrieval. Discovery and retrieval feed one answer generator that streams text and optional UI tool calls. CopilotKit transforms UI calls into native activities. The API saves ordered text and activities, evidence and usage before finishing the run.</desc>
   <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#chat-arrow)">
-    <path d="M340 88L130 148"/><path d="M420 88V148"/><path d="M500 88L710 148"/>
-    <path d="M420 210V237H580V267"/><path d="M710 210V237H580V267"/>
-    <path d="M130 210V398H300"/><path d="M580 329L463 367"/>
+    <path d="M440 -18V20"/>
+    <path d="M360 82L110 145"/><path d="M400 82L330 145"/><path d="M470 82L550 145"/><path d="M510 82L770 145"/>
+    <path d="M550 207L440 275"/><path d="M770 207L495 275"/>
+    <path d="M110 207V474H310"/><path d="M330 207L375 443"/>
+    <path d="M440 345V443"/><path d="M565 310H640"/><path d="M745 380L565 473"/>
   </g>
-  <g text-anchor="middle" font-size="17">
-    <rect x="300" y="23" width="240" height="65" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="420" y="51" font-weight="700">analyze</text><text x="420" y="74" font-size="14">Jev decisions + Luna rewrite</text>
-    <rect x="20" y="148" width="220" height="62" rx="3" fill="#fcf1dc" stroke="#e0bf86"/>
-    <text x="130" y="176" font-weight="700">refuse</text><text x="130" y="198" font-size="14">Fixed or guard response</text>
-    <rect x="310" y="148" width="220" height="62" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
-    <text x="420" y="176" font-weight="700">catalog</text><text x="420" y="198" font-size="14">Document cards + first pages</text>
-    <rect x="600" y="148" width="220" height="62" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
-    <text x="710" y="176" font-weight="700">retrieve</text><text x="710" y="198" font-size="14">Rank and fuse evidence passages</text>
-    <rect x="460" y="267" width="240" height="62" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="580" y="295" font-weight="700">generate</text><text x="580" y="317" font-size="14">Stream text + source markers</text>
-    <rect x="300" y="367" width="240" height="62" rx="3" fill="#e5f3e8" stroke="#8fc29b"/>
-    <text x="420" y="395" font-weight="700">Persist, then emit done</text><text x="420" y="417" font-size="14">Answer, citations, usage, status</text>
+  <g text-anchor="middle">
+    <rect x="290" y="-80" width="300" height="62" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
+    <text x="440" y="-53" font-size="17" font-weight="700">Prepare session context</text><text x="440" y="-31" font-size="14">Compact at estimated token budget</text>
+    <rect x="320" y="20" width="240" height="62" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
+    <text x="440" y="47" font-size="17" font-weight="700">Analyze question</text><text x="440" y="69" font-size="14">Scope, intent, effort and visuals</text>
+    <rect x="15" y="145" width="190" height="62" rx="4" fill="#fcf1dc" stroke="#e0bf86"/>
+    <text x="110" y="173" font-size="17" font-weight="700">Refuse</text><text x="110" y="195" font-size="14">Guard response</text>
+    <rect x="235" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
+    <text x="330" y="173" font-size="17" font-weight="700">Saved memory</text><text x="330" y="195" font-size="14">Owner-scoped command</text>
+    <rect x="455" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
+    <text x="550" y="173" font-size="17" font-weight="700">Catalog</text><text x="550" y="195" font-size="14">Document discovery</text>
+    <rect x="675" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
+    <text x="770" y="173" font-size="17" font-weight="700">Retrieve</text><text x="770" y="195" font-size="14">Eligible evidence passages</text>
+    <rect x="315" y="275" width="250" height="70" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
+    <text x="440" y="301" font-size="17" font-weight="700">Generate one answer</text><text x="440" y="323" font-size="14">Prose + optional native UI calls</text>
+    <rect x="640" y="275" width="225" height="105" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
+    <text x="752" y="303" font-size="17" font-weight="700">CopilotKit</text><text x="752" y="326" font-size="14">Stream native activities</text><text x="752" y="348" font-size="14">Render in restricted iframe</text><text x="752" y="368" font-size="13">Local controls, saved selections</text>
+    <rect x="310" y="443" width="260" height="74" rx="4" fill="#e5f3e8" stroke="#8fc29b"/>
+    <text x="440" y="471" font-size="17" font-weight="700">Persist, then finish run</text><text x="440" y="494" font-size="14">Ordered parts, evidence and usage</text>
   </g>
-  <g font-size="14" fill="#444444"><text x="45" y="116">Out of scope or unsafe</text><text x="432" y="125">Document discovery</text><text x="634" y="116">Document knowledge</text></g>
+  <text x="25" y="115" font-size="13" fill="#444444">Out of scope or unsafe</text>
+  <text x="612" y="249" font-size="13" fill="#444444">MCP supplies authoring guidance</text>
 </svg>
 
     <figcaption>The document-answer branches select refuse, catalog, or retrieve. Saved-memory requests use a separate owner-scoped memory reply. The stream coordinator provides guards, lock renewal, persistence, and terminal events.</figcaption>
   </figure>
   <h3>Analyze intent before choosing evidence</h3>
-  <p><code>analyze_question()</code> first asks Jev, TypeSafe's System One model, five typed questions in one call: whether the message is in scope, its language, its intent, the reasoning effort it needs, and whether it tries to override the assistant's instructions or obtain internal instructions or credentials. Jev receives the selected spaces, document names, room summary, and recent messages as data. Code applies thresholds to the returned probabilities: scope accepts at 0.90 and refuses at 0.10, the guard refuses at 0.95 and passes at 0.10, language and intent need a confidence of 0.80, and effort 0.50.</p>
-  <p>Accepted decisions leave <code>gpt-6-luna</code> the standalone question, keywords and saved-memory operations; a confident refusal needs no further call. An uncertain or invalid answer, a timeout, or a provider error falls back to Luna's full structured analysis, which decides all five itself; an exhausted budget stops the answer. The rewrite resolves references such as a grade, date, or “this document” from the user's conversation.</p>
+  <p><code>analyze_question()</code> asks Jev six typed questions in one call: scope, language, intent, reasoning effort, visualization intent and instruction/credential safety. It receives spaces, document names, room context and the current visualization preference as data. Scope accepts at 0.90 and refuses at 0.10; the guard refuses at 0.95 and passes at 0.10. Language, intent and visualization need 0.80 confidence; effort needs 0.50.</p>
+  <p>Accepted decisions leave <code>gpt-6-luna</code> the standalone question, keywords and saved-memory operations; a confident refusal needs no further call. Uncertain or invalid decisions and provider failures use full Luna analysis; exhausted budgets stop the answer. Visual catalog requests also use full analysis to resolve metadata versus document-content intent. The rewrite preserves circumstances from the conversation without replacing accepted Jev presentation decisions.</p>
   <p><code>route()</code> sends an out-of-scope or unsafe question to a fixed English/Indonesian refusal; the guard's refusal is saved as guarded and left out of knowledge-gap insights. Document-discovery questions use <code>catalog_sources()</code>: descriptions, formats, page counts, and first-page citations. Knowledge questions use hybrid retrieval. Both evidence routes feed <code>generate()</code>.</p>
   <table>
     <thead><tr><th>Effort</th><th>Routing meaning</th></tr></thead>
@@ -554,35 +565,28 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     </tbody>
   </table>
   <p>A supplied <code>reasoning_effort</code> overrides the generated answer's default. The selected effort appears in the writing event, persisted message, and trace. An in-scope question without supporting information can produce a completed no-information answer without citations; coverage is assessed separately.</p>
-  <h3>Stream, then persist the result</h3>
-  <p>Idle streams send <code>: keepalive</code> comments every 15 seconds to keep proxy connections open; SSE parsers ignore comments.</p>
-  <p><code>AnswerRun.graph_events()</code> forwards graph status events and text from the generation node. After generation, citations are built from valid numbered markers. <code>save()</code> records the assistant text, status, source references, effort, language, latency, returned usage, and next questions. Automatic title writes condition on the room's starting title/source, preserving a concurrent manual rename. The browser retains streamed text when saved-history retrieval fails and offers a retry.</p>
-  <p class="code-label">Representative event sequence; identifiers and text are illustrative</p>
-  <pre><code>event: status
-data: {"step":"writing","effort":"low"}
-
-event: token
-data: {"text":"Submit the claim within 14 calendar days [1]."}
-
-event: citations
-data: {"citations":[{"n":1,"document_id":"…","filename":"Policy.pdf","page_start":3,"page_end":3,"snippet":"…","document_status":"indexed"}]}
-
-event: done
-data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></pre>
-  <p>TanStack Query caches API reads with a ten-second default freshness window and per-query overrides. Mutations invalidate affected data; logout clears the cache. The browser memoizes saved Markdown and chronological history. Feedback updates the matching cached message; an overlapping history read is restarted to preserve freshness.</p>
+  <h3>Native generative answers</h3>
+  <p>The composer's Visualize toggle supplies a per-message <code>visualization_requested</code> preference, retained on admission failure. Jev can select a useful visual without that preference. Source presence and visual intent gate the frontend tool; the answering model generates the selected interface when evidence supports it and explains limitations in prose. Scope and safety refusals remain authoritative.</p>
+  <p>UI authoring resolves the requested categories, granularity and periods against evidence before selecting visual marks. Comparisons keep requested periods visible together; edits prioritize the correction over previous code. Completed edits collapse their parent views without deleting history. Readers following generation land at the completed visual's beginning; readers who scroll away keep their position. The left chat list starts open on desktop and toggles by click. The full-height right sidebar starts closed, opens on hover or tap, and groups visualizations by section and expandable chat in the same order as the left list. <code>GET /chatrooms/{id}/visualizations</code> pages owner-scoped metadata; expanding a chat loads its metadata, and selecting a view opens its conversation and reveals the corresponding history entry.</p>
+  <p>The custom chat shell uses CopilotKit's provider, headless agent lifecycle and native activity renderer. NGINX sends <code>/api/copilotkit</code> to the authenticated Next runtime; other API traffic reaches FastAPI. The runtime forwards only the current user's authorization to <code>POST /api/v1/agent/run</code>. FastAPI derives scope and history from the owned room, admits one answer through its renewable Redis lease and emits admission/progress metadata alongside AG-UI events. The named-SSE message endpoint uses the same engine for prose.</p>
+  <p><code>generate()</code> streams prose and provider-supplied <code>generateSandboxedUi</code> calls from numbered source excerpts. The MCP <code>get_design_guidance</code> tool supplies OpenIntelligentUI's pinned playbook, cached per API process; unavailable guidance leaves grounded prose available. CopilotKit's runtime middleware turns incremental arguments into activity snapshots/deltas; its renderer applies CSS, progressive HTML, functions and expressions. Explicit visual requests default to medium effort, with user overrides. The model authors the interface directly from the supplied evidence. Model usage remains in Python's LiteLLM/MLflow path.</p>
+  <p><code>AnswerRun</code> saves ordered text/activity references, authored snapshots, sources, usage and status before completion. Native frontend acknowledgements verify owned, completed tool-call IDs without inference or another conversation turn. Completed run IDs replay their saved outcome. Each conversational edit creates a separate snapshot; current selections and focused-activity context inform the next generation. Source eligibility is checked on context, read and publication. Partial/failed answers and returned usage survive cancellation.</p>
+  <p>Owner-scoped <code>GET/PATCH /messages/{id}/visualization</code> reads a view and stores explicit scalar controls with compare-and-swap. State writes return only view metadata. History lists exclude code and excerpts; nearby views load on demand, and offscreen iframes are disposed while saved selections remain recoverable. Native tool loading messages appear until the preview is ready. Text and activities share one answer body and one composer.</p>
+  <p>The native renderer uses an opaque Websandbox iframe. Its adapter installs content policy, application colors, bounded automatic sizing and an exact host-function allowlist. Pinned local Chart.js/D3 assets are allowed; external requests, navigation, nested frames and forms are blocked. Source/origin checks and activity-bound state bridges protect the host. Browser isolation does not enforce a hard CPU/memory quota or validate factual interpretation. Completed chats hydrate from MongoDB; the native in-memory runner supplies no durable active-run resume or cross-replica stop coordination.</p>
   <h3>Memory and background work</h3>
-  <p>Analysis fetches at most ten recent messages after a timestamp-and-ID cursor, in chronological order; assistant excerpts omit markers and are limited to 800 characters. Per-room fold workers drain batches of at most 15 messages while retaining two trailing turns. The summary prompt targets 160 words, preserving circumstances, constraints and open tasks. Generation receives bounded room context and saved user memories separately from current document evidence. Titles run at turns 1, 2, 4, 8, and later powers of two. Completed document answers schedule coverage classification.</p>
+  <p>Conversation context is estimated conservatively at three characters per token with message overhead. At <code>CHAT_COMPACTION_TOKENS</code> (16,000 by default), <code>prepare()</code> emits <code>status.step=compacting</code> and summarizes an older prefix at whole-turn boundaries. Recent complete turns retain roughly one third of the budget. Database cursors close after bounded reads; large backlogs compact in successive prefixes. Assistant text remains complete and interrupted answers are marked incomplete; visual context includes titles and saved selections, without executable source. The summary targets 400 words, preserves circumstances and unresolved work, and commits a timestamp-and-ID frontier with compare-and-swap. Empty, unfinished or oversized summaries fail without advancing that frontier. Compaction is part of the current answer's usage and trace; full history remains stored.</p>
+  <p>Session context, native artifact state and durable user memories serve separate scopes. Generation receives bounded conversation context and saved user memories separately from current document evidence. Titles run at turns 1, 2, 4, 8 and later powers of two. Completed document answers schedule coverage classification.</p>
   <p>Mem0 learns durable preferences and personal facts from eligible new user messages through the <code>memory</code> alias. The shared Gemma service supplies 768-dimensional vectors, and Qdrant BM25 scores semantic candidates. The Saved memories page and chat commands provide owner-scoped inspection and mutation; explicit corrections update records because automatic extraction is additive. Each user has at most 100 saved memories by default. Recall waits at most two seconds before falling back to room context.</p>
   <p>Saved assistant responses carry recoverable memory-job markers. The API persists them directly in MongoDB; one Mem0 service executor processes writes, checks the owner's daily cap and charges returned model usage to the source message and room. User revisions invalidate stale jobs after forgetting or disabling. Per-source extraction runs prevent old Mem0 input context being reused; historical chats are not backfilled. Chat removal retains saved memories unless source-memory removal is selected. Forgetting removes active recall while original chat text and internal SQLite history remain stored.</p>
-  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Summary-fold usage accrues independently of its conditional summary write; background coverage also accrues to the room. Suggestions stream history while retaining only candidate matches; uncited answers skip history. Optional selection failures leave the saved answer intact.</p>
+  <p>Cancellation-shielded finalization saves partial/failed responses and releases only the owned lock. Ordinary stream errors emit <code>error</code> followed by <code>done</code> with failed status; disconnected clients cannot receive terminal events. Returned coverage usage accrues to the room even if assessment fails. Suggestions stream history while retaining only candidate matches; uncited answers skip history. Optional selection failures leave the saved answer intact.</p>
   <h3>Suggestions, feedback, and insights</h3>
-  <p>Completed and refused messages share an answer footer. Available actions and metrics depend on the result; presentation rules are specified in the <a href="../architecture.md#9-frontend">architecture's frontend section</a>.</p>
+  <p>Completed and refused messages share an answer footer. Available actions and metrics depend on the result.</p>
   <p>Completed answers select up to three next questions from the cited documents' stored bilingual questions, without another model call. Selection follows the answer language, prioritizes related entities and citation order, and excludes questions already asked in either language.</p>
-  <p>Feedback belongs to the owner of the assistant message and can be removed. A thumbs-down can include a reason and comment. <code>GET /insights/feedback</code> gives admins anonymous answers filtered by <code>rating=up|down</code>, knowledge space and rating date, newest feedback first, up to 500 results. Coverage gaps group the newest 500 eligible answers in the selected period; frequencies count only that sample. Conflict insights show active-document statements that review judged contradictory; admins can dismiss or reopen them.</p>
+  <p>Feedback belongs to the owner of the assistant message and can be removed. A thumbs-down can include a reason and comment. <code>GET /insights/feedback</code> gives admins anonymous answers filtered by <code>rating=up|down</code>, knowledge space and rating date, newest feedback first, up to 500 results. Insight reads project only the text and metadata they return, excluding generated UI source and evidence bundles. Coverage gaps group the newest 500 eligible answers in the selected period; frequencies count only that sample. Conflict insights show active-document statements that review judged contradictory; admins can dismiss or reopen them.</p>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/api/src/knowledge_assistant/chatrooms/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chatrooms/router.py">chatrooms/router.py: send_message()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/stream.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/stream.py">chat/stream.py: AnswerRun, answer_events()</a></p>
-    <p><a data-source="apps/api/src/knowledge_assistant/chat/graph.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/graph.py">chat/graph.py: analyze(), route(), generate()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/memory.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/memory.py">chat/memory.py: recall(), fold()</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/chat/graph.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/graph.py">chat/graph.py: prepare(), analyze(), route(), generate()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/memory.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/memory.py">chat/memory.py: recall()</a></p>
     <p><a data-source="apps/api/src/knowledge_assistant/spaces/questions.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/spaces/questions.py">spaces/questions.py: stored question selection</a> · <a data-source="apps/api/src/knowledge_assistant/insights/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/insights/router.py">insights/router.py: gaps, ratings, and conflicts</a></p>
   </div>
 </section>
@@ -634,7 +638,7 @@ data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></
   <h3>Project evidence into an explorable graph</h3>
   <p><code>published_ids()</code> obtains the active MongoDB document set. Graph routes constrain facts, mentions, names, counts, and paths to that evidence. Public entity names, aliases, and types are derived from eligible mentions. A document filter narrows the map, entity facts, questions, and connection paths together.</p>
   <p>The map defaults to 80 entities, with up to 40 neighbours per expansion step. Document hubs link the entities they mention. A filtered graph returns related active documents separately through <code>related_documents</code>, keeping the filtered node/fact evidence restricted to the selected document. Connections return up to five shortest paths of at most six facts.</p>
-  <p>Space, view and document scope are URL state. Clearing document scope also clears entity/connection selection; changing spaces preserves the view. Roles projects approvals and responsibilities, and Rules projects deadlines, limits and requirements. The <a href="../architecture.md#9-frontend">architecture's frontend section</a> owns toolbar, table and canvas presentation rules.</p>
+  <p>Space, view and document scope are URL state. Clearing document scope also clears entity/connection selection; changing spaces preserves the view. Roles projects approvals and responsibilities, and Rules projects deadlines, limits and requirements.</p>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/api/src/knowledge_assistant/retrieval/search.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/retrieval/search.py">retrieval/search.py: rankings(), search(), fuse()</a> · <a data-source="apps/api/src/knowledge_assistant/chat/citations.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/chat/citations.py">chat/citations.py: marker and citation handling</a></p>
@@ -653,19 +657,19 @@ data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></
   <table>
     <thead><tr><th>Task aliases</th><th>Provider model</th><th>Purpose</th></tr></thead>
     <tbody>
-      <tr><td>chat</td><td><code>gpt-6.1-terra</code></td><td>Cited answers with per-question effort.</td></tr>
+      <tr><td>chat</td><td><code>gpt-6.1-terra</code></td><td>Cited prose and interactive document explanations with per-question effort.</td></tr>
       <tr><td>extract, suggest</td><td><code>gpt-6.1-terra</code></td><td>Structured knowledge and bilingual questions.</td></tr>
       <tr><td>decide, merge</td><td><code>jev-1.14.0</code></td><td>Request decisions and entity identity, as probabilities.</td></tr>
       <tr><td>analyze, ocr, title</td><td><code>gpt-6-luna</code></td><td>Question preparation and fallback analysis, page transcription, titles.</td></tr>
-      <tr><td>review, coverage, summarize</td><td><code>gpt-6-luna</code></td><td>Meaningful changes, contradictions, answer coverage, descriptions, memory.</td></tr>
+      <tr><td>review, coverage, summarize, memory</td><td><code>gpt-6-luna</code></td><td>Meaningful changes, contradictions, answer coverage, descriptions, memory.</td></tr>
       <tr><td>judge</td><td><code>gpt-6.1-terra</code></td><td>Evaluation with high effort and Flex tier.</td></tr>
     </tbody>
   </table>
-  <p>Each alias carries its reasoning effort and timeout in the LiteLLM configuration: 120 seconds normally, 600 seconds for extraction, and 900 seconds for judging. LiteLLM retries rate limits and server errors up to three times, so the client sends each call once. Budget/credit exhaustion is terminal, and a partially emitted answer is not restarted. Failed groups cancel and await unfinished sibling calls.</p>
+  <p>Each alias carries its reasoning effort and timeout in the LiteLLM configuration: 120 seconds by default, with a 180-second answer client timeout, 600 seconds for extraction and 900 seconds for judging. LiteLLM retries rate limits and server errors up to three times, so the client sends each call once. Budget/credit exhaustion is terminal, and a partially emitted answer is not restarted. Failed groups cancel and await unfinished sibling calls.</p>
   <h3>System One decisions</h3>
   <p>Jev answers typed questions: a probability, or a choice with its distribution and confidence. <code>decide()</code> posts the questions to LiteLLM's <code>/v1/systemone</code> route under the <code>decide</code> or <code>merge</code> alias, with the process's virtual key, so key budgets, retries, and the spend log cover Jev like any other model. A call gives up after 10 seconds, and an analysis then falls back to Luna. Responses are validated against the questions, and usage returned with an invalid response still counts.</p>
   <h3>Key budgets and traces</h3>
-  <p><code>litellm-init</code> creates the <code>api</code>, <code>worker</code>, and <code>evaluation</code> virtual keys, each with a USD 10 daily budget, and the <code>mlflow</code> key with USD 2. LiteLLM prices calls from the list inside its pinned image, so prices change only with the image version; the configuration carries Terra's prices, which that list lacks. The budgets and the spend log in Postgres therefore count every call; Superset charts that log per alias.</p>
+  <p><code>litellm-init</code> creates the <code>api</code>, <code>worker</code>, and <code>evaluation</code> virtual keys, each with a USD 10 daily budget, and the <code>mlflow</code> key with USD 2. LiteLLM prices calls from the list inside its pinned image, so prices change only with the image version; aliases missing from that list carry explicit per-token prices in the configuration. The budgets and the spend log in Postgres therefore count every call; Superset charts that log per alias.</p>
   <p>LangChain/LangGraph calls are grouped under application root spans such as <code>chat_answer</code> and <code>index_document</code>, and Jev decisions add spans with their questions, distributions, and usage. An answer's root span holds the question and the answer, its tags the status and intent, and a retriever span the passages it searched. Each model span carries the cost the app bills for it, which MLflow adds up into the trace. Tracing retries reachability and initialization every 15 seconds until setup succeeds. Traces and evaluation runs go to MLflow while the observability profile runs, with artifacts in RustFS. Prometheus records successful and failed request durations, tokens, cost, and errors per alias or System One task.</p>
   <h3>Online evaluation and issue detection</h3>
   <p>The single MLflow server uses the built-in <code>executor</code> job engine: local job subprocesses start on demand, and one periodic Huey consumer schedules automatic work. Online-scoring and scheduled issue-detection jobs each have concurrency 1, and scoring uses 2 worker threads. This engine supports one server instance; replacements require the running instance to stop before another starts.</p>
@@ -676,7 +680,7 @@ data: {"user_message_id":"…","message_id":"…","status":"completed"}</code></
   <p>The embedding service loads the text encoder of <code>google/embeddinggemma-2</code> in float32 on CPU. It returns 768-dimensional, L2-normalized vectors. Queries use the search-query prefix; document inputs use a title/text format. The service validates batch size and matching title counts and encodes with batch size eight.</p>
   <p>One consumer submits inference to a dedicated thread; at most eight requests wait in its queue. Saturation returns 503 with Retry-After: 1. Callers use jittered backoff within a 300-second total deadline. Cancelled queued tasks are skipped; active CPU work remains serialized. Weights remain cached in the <code>models</code> volume. The same vectors support chunk, entity, and fact similarity searches; the API keeps the 1,024 most recently used query vectors in memory, so a repeated question or search skips the service.</p>
   <h3>Application cost and gateway spend have different scopes</h3>
-  <p>Application estimates use returned tokens, cache usage, and model coefficients. Assistant-message costs enforce the user's daily chat cap at midnight Asia/Jakarta, including messages in deleted rooms. Background memory/coverage increments room totals; indexing increments document/stage totals. Users see their own usage and upload costs; admins can view all account/document costs.</p>
+  <p>Application estimates use returned tokens, cache usage, and model coefficients. Assistant-message costs enforce the user's daily chat cap at midnight Asia/Jakarta, including messages in deleted rooms. Memory extraction updates the source message and room; coverage assessment updates room totals. Indexing updates document/stage totals. Users see their own usage and upload costs; admins can view all account/document costs.</p>
   <p><code>LLM_MODE=mock</code> supplies deterministic responses, Jev's decisions included, through a local transport for flow tests. Live mode routes inference through LiteLLM. The readiness endpoint checks that LiteLLM serves every alias without making a model request.</p>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
@@ -711,7 +715,7 @@ MongoDB:
   <p>Deactivation removes MongoDB eligibility immediately. If graph synchronization fails, the API returns HTTP 503 <code>SEARCH_SYNC_PENDING</code> while retaining the requested state. The interface refreshes the record and shows the error. Maintenance retries the latest revision; an older request cannot overwrite a newer graph state.</p>
   <h3>Retirement separates history from evidence removal</h3>
   <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data and the PDF. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Mention writers and metadata updates share entity write locks. Metadata updates validate the snapshot relationship IDs; stale snapshots leave repair pending. Orphan deletion rechecks mentions and cannot detach newly added relationships.</p>
-  <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it frees an active-room slot while retaining messages and usage.</p>
+  <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it hides the room from navigation while retaining messages and usage.</p>
   <table>
     <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>
     <tbody>
@@ -723,7 +727,7 @@ MongoDB:
       <tr><td>Optional indexing output fails</td><td>Core publication continues with an error recorded on the optional stage.</td></tr>
     </tbody>
   </table>
-  <p>Compose defines one API instance and one indexing worker. Chatroom-quota locks are local to the API process. Worker claims use status and heartbeat timestamps without ownership tokens, so reassignment does not fence a stale worker by claim identity.</p>
+  <p>Compose defines one API instance and one indexing worker. Worker claims use status and heartbeat timestamps without ownership tokens, so reassignment does not fence a stale worker by claim identity.</p>
   <h3>Rebuild prepares before switching</h3>
   <p>The rebuild command requires an empty indexing queue at startup. It reads stored chunks, extracts and resolves replacement knowledge, and switches facts/mentions in one document-locked Neo4j transaction. Preparation failure leaves working knowledge intact; a failed transaction rolls back. The current graph active state is retained, including for inactive documents.</p>
   <p>Rebuild proceeds in document order. Earlier committed replacements remain if a later document fails. Questions are regenerated. Complete batch verdicts and replacement writes precede removal of reviewed noncontradictory keys. Incomplete or failed checks retain existing findings; unreviewed, dismissed and newly created findings are preserved. Returned preparation usage is recorded. Long indexing jobs can delay the between-job maintenance cycle.</p>
@@ -748,7 +752,7 @@ docker compose --profile observability --profile analytics up -d
 docker compose ps</code></pre>
   <p>The configuration script fills missing settings and generates local secrets while preserving existing values. Compose starts dependencies through health checks. The API initializes schema/bucket/admin state; <code>litellm-init</code> creates the virtual keys, and the worker starts once it has. The worker uses container init for stop signals and child reaping. The embedding service loads its cached model or downloads weights on first use.</p>
   <p>Open the application at <code>http://localhost:3000</code>. Sign in with the configured first-admin credentials. The application and management ports bind to loopback. Redis, Gotenberg, embedding inference, and RustFS S3 traffic use the internal Compose network. The production web container starts the Next.js standalone server with its traced dependencies.</p>
-  <p>NGINX serves port 3000, routing pages to the internal web container and <code>/api/</code> to FastAPI. It streams uploads and answers, permits 21 MiB requests for 20 MiB files plus multipart overhead, and refreshes upstream addresses through Docker DNS. One unprivileged worker uses a read-only filesystem with temporary files in <code>/tmp</code>. For host frontend development, stop <code>nginx</code> and <code>web</code> before running <code>npm run dev</code>.</p>
+  <p>NGINX serves port 3000, routing pages and <code>/api/copilotkit</code> to the internal web container and <code>/api/v1/</code> to FastAPI. It streams uploads and answers, permits 21 MiB requests for 20 MiB files plus multipart overhead, and refreshes upstream addresses through Docker DNS. One unprivileged worker uses a read-only filesystem with temporary files in <code>/tmp</code>. For host frontend development, stop <code>nginx</code> and <code>web</code> before running <code>npm run dev</code>.</p>
   <p>For an HTTPS tunnel, run <code>ngrok http 3000</code>, set <code>COOKIE_SECURE=true</code> in <code>.env</code> and recreate the API with <code>docker compose up -d api</code>. Sign in through the tunnel's HTTPS URL. Plain local HTTP uses <code>COOKIE_SECURE=false</code>; cloud certificates, domain setup and public rate limits are deployment work.</p>
   <table>
     <thead><tr><th>Persistent volume</th><th>Contents</th></tr></thead>
@@ -767,8 +771,8 @@ docker compose ps</code></pre>
   <p><code>GET /api/v1/health</code> reports API liveness. <code>/health/ready</code> checks MongoDB, Neo4j, Redis, storage, Mem0, Gotenberg, embedding, and the LiteLLM aliases without inference. The worker has a separate processing heartbeat. JSON application logs carry request IDs; MLflow holds model traces and evaluation artifacts. Prometheus scrapes the API, worker, Mem0, embedding service, and cAdvisor; Grafana shows the dashboard and alerts, and Superset the usage and cost.</p>
   <p>Qdrant requires API-key authentication. Its dashboard at <code>http://localhost:6333/dashboard</code> uses <code>QDRANT_API_KEY</code>; port 6333 binds to loopback. <code>MAX_SAVED_MEMORIES</code> defaults to 100 per user. One Mem0 process serializes memory operations, drains MongoDB jobs and owns the SQLite history file; Mem0 telemetry is disabled. Mem0 has a 90-second shutdown grace period. Back up both memory volumes and the Postgres metadata database. Forgetting removes active saved-memory recall while original chat text and internal history remain stored.</p>
   <p>The separate Mem0 Next.js dashboard at <code>http://localhost:3002/</code> opens saved memories and requires sign-in with <code>FIRST_ADMIN_EMAIL</code> and <code>MEM0_ADMIN_PASSWORD</code>, seeded by <code>mem0-init</code>. Its REST docs are at <code>http://localhost:8888/docs</code>. <code>MEM0_API_KEY</code> authenticates internal owner-scoped calls; <code>MEM0_JWT_SECRET</code> signs independent dashboard sessions. Admin mutations use the application coordinator, and provider configuration is read-only. Reset the dashboard password with <code>docker compose exec -e EMAIL=&lt;email&gt; -e PASSWORD=&lt;password&gt; mem0 python scripts/reset_admin_password.py</code>. Mem0 images, server adapters, bootstrap and dashboard overrides live in <code>infra/mem0</code>; owner-scoped operations and learning live in <code>apps/api/src/knowledge_assistant/personal_memory</code>. The API and worker images exclude the memory SDK dependencies; the Mem0 image installs the <code>memory</code> dependency group.</p>
-  <p><code>GET /_gateway/health</code> checks NGINX liveness. <code>docker compose logs nginx</code> shows request IDs shared with the API, sanitized paths, statuses, bytes and timings. Access logs omit query strings and signed file tokens; routine proxy failures are represented by their response status, and diagnostic logging is restricted to critical errors.</p>
-  <p>PostgreSQL binds <code>127.0.0.1:5432</code>; local administration uses <code>knowledge</code> and <code>POSTGRES_PASSWORD</code>. Superset provisions LiteLLM, MLflow and Mem0 PostgreSQL connections with <code>superset_ro</code> and <code>POSTGRES_SUPERSET_PASSWORD</code>. SQL Lab reads the <code>analytics</code> schema: spend, experiment/run metrics and request activity. Source tables, credentials and message content are inaccessible to this role. Views are provisioned for available tool tables by <code>infra/superset/configure_postgres.py</code>.</p>
+  <p><code>GET /_gateway/health</code> checks NGINX liveness. <code>docker compose logs nginx</code> shows request IDs shared with the API, sanitized paths, statuses, bytes and timings. NGINX provides access logging; the API emits structured application logs with its access logger disabled. Gateway logs omit query strings and signed file tokens; routine proxy failures are represented by their response status, and diagnostic logging is restricted to critical errors.</p>
+  <p>PostgreSQL binds <code>127.0.0.1:5432</code>; local administration uses <code>knowledge</code> and <code>POSTGRES_PASSWORD</code>. Superset provisions LiteLLM, MLflow and Mem0 PostgreSQL connections with <code>superset_ro</code> and <code>POSTGRES_SUPERSET_PASSWORD</code>. SQL Lab reads the <code>analytics</code> schema: spend, experiment/run metrics and request activity. Source tables, credentials and message content are inaccessible to this role. Trino reads MongoDB <code>analytics_*</code> views with explicit field projections; its MongoDB role cannot read source collections or private fields through native queries. PostgreSQL views are provisioned for available tool tables by <code>infra/superset/configure_postgres.py</code>. Superset initialization imports dataset and dashboard definitions by UUID from <code>infra/superset/dashboards</code>.</p>
   <p>For a document issue, inspect status, attempts, latest-stage error, progress, and retained maintenance markers. For an answer issue, inspect request ID, saved answer status, effort, citations, usage, and its internal trace. An exhausted key budget or provider credit is surfaced as <code>LLM_BUDGET_EXCEEDED</code>.</p>
   <h3>Maintenance commands</h3>
   <p>Database sizing uses <code>MONGODB_CACHE_SIZE_GB</code>, <code>NEO4J_HEAP_INITIAL_SIZE</code>, <code>NEO4J_HEAP_MAX_SIZE</code>, <code>NEO4J_PAGECACHE_SIZE</code> and <code>TRINO_JVM_MAX_HEAP</code> in <code>.env</code>. Python services cap glibc allocator arenas at 2. API, worker, Mem0, LiteLLM, MLflow and Superset cap OpenBLAS threads at 1. Embedding inference uses float32 weights, batches of 8 and a single encoder worker, with Torch's default thread settings. Size the host for concurrent indexing, evaluation and analytics, inspecting latency, anonymous resident memory and swap alongside working set.</p>
@@ -793,18 +797,20 @@ docker compose exec worker python -m knowledge_assistant.indexing.conflicts --sp
   <table>
     <thead><tr><th>Area</th><th>Start here</th><th>Follow into</th></tr></thead>
     <tbody>
-      <tr><td>Browser/session</td><td><code>apps/web/src/lib/</code></td><td>Auth context, API refresh, SSE decoding, typed DTOs.</td></tr>
+      <tr><td>Browser/session</td><td><code>lib/</code></td><td>Auth context, API refresh, typed DTOs.</td></tr>
       <tr><td>Chat UI</td><td><code>components/chat/</code></td><td>Room scope, event handling, Markdown, citations, feedback.</td></tr>
       <tr><td>Documents UI</td><td><code>components/documents/</code></td><td>Upload progress, review confirmation, state controls, history.</td></tr>
       <tr><td>Graph UI</td><td><code>components/graph/</code></td><td>URL state, map layouts, Rules/Roles, entity evidence and paths.</td></tr>
       <tr><td>API domains</td><td><code>auth/</code>, <code>chatrooms/</code>, <code>documents/</code></td><td>Route models, authorization, transitions, API representations.</td></tr>
       <tr><td>Answer engine</td><td><code>chat/</code>, <code>retrieval/</code></td><td>Analysis/routing, ranking fusion, streaming, memory, markers.</td></tr>
+      <tr><td>Document visuals</td><td><code>visualizations/</code>, <code>components/chat/visualization.tsx</code></td><td>Grounded source bundles, native tool streaming, saved snapshots, control-state CAS and sandbox boundaries.</td></tr>
       <tr><td>Knowledge engine</td><td><code>worker.py</code>, <code>indexing/</code></td><td>Queue claims, stage orchestration, identity, graph publication.</td></tr>
       <tr><td>Integrations</td><td><code>clients/</code>, <code>infra/litellm/</code></td><td>Model aliases and prices, System One decisions, storage, conversion, vectors, key budgets.</td></tr>
     </tbody>
   </table>
   <h3>Tests by dependency boundary</h3>
   <p>API unit tests run with mock settings and controlled clients. They cover guards, citations, extraction, scope, document transitions, usage, room coordination, answer leases, and failure paths. Integration tests call a running stack and use model credits. Browser regression tests build the web app and start a local production server with intercepted API responses.</p>
+  <p>Generative-UI unit tests cover text/tool ordering, bounded code, owner-scoped acknowledgements, source retirement, control-state CAS, cancellation and replay. Browser tests exercise the actual CopilotKit runtime against a local protocol fixture, alongside isolated UI fixtures. They cover progressive previews, tool forwarding, one composer, state restoration, theme/expansion, phone and desktop sizing, and sandbox/RPC isolation. These checks do not establish live-model factual accuracy or latency; those require cost-recorded model evaluation.</p>
   <pre><code># apps/api
 uv run ruff check
 uv run ruff format --check
@@ -815,17 +821,17 @@ npm run lint
 npx next typegen
 npx tsc --noEmit
 npm test</code></pre>
-  <p>CI runs encoder admission/cancellation and MLflow trace-loading, checkpoint and schedule-publication checks in service images without network access or model calls. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
+  <p>CI runs encoder admission/cancellation, MLflow trace-loading/checkpoint/schedule checks, and OpenIntelligentUI resource/path checks in service images without network access or model calls. MongoDB analytics checks use temporary canaries to verify nested field exclusion and denied source reads/writes. Native document-state checks isolate and clean their MongoDB records and graph namespace. LiteLLM client tests check aliases, virtual keys and retries through a controlled transport.</p>
   <h3>Evaluate answers and graph quality</h3>
   <p>The generated corpus contains seven fictional English documents across PDF, DOCX, PPTX and XLSX. The answer runner measures evidence, correctness, language, effort, latency and cost through the API; its accounts disable cross-chat memory so cases remain independent while room follow-ups retain context. Graph evaluation checks facts, identities, document links and structure against source text. Offline tests cover token renewal, upload replay, SSE keepalives, completion polling and shared-passage evidence. Missing evidence or incomplete answers stop evaluation. <code>--reindex</code> deletes matching samples before upload, so interruption can leave the corpus unavailable.</p>
   <h3>Deployment constraints that affect code changes</h3>
   <ul>
-    <li>The configured runtime uses one API process and one worker. Room quotas use per-user in-process coordination; additional API processes require shared coordination.</li>
+    <li>The configured runtime uses one API process and one worker. Answer leases use Redis; section order uses MongoDB compare-and-swap.</li>
     <li>Worker claims have heartbeats but no ownership tokens. Multiple workers and stalled claims require a stronger ownership boundary. Heartbeats report liveness separately from stage progress.</li>
     <li>Pending-upload counts are checked before conversion. The document selector filters the first 100 active documents returned by the API.</li>
     <li>MongoDB and Neo4j changes rely on eligibility filters and retryable maintenance. Their updates are not one distributed transaction.</li>
   </ul>
-  <div class="callout"><p><strong>Documentation ownership:</strong> the architecture Markdown holds detailed settings and contracts. This guide follows execution paths. Chapter sources, SVG diagrams, and shared styles assemble into the portable HTML with one standard-library Python command.</p></div>
+  <div class="callout"><p><strong>Documentation ownership:</strong> the architecture describes system boundaries, and this guide follows execution paths. Service configuration and the API collection define operational settings and contracts. Chapter sources, SVG diagrams, and shared styles assemble into the portable HTML with one standard-library Python command.</p></div>
   <div class="sources">
     <p><strong>Supporting source and contracts</strong></p>
     <p><a data-source="apps/api/tests/conftest.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/tests/conftest.py">API test settings</a> · <a data-source="apps/web/tests/knowledge.spec.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/tests/knowledge.spec.ts">Browser regressions</a> · <a data-source="evaluation/run.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/run.py">Answer evaluation</a> · <a data-source="evaluation/kg_eval.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/evaluation/kg_eval.py">Graph evaluation</a></p>

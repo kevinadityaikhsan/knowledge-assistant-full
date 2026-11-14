@@ -20,4 +20,4 @@ RUN useradd --system --uid 10001 app
 USER app
 
 EXPOSE 8000 9100
-CMD ["uvicorn", "knowledge_assistant.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+CMD ["uvicorn", "knowledge_assistant.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

@@ -2,15 +2,42 @@
 
 import os
 from contextlib import closing
+from pathlib import Path
 
 import psycopg2
+import yaml
 from configure_postgres import ROLE, VIEWS
 from psycopg2 import sql
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
+
+
+def check_datasets(admin: URL) -> None:
+    with closing(
+        psycopg2.connect(
+            host=admin.host,
+            port=admin.port,
+            dbname=admin.database,
+            user=admin.username,
+            password=admin.password,
+        )
+    ) as connection:
+        connection.set_session(readonly=True)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT uuid, sql FROM tables")
+            saved = {
+                str(key).replace("-", ""): query for key, query in cursor.fetchall()
+            }
+    datasets = list(Path(__file__).with_name("dashboards").glob("datasets/**/*.yaml"))
+    assert datasets, "No provisioned dataset definitions found"
+    for path in datasets:
+        config = yaml.safe_load(path.read_text())
+        assert saved.get(config["uuid"].replace("-", "")) == config["sql"], path.name
+    print("Provisioned Superset dataset SQL matches the configured definitions.")
 
 
 def main() -> None:
     admin = make_url(os.environ["DATABASE_URL"])
+    check_datasets(admin)
     for database, views in VIEWS.items():
         roles = [ROLE, "trino_ro"] if database == "litellm" else [ROLE]
         for role in roles:

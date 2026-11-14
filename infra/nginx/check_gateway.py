@@ -87,7 +87,11 @@ class GatewayCheck(unittest.TestCase):
         return response.status, response.getheaders(), json.loads(response.read())
 
     def test_routes_and_forwarding(self) -> None:
-        for path, service in (("/?q=kept", "web"), ("/api/v1/echo?q=kept", "api")):
+        for path, service in (
+            ("/?q=kept", "web"),
+            ("/api/copilotkit?q=kept", "web"),
+            ("/api/v1/echo?q=kept", "api"),
+        ):
             with self.subTest(service=service):
                 status, headers, body = self.request(
                     "GET",

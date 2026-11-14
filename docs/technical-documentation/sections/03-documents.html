@@ -14,7 +14,7 @@
   <h3>Who approves the document</h3>
   <p>A regular user's upload enters <code>pending_review</code>. Admin uploads enter <code>queued</code> automatically when there is no matching indexed, inactive, queued, or processing version in that space. Otherwise, they enter review. Admins inspect the PDF and metadata, approve indexing, or reject the upload with a note. The uploader can withdraw their own pending proposal.</p>
   <p>The five-slot pending limit is checked before conversion. Concurrent requests can observe the same count; upload slots do not use an atomic reservation. Approval, rejection, and withdrawal remove a document from the pending count.</p>
-  <p>Document lists and details share lifecycle actions. Failed reads offer a retry while cached records remain visible; layout and formatting rules are specified in the <a href="../architecture.md#9-frontend">architecture's frontend section</a>.</p>
+  <p>Document lists and details share lifecycle actions. Failed reads offer a retry while cached records remain visible.</p>
   <h3>Replacement is consent to specific predecessors</h3>
   <p>A version key is the normalized filename stem within one space: lower-case text with collapsed whitespace, independent of extension. <code>Policy.docx</code> and <code>Policy.pdf</code> therefore share a version identity. Review responses expose indexed/inactive predecessors in <code>would_replace</code>.</p>
   <p class="code-label">Approval body for a displayed predecessor</p>

@@ -1,12 +1,4 @@
-# Model aliases. gpt-6.1-terra writes the answers, extracts the knowledge graph's facts, writes the
-# questions each document answers and grades the evaluation; gpt-6-luna prepares and analyses
-# questions, transcribes pages, reviews new versions and possible conflicts, checks how much of a
-# question the documents covered, and writes summaries and chat titles.
-# Each alias carries the reasoning effort of its task; an answer request carries the effort chosen
-# for its question.
-# TypeSafe's jev-1.14.0, a System One model, decides each question's scope, language, intent and
-# effort (`decide`) and judges entity merges (`merge`), through LiteLLM's /v1/systemone route.
-# Terra's USD-per-token prices supplement the pinned image's bundled price list.
+# Task aliases, provider credentials and generation defaults.
 x-terra: &terra
   model: openai/gpt-6.1-terra
   api_key: os.environ/OPENAI_API_KEY

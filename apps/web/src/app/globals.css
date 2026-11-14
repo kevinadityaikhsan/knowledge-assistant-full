@@ -132,3 +132,35 @@
     cursor: pointer;
   }
 }
+
+.native-tool-loading > div {
+  padding: 0 !important;
+  color: var(--muted-foreground) !important;
+}
+
+.native-tool-loading:not(:empty) + p {
+  display: none;
+}
+
+.document-ui > div {
+  background: transparent !important;
+}
+
+.document-ui > div > div {
+  inset: auto 8px 8px auto !important;
+  width: 24px;
+  height: 24px;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
+.document-ui > div > div > svg {
+  width: 24px;
+  height: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .document-ui svg {
+    animation: none !important;
+  }
+}

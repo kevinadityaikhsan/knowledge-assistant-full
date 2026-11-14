@@ -17,7 +17,7 @@ export const document: KnowledgeDocument = {
 const me: Me = {
   user: { id: "admin", name: "Admin", email: "admin@example.com", department: "finance",
     role: "admin", must_change_password: false, created_at: date },
-  quota: { active_chatrooms: 0, max_chatrooms: 5, pending_uploads: 0, max_pending_uploads: null },
+  quota: { active_chatrooms: 0, pending_uploads: 0, max_pending_uploads: null },
   usage_today: { cost_usd: 0, limit_usd: 1, resets_at: date },
   usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, chat_language: "en",
 };
@@ -35,6 +35,10 @@ const overview: SpaceOverview = {
 
 export async function mockApi(page: Page) {
   const state = { failure: "", document, me };
+  await page.route("**/api/copilotkit", async (route) => {
+    if (route.request().postDataJSON()?.method !== "info") return route.fulfill({ status: 503, json: { error: "No chat run fixture" } });
+    return route.fulfill({ json: { version: "1.87.1", mode: "sse", agents: { default: { name: "default", description: "Document assistant", className: "HttpAgent" } }, openGenerativeUIEnabled: true, telemetryDisabled: true } });
+  });
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/api/v1", "");
@@ -49,7 +53,8 @@ export async function mockApi(page: Page) {
     if (path === "/auth/refresh") result = { access_token: "fixture", expires_in: 900, token_type: "bearer" };
     else if (path === "/me") result = state.me;
     else if (path === "/me/memories") result = { items: [], total: 0, page: 1, page_size: 10, enabled: true, limit: 100 };
-    else if (path === "/chatrooms") result = { items: [], max_chatrooms: 5 };
+    else if (path === "/chat-sections") result = { items: [] };
+    else if (path === "/chatrooms") result = { items: [], has_more: false };
     else if (path === "/spaces") result = [{ id: "finance", name: "Finance", description: "Finance", indexed_documents: 1 }];
     else if (path === "/documents") {
       const statuses = url.searchParams.getAll("status");
@@ -64,4 +69,28 @@ export async function mockApi(page: Page) {
     return route.fulfill({ json: result });
   });
   return state;
+}
+
+
+export function aguiStream(text: string, complete = true) {
+  const events: Record<string, unknown>[] = [
+    { type: "RUN_STARTED", threadId: "room", runId: "fixture" },
+    { type: "CUSTOM", name: "accepted", value: { user_message_id: "question" } },
+    { type: "TEXT_MESSAGE_START", messageId: "response", role: "assistant" },
+    { type: "TEXT_MESSAGE_CONTENT", messageId: "response", delta: text },
+  ];
+  if (complete) events.push(
+    { type: "TEXT_MESSAGE_END", messageId: "response" },
+    { type: "CUSTOM", name: "done", value: { user_message_id: "question", message_id: "answer", status: "completed" } },
+    { type: "RUN_FINISHED", threadId: "room", runId: "fixture" },
+  );
+  return events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+}
+
+export async function mockRooms<T extends { id: string }>(page: Page, items: T[]) {
+  await page.route(/\/api\/v1\/chatrooms(?:\?.*)?$/, (route) => route.fulfill({ json: { items, has_more: false } }));
+  await page.route(/\/api\/v1\/chatrooms\/[^/?]+$/, (route) => {
+    const room = items.find((item) => route.request().url().endsWith(`/chatrooms/${item.id}`));
+    return room ? route.fulfill({ json: room }) : route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Chat not found." } } });
+  });
 }

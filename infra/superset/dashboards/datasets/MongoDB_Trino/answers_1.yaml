@@ -13,7 +13,7 @@ sql: "SELECT\n  m.created_at,\n  m.status,\n  m.language,\n  array_join(m.space_
   \ AS output_tokens,\n  m.latency.first_token_ms / 1000.0 AS first_token_seconds,\n\
   \  m.latency.total_ms / 1000.0 AS answer_seconds,\n  coalesce(m.reasoning_effort,\
   \ 'none') AS reasoning_effort,\n  coalesce(m.feedback.rating, 'none') AS rating,\n\
-  \  cardinality(m.citations) AS citations\nFROM messages m\nLEFT JOIN users u ON\
+  \  cardinality(m.citations) AS citations\nFROM analytics_messages m\nLEFT JOIN analytics_users u ON\
   \ m.user_id = u._id\nWHERE m.role = 'assistant'"
 params: null
 template_params: null

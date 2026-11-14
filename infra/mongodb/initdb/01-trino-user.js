@@ -1,14 +1,13 @@
-// Trino reads the collections behind the analytics dashboards and keeps their column definitions in _schema.
+// Trino reads projected analytics views and manages their column definitions in _schema.
 const admin = db.getSiblingDB("admin");
-const analytics = ["messages", "documents", "users", "chatrooms"];
+const analytics = ["analytics_messages", "analytics_documents", "analytics_users", "analytics_chatrooms"];
 
-admin.createRole({
-  role: "trinoReader",
+const definition = {
   privileges: [
     { resource: { db: "knowledge", collection: "" }, actions: ["listCollections"] },
     ...analytics.map((collection) => ({
       resource: { db: "knowledge", collection },
-      actions: ["find", "listIndexes", "collStats"],
+      actions: ["find"],
     })),
     {
       resource: { db: "knowledge", collection: "_schema" },
@@ -16,10 +15,13 @@ admin.createRole({
     },
   ],
   roles: [],
-});
+};
+if (admin.getRole("trinoReader")) admin.updateRole("trinoReader", definition);
+else admin.createRole({ role: "trinoReader", ...definition });
 
-admin.createUser({
-  user: "trino",
+const credentials = {
   pwd: process.env.MONGO_TRINO_PASSWORD,
   roles: [{ role: "trinoReader", db: "admin" }],
-});
+};
+if (admin.getUser("trino")) admin.updateUser("trino", credentials);
+else admin.createUser({ user: "trino", ...credentials });

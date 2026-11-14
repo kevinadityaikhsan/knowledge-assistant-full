@@ -50,7 +50,13 @@ async def refresh(request: Request, response: Response) -> dict:
     session = raw and await auth_sessions.find_one(
         {"token_hash": hash_refresh_token(raw), "revoked_at": None, "expires_at": {"$gt": now()}}
     )
-    user = session and await users.find_one({"_id": session["user_id"], "is_active": True})
+    user = session and await users.find_one(
+        {
+            "_id": session["user_id"],
+            "is_active": True,
+            "password_changed_at": session.get("password_changed_at"),
+        }
+    )
     if not user:
         raise ApiError(401, "SESSION_EXPIRED", "Please log in again.")
     new_raw, digest = new_refresh_token()

@@ -23,7 +23,7 @@ MongoDB:
   <p>Deactivation removes MongoDB eligibility immediately. If graph synchronization fails, the API returns HTTP 503 <code>SEARCH_SYNC_PENDING</code> while retaining the requested state. The interface refreshes the record and shows the error. Maintenance retries the latest revision; an older request cannot overwrite a newer graph state.</p>
   <h3>Retirement separates history from evidence removal</h3>
   <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data and the PDF. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Mention writers and metadata updates share entity write locks. Metadata updates validate the snapshot relationship IDs; stale snapshots leave repair pending. Orphan deletion rechecks mentions and cannot detach newly added relationships.</p>
-  <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it frees an active-room slot while retaining messages and usage.</p>
+  <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it hides the room from navigation while retaining messages and usage.</p>
   <table>
     <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>
     <tbody>
@@ -35,7 +35,7 @@ MongoDB:
       <tr><td>Optional indexing output fails</td><td>Core publication continues with an error recorded on the optional stage.</td></tr>
     </tbody>
   </table>
-  <p>Compose defines one API instance and one indexing worker. Chatroom-quota locks are local to the API process. Worker claims use status and heartbeat timestamps without ownership tokens, so reassignment does not fence a stale worker by claim identity.</p>
+  <p>Compose defines one API instance and one indexing worker. Worker claims use status and heartbeat timestamps without ownership tokens, so reassignment does not fence a stale worker by claim identity.</p>
   <h3>Rebuild prepares before switching</h3>
   <p>The rebuild command requires an empty indexing queue at startup. It reads stored chunks, extracts and resolves replacement knowledge, and switches facts/mentions in one document-locked Neo4j transaction. Preparation failure leaves working knowledge intact; a failed transaction rolls back. The current graph active state is retained, including for inactive documents.</p>
   <p>Rebuild proceeds in document order. Earlier committed replacements remain if a later document fails. Questions are regenerated. Complete batch verdicts and replacement writes precede removal of reviewed noncontradictory keys. Incomplete or failed checks retain existing findings; unreviewed, dismissed and newly created findings are preserved. Returned preparation usage is recorded. Long indexing jobs can delay the between-job maintenance cycle.</p>

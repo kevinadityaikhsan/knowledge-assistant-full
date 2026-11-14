@@ -6,6 +6,8 @@ const devOrigins = process.env.ALLOWED_DEV_ORIGINS?.split(",").map((host) => hos
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["@copilotkit/runtime", "@ag-ui/client"],
+  env: { COPILOTKIT_TELEMETRY_DISABLED: "true" },
   allowedDevOrigins: devOrigins,
   cacheComponents: true,
   partialPrefetching: true,
@@ -15,6 +17,10 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "21mb",
   },
   turbopack: {
+    resolveAlias: {
+      "@jetbrains/websandbox": "./src/lib/generative-ui/sandbox.ts",
+      "websandbox-native": "./node_modules/@jetbrains/websandbox/dist/websandbox.js",
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -25,9 +31,15 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/", destination: "/chat", permanent: false }];
   },
+  async headers() {
+    return [{ source: "/:path*", headers: [
+      { key: "Content-Security-Policy", value: "frame-src 'self' blob:" },
+      { key: "X-DNS-Prefetch-Control", value: "off" },
+    ] }];
+  },
   // The browser only talks to this origin; API calls are forwarded to the backend.
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }];
+    return { fallback: [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }] };
   },
 };
 

@@ -33,6 +33,20 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+/** Resolve a current bearer token for the native chat runtime's requests. */
+export async function chatHeaders(): Promise<Record<string, string>> {
+  if (!accessToken || tokenExpiring(accessToken)) await refreshAccessToken();
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+}
+
+function tokenExpiring(token: string): boolean {
+  try {
+    return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000 < Date.now() + 30_000;
+  } catch {
+    return true;
+  }
+}
+
 /** Gets a new access token from the refresh cookie; concurrent callers share one request. A 401
  * ends the session; another failure keeps it for the next try. */
 export function refreshAccessToken(): Promise<boolean> {

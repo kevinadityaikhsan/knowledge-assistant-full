@@ -7,11 +7,11 @@
   <h3>Sign-in and refresh</h3>
   <ol>
     <li><code>POST /auth/login</code> normalizes the email, applies its five-attempt minute limit, verifies the Argon2id password hash, and checks account state. Unknown accounts use a dummy hash.</li>
-    <li>The response returns a 15-minute access JWT and sets a rotating HttpOnly refresh cookie. The browser keeps the access token in memory; MongoDB stores only the refresh token's hash.</li>
+    <li>The response returns a 15-minute access JWT and sets a rotating HttpOnly refresh cookie. The browser keeps the access token in memory; MongoDB stores the refresh token's hash and the authenticated password version.</li>
     <li>On page load, <code>AuthProvider</code> calls refresh, obtains an access token, and loads the profile. <code>apiFetch()</code> attaches the Bearer token and coordinates renewal on <code>TOKEN_EXPIRED</code>.</li>
     <li>Refresh work is shared by concurrent requests and coordinated across tabs. The cookie is restricted to <code>/api/v1/auth</code>, with <code>SameSite=Strict</code> and Secure enabled for HTTPS.</li>
   </ol>
-  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. Authentication reloads the active account and compares the token's password timestamp; password changes invalidate existing access tokens and revoke renewable sessions. Refresh rotation checks session revocation before issuing a token. Password writes use a timestamp condition so an overlapping admin reset takes precedence.</p>
+  <p>Admin-created users receive a temporary password. Ordinary actions require the first password change. Authentication reloads the active account and compares the token's password timestamp; password changes invalidate existing access tokens and revoke renewable sessions. Refresh rotation checks session revocation, expiry and its password version before issuing a token. Password writes use a timestamp condition so an overlapping admin reset takes precedence.</p>
   <h3>Roles, spaces, and ownership</h3>
   <div class="cards">
     <div class="card"><h4>Admin</h4><p>Creates and manages accounts; reviews uploads; retries, activates, deactivates, and retires documents; reads insights and account usage.</p></div>
@@ -23,13 +23,12 @@
   <p>The interface uses labelled controls and shared components, with retryable errors and visible pagination controls when a later page becomes empty.</p>
   <p>The chat start page reads space overviews for document summaries, counts, shared entities, a notable fact, and starter questions. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
   <p>TanStack Query caches profile, room, document, graph, and insight requests. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. Document, room/history, scope-picker and initial profile reads display retryable errors; cached records remain visible when a refresh fails.</p>
-  <p>Streaming state belongs to the room view. <code>streamAnswer()</code> sends a POST with <code>fetch</code>, decodes the event stream, and passes typed events to the view. Upload progress uses XMLHttpRequest because the interface reports per-file transfer progress.</p>
+  <p>Chat streaming uses CopilotKit's headless agent lifecycle and AG-UI events through the authenticated Next.js runtime. The room view handles progress, ordered text/activities and saved message IDs. Upload progress uses XMLHttpRequest for per-file transfer updates.</p>
   <pre><code>Browser action
-  → apiFetch() or streamAnswer()
-  → NGINX /api gateway (Next.js rewrite for host development)
-  → CurrentUser / AdminUser dependency
-  → owner and document-visibility checks
-  → route handler and service operation</code></pre>
+  &rarr; apiFetch() / upload() &rarr; NGINX &rarr; FastAPI
+  &rarr; CopilotKit agent &rarr; NGINX &rarr; Next.js runtime &rarr; FastAPI AG-UI
+  &rarr; current account, resource ownership and document-visibility checks
+  &rarr; route handler and domain operation</code></pre>
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/web/src/lib/auth.tsx" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/auth.tsx">lib/auth.tsx: AuthProvider</a> · <a data-source="apps/web/src/lib/api.ts" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/web/src/lib/api.ts">lib/api.ts: refreshAccessToken(), apiFetch(), upload()</a></p>

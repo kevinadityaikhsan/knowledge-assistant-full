@@ -3,11 +3,12 @@
 A department knowledge assistant. Users chat with shared knowledge spaces (Finance, HR, Marketing), and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
 
 - **Evidence and graph exploration:** hybrid retrieval combines passages, facts and entity links. Answers cite source pages; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
+- **Interactive answers:** CopilotKit renders streamed document interfaces in chat. Jev identifies suitable questions; the per-answer Visualize option requests a supported visual. Controls update without model calls, selections persist across reloads, and conversational edits create new snapshots. OpenIntelligentUI's design playbook is served through MCP.
 - **Streaming chat:** English and Indonesian answers, document-scoped conversations, catalog questions, starter questions and evidence-based follow-ups.
 - **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. The Saved memories page and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
 - **Model routing:** Jev classifies intent, safety, language and reasoning effort, with an OpenAI fallback. LiteLLM supplies task aliases and budgets; one CPU embedding service serves document retrieval and personal memory.
 - **Document governance:** PDF, Office and image uploads pass through conversion, OCR and graph indexing. Admin review, version confirmation, active/inactive states, quotas and recoverable cleanup control availability.
-- **Insights and usage:** admins review coverage gaps, negative feedback and possible policy conflicts. Owners and admins can inspect token usage, provider-cache usage, latency and cost.
+- **Insights and usage:** admins review coverage gaps, positive and negative feedback, and possible policy conflicts. Owners and admins can inspect token usage, provider-cache usage, latency and cost.
 - **Evaluation and operations:** golden-set and graph evaluations, MLflow traces with online judges and issue detection, Prometheus/Grafana monitoring, Superset analytics and a Mem0 administration dashboard.
 - **Responsive interface:** shared controls and formatting, keyboard interaction, narrow-screen layouts and light/dark themes.
 
@@ -21,7 +22,7 @@ A department knowledge assistant. Users chat with shared knowledge spaces (Finan
 | Operations | Docker Compose, NGINX, MLflow, Prometheus, Grafana, cAdvisor, Trino, Superset |
 
 ## Quick start
-Requirements: Docker, Python, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
+Requirements: Docker, Python 3.13, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
 
 1. Create `.env` with generated passwords and keys:
    ```sh
@@ -36,7 +37,7 @@ Requirements: Docker, Python, Node.js 24, and [uv](https://docs.astral.sh/uv/) f
    The first start downloads the embedding model (about 1.5 GB).
 3. Open http://localhost:3000 and log in with `FIRST_ADMIN_EMAIL` and `FIRST_ADMIN_PASSWORD`.
 
-NGINX serves this origin: `/` routes to Next.js and `/api/` to FastAPI. It streams answers and uploads, caps requests at 21 MiB (20 MiB files plus multipart overhead), and logs request IDs, status and timing without query strings or signed file tokens. `docker compose logs nginx` shows gateway traffic; `/_gateway/health` checks NGINX itself.
+NGINX serves this origin: pages and `/api/copilotkit` route to Next.js; `/api/v1/` routes to FastAPI. It streams answers and uploads, caps requests at 21 MiB (20 MiB files plus multipart overhead), and logs request IDs, status and timing without query strings or signed file tokens. `docker compose logs nginx` shows gateway traffic; `/_gateway/health` checks NGINX itself.
 
 For a public HTTPS tunnel, point `ngrok http 3000` at NGINX and set `COOKIE_SECURE=true` in `.env`, then run `docker compose up -d api`. Use the HTTPS URL for sign-in; plain local HTTP uses `COOKIE_SECURE=false`. Cloud TLS and domain setup are in [future work](docs/future-work.md#deployment).
 
@@ -105,7 +106,16 @@ The end-to-end tests cover account and document lifecycles, cited and catalog an
 
 `docker compose run --rm --no-deps -v "${PWD}/infra/mem0:/verify:ro" --entrypoint python mem0 /verify/check_memory.py` checks shared embeddings, mock extraction, hybrid search and CRUD in an isolated Qdrant collection. It makes no provider calls. The Mem0 image build checks concurrent dashboard session refresh.
 
-With observability and analytics running, `docker compose --profile analytics run --rm --no-deps -v "${PWD}/infra/superset:/verify:ro" --entrypoint python superset-init /verify/check_postgres.py` checks analytics reads and denied source-table/write access.
+The OpenIntelligentUI resource check runs without network access: `docker run --rm --network none -v "${PWD}/infra/open-intelligent-ui/check_resources.mjs:/app/check_resources.mjs:ro" knowledge-assistant/open-intelligent-ui:dev node check_resources.mjs`.
+
+MongoDB analytics checks verify projected views and denied source access with temporary canary records:
+
+```sh
+docker compose cp infra/mongodb/check_analytics.js mongodb:/tmp/check_analytics.js
+docker compose exec -T mongodb mongosh --quiet /tmp/check_analytics.js
+```
+
+With observability and analytics running, `docker compose --profile analytics run --rm --no-deps -v "${PWD}/infra/superset:/verify:ro" --entrypoint python superset-init /verify/check_postgres.py` checks provisioned dataset SQL, analytics reads and denied source-table/write access.
 
 ## Evaluation
 

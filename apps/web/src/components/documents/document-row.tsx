@@ -42,7 +42,7 @@ function documentEvent(document: KnowledgeDocument): string {
 export function invalidateDocuments(queryClient: QueryClient) {
   return Promise.all(
     [["documents"], ["document"], ["spaces"], ["graph"], ["facts"], ["entity"], ["paths"],
-      ["space-overview"], ["entity-search"], ["fact-search"], ["entity-names"], ["messages"], ["me"]].map((queryKey) =>
+      ["space-overview"], ["entity-search"], ["fact-search"], ["entity-names"], ["messages"], ["visualization"], ["me"]].map((queryKey) =>
       queryClient.invalidateQueries({ queryKey }),
     ),
   );

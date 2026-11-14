@@ -30,7 +30,6 @@ export interface Me {
   user: User;
   quota: {
     active_chatrooms: number;
-    max_chatrooms: number;
     pending_uploads: number;
     max_pending_uploads: number | null;
   };
@@ -56,6 +55,7 @@ export interface Space {
 export interface Chatroom {
   id: string;
   title: string;
+  section_id: string | null;
   space_ids: SpaceId[];
   /** Documents the answers are limited to; empty for the whole of the spaces. */
   documents: { id: string; filename: string; space_id: SpaceId }[];
@@ -63,6 +63,16 @@ export interface Chatroom {
   created_at: string;
   updated_at: string;
   last_message_at: string | null;
+}
+
+export interface ChatSection {
+  id: string;
+  name: string;
+}
+
+export interface ChatroomPage {
+  items: Chatroom[];
+  has_more: boolean;
 }
 
 export type DocumentStatus =
@@ -107,6 +117,10 @@ export interface Message {
   feedback?: { rating: "up" | "down"; reason: FeedbackReason | null; comment: string | null; at: string } | null;
   /** Questions to ask next, from the cited documents. */
   suggestions?: string[];
+  visualization_id?: string | null;
+  visualization_error?: string | null;
+  parts?: ({ type: "text"; id: string; text: string } | { type: "activity"; id: string })[];
+  visualization_parent_id?: string | null;
 }
 
 export type FeedbackReason = "wrong" | "incomplete" | "outdated" | "off_topic";

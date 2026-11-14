@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { document as documentFixture, mockApi } from "./fixtures";
+import { document as documentFixture, mockApi, mockRooms } from "./fixtures";
 
 for (const view of ["roles", "rules"]) {
   test(`${view} uses one contextual toolbar and preserves the view when changing spaces`, async ({ page }) => {
@@ -216,11 +216,11 @@ test.describe("existing chat sources", () => {
       await mockApi(page);
       const date = "2026-10-27T00:00:00Z";
       const chatroom = {
-        id: "room", title: "Travel policy review", space_ids: ["finance"], documents: [],
+        id: "room", title: "Travel policy review", section_id: null, space_ids: ["finance"], documents: [],
         usage: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
         created_at: date, updated_at: date, last_message_at: null,
       };
-      await page.route("**/api/v1/chatrooms", (route) => route.fulfill({ json: { items: [chatroom], max_chatrooms: 5 } }));
+      await mockRooms(page, [chatroom]);
       await page.route("**/api/v1/chatrooms/room/messages?**", (route) => route.fulfill({ json: { items: [], has_more: false } }));
       await page.goto("/chat/room");
       const picker = page.getByRole("button", { name: "Docs: choose documents", exact: true });

@@ -49,6 +49,7 @@ async def start_session(user: dict, response: Response) -> dict:
     await auth_sessions.insert_one(
         {
             "user_id": user["_id"],
+            "password_changed_at": user["password_changed_at"],
             "token_hash": digest,
             "created_at": now(),
             "expires_at": now() + timedelta(days=settings.refresh_token_days),

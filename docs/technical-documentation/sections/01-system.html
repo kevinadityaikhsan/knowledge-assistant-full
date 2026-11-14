@@ -10,7 +10,7 @@
     <figcaption>The browser uses one origin. MongoDB coordinates indexing through document records; shared service clients supply graph evidence, vectors, objects, and inference. Redis holds rate counters, repetition guards, and answer locks.</figcaption>
   </figure>
   <h3>Application processes and gateway</h3>
-  <p><strong>NGINX</strong> is the browser entry point on port 3000: <code>/</code> routes to Next.js and <code>/api/</code> directly to FastAPI. JSON requests, streamed answers, uploads, and signed PDF links share one origin. <strong>Next.js</strong> renders the interface; its API rewrite also supports direct host development. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
+  <p><strong>NGINX</strong> is the browser entry point on port 3000: pages and <code>/api/copilotkit</code> route to Next.js; <code>/api/v1/</code> routes to FastAPI. JSON requests, streamed answers, uploads, and signed PDF links share one origin. <strong>Next.js</strong> renders the interface and hosts the authenticated CopilotKit runtime; its API rewrite also supports direct host development. <strong>FastAPI</strong> owns authentication, authorization, conversion, document actions, and chat. <strong>The worker</strong> claims approved documents and performs indexing and maintenance. API and worker run separate commands from one Python image.</p>
   <table>
     <thead><tr><th>Store or service</th><th>Owned data or work</th></tr></thead>
     <tbody>
@@ -22,7 +22,7 @@
       <tr><td>Gotenberg / embedding</td><td>Upload conversion to PDF / normalized text vectors on CPU.</td></tr>
       <tr><td>LiteLLM</td><td>Task aliases for OpenAI and TypeSafe models, virtual keys with daily budgets, and a spend log in Postgres.</td></tr>
       <tr><td>MLflow, Prometheus, Grafana</td><td>Traces and evaluation runs; metrics, dashboard and alerts (observability profile).</td></tr>
-      <tr><td>Superset, Trino</td><td>Usage dashboards over curated MongoDB and LiteLLM data; direct read-only PostgreSQL views for spend, MLflow metadata and Mem0 request activity (analytics profile).</td></tr>
+      <tr><td>Superset, Trino</td><td>Usage dashboards over projected MongoDB views and LiteLLM data; direct read-only PostgreSQL views for spend, MLflow metadata and Mem0 request activity (analytics profile).</td></tr>
     </tbody>
   </table>
   <h3>Where a request enters the code</h3>

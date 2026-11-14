@@ -1,6 +1,4 @@
-"""How much of a question the documents covered, judged after the answer is saved, so admins can
-see what the knowledge spaces are missing. Its cost counts toward the chatroom, as the memory fold's
-does, not toward the user's daily limit."""
+"""Background answer-coverage assessment for knowledge gaps, billed to the room."""
 
 import logging
 from typing import Literal
@@ -41,9 +39,10 @@ async def check_coverage(
     except Exception:
         logger.warning("Checking the coverage of %s failed", message_id, exc_info=True)
         return
+    finally:
+        await chatrooms.update_one(
+            {"_id": chatroom_id},
+            {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}},
+        )
     coverage = {"level": result.level, "missing": result.missing.strip() or None}
     await messages.update_one({"_id": message_id}, {"$set": {"coverage": coverage}})
-    await chatrooms.update_one(
-        {"_id": chatroom_id},
-        {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}},
-    )

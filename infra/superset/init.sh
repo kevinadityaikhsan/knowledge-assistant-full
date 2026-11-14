@@ -8,6 +8,17 @@ superset fab create-admin --username admin --password "$SUPERSET_ADMIN_PASSWORD"
 superset init
 python /app/configure_postgres.py
 
-# The import reads a ZIP with one top-level folder, the layout Superset exports.
-python -c "import shutil; shutil.make_archive('/tmp/dashboards', 'zip', '/app', 'dashboards')"
+# Dashboard imports preserve existing datasets, so dataset definitions are imported explicitly.
+python - <<'PY'
+import shutil
+from zipfile import ZipFile
+
+shutil.make_archive("/tmp/dashboards", "zip", "/app", "dashboards")
+with ZipFile("/tmp/dashboards.zip") as source, ZipFile("/tmp/datasets.zip", "w") as target:
+    for name in source.namelist():
+        if name.startswith(("dashboards/databases/", "dashboards/datasets/")):
+            target.writestr(name, source.read(name))
+    target.writestr("dashboards/metadata.yaml", "version: 1.0.0\ntype: SqlaTable\n")
+PY
+superset import-datasources --path /tmp/datasets.zip --username admin
 superset import-dashboards --path /tmp/dashboards.zip --username admin

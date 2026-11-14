@@ -42,6 +42,8 @@ BUDGET_MESSAGES = (
 
 def is_budget_error(error: BaseException) -> bool:
     """A LiteLLM key budget or a provider account's credit is spent."""
+    if isinstance(error, BaseExceptionGroup):
+        return any(is_budget_error(cause) for cause in error.exceptions)
     kind = getattr(error, "type", None) or getattr(error, "code", None)
     response = getattr(error, "response", None)
     if isinstance(response, httpx.Response) and response.status_code == 402:

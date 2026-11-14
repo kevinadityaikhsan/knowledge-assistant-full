@@ -4,16 +4,18 @@ import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-
 import { Brain, Copy, CornerDownRight, MessageSquareText, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { MessageVisualization } from "@/components/chat/visualization";
 
 import { AnswerMarkdown, CitationList } from "@/components/chat/answer";
 import type { EntityMatcher } from "@/components/chat/entity-links";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { post, remove } from "@/lib/api";
+import { api, post, remove } from "@/lib/api";
 import { formatDuration, formatPages, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import type { Visualization } from "@/lib/visualizations";
 
 const REASONS: { value: FeedbackReason; label: string }[] = [
   { value: "wrong", label: "Wrong or inaccurate" },
@@ -176,21 +178,26 @@ function AskNext({ suggestions, onAsk, column }: {
 }
 
 /** The answer as plain text with its sources, for pasting elsewhere. */
-function plainText(message: Message): string {
-  const sources = (message.citations ?? []).map(
+function plainText(message: Message, visual?: Visualization): string {
+  let content = message.visualization_error || message.content;
+  if (!content && visual) content = visual.title;
+  const sources = (visual?.citations ?? message.citations ?? []).map(
     (citation) => `[${citation.n}] ${citation.filename}, ${formatPages(citation.page_start, citation.page_end)}`,
   );
-  return sources.length ? `${message.content}\n\nSources:\n${sources.join("\n")}` : message.content;
+  return sources.length ? `${content}\n\nSources:\n${sources.join("\n")}` : content;
 }
 
-export function AssistantMessage({ message, question, latest = false, entities = null, onAsk }: {
+export function AssistantMessage({ message, question, latest = false, entities = null, onAsk, onFocusView, visualCollapsed, onToggleView }: {
   message: Message;
   /** The question this message answers. */
   question?: string;
   /** The newest answer, which offers questions to ask next. */
   latest?: boolean;
   entities?: EntityMatcher | null;
-  onAsk?: (question: string, effort?: ReasoningEffort) => void;
+  onAsk?: (question: string, effort?: ReasoningEffort, visualizationId?: string) => void;
+  onFocusView?: (messageId: string, activityId: string) => void;
+  visualCollapsed?: boolean;
+  onToggleView?: () => void;
 }) {
   const citations = message.citations ?? NO_CITATIONS;
   const effort = message.reasoning_effort;
@@ -200,10 +207,16 @@ export function AssistantMessage({ message, question, latest = false, entities =
   const suggestions = latest && completed ? (message.suggestions ?? []) : [];
   const hasDetails = effort || latency || cost || message.status === "failed" || message.status === "refused";
   const row = useRef<HTMLDivElement>(null);
+  const cache = useQueryClient();
+  const visual = completed && !!(message.visualization_id || message.visualization_error);
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(plainText(message));
+      const data = message.visualization_id ? await cache.ensureQueryData({
+        queryKey: ["visualization", message.visualization_id],
+        queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
+      }) : undefined;
+      await navigator.clipboard.writeText(plainText(message, data));
       toast.success("The answer is copied.");
     } catch {
       toast.error("The answer couldn't be copied.");
@@ -211,12 +224,14 @@ export function AssistantMessage({ message, question, latest = false, entities =
   }
 
   return (
-    <div ref={row} className="flex gap-3">
+    <div ref={row} id={`message-${message.id}`} tabIndex={-1} className="flex scroll-mt-4 gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       <AssistantAvatar />
       <div className="min-w-0 flex-1 pt-0.5">
-        <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
-        <CitationList citations={citations} />
-        {(completed || hasDetails) && (
+        {visual ? <MessageVisualization message={message} onFocus={onFocusView} collapsed={visualCollapsed} onToggle={onToggleView} /> : <>
+          <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
+        </>}
+        {!visualCollapsed && <CitationList citations={citations} />}
+        {!visualCollapsed && (completed || hasDetails) && (
           <div role="group" aria-label="Answer controls and details"
             className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/35 px-1.5 py-1 text-xs text-muted-foreground">
             {completed && (

@@ -12,12 +12,38 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Capacity and background processing
 
+- Measure peak memory and Docker engine availability during image builds with the full stack running; define reliable local and CI build workflows.
 - **Graph layout:** run the complete hub layout in a browser worker with the same iterations and settings. Keep every document hub, discard obsolete results, and terminate work when the map is hidden or disposed. Test navigation responsiveness with thousands of shared-document hubs.
 - **Conversation reconciliation:** fetch newly saved messages without refetching every loaded history page. Preserve older messages, pagination boundaries, citation freshness and interrupted-stream confirmation; retain an explicit full refresh.
 - **Question history lookup:** persist and index normalized questions by room for full-history suggestion exclusion. Preserve punctuation and bilingual matching, and cover records without the normalized field.
 
+## Generated document apps
+
+- Evaluate A2UI catalogs for dynamic native surfaces shared across agents or clients.
+- Measure interpretation accuracy and retained browser memory across a broader set of financial comparisons, policy comparisons and decision guides.
+- Resume interrupted generation across API restarts with idempotent model/tool execution.
+- Adopt patched CopilotKit dependencies when available; the pinned SDK includes dependencies with published security advisories. Keep request sizes bounded and unused runtime operations inaccessible.
+- Evaluate MCP Apps host/resource interoperability when previews need to run in other MCP clients.
+- Evaluate stronger browser execution and network isolation for public multi-user deployment, including adversarial navigation, resource exhaustion and concurrent build capacity.
+
+## Memory quality
+
+- Measure preference recall across unrelated topics, contradictory updates and repeated compaction cycles in English and Indonesian. Check ownership, correction priority, summary fidelity, latency and model cost before changing retrieval thresholds or introducing additional memory scopes.
+
+## Agent prompt quality
+
+- Audit analysis, retrieval, memory and evaluation prompts against representative user tasks. Check task resolution, evidence boundaries, instruction priority, uncertainty and concise output; measure accuracy and latency before adopting changes.
+
+## Structured business visualization
+
+- Connect Superset MCP when structured business datasets are available. Use synthetic business tables for demonstrations, restrict agent queries to approved datasets, and authorize embedded dashboards and filters per user. Chat visual explanations use document evidence; infrastructure telemetry is outside this feature.
+
+## Document evidence quality
+
+- Flag malformed Unicode in extracted text for review against the source PDF. Preserve original evidence and require confirmed re-indexing for corrections.
+
 ## Multi-replica coordination
 
-- Use shared quota serialization across API replicas.
 - Support multiple Mem0 processes with fenced job claims and shared history storage; the memory service runs one writer.
 - Add claim ownership tokens and fenced indexing writes for worker reassignment.
+- Coordinate active CopilotKit runs and cancellation across web replicas; the runtime runner keeps active streams in one web process, while MongoDB stores completed answers.

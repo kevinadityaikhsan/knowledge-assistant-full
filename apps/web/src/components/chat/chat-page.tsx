@@ -1,28 +1,31 @@
 "use client";
 
 import { type UseQueryResult, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PanelLeft, Plus, SquarePen, Trash2, X } from "lucide-react";
-import Link from "next/link";
+import { FolderPlus, PanelLeft, Plus, SquarePen, X } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Logo } from "@/components/brand";
+import { ChatGroups, type ChatActions } from "@/components/chat/chat-navigation";
 import { ChatroomView, firstQuestions } from "@/components/chat/chatroom-view";
-import { Composer } from "@/components/chat/composer";
+import { Composer, VisualizationToggle } from "@/components/chat/composer";
 import { DocumentScope, type ScopeDocument } from "@/components/chat/document-scope";
 import { SpaceChips } from "@/components/chat/space-chips";
 import { StartPoints } from "@/components/chat/start-points";
+import { VisualizationLibrary } from "@/components/chat/visualization-library";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, post, remove } from "@/lib/api";
+import { api, patch, post, remove } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { SPACES, formatRelative } from "@/lib/format";
-import type { Chatroom, KnowledgeDocument, SpaceId } from "@/lib/types";
+import { SPACES } from "@/lib/format";
+import type { Chatroom, ChatSection, KnowledgeDocument, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 function greeting(): string {
@@ -37,10 +40,8 @@ function loadedDocuments(results: UseQueryResult<KnowledgeDocument>[]): Knowledg
 
 /** The start page: the first question creates the chat. A link may fill in the question and the
  * space, or limit the chat to one document; the documents can be chosen here too. */
-function NewChat({ full, max, onCreate }: {
-  full: boolean;
-  max: number;
-  onCreate: (spaces: SpaceId[], question: string, documentIds: string[]) => Promise<unknown>;
+function NewChat({ onCreate }: {
+  onCreate: (spaces: SpaceId[], question: string, documentIds: string[], visualize: boolean) => Promise<unknown>;
 }) {
   const me = useMe();
   const searchParams = useSearchParams();
@@ -69,13 +70,14 @@ function NewChat({ full, max, onCreate }: {
     return [linked?.id ?? me.data?.user.department ?? "finance"];
   });
   const [sending, setSending] = useState(false);
+  const [visualize, setVisualize] = useState(false);
   const chips = useRef<HTMLDivElement>(null);
   const firstName = me.data?.user.name.split(" ")[0] ?? "";
 
   function ask(text: string) {
-    if (!text.trim() || full || sending || scopeBlocked) return;
+    if (!text.trim() || sending || scopeBlocked) return;
     setSending(true);
-    onCreate(spaces, text.trim(), documents.map((doc) => doc.id)).catch(() => setSending(false));
+    onCreate(spaces, text.trim(), documents.map((doc) => doc.id), visualize).catch(() => setSending(false));
   }
 
   // The frame of an open chat: the ways in fill the space above the question box at the bottom, and
@@ -100,7 +102,7 @@ function NewChat({ full, max, onCreate }: {
               <Button variant="outline" size="sm" onClick={() => setPicked([])}>Search the selected spaces instead</Button>
             </div>
           )}
-          {!full && !scopeBlocked && <StartPoints spaces={spaces} scope={documents.length ? scope : null} onAsk={ask} />}
+          {!scopeBlocked && <StartPoints spaces={spaces} scope={documents.length ? scope : null} onAsk={ask} />}
         </div>
       </div>
       <div className="px-3 pt-2 pb-3 sm:px-6 sm:pb-5">
@@ -109,82 +111,20 @@ function NewChat({ full, max, onCreate }: {
           value={question}
           onChange={setQuestion}
           autoFocus
-          disabled={full || sending || scopeBlocked}
-          placeholder={full ? `You have ${max} chats. Delete one to start another.` : "Ask a question…"}
+          disabled={sending || scopeBlocked}
+          placeholder="Ask a question?"
           onSend={() => ask(question)}
           footer={
             <div ref={chips} className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground max-sm:hidden">Search in</span>
               {documents.length === 0 && !needsLinked && <SpaceChips value={spaces} onChange={setSpaces} />}
               <DocumentScope value={documents} onChange={setPicked} anchor={chips} />
+              <VisualizationToggle value={visualize} onChange={setVisualize} disabled={sending || scopeBlocked} />
             </div>
           }
         />
       </div>
     </div>
-  );
-}
-
-/** The user's chats with their quota; the sidebar on wide screens, a drawer on phones. */
-function ChatList({ items, max, loading, selectedId, onNew, onDelete, onPick, close }: {
-  items: Chatroom[];
-  max: number;
-  loading: boolean;
-  selectedId?: string;
-  onNew: () => void;
-  onDelete: (chatroom: Chatroom) => void;
-  onPick?: () => void;
-  close?: React.ReactNode;
-}) {
-  return (
-    <>
-      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
-        <span className="text-sm font-semibold">
-          Chats <span className="ml-0.5 text-xs font-normal text-muted-foreground tabular-nums">{items.length} of {max}</span>
-        </span>
-        <div className="flex items-center gap-1">
-          <Button size="sm" variant="soft" onClick={onNew}>
-            <Plus /> New chat
-          </Button>
-          {close}
-        </div>
-      </div>
-      <nav aria-label="Chats" className="relative flex-1 overflow-y-auto px-2 pb-2">
-        {loading && <div className="grid gap-2 p-1">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-10" />)}</div>}
-        <ul className="grid gap-0.5">
-          {items.map((chatroom) => {
-            const current = chatroom.id === selectedId;
-            return (
-              <li key={chatroom.id}
-                className={cn("group flex items-center rounded-lg transition-colors hover:bg-card",
-                  current && "bg-card shadow-xs ring-1 ring-border")}>
-                <Link href={`/chat/${chatroom.id}`} aria-current={current ? "page" : undefined} onClick={onPick}
-                  className="grid min-w-0 flex-1 gap-0.5 px-2.5 py-2">
-                  <span className={cn("truncate text-sm", current && "font-medium")}>{chatroom.title}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {formatRelative(chatroom.last_message_at ?? chatroom.created_at)}
-                  </span>
-                </Link>
-                {/* Shown on hover with a mouse; always shown on touch screens, which have no hover. */}
-                <Button variant="ghost" size="icon-xs" aria-label={`Delete ${chatroom.title}`}
-                  className="mr-1.5 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100"
-                  onClick={() => onDelete(chatroom)}>
-                  <Trash2 />
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-        {!loading && items.length === 0 && (
-          <p className="px-2.5 py-3 text-xs text-muted-foreground">Your chats appear here.</p>
-        )}
-        {items.length >= max && (
-          <p className="mx-1 mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
-            You have {max} chats, the limit. Delete one to start another.
-          </p>
-        )}
-      </nav>
-    </>
   );
 }
 
@@ -200,22 +140,26 @@ export function ChatPage() {
   const [deleting, setDeleting] = useState<Chatroom | null>(null);
   const [forgetMemories, setForgetMemories] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  const chatrooms = useQuery({
-    queryKey: ["chatrooms"],
-    queryFn: () => api<{ items: Chatroom[]; max_chatrooms: number }>("/chatrooms"),
-  });
+  const [editingSection, setEditingSection] = useState<ChatSection | null>(null);
+  const [sectionName, setSectionName] = useState("");
+  const [deletingSection, setDeletingSection] = useState<ChatSection | null>(null);
+  const sections = useQuery({ queryKey: ["chat-sections"], queryFn: () => api<{ items: ChatSection[] }>("/chat-sections") });
+  const room = useQuery({ queryKey: ["chatroom", selectedId], queryFn: () => api<Chatroom>(`/chatrooms/${selectedId}`), enabled: !!selectedId });
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["chatrooms"] }),
       queryClient.invalidateQueries({ queryKey: ["me"] }),
+      queryClient.invalidateQueries({ queryKey: ["chatroom", selectedId] }),
     ]);
 
   const create = useMutation({
-    mutationFn: ({ spaces, documentIds }: { spaces: SpaceId[]; question: string; documentIds: string[] }) =>
+    mutationFn: ({ spaces, documentIds }: { spaces: SpaceId[]; question: string; documentIds: string[]; visualize: boolean }) =>
       post<Chatroom>("/chatrooms", documentIds.length ? { document_ids: documentIds } : { space_ids: spaces }),
-    onSuccess: async (chatroom, { question }) => {
-      firstQuestions.set(chatroom.id, question);
+    onSuccess: async (chatroom, { question, visualize }) => {
+      firstQuestions.set(chatroom.id, { question, visualize });
+      queryClient.setQueryData(["chatroom", chatroom.id], chatroom);
       await refresh();
       router.push(`/chat/${chatroom.id}`);
     },
@@ -233,66 +177,111 @@ export function ChatPage() {
     onError: (error) => toast.error(error.message),
   });
 
-  const items = chatrooms.data?.items ?? [];
-  const max = chatrooms.data?.max_chatrooms ?? 5;
-  const selected = items.find((chatroom) => chatroom.id === selectedId);
-  const full = items.length >= max;
+  const sectionItems = sections.data?.items ?? [];
+  const selected = room.data;
+  const refreshSections = async () => { await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ["chat-sections"] })]); };
+  const sectionChange = useMutation({
+    mutationFn: (change: { id?: string; name: string }) => change.id ? patch<ChatSection>(`/chat-sections/${change.id}`, { name: change.name }) : post<ChatSection>("/chat-sections", { name: change.name }),
+    onSuccess: async () => { setEditingSection(null); await refreshSections(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const sectionDelete = useMutation({
+    mutationFn: (section: ChatSection) => remove(`/chat-sections/${section.id}`),
+    onSuccess: async () => { setDeletingSection(null); await refreshSections(); },
+    onError: (error) => toast.error(error.message),
+  });
+  const move = useMutation({
+    mutationFn: ({ chatroom, sectionId }: { chatroom: Chatroom; sectionId: string | null }) => patch<Chatroom>(`/chatrooms/${chatroom.id}`, { section_id: sectionId }),
+    onSuccess: async (chatroom) => { queryClient.setQueryData(["chatroom", chatroom.id], chatroom); await refresh(); },
+    onError: async (error) => { toast.error(error.message); await refreshSections(); },
+  });
+  const reorder = useMutation({
+    mutationFn: (ids: string[]) => api<{ items: ChatSection[] }>("/chat-sections/order", { method: "PUT", body: JSON.stringify({ ids }) }),
+    onSuccess: (value) => { queryClient.setQueryData(["chat-sections"], value); },
+    onError: async (error) => { toast.error(error.message); await refreshSections(); },
+  });
+  const actions: ChatActions = {
+    busy: move.isPending || reorder.isPending,
+    deleteChat: setDeleting,
+    moveChat: (chatroom, sectionId) => { if ((chatroom.section_id ?? null) !== sectionId) move.mutate({ chatroom, sectionId }); },
+    renameSection: (section) => { setSectionName(section.name); setEditingSection(section); },
+    deleteSection: setDeletingSection,
+    reorderSection: (id, direction) => {
+      const ids = sectionItems.map((section) => section.id);
+      const index = ids.indexOf(id);
+      [ids[index], ids[index + direction]] = [ids[index + direction], ids[index]];
+      reorder.mutate(ids);
+    },
+  };
+  function chatList(onPick?: () => void, close?: React.ReactNode) {
+    return <>
+      <div className="flex h-12 shrink-0 items-center justify-between gap-1 px-3">
+        <span className="text-sm font-semibold">Chats</span>
+        <div className="flex items-center gap-1">
+          <Button size="icon-sm" variant="ghost" aria-label="New section" title="New section" onClick={() => { setSectionName(""); setEditingSection({ id: "", name: "" }); }}><FolderPlus /></Button>
+          <Button size="sm" variant="soft" onClick={() => { onPick?.(); router.push("/chat"); }}><Plus /> New chat</Button>{close}
+        </div>
+      </div>
+      <nav aria-label="Chats" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
+        {sections.isLoading && <Skeleton className="m-2 h-12" />}
+        {sections.error && <QueryError error={sections.error} retry={() => void sections.refetch()} />}
+        {sections.data && <ChatGroups sections={sectionItems} selectedId={selectedId} selectedSectionId={selected?.section_id} mode="chats" idPrefix={onPick ? "mobile-chats" : "chats"} active actions={actions} onPick={onPick} />}
+      </nav>
+    </>;
+  }
+  const navigation = <>
+    <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label={sidebarOpen ? "Hide chats" : "Show chats"} aria-expanded={sidebarOpen} aria-controls="chat-list" onClick={() => setSidebarOpen((open) => !open)}><PanelLeft /></Button>
+    <Button variant="ghost" size="icon" className="md:hidden" aria-label="Chats" aria-expanded={listOpen} onClick={() => setListOpen(true)}><PanelLeft /></Button>
+  </>;
 
   return (
-    <>
-      <aside className="hidden w-64 shrink-0 flex-col border-r bg-sidebar md:flex">
-        <ChatList items={items} max={max} loading={chatrooms.isLoading} selectedId={selectedId}
-          onNew={() => router.push("/chat")} onDelete={setDeleting} />
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <aside id="chat-list" aria-label="Chat list" className={cn("hidden w-64 shrink-0 flex-col border-r bg-sidebar", sidebarOpen && "md:flex")}>
+        {chatList()}
       </aside>
       <Sheet open={listOpen} onOpenChange={setListOpen}>
         <SheetContent side="left" showCloseButton={false} className="w-80 max-w-[85vw] gap-0 bg-sidebar p-0 pt-2">
           <SheetTitle className="sr-only">Chats</SheetTitle>
           <SheetDescription className="sr-only">Open a chat, start a new one, or delete one.</SheetDescription>
-          <ChatList items={items} max={max} loading={chatrooms.isLoading} selectedId={selectedId}
-            onNew={() => {
-              setListOpen(false);
-              router.push("/chat");
-            }}
-            onDelete={setDeleting} onPick={() => setListOpen(false)}
-            close={
-              <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
-                <X />
-              </SheetClose>
-            } />
+          {chatList(() => setListOpen(false), <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}><X /></SheetClose>)}
         </SheetContent>
       </Sheet>
 
       <section className="flex min-w-0 flex-1 flex-col bg-card">
-        {chatrooms.error && <div className="p-4"><QueryError error={chatrooms.error} retry={() => void chatrooms.refetch()} /></div>}
-        <div className="flex h-12 shrink-0 items-center gap-1 border-b px-1.5 md:hidden">
-          <Button variant="ghost" size="icon" aria-label={`Chats, ${items.length} of ${max}`} onClick={() => setListOpen(true)}>
-            <PanelLeft />
-          </Button>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{selected?.title ?? "New chat"}</h1>
-          {selected && (
-            <Button variant="ghost" size="icon" aria-label="New chat" onClick={() => router.push("/chat")}>
-              <SquarePen />
-            </Button>
-          )}
-        </div>
+        {room.error && <div className="p-4"><QueryError error={room.error} retry={() => void room.refetch()} /></div>}
+        {!selected && <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2 max-md:pr-14">{navigation}<h1 className="truncate text-sm font-medium">{selectedId ? "Chat" : "New chat"}</h1></div>}
         {selected ? (
-          <ChatroomView key={selected.id} chatroom={selected} />
-        ) : chatrooms.isLoading ? <Skeleton className="m-4 h-24" /> : selectedId && chatrooms.data ? (
+          <ChatroomView key={selected.id} chatroom={selected} navigation={<>{navigation}<Button variant="ghost" size="icon" aria-label="New chat" title="New chat" onClick={() => router.push("/chat")}><SquarePen /></Button></>} />
+        ) : room.isLoading && !!selectedId ? <Skeleton className="m-4 h-24" /> : selectedId ? !room.error && (
           <div className="grid justify-items-center gap-3 p-6 text-sm text-muted-foreground">
             <p>This chat is not available.</p>
             <Button variant="outline" onClick={() => router.push("/chat")}>Start a new chat</Button>
           </div>
-        ) : chatrooms.data ? (
-          <NewChat key={link} full={full} max={max}
-            onCreate={(spaces, question, documentIds) => create.mutateAsync({ spaces, question, documentIds })} />
-        ) : null}
+        ) : (
+          <NewChat key={link}
+            onCreate={(spaces, question, documentIds, visualize) => create.mutateAsync({ spaces, question, documentIds, visualize })} />
+        )}
       </section>
+      <VisualizationLibrary>{(open) => <>
+        {sections.error && <QueryError error={sections.error} retry={() => void sections.refetch()} />}
+        <ChatGroups sections={sectionItems} selectedId={selectedId} selectedSectionId={selected?.section_id} mode="visualizations" active={open} />
+      </>}</VisualizationLibrary>
+      <Dialog open={editingSection !== null} onOpenChange={(open) => { if (!open) setEditingSection(null); }}>
+        <DialogContent>
+          <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); if (sectionName.trim()) sectionChange.mutate({ id: editingSection?.id || undefined, name: sectionName.trim() }); }}>
+            <DialogHeader><DialogTitle>{editingSection?.id ? "Rename section" : "New section"}</DialogTitle><DialogDescription>Organize your chats. New chats start in Recent.</DialogDescription></DialogHeader>
+            <label className="grid gap-2 text-sm">Section name<Input autoFocus value={sectionName} onChange={(event) => setSectionName(event.target.value)} maxLength={64} required /></label>
+            <DialogFooter><Button type="button" variant="ghost" onClick={() => setEditingSection(null)}>Cancel</Button><Button type="submit" disabled={!sectionName.trim() || sectionChange.isPending}>Save</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog open={deletingSection !== null} onOpenChange={(open) => { if (!open) setDeletingSection(null); }} title="Delete this section?" description="Its chats move to Recent. Chat history and saved memories are kept." confirmLabel="Delete section" pending={sectionDelete.isPending} onConfirm={() => deletingSection && sectionDelete.mutate(deletingSection)} />
 
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) { setDeleting(null); setForgetMemories(false); } }}
         title="Delete this chat?"
-        description="It disappears from your list and frees a slot. Saved memories are kept unless you choose to forget them. Chat history remains recorded."
+        description="It disappears from your list. Saved memories are kept unless you choose to forget them. Chat history remains recorded."
         confirmLabel="Delete"
         pending={destroy.isPending}
         onConfirm={() => deleting && destroy.mutate(deleting)}
@@ -302,6 +291,6 @@ export function ChatPage() {
           <span>Also forget saved memories learned in this chat</span>
         </label>
       </ConfirmDialog>
-    </>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import type { KnowledgeDocument, Message } from "../src/lib/types";
-import { document as documentFixture, mockApi } from "./fixtures";
+import { document as documentFixture, mockApi, mockRooms } from "./fixtures";
 
 const recorded: KnowledgeDocument = {
   ...documentFixture,
@@ -127,7 +127,7 @@ async function mockConversation(page: Parameters<typeof mockApi>[0], overrides: 
   await mockApi(page);
   const date = "2026-10-27T00:00:00Z";
   const chatroom = {
-    id: "room", title: "Policy review", space_ids: ["finance"], documents: [],
+    id: "room", title: "Policy review", section_id: null, space_ids: ["finance"], documents: [],
     usage: { cost_usd: 0.01, input_tokens: 1000, output_tokens: 200 },
     created_at: date, updated_at: date, last_message_at: date,
   };
@@ -138,7 +138,7 @@ async function mockConversation(page: Parameters<typeof mockApi>[0], overrides: 
     suggestions: ["Who approves the request?"],
     ...overrides,
   };
-  await page.route("**/api/v1/chatrooms", (route) => route.fulfill({ json: { items: [chatroom], max_chatrooms: 5 } }));
+  await mockRooms(page, [chatroom]);
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => route.fulfill({ json: {
     items: [answer, { id: "question", chatroom_id: "room", role: "user", content: "What does the policy require?", created_at: date }], has_more: false,
   } }));

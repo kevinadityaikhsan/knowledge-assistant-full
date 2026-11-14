@@ -1,16 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { document as documentFixture, mockApi } from "./fixtures";
+import { aguiStream, document as documentFixture, mockApi, mockRooms } from "./fixtures";
 
 const date = "2026-10-27T00:00:00Z";
-const room = { id: "room", title: "Policy chat", title_source: "user", space_ids: ["finance"],
+const room = { id: "room", title: "Policy chat", title_source: "user", section_id: null, space_ids: ["finance"],
   documents: [], usage: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
   created_at: date, updated_at: date, last_message_at: date };
 const unavailable = { error: { code: "UNAVAILABLE", message: "The service is temporarily unavailable.", details: null } };
 
 async function conversation(page: Page) {
   await mockApi(page);
-  await page.route("**/api/v1/chatrooms", (route) => route.fulfill({ json: { items: [room], max_chatrooms: 5 } }));
+  await mockRooms(page, [room]);
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => route.fulfill({ json: { items: [], has_more: false } }));
 }
 
@@ -62,10 +62,10 @@ for (const path of ["/chat", "/change-password"]) {
   });
 }
 
-test("failed room lists do not open a new chat at an existing room URL", async ({ page }) => {
+test("failed room metadata does not open a new chat at an existing room URL", async ({ page }) => {
   await conversation(page);
   let failed = true;
-  await page.route("**/api/v1/chatrooms", (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
+  await page.route("**/api/v1/chatrooms/room", (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
   await page.goto("/chat/room");
   await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toContainText("temporarily unavailable");
   await expect(page.getByRole("textbox", { name: "Your question" })).toHaveCount(0);
@@ -98,11 +98,12 @@ test(`a completed stream survives a failed history read and ${recovery} recovery
       { id: "answer", role: "assistant", content: answer, status: "completed", created_at: date, citations: [], suggestions: [], feedback: null },
       { id: "question", role: "user", content: "What is allowed?", created_at: date },
     ] : [], has_more: false } }));
-  await page.route("**/api/v1/chatrooms/room/messages", (route) => {
+  await page.route("**/api/copilotkit", (route) => {
+    if (route.request().postDataJSON()?.method === "info") return route.fallback();
     received = true;
     failed = true;
     return route.fulfill({ contentType: "text/event-stream", body:
-      `event: token\ndata: ${JSON.stringify({ text: answer })}\n\nevent: done\ndata: ${JSON.stringify({ user_message_id: "question", message_id: "answer", status: "completed" })}\n\n` });
+      aguiStream(answer) });
   });
   await page.goto("/chat/room");
   await expect(page.getByText("Ask a work question.", { exact: false })).toBeVisible();
@@ -133,7 +134,7 @@ test("document deep links wait for their requested scope before sending", async 
     await route.fulfill({ json: { ...documentFixture, id: "linked" } });
   });
   const bodies: unknown[] = [];
-  await page.route("**/api/v1/chatrooms", (route) => {
+  await page.route(/\/api\/v1\/chatrooms(?:\?.*)?$/, (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     bodies.push(route.request().postDataJSON());
     return route.fulfill({ status: 503, json: unavailable });
@@ -222,7 +223,7 @@ test(`admin selectors identify both their purpose and account at ${width}px`, as
 test("a cached room-list error preserves a new-chat draft and document selection", async ({ page }) => {
   await mockApi(page);
   let failed = false;
-  await page.route("**/api/v1/chatrooms", (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
+  await page.route(/\/api\/v1\/chatrooms(?:\?.*)?$/, (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
   await page.goto("/chat");
   await page.getByRole("textbox", { name: "Your question" }).fill("Keep this draft");
   await page.getByRole("button", { name: "Docs: choose documents" }).click();
@@ -250,8 +251,8 @@ test("partial stream text waits for a new saved answer when done is absent", asy
       { id: "question", role: "user", content: "Question", created_at: date },
     ] : [], has_more: false,
   } }));
-  await page.route("**/api/v1/chatrooms/room/messages", (route) => route.fulfill({ contentType: "text/event-stream",
-    body: 'event: token\ndata: {"text":"Partial text"}\n\n' }));
+  await page.route("**/api/copilotkit", (route) => route.request().postDataJSON()?.method === "info" ? route.fallback() : route.fulfill({ contentType: "text/event-stream",
+    body: aguiStream("Partial text", false) }));
   await page.goto("/chat/room");
   await expect(page.getByText("Ask a work question.", { exact: false })).toBeVisible();
   await page.getByRole("textbox", { name: "Your question" }).fill("Question");
@@ -274,10 +275,11 @@ test("retrying cached history cannot clear an active answer", async ({ page }) =
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const arrived = new Promise<void>((resolve) => { entered = resolve; });
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
-  await page.route("**/api/v1/chatrooms/room/messages", async (route) => {
+  await page.route("**/api/copilotkit", async (route) => {
+    if (route.request().postDataJSON()?.method === "info") return route.fallback();
     entered();
     await gate;
-    return route.fulfill({ contentType: "text/event-stream", body: 'event: token\ndata: {"text":"Partial text"}\n\n' });
+    return route.fulfill({ contentType: "text/event-stream", body: aguiStream("Partial text", false) });
   });
   await page.goto("/chat/room");
   await expect(page.getByText("Ask a work question.", { exact: false })).toBeVisible();
@@ -292,7 +294,8 @@ test("retrying cached history cannot clear an active answer", async ({ page }) =
   failed = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await page.getByRole("textbox", { name: "Your question" }).fill("Next");
-  await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Stop answer" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send question" })).toHaveCount(0);
   release();
   await expect(page.getByText("Partial text", { exact: true })).toBeVisible();
 });
@@ -312,8 +315,8 @@ test("older paginated answers cannot confirm an interrupted current answer", asy
     ] : [anchor];
     return route.fulfill({ json: { items, has_more: !before } });
   });
-  await page.route("**/api/v1/chatrooms/room/messages", (route) => route.fulfill({ contentType: "text/event-stream",
-    body: 'event: token\ndata: {"text":"Partial text"}\n\n' }));
+  await page.route("**/api/copilotkit", (route) => route.request().postDataJSON()?.method === "info" ? route.fallback() : route.fulfill({ contentType: "text/event-stream",
+    body: aguiStream("Partial text", false) }));
   await page.goto("/chat/room");
   await expect(page.getByText("Existing answer", { exact: true })).toBeVisible();
   await page.getByRole("textbox", { name: "Your question" }).fill("Question");

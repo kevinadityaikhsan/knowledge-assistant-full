@@ -34,7 +34,7 @@ async def create_user(
         "department": department,
         "role": role,
         "is_active": True,
-        "chatroom_count": 0,
+        "chat_sections": [],
         "created_by": created_by,
         "created_at": created,
         "updated_at": created,
