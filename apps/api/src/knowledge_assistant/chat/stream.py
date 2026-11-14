@@ -178,7 +178,7 @@ class AnswerRun:
             "document_names": [d["filename"] for d in self.chatroom.get("documents", [])] or None,
             "effort_override": self.effort_override,
             "visualization_requested": self.visualization_requested,
-            "user": self.user,
+            "user": {"_id": self.user["_id"]},
             "chatroom_id": str(self.chatroom["_id"]),
             "saved_memories": saved,
             "frontend_tools": self.frontend_tools,
@@ -231,7 +231,7 @@ class AnswerRun:
         self.visualization = final.get("visualization")
         self.tool_call_ids = final.get("tool_call_ids", [])
         self.visualization_context = final.get("visualization_context")
-        self.visualization_target = final.get("visualization_target") or self.visualization_target
+        self.visualization_target = final.get("visualization_target", self.visualization_target)
         if analysis := final.get("analysis"):
             self.language = analysis.language
             self.standalone = analysis.question

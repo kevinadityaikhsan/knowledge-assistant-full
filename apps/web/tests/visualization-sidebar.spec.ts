@@ -2,6 +2,23 @@ import { expect, test } from "@playwright/test";
 import { mockApi, mockRooms } from "./fixtures";
 import { answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
+test("starting a new chat closes the visualization library", async ({ page }) => {
+  await mockApi(page);
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  const trigger = page.getByRole("button", { name: "Visualizations", exact: true });
+  const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
+  await trigger.focus();
+  await trigger.press("Enter");
+  await expect(sidebar).toBeVisible();
+  await page.getByRole("button", { name: "New chat", exact: true }).last().dispatchEvent("click");
+  await expect(page).toHaveURL("/chat");
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "Visualizations", exact: true }).hover();
+  await expect(sidebar).toBeVisible();
+});
+
 test("full-height visualization sidebar mirrors chat order and loads expanded rooms", async ({ page }) => {
   await mockApi(page);
   const other = { ...room, id: "555555555555555555555555", title: "Policy questions and financial comparisons across several reporting periods" };

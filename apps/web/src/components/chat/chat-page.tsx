@@ -262,7 +262,7 @@ export function ChatPage() {
             onCreate={(spaces, question, documentIds, visualize) => create.mutateAsync({ spaces, question, documentIds, visualize })} />
         )}
       </section>
-      <VisualizationLibrary>{(open) => <>
+      <VisualizationLibrary key={selectedId ?? "new-chat"}>{(open) => <>
         {sections.error && <QueryError error={sections.error} retry={() => void sections.refetch()} />}
         <ChatGroups sections={sectionItems} selectedId={selectedId} selectedSectionId={selected?.section_id} mode="visualizations" active={open} />
       </>}</VisualizationLibrary>

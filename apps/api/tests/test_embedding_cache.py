@@ -155,14 +155,20 @@ async def test_one_cancelled_waiter_does_not_cancel_a_shared_query(
     assert await embedding.embed_query("claims") == [1.0] and not embedding._pending
 
 
-async def test_encoder_overload_retries_without_changing_inputs(
+@pytest.mark.parametrize("problem", ["overload", "connection", "disconnect"])
+async def test_transient_encoder_failures_retry_without_changing_inputs(
     monkeypatch: pytest.MonkeyPatch,
+    problem: str,
 ) -> None:
     requests: list[dict] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
         if len(requests) < 3:
+            if problem == "connection":
+                raise httpx.ConnectError("Encoder is restarting")
+            if problem == "disconnect":
+                raise httpx.RemoteProtocolError("Encoder disconnected")
             return httpx.Response(503, headers={"Retry-After": "1"})
         return httpx.Response(200, json={"vectors": [[1.0]]})
 
@@ -195,10 +201,14 @@ async def test_unmarked_service_errors_are_not_retried(
     assert transport.await_count == 1
 
 
-async def test_overload_deadline_releases_shared_work_for_retry(
+@pytest.mark.parametrize("problem", ["overload", "connection"])
+async def test_transient_failure_deadline_releases_shared_work_for_retry(
     monkeypatch: pytest.MonkeyPatch,
+    problem: str,
 ) -> None:
     answer = AsyncMock(return_value=httpx.Response(503, headers={"Retry-After": "1"}))
+    if problem == "connection":
+        answer.side_effect = httpx.ConnectError("Encoder is restarting")
     monkeypatch.setattr(
         embedding,
         "_client",
@@ -210,5 +220,21 @@ async def test_overload_deadline_releases_shared_work_for_retry(
     with pytest.raises(TimeoutError):
         await embedding.embed_query("Policy")
     assert not embedding._pending and not embedding._queries
+    answer.side_effect = None
     answer.return_value = httpx.Response(200, json={"vectors": [[1.0]]})
     assert await embedding.embed_query("Policy") == [1.0]
+
+
+@pytest.mark.parametrize("problem", [httpx.UnsupportedProtocol, httpx.LocalProtocolError])
+async def test_permanent_transport_configuration_errors_fail_without_retry(
+    monkeypatch: pytest.MonkeyPatch, problem: type[httpx.TransportError]
+) -> None:
+    transport = AsyncMock(side_effect=problem("Invalid request configuration"))
+    monkeypatch.setattr(
+        embedding,
+        "_client",
+        httpx.AsyncClient(base_url="http://encoder", transport=httpx.MockTransport(transport)),
+    )
+    with pytest.raises(problem):
+        await embedding._vectors("query", ["Policy"])
+    assert transport.await_count == 1

@@ -4,7 +4,7 @@ import json
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Self
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from langchain_core.messages import AIMessageChunk
@@ -14,8 +14,10 @@ from knowledge_assistant.visualizations import apps
 from knowledge_assistant.visualizations.models import ControlState, UiCode
 
 
+@pytest.mark.parametrize("override", [None, "low"])
 async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
     monkeypatch: pytest.MonkeyPatch,
+    override: str | None,
 ) -> None:
     code = {
         "initialHeight": 320,
@@ -48,12 +50,21 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
                     ],
                 )
 
-    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Model())
+    model = Mock()
+
+    def create_model(*args: object, **kwargs: object) -> Model:
+        model(**kwargs)
+        return Model()
+
+    monkeypatch.setattr(generation, "chat_model", create_model)
     monkeypatch.setattr(generation, "guidance", AsyncMock(return_value="Design guidance"))
     tool = {"name": "generateSandboxedUi", "description": "UI", "parameters": {"type": "object"}}
     state = {
         "question": "Visualize revenue",
-        "analysis": SimpleNamespace(question="Visualize revenue", visualization_action="create"),
+        "analysis": SimpleNamespace(
+            question="Visualize revenue", visualization_action="create", visualization_effort="high"
+        ),
+        "effort_override": override,
         "sources": [{"text": "Revenue is 12 USD."}],
         "frontend_tools": [tool],
         "frontend_context": [{"description": "Design", "value": "Readable text"}],
@@ -70,8 +81,11 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
     assert "requested categories" in calls[1][0][1]
     assert "requested periods together" in calls[1][0][1]
     assert "previous code and grouping are not acceptance criteria" in calls[1][0][1]
-    assert [item["event"] for item in events] == ["token", *["protocol"] * 5]
-    assert events[1]["data"]["type"] == "TOOL_CALL_START"
+    assert model.call_args.kwargs["reasoning_effort"] == (override or "high")
+    assert result["reasoning_effort"] == (override or "high")
+    assert [item["event"] for item in events] == ["status", "token", *["protocol"] * 5]
+    assert events[0]["data"] == {"step": "writing", "effort": override or "high"}
+    assert events[2]["data"]["type"] == "TOOL_CALL_START"
     assert events[-1]["data"] == {"type": "TOOL_CALL_END", "toolCallId": "call-ui"}
     assert (
         "".join(
@@ -109,6 +123,7 @@ async def test_unavailable_design_guidance_keeps_the_grounded_prose_path(
     )
     assert result["status"] == "completed" and result["visualization"] is None
     assert result["answer"] == "Revenue is 12 USD [1]."
+    assert result["reasoning_effort"] == "medium"
 
 
 @pytest.mark.parametrize(
@@ -163,7 +178,7 @@ async def test_model_cannot_stream_an_unbound_visual_tool() -> None:
                 "medium",
                 events.append,
             )
-    assert events == []
+    assert all(item["event"] == "status" for item in events)
 
 
 @pytest.mark.parametrize("name", ["delete_document", "fetch"])

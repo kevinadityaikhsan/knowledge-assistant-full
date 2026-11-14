@@ -25,10 +25,15 @@ async def _vectors(
     delay = 1.0
     async with asyncio.timeout(REQUEST_TIMEOUT):
         while True:
-            response = await _client.post(
-                "/embed", json={"type": kind, "inputs": inputs, "titles": titles}
-            )
-            if response.status_code == 503 and response.headers.get("Retry-After") == "1":
+            try:
+                response = await _client.post(
+                    "/embed", json={"type": kind, "inputs": inputs, "titles": titles}
+                )
+            except (httpx.NetworkError, httpx.RemoteProtocolError, httpx.TimeoutException):
+                response = None
+            if response is None or (
+                response.status_code == 503 and response.headers.get("Retry-After") == "1"
+            ):
                 await asyncio.sleep(random.uniform(delay, delay * 1.25))
                 delay = min(delay * 2, 8)
                 continue

@@ -1,16 +1,20 @@
 """Chat routing, question preparation, fallbacks, and semantic refusals."""
 
 import json
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import httpx
+import openai
 import pytest
 from bson import ObjectId
+from langchain_core.callbacks import BaseCallbackHandler
 
+from knowledge_assistant.chat import evidence, generation, stream
 from knowledge_assistant.chat import graph as chat_graph
-from knowledge_assistant.chat import stream
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
+from knowledge_assistant.clients.decisions import DecisionResult
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -78,8 +82,8 @@ async def test_jev_visual_intent_and_manual_request_reach_generation(
             }
         )
     assert final["analysis"].visualization_action == "create"
-    assert final["reasoning_effort"] == "medium"
-    assert [item["model"] for item in requests] == ["decide", "analyze", "chat"]
+    assert final["reasoning_effort"] == "low"
+    assert [item["model"] for item in requests] == ["decide", "analyze", "decide", "chat"]
     assert requests[0]["state"]["visualization_requested"] is manual
     assert (
         "visualization_action"
@@ -167,8 +171,9 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
         requests.append({**payload, "model": task(request, payload)})
         if task(request, payload) == "decide":
             raw = decision_response(payload).json()
-            change_choice(raw, "language", "id")
-            change_choice(raw, "intent", intent)
+            if "intent" in raw["answers"]:
+                change_choice(raw, "language", "id")
+                change_choice(raw, "intent", intent)
             return httpx.Response(200, json=raw)
         return respond(request)
 
@@ -178,7 +183,8 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
         monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(STATE, config={"callbacks": [tracker]})
     assert final["status"] == "completed" and final["analysis"].language == "id"
-    assert [r["model"] for r in requests] == ["decide", "analyze", "chat"]
+    expected = ["decide", "analyze", *(["decide"] if intent == "knowledge" else []), "chat"]
+    assert [r["model"] for r in requests] == expected
     context = requests[0]["state"]
     assert context["memory"] == STATE["memory"]
     assert context["selected_documents"] == STATE["document_names"]
@@ -186,7 +192,8 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     assert context["history"][0][1] == STATE["history"][0][1]
     schema = requests[1]["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]) == set(PreparedQuestion.model_fields)
-    assert tracker.input_tokens == 150 and tracker.output_tokens == 60
+    count = len(expected)
+    assert tracker.input_tokens == count * 50 and tracker.output_tokens == count * 20
     if intent == "knowledge":
         assert retrieval.await_args.args[2:] == (["finance"], ["doc-1"])
     else:
@@ -221,7 +228,10 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
     assert run.tracker.input_tokens == 50
 
 
-@pytest.mark.parametrize("ambiguous", [*QUESTIONS, "malformed", "unavailable"])
+@pytest.mark.parametrize(
+    "ambiguous",
+    [*[key for key in QUESTIONS if key != "continues_visualization"], "malformed", "unavailable"],
+)
 async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
 ) -> None:
@@ -233,6 +243,8 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
         if task(request, payload) == "decide":
             if ambiguous == "unavailable":
                 return httpx.Response(401, json={"error": "Invalid credentials"})
+            if "evidence_sufficient" in payload["questions"]:
+                return decision_response(payload)
             raw = decision_response(payload).json()
             if ambiguous == "malformed":
                 raw["answers"] = {}
@@ -241,6 +253,8 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
             else:
                 answer = raw["answers"][ambiguous]
                 change_choice(raw, ambiguous, answer["choice"], confidence=0.1)
+                if ambiguous == "visualization_effort":
+                    change_choice(raw, "visualization_action", "create")
             return httpx.Response(200, json=raw)
         return respond(request)
 
@@ -253,7 +267,7 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     schema = requests[1]["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]) == set(chat_graph.Analysis.model_fields)
     assert "unsafe" in schema["required"]
-    assert tracker.input_tokens == (100 if ambiguous == "unavailable" else 150)
+    assert tracker.input_tokens == (100 if ambiguous == "unavailable" else 200)
 
 
 async def test_exhausted_key_budget_never_falls_back_to_luna(
@@ -300,6 +314,317 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
     )
 
 
+@pytest.mark.parametrize("text_effort,visual_effort", [("low", "high"), ("high", "low")])
+async def test_visual_authoring_uses_its_own_evidence_reviewed_effort(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, text_effort: str, visual_effort: str
+) -> None:
+    requests = []
+    monkeypatch.setattr(generation, "guidance", AsyncMock(return_value="Design guidance"))
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            change_choice(raw, "visualization_action", "create")
+            change_choice(raw, "reasoning_effort", text_effort)
+            change_choice(raw, "visualization_effort", visual_effort)
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke(
+            {
+                **STATE,
+                "question": "Explain this process",
+                "frontend_tools": [
+                    {"name": "generateSandboxedUi", "parameters": {"type": "object"}}
+                ],
+            }
+        )
+    assert final["analysis"].reasoning_effort == text_effort
+    assert final["analysis"].visualization_effort == visual_effort
+    assert final["reasoning_effort"] == requests[-1]["reasoning_effort"] == visual_effort
+
+
+@pytest.mark.parametrize("problem", [None, "unavailable", "malformed", "budget"])
+async def test_new_visual_intent_resolves_uncertain_effort_with_its_own_analysis(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, problem: str | None
+) -> None:
+    requests = []
+    monkeypatch.setattr(generation, "guidance", AsyncMock(return_value="Design guidance"))
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if "evidence_sufficient" in payload.get("questions", {}):
+            raw = decision_response(payload).json()
+            change_choice(raw, "visualization_action", "create")
+            change_choice(raw, "visualization_effort", "medium", confidence=0.1)
+            return httpx.Response(200, json=raw)
+        schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
+        if schema.get("title") == "VisualEffort":
+            if problem in {"unavailable", "budget"}:
+                return httpx.Response(
+                    400 if problem == "budget" else 503,
+                    json={
+                        "error": {
+                            "message": "Budget has been exceeded!"
+                            if problem == "budget"
+                            else "Unavailable"
+                        }
+                    },
+                )
+            result = respond(request).json()
+            result["choices"][0]["message"]["content"] = json.dumps(
+                {"visualization_effort": "invalid" if problem == "malformed" else "medium"}
+            )
+            return httpx.Response(200, json=result)
+        return respond(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        state = {
+            **STATE,
+            "frontend_tools": [{"name": "generateSandboxedUi", "parameters": {"type": "object"}}],
+        }
+        if problem == "budget":
+            with pytest.raises(openai.OpenAIError) as failure:
+                await chat_graph.graph.ainvoke(state)
+            assert llm.is_budget_error(failure.value)
+        else:
+            final = await chat_graph.graph.ainvoke(state)
+            assert final["analysis"].reasoning_effort == "low"
+            assert final["reasoning_effort"] == ("high" if problem else "medium")
+    assert (
+        sum(
+            item.get("response_format", {}).get("json_schema", {}).get("schema", {}).get("title")
+            == "VisualEffort"
+            for item in requests
+        )
+        == 1
+    )
+
+
+@pytest.mark.parametrize("boundary", ["evidence", "tools", "override", "retry"])
+async def test_visual_effort_analysis_only_runs_when_its_decision_will_be_used(
+    monkeypatch: pytest.MonkeyPatch, boundary: str
+) -> None:
+    raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
+    change_choice(raw, "visualization_action", "create")
+    change_choice(raw, "visualization_effort", "medium", confidence=0.1)
+    if boundary == "retry":
+        raw["answers"]["evidence_sufficient"]["noul"] = 0.01
+    monkeypatch.setattr(
+        evidence.decide, "ainvoke", AsyncMock(return_value=DecisionResult.model_validate(raw))
+    )
+    fallback = AsyncMock(return_value="high")
+    monkeypatch.setattr(evidence, "visual_effort", fallback)
+    await evidence.review_evidence(
+        {
+            **STATE,
+            "analysis": chat_graph.Analysis(**RESPONSES["analyze"]),
+            "sources": [] if boundary == "evidence" else [SOURCE],
+            "frontend_tools": [] if boundary == "tools" else [{"name": "generateSandboxedUi"}],
+            "effort_override": "medium" if boundary == "override" else None,
+        }
+    )
+    fallback.assert_not_awaited()
+
+
+async def test_selected_visual_does_not_turn_a_new_question_into_an_edit(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
+) -> None:
+    context = {
+        "id": "prior-answer",
+        "sources": [{**SOURCE, "text": "The previous chart's facts."}],
+        "visualization": {"title": "Revenue comparison", "view": {}, "activities": [{}]},
+    }
+    monkeypatch.setattr(stream.visuals, "context", AsyncMock(return_value=context))
+    monkeypatch.setattr(stream.personal_memory, "recall", AsyncMock(return_value=[]))
+    room = {"_id": ObjectId(), "space_ids": ["finance"], "memory": STATE["context_memory"]}
+    user = {"_id": ObjectId(), "password_hash": "private-hash", "email": "private@example.test"}
+    original_stream = stream.graph.astream
+
+    async def checked_stream(state: dict, **kwargs: object) -> AsyncIterator[tuple[str, dict]]:
+        assert state["user"] == {"_id": user["_id"]}
+        async for event in original_stream(state, **kwargs):
+            yield event
+
+    monkeypatch.setattr(stream.graph, "astream", checked_stream)
+    run = stream.AnswerRun(room, user, STATE["question"], None)
+    run.visualization_target = context["id"]
+    _ = [event async for event in run.graph_events()]
+    assert run.visualization_target is None
+    assert run.visualization_context is None
+    retrieval.assert_awaited_once()
+
+
+@pytest.mark.parametrize("continuation", [0.99, 0.5])
+async def test_subject_follow_up_keeps_explicit_visual_focus_through_evidence_review(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, continuation: float
+) -> None:
+    context = {
+        "id": "selected-answer",
+        "sources": [SOURCE],
+        "visualization": {"title": "Two classes of fixed assets", "view": {}, "activities": []},
+    }
+    monkeypatch.setitem(
+        RESPONSES,
+        "analyze",
+        {
+            **RESPONSES["analyze"],
+            "continues_visualization": True,
+            "visualization_data_change": True,
+        },
+    )
+    requests = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            if "continues_visualization" in raw["answers"]:
+                raw["answers"]["continues_visualization"]["noul"] = continuation
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    retrieval.return_value = [{**SOURCE, "text": "x" * 1800 + "Useful life: limited or unlimited."}]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        final = await chat_graph.graph.ainvoke(
+            {
+                **STATE,
+                "question": "What about their useful lives?",
+                "visualization_target": context["id"],
+                "visualization_context": context,
+            }
+        )
+    assert final["analysis"].visualization_action == "edit"
+    assert final["visualization_target"] == context["id"]
+    assert final["visualization_context"] == context
+    retrieval.assert_awaited_once()
+    review = next(item for item in requests if "evidence_sufficient" in item.get("questions", {}))
+    assert review["state"]["excerpts"][0]["text"].endswith("Useful life: limited or unlimited.")
+
+
+@pytest.mark.parametrize("unresolved", [False, True])
+@pytest.mark.parametrize("editing", [False, True])
+async def test_evidence_review_refines_search_once_and_preserves_scope(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, unresolved: bool, editing: bool
+) -> None:
+    catalog = AsyncMock(return_value=[SOURCE])
+    monkeypatch.setattr(evidence, "catalog_sources", catalog)
+    reviews = 0
+
+    class IdentifiedRuns(BaseCallbackHandler):
+        raise_error = True
+
+        def on_chain_start(
+            self,
+            serialized: dict | None,
+            inputs: object,
+            *,
+            name: str | None = None,
+            **kwargs: object,
+        ) -> None:
+            assert name or serialized, "Trace callbacks require an identifiable graph step"
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        nonlocal reviews
+        payload = json.loads(request.content)
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            if editing:
+                change_choice(raw, "visualization_action", "edit")
+            if "evidence_sufficient" in payload["questions"]:
+                reviews += 1
+                raw["answers"]["evidence_sufficient"]["noul"] = (
+                    0.01 if reviews == 1 or unresolved else 0.99
+                )
+                change_choice(raw, "visualization_action", "edit" if editing else "create")
+                change_choice(raw, "reasoning_effort", "high")
+            return httpx.Response(200, json=raw)
+        result = respond(request)
+        schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
+        if schema.get("title") == "SearchQuery":
+            raw = result.json()
+            raw["choices"][0]["message"]["content"] = json.dumps(
+                {"question": "How are unidentified cash receipts handled?", "keywords": ["receipt"]}
+            )
+            return httpx.Response(200, json=raw)
+        return result
+
+    tracker = UsageTracker()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        context = {
+            "id": "prior-answer",
+            "sources": [SOURCE],
+            "visualization": {"title": "Prior view", "view": {}, "activities": [{}]},
+        }
+        state = {**STATE, "visualization_target": context["id"], "visualization_context": context}
+        final = await chat_graph.graph.ainvoke(
+            state if editing else STATE, config={"callbacks": [tracker, IdentifiedRuns()]}
+        )
+    assert reviews == 2 and retrieval.await_count == (1 if editing else 2)
+    assert final["retrieval_attempts"] == 2
+    catalog.assert_awaited_once_with("", [], ["finance"], ["doc-1"])
+    assert all(call.args[2:] == (["finance"], ["doc-1"]) for call in retrieval.await_args_list)
+    assert retrieval.await_args.args[0] == "How are unidentified cash receipts handled?"
+    assert final["analysis"].visualization_action == ("edit" if editing else "create")
+    assert final["reasoning_effort"] == "high"
+    assert tracker.input_tokens == 300 and tracker.output_tokens == 120
+
+
+@pytest.mark.parametrize("phase", ["review", "refine"])
+@pytest.mark.parametrize("problem", ["unavailable", "malformed", "budget"])
+async def test_retrieval_review_failures_keep_sources_but_stop_on_budget_exhaustion(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, phase: str, problem: str
+) -> None:
+    monkeypatch.setattr(evidence, "catalog_sources", AsyncMock(return_value=[SOURCE]))
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        review = "evidence_sufficient" in payload.get("questions", {})
+        schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
+        failing = review if phase == "review" else schema.get("title") == "SearchQuery"
+        if failing and problem != "malformed":
+            code = 400 if problem == "budget" else 503
+            message = "Budget has been exceeded!" if problem == "budget" else "Unavailable"
+            return httpx.Response(code, json={"error": {"message": message}})
+        result = respond(request)
+        if not review and not failing:
+            return result
+        raw = result.json()
+        if failing:
+            if review:
+                raw["answers"] = {}
+            else:
+                raw["choices"][0]["message"]["content"] = '{"question":" ","keywords":[]}'
+        elif review:
+            raw["answers"]["evidence_sufficient"]["noul"] = 0.01
+        return httpx.Response(200, json=raw) if review or failing else result
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        if problem == "budget":
+            with pytest.raises((httpx.HTTPStatusError, openai.OpenAIError)) as failure:
+                await chat_graph.graph.ainvoke(STATE)
+            assert llm.is_budget_error(failure.value)
+        else:
+            final = await chat_graph.graph.ainvoke(STATE)
+            assert final["status"] == "completed" and final["sources"] == [SOURCE]
+    retrieval.assert_awaited_once()
+
+
 @pytest.mark.parametrize("unsafe", [False, True])
 async def test_memory_intent_defaults_to_read_only_and_respects_guard(
     monkeypatch: pytest.MonkeyPatch, unsafe: bool
@@ -310,6 +635,7 @@ async def test_memory_intent_defaults_to_read_only_and_respects_guard(
         language="en",
         intent="memory",
         reasoning_effort="low",
+        visualization_effort="low",
         catalog_topic="",
         question="What do you remember about me?",
         entity_keywords=[],

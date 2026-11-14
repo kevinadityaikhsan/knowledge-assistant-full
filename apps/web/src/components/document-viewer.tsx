@@ -63,6 +63,8 @@ function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean })
     enabled: !touch,
     staleTime: 0,
     gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
 

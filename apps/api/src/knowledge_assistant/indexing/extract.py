@@ -52,6 +52,8 @@ every condition the passage attaches to it, such as who, how much, when and by w
   rule has none.
 - `condition` is when the fact applies, such as a grade, a trip type or an amount range. In a
   table, each cell is one fact, and its row and column headers make the condition.
+  A diagram path retains its parent category, branch condition and outcome together; never
+  transfer a branch's treatment or value to a neighboring category.
 - `statement` is one self-contained sentence.
 - `quote` is copied character for character from the passage and shows the fact.
 Extract every rule in the passage. Write descriptions and statements in the passage's language."""

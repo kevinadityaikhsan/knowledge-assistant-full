@@ -2,6 +2,29 @@ import { expect, test } from "@playwright/test";
 
 import { document as documentFixture, mockApi } from "./fixtures";
 
+test("an open PDF keeps its reading position across focus and reconnect", async ({ page }) => {
+  await mockApi(page);
+  let links = 0;
+  await page.route("**/api/v1/documents/document/file-link?**", (route) => route.fulfill({ json: { url: `/preview-file?link=${++links}` } }));
+  await page.route("**/preview-file?**", (route) => route.fulfill({ contentType: "text/html", body: '<button onclick="this.textContent=\'Page 11\'">Page 1</button>' }));
+  await page.goto("/documents");
+  await page.getByRole("button", { name: "Policy.pdf", exact: true }).click();
+  await page.getByRole("button", { name: "View PDF", exact: true }).click();
+  const frame = page.frameLocator('iframe[title="Policy.pdf"]');
+  await frame.getByRole("button", { name: "Page 1", exact: true }).click();
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await page.waitForTimeout(400);
+  expect(links).toBe(1);
+  await expect(frame.getByRole("button", { name: "Page 11", exact: true })).toBeVisible();
+  await page.getByRole("dialog").filter({ has: page.locator("iframe") }).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "View PDF", exact: true }).click();
+  await expect(page.locator('iframe[title="Policy.pdf"]')).toHaveAttribute("src", "/preview-file?link=2");
+});
+
 test("document failures show an error and retry without claiming there are no documents", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "documents";

@@ -17,6 +17,9 @@ RESPONSES: dict[str, str | dict] = {
         "entity_keywords": ["reimbursement"],
         "theme_keywords": ["expense policy"],
         "reasoning_effort": "low",
+        "visualization_effort": "low",
+        "continues_visualization": False,
+        "visualization_data_change": False,
         "unsafe": False,
     },
     "ocr": OCR,
@@ -108,11 +111,22 @@ def respond(request: httpx.Request) -> httpx.Response:
 
 
 def decision_response(payload: dict) -> httpx.Response:
-    defaults = {"language": "en", "intent": "knowledge", "reasoning_effort": "low"}
+    defaults = {
+        "language": "en",
+        "intent": "knowledge",
+        "reasoning_effort": payload["state"].get("initial_effort", "low"),
+        "visualization_effort": payload["state"].get("initial_visualization_effort", "low"),
+        "visualization_action": payload["state"].get("initial_presentation", "none"),
+    }
     answers = {}
     for name, question in payload["questions"].items():
         if question["type"] == "noul":
-            answers[name] = {"type": "noul", "noul": 0.99 if name == "in_scope" else 0.01}
+            answers[name] = {
+                "type": "noul",
+                "noul": 0.99
+                if name in {"in_scope", "query_aligned", "evidence_sufficient"}
+                else 0.01,
+            }
         else:
             selected = defaults.get(name, next(iter(question["criteria"])))
             count = len(question["criteria"])

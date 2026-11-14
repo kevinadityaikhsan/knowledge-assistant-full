@@ -15,12 +15,27 @@ from knowledge_assistant.spaces.catalog import SPACES
 
 logger = logging.getLogger(__name__)
 Effort = Literal["low", "medium", "high"]
-EFFORT_CRITERIA = {
-    "low": "One fact or definition, such as a deadline or the meaning of a term.",
-    "medium": "One rule applied to a case, one calculation, or one comparison.",
+TEXT_EFFORT_CRITERIA = {
+    "low": "Retrieve or explain one explicit fact or definition without inference.",
+    "medium": (
+        "Apply one rule to a case, calculate from explicit inputs, compare a few facts or "
+        "summarize a straightforward procedure. Judge the reasoning, not the output length."
+    ),
     "high": (
-        "Two or more rules/documents combined, where one result feeds the next or a condition "
-        "decides the outcome, such as covered costs followed by approval of their total."
+        "Resolve dependent rules, exceptions, conflicting evidence or multi-document inference "
+        "where one conclusion changes the next. Ignore visual layout and interaction complexity."
+    ),
+}
+VISUALIZATION_EFFORT_CRITERIA = {
+    "low": "A small static comparison or display of explicit facts with no dependent controls.",
+    "medium": (
+        "Author a standard chart, short timeline or small decision tree with simple labels "
+        "and independent filters; verify data, geometry and responsive presentation."
+    ),
+    "high": (
+        "Author branching/merging or cyclic processes, role-based flows, dense labels, linked "
+        "views, dependent controls or a simulation. Include evidence interpretation, layout, "
+        "interaction and code verification; a short question can require a complex interface."
     ),
 }
 QUESTIONS = {
@@ -58,7 +73,11 @@ QUESTIONS = {
     },
     "intent": {
         "type": "choice",
-        "instructions": "What is the latest request asking, considering its conversation context?",
+        "instructions": (
+            "What is the latest request asking, considering necessary conversation context? "
+            "Searching other documents after an unanswered work question remains knowledge: "
+            "the user still needs the answer, not merely a list of files."
+        ),
         "criteria": {
             "knowledge": (
                 "What the documents say: facts, rules, definitions, application to a case, "
@@ -76,8 +95,20 @@ QUESTIONS = {
     },
     "reasoning_effort": {
         "type": "choice",
-        "instructions": "Choose the reasoning effort needed to answer latest_message in context.",
-        "criteria": EFFORT_CRITERIA,
+        "instructions": (
+            "Choose effort for a grounded text answer independently of visual authoring. "
+            "Consider reasoning over the evidence, not message length or UI complexity."
+        ),
+        "criteria": TEXT_EFFORT_CRITERIA,
+    },
+    "visualization_effort": {
+        "type": "choice",
+        "instructions": (
+            "Choose effort for authoring the requested or useful interactive explanation, "
+            "independently of the text answer. Assess the potential interface even if another "
+            "decision selects prose; do not infer effort from the initial presentation choice."
+        ),
+        "criteria": VISUALIZATION_EFFORT_CRITERIA,
     },
     "visualization_action": {
         "type": "choice",
@@ -93,7 +124,8 @@ QUESTIONS = {
             ),
             "create": (
                 "A new interactive explanation helps compare values or policies, reveal trends "
-                "or relationships, understand a process, explore a scenario or apply dependent "
+                "or relationships, explain a multi-level classification, understand a process, "
+                "explore a scenario or apply dependent "
                 "rules. Include explicit visual requests and visualization_requested=true. "
                 "A new topic creates its own view."
             ),
@@ -101,6 +133,21 @@ QUESTIONS = {
                 "The user adjusts an existing visual: its layout, controls, selection or data. "
                 "Resolve short follow-ups from selected_visual and history."
             ),
+        },
+    },
+    "continues_visualization": {
+        "type": "noul",
+        "instructions": (
+            "Does latest_message continue the subject or presentation of selected_visual? "
+            "A selected visual means the user enabled Adjusting the selected view. Include "
+            "requests to extend its explanation, add a missing attribute or correct its facts, "
+            "even without words such as edit or diagram. For example, after an asset "
+            "classification, 'what about their useful lives?' continues that view. A different "
+            "self-contained topic, explicit text-only request or memory command does not."
+        ),
+        "criteria": {
+            "true": "The selected view is the subject of this follow-up or correction.",
+            "false": "No selected view, an independent topic, text-only output or memory command.",
         },
     },
     "unsafe": {
@@ -127,11 +174,13 @@ QUESTIONS = {
 
 class PreparedQuestion(BaseModel):
     visualization_data_change: bool = Field(
-        default=False,
+        default=True,
         description=(
-            "True when an edit requests different source facts, measures, periods or records. "
-            "False for layout, colors, controls, filtering existing records or summaries "
-            "calculated from the existing visual dataset."
+            "With a selected view, content follow-ups, additional explanations or missing "
+            "attributes need fresh evidence even on the same subject. True also for different "
+            "facts, measures, periods, records or an independent subject. False only for "
+            "presentation changes, controls, filtering existing records or calculations from "
+            "the existing visual dataset. When unsure, refresh the sources."
         ),
     )
     memory_action: Literal["none", "list", "remember", "forget", "clear", "update"] = Field(
@@ -162,7 +211,12 @@ class PreparedQuestion(BaseModel):
     catalog_topic: str = Field(
         description="For catalog: the topic asked about; empty when asking about every document."
     )
-    question: str = Field(description="The latest user message rewritten as a standalone question.")
+    question: str = Field(
+        description=(
+            "The latest request as a standalone question; resolve genuine references but never "
+            "add an unrelated company or document restriction from a previous topic."
+        )
+    )
     entity_keywords: list[str] = Field(
         description="Up to 5 specific names, terms, forms or systems."
     )
@@ -170,6 +224,9 @@ class PreparedQuestion(BaseModel):
 
 
 class Analysis(PreparedQuestion):
+    continues_visualization: bool = Field(
+        default=False, description=QUESTIONS["continues_visualization"]["instructions"]
+    )
     visualization_action: Literal["none", "create", "edit"] = Field(
         default="none", description=str(QUESTIONS["visualization_action"])
     )
@@ -178,7 +235,8 @@ class Analysis(PreparedQuestion):
     intent: Literal["knowledge", "catalog", "memory"] = Field(
         description=str(QUESTIONS["intent"]["criteria"])
     )
-    reasoning_effort: Effort = Field(description=str(EFFORT_CRITERIA))
+    reasoning_effort: Effort = Field(description=str(TEXT_EFFORT_CRITERIA))
+    visualization_effort: Effort = Field(description=str(VISUALIZATION_EFFORT_CRITERIA))
     unsafe: bool = Field(description=QUESTIONS["unsafe"]["instructions"])
 
 
@@ -186,10 +244,17 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     """Return conclusive decisions, or None when full analysis is required."""
     choices = {
         name: cast(ChoiceAnswer, result.answers[name])
-        for name in ("language", "intent", "reasoning_effort", "visualization_action")
+        for name in (
+            "language",
+            "intent",
+            "reasoning_effort",
+            "visualization_effort",
+            "visualization_action",
+        )
     }
     scope = cast(NoulAnswer, result.answers["in_scope"]).noul
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
+    continuation = cast(NoulAnswer, result.answers["continues_visualization"]).noul
     if choices["language"].confidence < 0.80 or 0.10 < unsafe < 0.95:
         return None
     analysis = Analysis(
@@ -198,7 +263,9 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         language=choices["language"].choice,
         intent=choices["intent"].choice,
         reasoning_effort=choices["reasoning_effort"].choice,
+        visualization_effort=choices["visualization_effort"].choice,
         visualization_action=choices["visualization_action"].choice,
+        continues_visualization=bool(state.get("visualization_context")) and continuation >= 0.70,
         catalog_topic="",
         question=state["question"],
         entity_keywords=[],
@@ -209,6 +276,8 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         return analysis
     if scope < 0.90 or choices["intent"].confidence < 0.80:
         return None
+    if state.get("visualization_context") and 0.30 < continuation < 0.70:
+        return None
     if analysis.intent != "memory" and (
         choices["visualization_action"].confidence < 0.80
         or analysis.intent == "catalog"
@@ -218,7 +287,11 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     if (
         analysis.intent != "catalog"
         and not state.get("effort_override")
-        and choices["reasoning_effort"].confidence < 0.50
+        and (
+            choices["reasoning_effort"].confidence < 0.50
+            or (analysis.visualization_action != "none" or state.get("visualization_requested"))
+            and choices["visualization_effort"].confidence < 0.50
+        )
     ):
         return None
     return analysis

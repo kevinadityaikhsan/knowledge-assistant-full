@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -95 880 645" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
   <title id="chat-title">Document answers and native interactive views</title>
-  <desc id="chat-description">Preparation loads token-budgeted context and compacts older turns when required. Analysis routes questions to refusal, saved-memory handling, document discovery or retrieval. Discovery and retrieval feed one answer generator that streams text and optional UI tool calls. CopilotKit transforms UI calls into native activities. The API saves ordered text and activities, evidence and usage before finishing the run.</desc>
+  <desc id="chat-description">Preparation loads token-budgeted context and compacts older turns when required. Analysis routes questions to refusal, saved-memory handling, document discovery or retrieval. Retrieval reviews question alignment, evidence, presentation and effort, with one scoped query refinement when needed. Discovery and reviewed retrieval feed one answer generator that streams text and optional UI tool calls. CopilotKit transforms UI calls into native activities. The API saves ordered text and activities, evidence and usage before finishing the run.</desc>
   <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#chat-arrow)">
     <path d="M440 -18V20"/>
@@ -21,7 +21,7 @@
     <rect x="455" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="550" y="173" font-size="17" font-weight="700">Catalog</text><text x="550" y="195" font-size="14">Document discovery</text>
     <rect x="675" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
-    <text x="770" y="173" font-size="17" font-weight="700">Retrieve</text><text x="770" y="195" font-size="14">Eligible evidence passages</text>
+    <text x="770" y="173" font-size="17" font-weight="700">Retrieve and review</text><text x="770" y="195" font-size="14">One scoped retry if needed</text>
     <rect x="315" y="275" width="250" height="70" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="440" y="301" font-size="17" font-weight="700">Generate one answer</text><text x="440" y="323" font-size="14">Prose + optional native UI calls</text>
     <rect x="640" y="275" width="225" height="105" rx="4" fill="#ffffff" stroke="#1a1a1a"/>

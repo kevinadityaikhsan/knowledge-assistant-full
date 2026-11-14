@@ -13,9 +13,14 @@ function createMcpServer() {
     contents: [{ uri: uri.href, mimeType: "text/plain", text: loadSkill(String(name)) }],
   }));
   server.registerTool("get_design_guidance", {
-    description: "Read OpenIntelligentUI's agent playbook for composing an interactive explanation.",
+    description: "Read OpenIntelligentUI's playbook, advanced visualization and SVG diagram references.",
     inputSchema: {},
-  }, async () => ({ content: [{ type: "text", text: loadSkill("master-agent-playbook") }] }));
+  }, async () => ({
+    content: ["master-agent-playbook", "agent-skills-vol2", "svg-diagram-skill"].map((name) => ({
+      type: "text" as const,
+      text: `Design reference: ${name}\n${loadSkill(name)}`,
+    })),
+  }));
   return server;
 }
 

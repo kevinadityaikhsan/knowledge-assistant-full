@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from langchain_core.messages import AIMessageChunk
 
+from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.generate import activity
@@ -62,7 +63,7 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[dict]]:
         tools = []
         system += "\nInteractive UI is unavailable. Answer from the sources in prose."
     if tools:
-        system += "\n\n" + design + "\n\n" + SYSTEM
+        system = design + "\n\n" + SYSTEM + "\n\n" + system
         system += (
             f"\nPresentation decision: {state['analysis'].visualization_action}. The planner "
             "selected an interactive answer for this question. When the current excerpts "
@@ -88,6 +89,10 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[dict]]:
 
 async def respond(state: dict, system: str, effort: str, write: Callable[[dict], None]) -> dict:
     system, tools = await authoring_context(state, system)
+    system += "\n\n" + RESPONSE_STYLE
+    if tools:
+        effort = state.get("effort_override") or state["analysis"].visualization_effort
+    write({"event": "status", "data": {"step": "writing", "effort": effort}})
     model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
     if tools:
         model = model.bind_tools(tools, parallel_tool_calls=False, max_completion_tokens=16_000)

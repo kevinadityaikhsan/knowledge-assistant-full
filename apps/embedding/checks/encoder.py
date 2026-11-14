@@ -17,7 +17,7 @@ async def check() -> None:
 
     def encode(texts: list[str], **options: object) -> SimpleNamespace:
         nonlocal active, maximum, calls
-        assert options == {"normalize_embeddings": True, "batch_size": 8}
+        assert options == {"normalize_embeddings": True, "batch_size": 1}
         with lock:
             calls += 1
             active += 1

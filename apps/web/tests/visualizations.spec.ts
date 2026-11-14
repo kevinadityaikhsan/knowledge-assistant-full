@@ -181,11 +181,29 @@ test("retired evidence does not execute a saved activity", async ({ page }) => {
 
 test("approved local libraries initialize before generated behavior", async ({ page }) => {
   const state = await savedView(page);
-  state.visual.activities[0].content.html = ['<head><script src="/visualization-assets/chart.umd.js"></script><script src="/visualization-assets/d3.min.js"></script></head><body><canvas aria-label="Revenue"></canvas><output></output></body>'];
+  state.visual.activities[0].content.html = ['<head><script src="/visualization-assets/chart.umd.js"></script><script src="/visualization-assets/d3.min.js"></script><script src="/visualization-assets/dagre.min.js"></script></head><body><canvas aria-label="Revenue"></canvas><output></output><svg role="img" aria-label="Decision routes"></svg></body>'];
   state.visual.activities[0].content.jsFunctions = "";
-  state.visual.activities[0].content.jsExpressions = ["new Chart(document.querySelector('canvas'),{type:'bar',data:{labels:['2024'],datasets:[{data:[1400]}]},options:{animation:false}});document.querySelector('output').textContent=d3.sum([1200,1400]);"];
+  state.visual.activities[0].content.jsExpressions = ["new Chart(document.querySelector('canvas'),{type:'bar',data:{labels:['2024'],datasets:[{data:[1400]}]},options:{animation:false}});document.querySelector('output').textContent=d3.sum([1200,1400]);", `
+    const graph = new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',marginx:16,marginy:16}).setDefaultEdgeLabel(() => ({}));
+    for (const name of ['check','yes','no','join']) graph.setNode(name,{width:160,height:64});
+    for (const [from,to,label] of [['check','yes','Yes'],['check','no','No'],['yes','join',''],['no','join',''],['join','check','Retry']]) graph.setEdge(from,to,{label,width:40,height:20,labelpos:'c'},from+'-'+to);
+    dagre.layout(graph);
+    const svg = d3.select('svg').attr('viewBox', '0 0 '+graph.graph().width+' '+graph.graph().height);
+    for (const edge of graph.edges()) svg.append('path').attr('d', d3.line().x(p=>p.x).y(p=>p.y)(graph.edge(edge).points)).attr('fill','none').attr('stroke','currentColor');
+    for (const name of graph.nodes()) { const node=graph.node(name); svg.append('rect').attr('x',node.x-node.width/2).attr('y',node.y-node.height/2).attr('width',node.width).attr('height',node.height); }
+  `];
   await page.goto(`/chat/${roomId}`);
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("2600", { timeout: 15_000 });
+  const diagram = page.frameLocator("iframe").getByRole("img", { name: "Decision routes" });
+  await expect(diagram.locator("path")).toHaveCount(5);
+  await expect(diagram.locator("rect")).toHaveCount(4);
+  expect(await diagram.evaluate((svg) => {
+    const bounds = svg.getBoundingClientRect();
+    return [...svg.querySelectorAll("rect,path")].every((item) => {
+      const box = item.getBoundingClientRect();
+      return [box.x,box.y,box.width,box.height].every(Number.isFinite) && box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom;
+    });
+  })).toBe(true);
   await expect(page.getByRole("alert").filter({ hasText: "interactive controls" })).toHaveCount(0);
 });
 

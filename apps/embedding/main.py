@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, model_validator
 from sentence_transformers import SentenceTransformer
 
 MODEL_ID = "google/embeddinggemma-2"
+MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"
 QUERY_PROMPT = "task: search result | query: "
 QUEUE_CAPACITY = 8
 
@@ -60,7 +61,7 @@ async def encode_requests() -> None:
                 continue
             vectors = await asyncio.get_running_loop().run_in_executor(
                 encoder,
-                partial(model.encode, request.texts(), normalize_embeddings=True, batch_size=8),
+                partial(model.encode, request.texts(), normalize_embeddings=True, batch_size=1),
             )
             if not result.done():
                 result.set_result({"vectors": vectors.tolist()})
@@ -78,6 +79,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Disable vision and audio components to keep the CPU runtime limited to text embeddings.
     model = SentenceTransformer(
         MODEL_ID,
+        revision=MODEL_REVISION,
         device="cpu",
         config_kwargs={"vision_config": None, "audio_config": None},
         model_kwargs={"torch_dtype": torch.float32},

@@ -16,6 +16,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question
+from knowledge_assistant.chat.evidence import refine_search, review_evidence
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
 from knowledge_assistant.chat.prompts import (
@@ -50,6 +51,8 @@ class ChatState(TypedDict, total=False):
     visualization_requested: bool
     analysis: Analysis
     sources: list[dict]
+    retrieval_attempts: int
+    retry_retrieval: bool
     counts: dict[str, int]
     reasoning_effort: Effort
     answer: str
@@ -101,6 +104,14 @@ async def prepare(state: ChatState) -> dict:
 async def analyze(state: ChatState) -> dict:
     get_stream_writer()({"event": "status", "data": {"step": "analyzing"}})
     analysis = await analyze_question(state)
+    if (
+        analysis.in_scope
+        and not analysis.unsafe
+        and analysis.intent == "knowledge"
+        and analysis.continues_visualization
+        and state.get("visualization_context")
+    ):
+        analysis = analysis.model_copy(update={"visualization_action": "edit"})
     if analysis.intent == "memory" and analysis.memory_action == "none":
         analysis = analysis.model_copy(update={"memory_action": "list"})
     if (
@@ -111,14 +122,9 @@ async def analyze(state: ChatState) -> dict:
         and analysis.visualization_action == "none"
     ):
         analysis = analysis.model_copy(update={"visualization_action": "create"})
-    if (
-        state.get("visualization_target")
-        and analysis.in_scope
-        and not analysis.unsafe
-        and analysis.intent == "knowledge"
-    ):
-        analysis = analysis.model_copy(update={"visualization_action": "edit"})
     result = {"analysis": analysis}
+    if analysis.visualization_action != "edit":
+        result.update(visualization_target=None, visualization_context=None)
     if (
         analysis.in_scope
         and not analysis.unsafe
@@ -161,7 +167,7 @@ async def manage(state: ChatState, analysis: Analysis) -> str:
     if action in ("forget", "update") and (
         not analysis.memory_ids or not set(analysis.memory_ids) <= identifiers
     ):
-        return "Select the saved memory to change in Account → Saved memories."
+        return "Select the saved memory to change on the Saved memories page."
     try:
         if action == "remember" and analysis.memory_text.strip():
             await personal_memory.save(user, analysis.memory_text, state["chatroom_id"])
@@ -179,7 +185,7 @@ async def manage(state: ChatState, analysis: Analysis) -> str:
                 or "You have no saved memories."
             )
         else:
-            return "Manage your saved memories in Account → Saved memories."
+            return "Manage your saved memories on the Saved memories page."
     except ApiError as error:
         return error.message
     if analysis.language == "id":
@@ -196,7 +202,7 @@ async def manage(state: ChatState, analysis: Analysis) -> str:
 
 
 async def memory_reply(state: ChatState) -> dict:
-    text = state.get("memory_result") or "Manage saved memories in Account → Saved memories."
+    text = state.get("memory_result") or "Manage saved memories on the Saved memories page."
     get_stream_writer()({"event": "token", "data": {"text": text}})
     return {"answer": text, "status": "completed", "sources": []}
 
@@ -208,6 +214,14 @@ def route(state: ChatState) -> str:
     if analysis.intent == "memory":
         return "memory_reply"
     return "catalog" if analysis.intent == "catalog" else "retrieve"
+
+
+def route_evidence(state: ChatState) -> str:
+    return "refine_search" if state.get("retry_retrieval") else "generate"
+
+
+def route_refinement(state: ChatState) -> str:
+    return "retrieve" if state.get("retry_retrieval") else "generate"
 
 
 async def refuse(state: ChatState) -> dict:
@@ -222,18 +236,22 @@ async def retrieve(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
+    attempt = state.get("retrieval_attempts", 0) + 1
     if (
         state.get("visualization_target")
         and (previous := state.get("visualization_context"))
         and previous["sources"]
         and not analysis.visualization_data_change
     ):
-        return {"sources": previous["sources"]}
+        return {"sources": previous["sources"], "retrieval_attempts": attempt}
     keywords = analysis.entity_keywords + analysis.theme_keywords
     sources = await search(
         analysis.question, keywords, state["space_ids"], state.get("document_ids")
     )
-    return {"sources": sources}
+    return {
+        "sources": sources or state.get("sources", []),
+        "retrieval_attempts": attempt,
+    }
 
 
 async def catalog(state: ChatState) -> dict:
@@ -251,14 +269,7 @@ async def catalog(state: ChatState) -> dict:
 async def generate(state: ChatState) -> dict:
     analysis = state["analysis"]
     listing = analysis.intent == "catalog"
-    effort = state.get("effort_override") or (
-        "low"
-        if listing
-        else "medium"
-        if analysis.visualization_action != "none"
-        else analysis.reasoning_effort
-    )
-    get_stream_writer()({"event": "status", "data": {"step": "writing", "effort": effort}})
+    effort = state.get("effort_override") or ("low" if listing else analysis.reasoning_effort)
     template = CATALOG_SYSTEM if listing else GENERATE_SYSTEM
     system = template.format(
         spaces=_space_names(state["space_ids"]),
@@ -285,6 +296,8 @@ def build_graph() -> CompiledStateGraph:
     builder.add_node(analyze)
     builder.add_node(refuse)
     builder.add_node(retrieve)
+    builder.add_node(review_evidence)
+    builder.add_node(refine_search)
     builder.add_node(catalog)
     builder.add_node(generate)
     builder.add_node(memory_reply)
@@ -293,7 +306,17 @@ def build_graph() -> CompiledStateGraph:
     builder.add_conditional_edges(
         "analyze", route, ["retrieve", "catalog", "refuse", "memory_reply"]
     )
-    builder.add_edge("retrieve", "generate")
+    builder.add_edge("retrieve", "review_evidence")
+    builder.add_conditional_edges(
+        "review_evidence",
+        route_evidence,
+        ["refine_search", "generate"],
+    )
+    builder.add_conditional_edges(
+        "refine_search",
+        route_refinement,
+        ["retrieve", "generate"],
+    )
     builder.add_edge("catalog", "generate")
     builder.add_edge("generate", END)
     builder.add_edge("refuse", END)
