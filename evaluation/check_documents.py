@@ -82,6 +82,13 @@ def check_golden(pages: dict[str, int]) -> None:
     knowledge = json.loads((root / "kg_golden.json").read_text())
     for fact in knowledge["facts"]:
         assert 1 <= fact["page"] <= pages[fact["document"]], fact
+    visuals = json.loads((root / "visualization_cases.json").read_text())
+    assert len({case["id"] for case in visuals}) == len(visuals)
+    for case in visuals:
+        assert case["space"] in {"finance", "hr", "marketing"} and case["question"].strip()
+        assert isinstance(case["visual"], bool) and isinstance(case["terms"], list)
+        for source in case["sources"]:
+            assert 1 <= source["page"] <= pages[source["document"]], case["id"]
 
 
 if __name__ == "__main__":

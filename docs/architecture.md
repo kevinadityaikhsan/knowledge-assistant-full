@@ -60,7 +60,7 @@ uploading -> pending_review -> queued -> processing -> indexed <-> inactive
 indexed/inactive -> replaced or deleted
 ```
 
-The worker performs OCR, description, page-bound chunking, embeddings, entity/fact extraction, entity resolution, graph writes, starter questions and version/conflict review. OCR preserves diagram paths, branch conditions and chart values as source text. Embedding transport failures and explicit overload responses retry within the request deadline. Facts retain their quote and source page, and code validates them before storage. Optional enrichment failures do not discard otherwise valid document evidence.
+The worker performs OCR, description, page-bound chunking, embeddings, entity/fact extraction, entity resolution, graph writes, starter questions and version/conflict review. OCR uses high-detail PDF input with reasoning effort `none`; its prompt requires literal wording, diagram paths, branch conditions, chart values and markers for unreadable text. Embedding transport failures and explicit overload responses retry within the request deadline. Facts retain their quote and source page; quote validation checks the OCR transcript, which can contain errors, rather than the PDF. Optional enrichment failures do not discard otherwise valid document evidence.
 
 Graph data is prepared as inactive before publication. Retrieval checks current MongoDB status as well as graph labels. A replacement requires the confirmed predecessor IDs and publishes before retiring those versions.
 
@@ -183,3 +183,5 @@ Size hosts from concurrent indexing, evaluation and analytics latency, anonymous
 The [README](../README.md#tests) and `AGENTS.md` list commands. Unit tests and browser fixtures run without paid model calls. Container checks exercise document lifecycle, hybrid memory CRUD, embedding cancellation and gateway routing using isolated data or stubs.
 
 Integration tests, golden-set evaluation, decision checks, graph rebuilds and conflict review can use provider credits. Run these only with explicit authorization. Golden-set accounts disable cross-chat memory to isolate cases. MLflow records model configuration and measured scores for each evaluation run.
+
+`node apps/web/scripts/evaluate-visualizations.mjs --live` runs the visualization cases against the Compose stack. It checks document citations, content and layout edits, topic switching, unsupported data and desktop/phone layouts. Results, screenshots and JavaScript heap samples stay in `.work/visualization-evaluation`; test chats are deleted and the evaluation account is disabled after the run.

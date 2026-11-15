@@ -93,6 +93,8 @@ incrementally in jsExpressions. Host bridges are available through
 Websandbox.connection.remote.getViewState({}) and saveViewState({state}); the latter accepts at
 most 40 scalar selections. getViewState returns the flat selection object, for example
 {category: "current"}. Restore saved selections before rendering controls, and save on change.
+This includes sorting buttons, tabs and checklists, not only input fields. Reset actions must
+save the reset state too. Check that each meaningful control both restores and saves its state.
 For a follow-up, use the current selected state and source bundle; return a complete revised UI.
 Do not add a chat input, sources drawer, revision bar or outer application header inside the UI.
 """

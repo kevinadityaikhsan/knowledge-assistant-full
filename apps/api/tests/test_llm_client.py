@@ -31,7 +31,8 @@ async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.Monk
 
     def capture(request: httpx.Request) -> httpx.Response:
         requests.append(json.loads(request.content))
-        assert str(request.url) == "http://litellm:4000/v1/chat/completions"
+        endpoint = "responses" if requests[-1]["model"] == "ocr" else "chat/completions"
+        assert str(request.url) == f"http://litellm:4000/v1/{endpoint}"
         assert request.headers["authorization"] == "Bearer test"
         return respond(request)
 
@@ -40,11 +41,19 @@ async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.Monk
         model = llm.chat_model("analyze").with_structured_output(Analysis, method="json_schema")
         result = await model.ainvoke([HumanMessage(content="When do I submit a claim?")])
         assert result.language == "en" and result.in_scope
-        await llm.chat_model("ocr").ainvoke([_page_message(b"%PDF-1.7 test", 1)])
+        tracker = UsageTracker()
+        page = await llm.chat_model("ocr").ainvoke(
+            [_page_message(b"%PDF-1.7 test", 1)], config={"callbacks": [tracker]}
+        )
+        assert page.text.startswith("# Mock page")
+        assert tracker.input_tokens == 50 and tracker.output_tokens == 20 and tracker.cost > 0
     assert requests[0]["response_format"]["type"] == "json_schema"
-    assert requests[1]["messages"][0]["content"][1]["file"] == {
+    assert requests[1]["store"] is False
+    assert requests[1]["input"][0]["content"][1] == {
+        "type": "input_file",
         "filename": "page-1.pdf",
         "file_data": "data:application/pdf;base64,JVBERi0xLjcgdGVzdA==",
+        "detail": "high",
     }
 
 

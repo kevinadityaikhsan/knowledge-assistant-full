@@ -124,6 +124,7 @@ uv run evaluation/run.py                # routed effort, with the app and the ob
 uv run evaluation/run.py --effort high  # every answer at one effort: low, medium or high
 uv run evaluation/run.py --reindex      # delete and upload the sample corpus
 uv run evaluation/kg_eval.py            # the knowledge graph of the sample corpus
+node apps/web/scripts/evaluate-visualizations.mjs --live  # billable browser checks against Compose
 ```
 
 `--reindex` deletes matching queued and indexed samples before upload. Processing samples must finish first; interruption can leave samples unavailable. Activate inactive samples before evaluation. The runner renews expired sessions during setup and prediction.
@@ -131,6 +132,8 @@ uv run evaluation/kg_eval.py            # the knowledge graph of the sample corp
 The runner indexes a sample corpus of 7 fictional English documents (26 pages; Word, PDF, PowerPoint and Excel), asks the 39 questions in `evaluation/golden.jsonl`, some in Indonesian, through the API, and records the scores in the MLflow experiment `knowledge-assistant-evaluation`. Each answerable question is labelled with the effort it needs: 25 lookups (`low`), five of them with facts on two pages, and 10 hard questions (`medium` or `high`) that apply a rule to a case or chain rules across pages. `gpt-6.1-terra` judges correctness and language.
 
 `kg_eval.py` scores graph fact recall, grounded precision, entity merges and cross-document links against `evaluation/kg_golden.json` in the `knowledge-assistant-kg` experiment. MLflow records the model configuration, scores, latency and cost for each run.
+
+The browser evaluation uses `evaluation/visualization_cases.json` to check grounded visual answers, selected-view edits, topic switching and unsupported requests at desktop and phone widths. It requires the sample documents to be indexed. Results and screenshots stay in `.work/visualization-evaluation`; its chats are deleted and its dedicated account is disabled after the run.
 
 `evaluation/decision_cases.json` holds labelled English and Indonesian cases for Jev's routing, language, effort, guard and entity identity. The check calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong accepted labels, merge results, latency and usage:
 

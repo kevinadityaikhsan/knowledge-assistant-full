@@ -7,7 +7,6 @@ This file contains pending work. Remove an item when its implementation and veri
 - Choose the domain, DNS configuration, VM provider and size, and production host for the web service.
 - Configure NGINX with a domain, TLS certificates and renewal on public ports 80 and 443, or use the cloud platform's HTTPS ingress. Define public request-rate limits. Keep application and management services on private interfaces; provide authenticated management access.
 - Configure HTTPS cookies and production API settings.
-- Remove authentication records from retained MLflow traces while preserving evaluation metadata and document evidence.
 - Define container image publishing and deployment automation, including secrets, database backups and non-overlapping MLflow restarts.
 - Verify the target CPU architecture, cAdvisor metrics and capacity under concurrent indexing, evaluation and analytics.
 
@@ -21,7 +20,7 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Generated document apps
 
 - Evaluate A2UI catalogs for dynamic native surfaces shared across agents or clients.
-- Measure interpretation accuracy and retained browser memory across a broader set of financial comparisons, policy comparisons and decision guides.
+- Measure factual accuracy on dense, overlapping policies and browser memory during extended conversations.
 - Resume interrupted generation across API restarts with idempotent model/tool execution.
 - Adopt patched CopilotKit dependencies when available; the pinned SDK includes dependencies with published security advisories. Keep request sizes bounded and unused runtime operations inaccessible.
 - Evaluate MCP Apps host/resource interoperability when previews need to run in other MCP clients.
@@ -41,8 +40,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Document evidence quality
 
-- Flag malformed Unicode in extracted text for review against the source PDF. Preserve original evidence and require confirmed re-indexing for corrections.
-- Compare retained diagram transcripts with source PDFs and re-index documents with incomplete branch conditions or outcomes.
+- Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.
 
 ## Multi-replica coordination
 

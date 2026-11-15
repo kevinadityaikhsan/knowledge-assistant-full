@@ -75,6 +75,27 @@ def respond(request: httpx.Request) -> httpx.Response:
     if isinstance(content, dict) and "properties" in schema:
         content = {key: value for key, value in content.items() if key in schema["properties"]}
     text = content if isinstance(content, str) else json.dumps(content)
+    if request.url.path.endswith("/responses"):
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp-mock",
+                "object": "response",
+                "created_at": 0,
+                "model": alias,
+                "status": "completed",
+                "output": [
+                    {
+                        "id": "msg-mock",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": text, "annotations": []}],
+                    }
+                ],
+                "usage": {"input_tokens": 50, "output_tokens": 20, "total_tokens": 70},
+            },
+        )
     base = {"id": "chatcmpl-mock", "created": 0, "model": alias}
     usage = {"prompt_tokens": 50, "completion_tokens": 20, "total_tokens": 70}
     if payload.get("stream"):

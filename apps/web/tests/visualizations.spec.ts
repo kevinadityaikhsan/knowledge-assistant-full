@@ -22,6 +22,27 @@ async function savedView(page: Page) {
   return { visual, patches: () => patches };
 }
 
+test("resize notifications preserve a working view while script errors remain visible", async ({ page }) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  const frame = page.frameLocator("iframe");
+  await expect(frame.locator("output")).toHaveText("1200 USD");
+  await frame.locator("body").evaluate(async () => {
+    for (const message of ["ResizeObserver loop completed with undelivered notifications.", "ResizeObserver loop limit exceeded"]) {
+      window.dispatchEvent(new ErrorEvent("error", { message }));
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  const alert = page.getByRole("alert").filter({ hasText: "interactive controls could not finish" });
+  await expect(alert).toHaveCount(0);
+  await expect(frame.locator("output")).toHaveText("1200 USD");
+  await frame.locator("body").evaluate(() => {
+    const message = "ResizeObserver loop limit exceeded";
+    window.dispatchEvent(new ErrorEvent("error", { message, error: new Error(message) }));
+  });
+  await expect(alert).toBeVisible();
+});
+
 test("visual index loads an earlier history page through keyboard navigation", async ({ page }) => {
   const saved = await savedView(page);
   const recentId = "333333333333333333333333";

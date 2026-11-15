@@ -28,7 +28,10 @@ export default class DocumentSandbox {
       if (typeof handler === "function") api[name] = (args: unknown) => handler({ ...(typeof args === "object" && args !== null ? args : {}), activityId });
     }
     api.__reportSize = (height: unknown) => {
-      if (typeof height === "number" && Number.isFinite(height)) container.style.height = `${Math.max(120, Math.min(12_000, Math.ceil(height)))}px`;
+      if (typeof height === "number" && Number.isFinite(height)) {
+        const value = `${Math.max(120, Math.min(12_000, Math.ceil(height)))}px`;
+        if (container.style.height !== value) container.style.height = value;
+      }
     };
     const reportError = () => container.dispatchEvent(new Event("visualization-error", { bubbles: true }));
     api.__reportError = reportError;
@@ -73,9 +76,15 @@ export default class DocumentSandbox {
     void sandbox.promise.then(() => sandbox.run(`
       (() => {
         const remote = Websandbox.connection.remote;
-        const report = () => remote.__reportSize(document.body.scrollHeight + 2);
+        let pending = 0;
+        const report = () => {
+          if (pending) return;
+          pending = requestAnimationFrame(() => { pending = 0; remote.__reportSize(document.body.scrollHeight + 2); });
+        };
         new ResizeObserver(report).observe(document.body); report();
-        addEventListener('error', () => remote.__reportError());
+        addEventListener('error', event => {
+          if (event.error || !['ResizeObserver loop completed with undelivered notifications.', 'ResizeObserver loop limit exceeded'].includes(event.message)) remote.__reportError();
+        });
         addEventListener('unhandledrejection', () => remote.__reportError());
         addEventListener('keydown', event => { if (event.key === 'Escape') remote.__escape(); });
         for (const type of ['pointerdown', 'wheel', 'touchmove', 'keydown']) addEventListener(type, () => { void remote.__interact().catch(() => {}); }, { passive: true });
