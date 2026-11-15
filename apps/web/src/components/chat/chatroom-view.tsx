@@ -1,12 +1,12 @@
 "use client";
 
-import { type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { Message as AgentMessage } from "@ag-ui/core";
 import { useAgent, useCopilotKit, useRenderToolCall } from "@copilotkit/react-core/v2";
-import { LoaderCircle, X } from "lucide-react";
+import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import { ChatRuntime, useViewState } from "@/components/chat/chat-runtime";
 import { hasVisualContent, NativeVisualization } from "@/components/chat/native-visualization";
 
@@ -15,6 +15,7 @@ import { Composer, VisualizationToggle } from "@/components/chat/composer";
 import { DocumentScope } from "@/components/chat/document-scope";
 import { useEntityMatcher } from "@/components/chat/entity-links";
 import { AssistantAvatar, AssistantMessage, UserBubble } from "@/components/chat/message-item";
+import { useMessageHistory } from "@/components/chat/message-history";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { SpaceChips } from "@/components/chat/space-chips";
@@ -26,8 +27,6 @@ import type { Visualization } from "@/lib/visualizations";
 
 /** Questions typed on the chat start page, sent once their new chat opens. */
 export const firstQuestions = new Map<string, { question: string; visualize: boolean }>();
-
-const PAGE_SIZE = 50;
 
 interface PendingAnswer {
   question: string;
@@ -111,16 +110,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   const controls = useViewState();
   const stopRequested = useRef(false);
   const [focus, setFocus] = useState<{ messageId: string; activityId: string } | null>(null);
-  // The newest messages first; "Load earlier messages" pages back through the rest.
-  const messages = useInfiniteQuery({
-    queryKey: ["messages", chatroom.id],
-    queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ limit: String(PAGE_SIZE), ...(pageParam ? { before: pageParam } : {}) });
-      return api<MessagePage>(`/chatrooms/${chatroom.id}/messages?${params}`);
-    },
-    initialPageParam: "",
-    getNextPageParam: (page) => (page.has_more ? page.items.at(-1)?.id : undefined),
-  });
+  const messages = useMessageHistory(chatroom.id);
   const [draft, setDraft] = useState("");
   const [visualize, setVisualize] = useState(false);
   const [pending, setPending] = useState<PendingAnswer | null>(null);
@@ -150,12 +140,11 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     readingAnchor.current = element ? { element, offset: element.getBoundingClientRect().top - bounds.top + view.scrollTop } : null;
   }, []);
   const readPosition = useCallback(() => {
+    if (!readingAnchor.current || scroller.current?.scrollHeight === layout.current.height) rememberPosition();
     readerMoved.current = true;
     viewAnchor.current = null;
     following.current = false;
-  }, []);
-  // Before earlier messages arrive above, how far the reader was from the bottom, to keep their place.
-  const fromBottom = useRef<number | null>(null);
+  }, [rememberPosition]);
   const ordered = useMemo(() => (messages.data?.pages ?? []).flatMap((page) => page.items).reverse(), [messages.data]);
   const superseded = new Set(ordered.filter((message) => message.status === "completed" && message.visualization_id).map((message) => message.visualization_parent_id));
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
@@ -227,9 +216,9 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
       layout.current = { height: view.scrollHeight, viewport: view.clientHeight };
       if (viewAnchor.current) {
         view.querySelector<HTMLElement>(`#message-${viewAnchor.current}`)?.scrollIntoView({ block: "start" });
-      } else if (following.current && fromBottom.current === null) {
+      } else if (following.current) {
         view.scrollTop = view.scrollHeight;
-      } else if (fromBottom.current === null && readingAnchor.current?.element.isConnected) {
+      } else if (readingAnchor.current?.element.isConnected) {
         const anchor = readingAnchor.current;
         const box = anchor.element.getBoundingClientRect();
         if (box.height > 0) {
@@ -247,22 +236,11 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     return () => { observer.disconnect(); view.removeEventListener("visualization-interaction", readPosition); };
   }, [readPosition]);
 
-  const pages = messages.data?.pages.length;
-  useLayoutEffect(() => {
-    const view = scroller.current;
-    if (view && fromBottom.current !== null) {
-      view.scrollTop = view.scrollHeight - fromBottom.current;
-      fromBottom.current = null;
-      rememberPosition();
-    }
-  }, [pages, rememberPosition]);
-
   function loadEarlier() {
-    const view = scroller.current;
     following.current = false;
     viewAnchor.current = null;
     readerMoved.current = true;
-    if (view) fromBottom.current = view.scrollHeight - view.scrollTop;
+    rememberPosition();
     void messages.fetchNextPage();
   }
 
@@ -312,7 +290,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     answer = { ...answer, error: stopRequested.current ? "The answer was stopped." : answer.error, finished: true };
     setPending(accepted ? answer : null);
     await Promise.all([["chatrooms"], ["chatroom", chatroom.id], ["me"], ["visualizations", chatroom.id]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-    const history = await messages.refetch();
+    const history = await messages.refreshRecent();
     const savedMessages = history.data?.pages.flatMap((page) => page.items).reverse() ?? [];
     const saved = answer.messageId ? savedMessages.find((message) => message.id === answer.messageId)
       : savedMessages.find((message, index) => message.role === "assistant" && !ordered.some((old) => old.id === message.id)
@@ -347,6 +325,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
       <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2 max-md:pr-14">
         {navigation}
         <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{chatroom.title}</h1>
+        <Button variant="ghost" size="icon-xs" aria-label="Refresh conversation" title="Refresh conversation" disabled={messages.isFetching} onClick={() => void messages.refetch()}><RefreshCw /></Button>
       </div>
 
       <div ref={scroller} data-conversation-scroll role="region" aria-label="Conversation" tabIndex={0} className="relative flex-1 overflow-y-auto [overflow-anchor:none]"
@@ -363,7 +342,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
             following.current = atEnd;
           }
           lastScroll.current = view.scrollTop;
-          if (!following.current && view.scrollHeight === layout.current.height && view.clientHeight === layout.current.viewport) rememberPosition();
+          if (view.scrollHeight === layout.current.height && view.clientHeight === layout.current.viewport) rememberPosition();
         }}>
         <div ref={content} className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
           {messages.isLoading && <Skeleton className="h-24 w-full" />}

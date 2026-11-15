@@ -14,13 +14,12 @@ This file contains pending work. Remove an item when its implementation and veri
 
 - Measure peak memory and Docker engine availability during image builds with the full stack running; define reliable local and CI build workflows.
 - **Graph layout:** run the complete hub layout in a browser worker with the same iterations and settings. Keep every document hub, discard obsolete results, and terminate work when the map is hidden or disposed. Test navigation responsiveness with thousands of shared-document hubs.
-- **Conversation reconciliation:** fetch newly saved messages without refetching every loaded history page. Preserve older messages, pagination boundaries, citation freshness and interrupted-stream confirmation; retain an explicit full refresh.
 - **Question history lookup:** persist and index normalized questions by room for full-history suggestion exclusion. Preserve punctuation and bilingual matching, and cover records without the normalized field.
 
 ## Generated document apps
 
 - Evaluate A2UI catalogs for dynamic native surfaces shared across agents or clients.
-- Measure factual accuracy on dense, overlapping policies and browser memory during extended conversations.
+- Measure factual accuracy on dense, overlapping policies and total browser memory during extended conversations.
 - Resume interrupted generation across API restarts with idempotent model/tool execution.
 - Adopt patched CopilotKit dependencies when available; the pinned SDK includes dependencies with published security advisories. Keep request sizes bounded and unused runtime operations inaccessible.
 - Evaluate MCP Apps host/resource interoperability when previews need to run in other MCP clients.
