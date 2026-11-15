@@ -111,11 +111,11 @@ function Rated({ items, rating }: { items: RatedAnswer[]; rating: "up" | "down" 
           <details className="group border-t pt-2">
             <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground select-none">
               <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
-              Show the answer{item.citations.length > 0 && ` · ${item.citations.length} ${item.citations.length === 1 ? "source" : "sources"}`}
+              Show the answer
             </summary>
             <div className="mt-2 rounded-lg bg-muted/40 px-3 py-1">
               <AnswerMarkdown content={item.answer} citations={item.citations} />
-              <div className="pb-2"><CitationList citations={item.citations} /></div>
+              <div className="pb-2"><CitationList citations={item.citations} content={item.answer} /></div>
             </div>
           </details>
         </li>

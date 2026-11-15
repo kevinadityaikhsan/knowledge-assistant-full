@@ -27,7 +27,7 @@ const NO_CITATIONS: Citation[] = [];
 
 export function UserBubble({ content }: { content: string }) {
   return (
-    <div className="flex justify-end">
+    <div data-read-anchor="text" className="flex justify-end">
       <div className="max-w-[80%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground">
         {content}
       </div>
@@ -224,15 +224,15 @@ export function AssistantMessage({ message, question, latest = false, entities =
   }
 
   return (
-    <div ref={row} id={`message-${message.id}`} tabIndex={-1} className="flex scroll-mt-4 gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+    <div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="flex scroll-mt-4 gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       <AssistantAvatar />
       <div className="min-w-0 flex-1 pt-0.5">
         {visual ? <MessageVisualization message={message} onFocus={onFocusView} collapsed={visualCollapsed} onToggle={onToggleView} /> : <>
           <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
         </>}
-        {!visualCollapsed && <CitationList citations={citations} />}
+        {!visualCollapsed && <CitationList citations={citations} content={message.content} reserveSpace={!!message.visualization_id} />}
         {!visualCollapsed && (completed || hasDetails) && (
-          <div role="group" aria-label="Answer controls and details"
+          <div data-read-anchor role="group" aria-label="Answer controls and details"
             className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/35 px-1.5 py-1 text-xs text-muted-foreground">
             {completed && (
               <div role="group" aria-label="Answer actions" className="flex flex-wrap items-center gap-0.5">

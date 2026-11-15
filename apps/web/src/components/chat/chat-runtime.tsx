@@ -3,7 +3,7 @@
 import { CopilotKitProvider } from "@copilotkit/react-core/v2";
 import type { Message } from "@ag-ui/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 
@@ -28,6 +28,40 @@ interface RuntimeState {
   flush: () => Promise<void>;
 }
 const StateContext = createContext<RuntimeState | null>(null);
+const RenderContext = createContext<{
+  views: Map<string, boolean>;
+  update: (id: string, near: boolean | null) => void;
+} | null>(null);
+
+function ViewCache({ children }: { children: React.ReactNode }) {
+  const [views, setViews] = useState(() => new Map<string, boolean>());
+  const update = useCallback((id: string, near: boolean | null) => {
+    setViews((current) => {
+      if (near !== true && !current.has(id)) return current;
+      const next = new Map(current);
+      if (near === null) next.delete(id);
+      else {
+        if (near) next.delete(id);
+        next.set(id, near);
+      }
+      for (const [key, visible] of next) {
+        if (next.size <= 4) break;
+        if (!visible) next.delete(key);
+      }
+      return next;
+    });
+  }, []);
+  return <RenderContext value={{ views, update }}>{children}</RenderContext>;
+}
+
+export function useRetainedView(id: string, near: boolean): boolean {
+  const cache = useContext(RenderContext);
+  if (!cache) throw new Error("Interactive views require the chat runtime.");
+  const { update, views } = cache;
+  useEffect(() => { update(id, near); }, [id, near, update]);
+  useEffect(() => () => update(id, null), [id, update]);
+  return near || views.has(id);
+}
 
 function outgoingMessages(messages: Message[]): Message[] {
   if (messages.at(-1)?.role !== "tool") return messages.filter((item) => item.role === "user").slice(-1);
@@ -113,7 +147,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
   return <StateContext value={value.state}>
     <CopilotKitProvider runtimeUrl="/api/copilotkit" useSingleEndpoint headers={chatHeaders} messageFilter={outgoingMessages} defaultThrottleMs={50}
       openGenerativeUI={value.openGenerativeUI} enableInspector={false} showIntelligenceIndicator={false}>
-      {children}
+      <ViewCache>{children}</ViewCache>
     </CopilotKitProvider>
   </StateContext>;
 }

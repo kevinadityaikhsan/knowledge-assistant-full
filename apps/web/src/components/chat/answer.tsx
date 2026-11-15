@@ -1,7 +1,7 @@
 "use client";
 
-import { FileText } from "lucide-react";
-import { memo, useMemo } from "react";
+import { CircleAlert, MoreHorizontal } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -33,7 +33,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations,
   const rehypePlugins = useMemo(() => [linkEntities(entities)], [entities]);
 
   return (
-    <div className={MARKDOWN}>
+    <div data-read-anchor="text" className={MARKDOWN}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={rehypePlugins}
@@ -65,30 +65,48 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations,
   );
 });
 
-export function CitationList({ citations }: { citations: Citation[] }) {
-  if (citations.length === 0) return null;
+export function CitationList({ citations, content, reserveSpace = false }: { citations: Citation[]; content: string; reserveSpace?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [previews, setPreviews] = useState<Record<string, number[]>>({});
+  useEffect(() => {
+    const answer = root.current?.closest("[data-answer]");
+    if (!answer) return;
+    const receive = (event: Event) => {
+      const detail = (event as CustomEvent<{ activityId: string; numbers: number[] }>).detail;
+      if (!detail || typeof detail.activityId !== "string" || !Array.isArray(detail.numbers)) return;
+      setPreviews((current) => JSON.stringify(current[detail.activityId]) === JSON.stringify(detail.numbers)
+        ? current : { ...current, [detail.activityId]: detail.numbers });
+    };
+    answer.addEventListener("visualization-citations", receive);
+    return () => answer.removeEventListener("visualization-citations", receive);
+  }, []);
+  const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(Object.values(previews).flat()));
+  const visible = citations.filter((citation) => used.has(citation.n));
+  const additional = visible.slice(3);
+  const card = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-left text-xs transition-colors hover:border-primary/40 hover:bg-accent active:bg-accent";
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5">
-      {citations.map((citation) => {
+    <div ref={root} data-read-anchor={visible.length > 0 || undefined} role="group" aria-label="Sources" aria-hidden={!visible.length || undefined}
+      className={visible.length > 0 || (reserveSpace && citations.length > 0) ? "mt-3 grid min-h-11 grid-cols-2 gap-2" : "hidden"}>
+      {visible.slice(0, 3).map((citation) => {
         const gone = citation.document_status === "deleted";
         return (
-          <CitationCard key={citation.n} citation={citation}
-            className={cn("flex max-w-full items-center gap-1.5 rounded-lg border bg-card py-1 pr-2 pl-1 text-left text-xs sm:max-w-xs transition-colors pointer-coarse:py-1.5 hover:border-primary/40 hover:bg-accent",
-              gone && "opacity-50")}>
+          <CitationCard key={citation.n} citation={citation} className={cn(card, gone && "border-dashed")}>
             <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/10 font-semibold text-primary">
               {citation.n}
             </span>
-            <FileText className="size-3 shrink-0 text-muted-foreground" />
-            <span className="truncate">{citation.filename}</span>
-            <span className="shrink-0 text-muted-foreground">
-              {formatPages(citation.page_start, citation.page_end)}
-              {citation.document_status === "replaced" && " · replaced"}
-              {citation.document_status === "inactive" && " · inactive"}
-              {gone && " · deleted"}
-            </span>
+            <span className="min-w-0 flex-1 truncate">{citation.filename}</span>
+            {(gone || citation.document_status === "replaced" || citation.document_status === "inactive") &&
+              <CircleAlert aria-hidden className="size-3 shrink-0 text-amber-700 dark:text-amber-300" />}
+            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{formatPages(citation.page_start, citation.page_end)}</span>
           </CitationCard>
         );
       })}
+      {additional.length > 0 && <CitationCard citation={additional[0]} additional={additional.slice(1)} previewOnClick
+        label={`${additional.length} more cited sources`} className={card}>
+        <MoreHorizontal aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-medium">More sources</span>
+        <span className="shrink-0 text-muted-foreground">+{additional.length}</span>
+      </CitationCard>}
     </div>
   );
 }

@@ -35,6 +35,11 @@ export default class DocumentSandbox {
     };
     const reportError = () => container.dispatchEvent(new Event("visualization-error", { bubbles: true }));
     api.__reportError = reportError;
+    api.__reportCitations = (numbers: unknown) => {
+      if (Array.isArray(numbers) && numbers.length <= 100 && numbers.every((number) => Number.isSafeInteger(number) && number > 0)) {
+        container.dispatchEvent(new CustomEvent("visualization-citations", { bubbles: true, detail: { activityId, numbers } }));
+      }
+    };
     api.__interact = () => container.dispatchEvent(new Event("visualization-interaction", { bubbles: true }));
     api.__escape = () => container.closest<HTMLElement>("[data-activity-id]")?.dispatchEvent(new Event("visualization-escape"));
     const origin = window.location.origin;
@@ -64,8 +69,8 @@ export default class DocumentSandbox {
     sandbox.iframe.title = "Interactive document explanation";
     const resize = (event: MessageEvent) => {
       if (event.source === sandbox.iframe.contentWindow && event.data?.type === "__ck_resize") {
-        const value = event.data.height;
-        event.data.height = typeof value === "number" && Number.isFinite(value) ? Math.max(120, Math.min(12_000, value)) : 360;
+        // Continuous body measurements own the frame height.
+        event.stopImmediatePropagation();
       }
     };
     window.addEventListener("message", resize, true);
@@ -77,11 +82,26 @@ export default class DocumentSandbox {
       (() => {
         const remote = Websandbox.connection.remote;
         let pending = 0;
+        let fallback = 0;
+        let citations = '';
+        const measure = () => {
+          cancelAnimationFrame(pending);
+          clearTimeout(fallback);
+          pending = 0;
+          remote.__reportSize(document.body.scrollHeight + 2);
+          const numbers = [...new Set([...document.body.innerText.matchAll(/\\[(\\d+)\\]/g)].map(match => Number(match[1])))].filter(number => Number.isSafeInteger(number) && number > 0).slice(0, 100);
+          const next = JSON.stringify(numbers);
+          if (next !== citations) { citations = next; remote.__reportCitations(numbers); }
+        };
         const report = () => {
           if (pending) return;
-          pending = requestAnimationFrame(() => { pending = 0; remote.__reportSize(document.body.scrollHeight + 2); });
+          pending = requestAnimationFrame(measure);
+          // Offscreen iframe animation frames can pause during preloading.
+          fallback = setTimeout(measure, 50);
         };
         new ResizeObserver(report).observe(document.body); report();
+        new MutationObserver(report).observe(document.body, { childList: true, subtree: true, characterData: true });
+        for (const type of ['click', 'input', 'change']) addEventListener(type, report);
         addEventListener('error', event => {
           if (event.error || !['ResizeObserver loop completed with undelivered notifications.', 'ResizeObserver loop limit exceeded'].includes(event.message)) remote.__reportError();
         });

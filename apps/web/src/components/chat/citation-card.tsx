@@ -1,6 +1,7 @@
 "use client";
 
 import { FileText } from "lucide-react";
+import { useState } from "react";
 
 import { useDocumentViewer } from "@/components/document-viewer";
 import { Button } from "@/components/ui/button";
@@ -14,47 +15,52 @@ const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   deleted: "This document was deleted.",
 };
 
-/** A citation that previews its passage: on hover with a mouse, where a click opens the page,
- * and on tap on touch screens, where the card offers the page. */
-export function CitationCard({ citation, className, children }: {
+/** Individual sources open pages directly; grouped and deleted sources open previews. */
+export function CitationCard({ citation, additional = [], previewOnClick = false, label, className, children }: {
   citation: Citation;
+  additional?: Citation[];
+  previewOnClick?: boolean;
+  label?: string;
   className: string;
   children: React.ReactNode;
 }) {
   const view = useDocumentViewer();
-  const gone = citation.document_status === "deleted";
-  const target = {
-    documentId: citation.document_id,
-    filename: citation.filename,
-    page: citation.page_start,
-    pageEnd: citation.page_end,
-  };
+  const [open, setOpen] = useState(false);
+  const sources = [citation, ...additional];
+  function openPage(source: Citation) {
+    if (source.document_status === "deleted") return;
+    setOpen(false);
+    view({ documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end });
+  }
   return (
-    <Popover
-      onOpenChange={(_, details) => {
-        if (details.reason === "trigger-press" && window.matchMedia("(pointer: fine)").matches) {
+    <Popover open={open}
+      onOpenChange={(next, details) => {
+        if (!previewOnClick && citation.document_status !== "deleted" && details.reason === "trigger-press") {
           details.cancel();
-          if (!gone) view(target);
-        }
+          openPage(citation);
+        } else setOpen(next);
       }}>
       <PopoverTrigger openOnHover delay={200} closeDelay={100}
-        aria-label={`Source ${citation.n}: ${citation.filename}, ${formatPages(citation.page_start, citation.page_end)}`}
-        render={<button type="button" className={className} />}>
+        aria-label={label ?? `Source ${citation.n}: ${citation.filename}, ${formatPages(citation.page_start, citation.page_end)}${STATUS_NOTES[citation.document_status] ? `. ${STATUS_NOTES[citation.document_status]}` : ""}`}
+        render={<button type="button" className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`} />}>
         {children}
       </PopoverTrigger>
-      <PopoverContent side="top" className="w-80 gap-2 text-xs">
-        <p className="flex items-center gap-1.5 font-medium">
-          <FileText aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{citation.filename}</span>
-          <span className="shrink-0 text-muted-foreground">{formatPages(citation.page_start, citation.page_end)}</span>
-        </p>
-        <blockquote className="line-clamp-6 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(citation.snippet)}…</blockquote>
-        {STATUS_NOTES[citation.document_status] && (
-          <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[citation.document_status]}</p>
-        )}
-        {!gone && (
-          <Button size="sm" variant="soft" className="w-fit" onClick={() => view(target)}>Open the page</Button>
-        )}
+      <PopoverContent side="top" className="max-h-[min(28rem,80vh)] w-80 max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto text-xs">
+        {sources.map((source) => <div key={source.n} className="grid gap-2 border-b pb-3 last:border-0 last:pb-0">
+          <p className="flex items-start gap-1.5 font-medium">
+            <FileText aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+            <span className="shrink-0 text-primary">[{source.n}]</span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{source.filename}</span>
+            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{formatPages(source.page_start, source.page_end)}</span>
+          </p>
+          <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(source.snippet)}…</blockquote>
+          {STATUS_NOTES[source.document_status] && (
+            <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[source.document_status]}</p>
+          )}
+          {source.document_status !== "deleted" && (
+            <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${source.n}, ${formatPages(source.page_start, source.page_end)}` : undefined} onClick={() => openPage(source)}>Open the page</Button>
+          )}
+        </div>)}
       </PopoverContent>
     </Popover>
   );

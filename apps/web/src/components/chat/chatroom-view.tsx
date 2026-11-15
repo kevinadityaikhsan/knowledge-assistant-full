@@ -82,7 +82,7 @@ function PendingMessage({ pending, messages }: { pending: PendingAnswer; message
   const tools = pending.error ? [] : messages.flatMap((item) => item.role === "assistant" ? item.toolCalls ?? [] : [])
     .filter((call) => call.function.name === "generateSandboxedUi" && !ready.has(`${call.id}-activity`));
   return (
-    <div className="flex gap-3">
+    <div data-answer className="flex gap-3">
       <AssistantAvatar />
       <div className="min-w-0 flex-1 space-y-3 pt-0.5">
         {parts.map((part) => part.role === "activity"
@@ -91,7 +91,7 @@ function PendingMessage({ pending, messages }: { pending: PendingAnswer; message
             ? <AnswerMarkdown key={part.id} content={part.content} citations={pending.citations} /> : null)}
         {tools.map((call) => <div key={call.id} role="status"><div className="native-tool-loading">{renderToolCall({ toolCall: call })}</div><p className="text-sm text-muted-foreground">{pending.status}</p></div>)}
         {!parts.length && !tools.length && (pending.compacting ? <div role="status" className="flex items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm"><LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" /><div className="grid gap-1"><p className="font-medium">{pending.status}</p><p className="text-xs text-muted-foreground">Keeping recent messages and useful details. Your saved history stays available.</p></div></div> : <p role="status" className="animate-pulse text-sm text-muted-foreground">{pending.status}</p>)}
-        <CitationList citations={pending.citations} />
+        <CitationList citations={pending.citations} content={parts.flatMap((part) => part.role === "assistant" && typeof part.content === "string" ? [part.content] : []).join("\n")} reserveSpace={ready.size > 0 || tools.length > 0} />
         {pending.error && <p role="alert" className="text-sm text-destructive">{pending.error}</p>}
       </div>
     </div>
@@ -135,6 +135,20 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   // Sandbox resizing changes scroll position without reader input.
   const readerMoved = useRef(false);
   const viewAnchor = useRef<string | null>(null);
+  const readingAnchor = useRef<{ element: HTMLElement; offset: number } | null>(null);
+  const rememberPosition = useCallback(() => {
+    const view = scroller.current;
+    const body = content.current;
+    if (!view || !body) return;
+    const bounds = view.getBoundingClientRect();
+    const items = [...body.querySelectorAll<HTMLElement>("[data-read-anchor]")].filter((element) => element.getBoundingClientRect().height > 0);
+    const element = items.find((item) => { const box = item.getBoundingClientRect(); return item.dataset.readAnchor === "text" && box.bottom > bounds.top && box.top < bounds.bottom; })
+      ?? items.find((item) => { const top = item.getBoundingClientRect().top; return top >= bounds.top && top < bounds.bottom; })
+      ?? items.find((item) => { const box = item.getBoundingClientRect(); return box.bottom > bounds.top && box.top < bounds.bottom; })
+      ?? [...body.children].find((item): item is HTMLElement => { const box = item.getBoundingClientRect(); return item instanceof HTMLElement && box.bottom > bounds.top && box.top < bounds.bottom; });
+    // Content coordinates separate layout shifts from the reader's scroll movement.
+    readingAnchor.current = element ? { element, offset: element.getBoundingClientRect().top - bounds.top + view.scrollTop } : null;
+  }, []);
   const readPosition = useCallback(() => {
     readerMoved.current = true;
     viewAnchor.current = null;
@@ -215,6 +229,15 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
         view.querySelector<HTMLElement>(`#message-${viewAnchor.current}`)?.scrollIntoView({ block: "start" });
       } else if (following.current && fromBottom.current === null) {
         view.scrollTop = view.scrollHeight;
+      } else if (fromBottom.current === null && readingAnchor.current?.element.isConnected) {
+        const anchor = readingAnchor.current;
+        const box = anchor.element.getBoundingClientRect();
+        if (box.height > 0) {
+          const offset = box.top - view.getBoundingClientRect().top + view.scrollTop;
+          const shift = offset - anchor.offset;
+          anchor.offset = offset;
+          if (Math.abs(shift) > 0.5) view.scrollTop += shift;
+        }
       }
       lastScroll.current = view.scrollTop;
     });
@@ -230,8 +253,9 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     if (view && fromBottom.current !== null) {
       view.scrollTop = view.scrollHeight - fromBottom.current;
       fromBottom.current = null;
+      rememberPosition();
     }
-  }, [pages]);
+  }, [pages, rememberPosition]);
 
   function loadEarlier() {
     const view = scroller.current;
@@ -325,7 +349,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
         <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{chatroom.title}</h1>
       </div>
 
-      <div ref={scroller} role="region" aria-label="Conversation" tabIndex={0} className="relative flex-1 overflow-y-auto [overflow-anchor:none]"
+      <div ref={scroller} data-conversation-scroll role="region" aria-label="Conversation" tabIndex={0} className="relative flex-1 overflow-y-auto [overflow-anchor:none]"
         onWheel={readPosition}
         onTouchMove={readPosition}
         onPointerDown={(event) => { if (event.target === event.currentTarget) readPosition(); }}
@@ -339,6 +363,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
             following.current = atEnd;
           }
           lastScroll.current = view.scrollTop;
+          if (!following.current && view.scrollHeight === layout.current.height && view.clientHeight === layout.current.viewport) rememberPosition();
         }}>
         <div ref={content} className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
           {messages.isLoading && <Skeleton className="h-24 w-full" />}

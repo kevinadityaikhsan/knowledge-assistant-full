@@ -20,7 +20,7 @@ export function MessageVisualization({ message, onFocus, collapsed, onToggle }: 
   const [near, setNear] = useState(false);
   useEffect(() => {
     if (!root.current) return;
-    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "600px" });
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { root: root.current.closest("[data-conversation-scroll]"), rootMargin: "600px" });
     observer.observe(root.current);
     return () => observer.disconnect();
   }, []);
@@ -28,7 +28,8 @@ export function MessageVisualization({ message, onFocus, collapsed, onToggle }: 
     queryKey: ["visualization", message.visualization_id],
     queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
     enabled: !!message.visualization_id && near && !collapsed,
-    staleTime: 0,
+    staleTime: 30_000,
+    refetchOnWindowFocus: "always",
   });
   const visual = query.data;
   useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
