@@ -6,13 +6,13 @@ from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 
-USER = {"_id": ObjectId(), "role": "user", "department": "hr", "password_changed_at": now()}
+USER = {"_id": ObjectId(), "role": "user", "group_id": "default", "password_changed_at": now()}
 
 
 def test_access_token_round_trip() -> None:
     claims = tokens.read_access_token(tokens.access_token(USER))
     assert claims["sub"] == str(USER["_id"])
-    assert claims["dept"] == "hr"
+    assert claims["group"] == "default"
     assert claims["pwd"] == tokens.password_stamp(USER)
 
 

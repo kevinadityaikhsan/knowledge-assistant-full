@@ -12,7 +12,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 logger = logging.getLogger(__name__)
 
-COVERAGE_SYSTEM = """You read a question and the answer an assistant gave from company documents.
+COVERAGE_SYSTEM = """You read a question and the answer an assistant gave from source documents.
 Say how much of the question the documents covered:
 - full: the answer covers every part of the question;
 - partial: the answer covers part and says the documents don't cover the rest;

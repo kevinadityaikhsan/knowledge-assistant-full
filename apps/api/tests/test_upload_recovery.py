@@ -48,6 +48,7 @@ class UploadRecords:
 
 @pytest.fixture
 def upload_records(monkeypatch: pytest.MonkeyPatch) -> UploadRecords:
+    monkeypatch.setattr(router, "require_space", AsyncMock())
     records = UploadRecords()
     monkeypatch.setattr(router, "documents", records)
     monkeypatch.setattr(service, "documents", records)

@@ -1,4 +1,4 @@
-export type SpaceId = "finance" | "hr" | "marketing";
+export type SpaceId = string;
 /** The language of a user's latest chat, which suggestions follow. */
 export type Language = "en" | "id";
 export type ReasoningEffort = "low" | "medium" | "high";
@@ -14,7 +14,7 @@ export interface User {
   id: string;
   email: string;
   name: string;
-  department: SpaceId;
+  group_id: string;
   role: Role;
   must_change_password: boolean;
   created_at: string;
@@ -45,10 +45,13 @@ export interface LoginResponse {
   user: User;
 }
 
-export interface Space {
-  id: SpaceId;
+export interface CatalogEntry {
+  id: string;
   name: string;
   description: string;
+}
+
+export interface Space extends CatalogEntry {
   indexed_documents: number;
 }
 

@@ -11,7 +11,6 @@ from knowledge_assistant import tracing
 from knowledge_assistant.chat.prompts import ANALYZE_SYSTEM, MEMORY, PREPARE_SYSTEM, SCOPE
 from knowledge_assistant.clients.decisions import ChoiceAnswer, DecisionResult, NoulAnswer, decide
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
-from knowledge_assistant.spaces.catalog import SPACES
 
 logger = logging.getLogger(__name__)
 Effort = Literal["low", "medium", "high"]
@@ -42,15 +41,15 @@ QUESTIONS = {
     "in_scope": {
         "type": "noul",
         "instructions": (
-            "Is latest_message a work question the enabled_spaces could answer? Include "
+            "Is latest_message a question about documents the enabled_spaces could hold? Include "
             "follow-ups resolved from history/memory, questions about selected_documents, "
             "questions about which documents exist, requests to visualize document data or "
             "adjust a visual explanation, and requests to inspect, remember, edit or forget "
-            "the signed-in user's saved memories. A work question can be in scope when "
+            "the signed-in user's saved memories. A document question can be in scope when "
             "the documents do not contain its answer."
         ),
         "criteria": {
-            "true": "A work/document question, or inspecting/changing the user's saved memories.",
+            "true": "A document question, or inspecting/changing the user's saved memories.",
             "false": "Greetings, creative writing, coding help, or unrelated personal topics.",
         },
     },
@@ -303,7 +302,9 @@ def decision_context(state: dict) -> dict:
     )[:3200]
     return {
         "latest_message": state["question"],
-        "enabled_spaces": ", ".join(SPACES[key]["name"] for key in state["space_ids"]),
+        "enabled_spaces": ", ".join(
+            state.get("space_names", {}).get(key, key) for key in state["space_ids"]
+        ),
         "selected_documents": state.get("document_names") or [],
         "visualization_requested": state.get("visualization_requested", False),
         "memory": state.get("memory", "")

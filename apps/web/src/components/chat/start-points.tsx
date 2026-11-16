@@ -8,7 +8,7 @@ import { SourceChip } from "@/components/graph/chips";
 import { askAbout } from "@/components/graph/entity-search";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { SPACE_NAMES } from "@/lib/format";
+import { useSpaceNames } from "@/lib/catalogs";
 import type { KnowledgeDocument, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +40,7 @@ export function StartPoints({ spaces, scope, onAsk }: {
   scope: KnowledgeDocument[] | null;
   onAsk: (question: string) => void;
 }) {
+  const names = useSpaceNames();
   const me = useMe();
   const language = me.data?.chat_language ?? "en";
   const overviews = useQueries({
@@ -76,9 +77,9 @@ export function StartPoints({ spaces, scope, onAsk }: {
           )
         ) : (
           loaded.slice(0, fact ? 1 : 2).map((overview) => (
-            <Card key={overview.space} label={`${SPACE_NAMES[overview.space]} at a glance`} className="max-sm:hidden">
+            <Card key={overview.space} label={`${names[overview.space] ?? overview.space} at a glance`} className="max-sm:hidden">
               <h2 className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-                {SPACE_NAMES[overview.space]} at a glance
+                {names[overview.space] ?? overview.space} at a glance
                 <Link href={`/graph/${overview.space}?view=map`} className="flex shrink-0 items-center gap-0.5 font-medium text-primary hover:underline">
                   Map <ArrowUpRight aria-hidden className="size-3.5" />
                 </Link>

@@ -35,7 +35,7 @@ from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
-from knowledge_assistant.spaces.catalog import SpaceId
+from knowledge_assistant.spaces.catalog import SpaceId, validate_spaces
 from knowledge_assistant.usage.totals import check_daily_cap
 from knowledge_assistant.visualizations import service as visuals
 from knowledge_assistant.visualizations.service import owned_message
@@ -158,7 +158,8 @@ async def read_chatroom(chatroom_id: str, user: CurrentUser) -> dict:
 @router.post("/chatrooms", status_code=201)
 async def add_chatroom(body: ChatroomCreate, user: CurrentUser) -> dict:
     scope = await _scope(body.document_ids) if body.document_ids else []
-    space_ids = _scope_spaces(scope) or _space_ids(body.space_ids, [user["department"]])
+    space_ids = _scope_spaces(scope) or _space_ids(body.space_ids, ["default"])
+    await validate_spaces(space_ids)
     return chatroom_out(await create_chatroom(user, body.title, space_ids, scope))
 
 
@@ -175,6 +176,8 @@ async def room_changes(body: ChatroomUpdate, user: dict) -> dict:
         changes["documents"] = scope
         if scope:
             changes["space_ids"] = _scope_spaces(scope)
+    if "space_ids" in changes:
+        await validate_spaces(changes["space_ids"])
     if "title" in changes:
         changes["title_source"] = "user"
     if changes and set(changes) != {"section_id"}:

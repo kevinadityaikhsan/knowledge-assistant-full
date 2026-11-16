@@ -2,7 +2,7 @@
 relation, about the same entity or in near-identical words, and a model judges whether the two
 statements contradict each other.
 Indexing checks a new document against the others; this module's command checks every space:
-    python -m knowledge_assistant.indexing.conflicts [--space finance]
+    python -m knowledge_assistant.indexing.conflicts [--space default]
 """
 
 import argparse
@@ -20,7 +20,7 @@ from knowledge_assistant.clients.mongo import conflicts
 from knowledge_assistant.clients.neo4j import driver, rows
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.shared.time import now
-from knowledge_assistant.spaces.catalog import SPACES
+from knowledge_assistant.spaces.catalog import space_catalog
 from knowledge_assistant.usage.tracker import UsageTracker
 
 logger = logging.getLogger(__name__)
@@ -82,7 +82,7 @@ WITH e, a, ca, b, cb
 LIMIT $limit
 RETURN {PAIR}"""
 
-JUDGE_SYSTEM = """You check whether two statements from different company documents contradict each
+JUDGE_SYSTEM = """You check whether two statements from different source documents contradict each
 other. They are about the same entity and the same kind of rule. Answer for each numbered pair:
 - contradict: both describe the same situation but set a different amount, deadline, approver,
   requirement or condition, so an employee following one would break the other;
@@ -221,7 +221,7 @@ async def check_new_document(document: dict, older: list[dict], tracker: UsageTr
 
 
 async def main(space: str | None) -> None:
-    for space_id in [space] if space else list(SPACES):
+    for space_id in [space] if space else list(await space_catalog()):
         tracker = UsageTracker()
         count = await find_conflicts(space_id, None, tracker)
         cost = tracker.totals()["cost_usd"]

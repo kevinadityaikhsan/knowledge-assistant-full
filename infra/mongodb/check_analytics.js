@@ -8,7 +8,7 @@ const id = new ObjectId();
 const at = new Date("2000-01-01T00:00:00Z");
 const usage = { input_tokens: 0, output_tokens: 0, cost_usd: 0 };
 const fixtures = {
-  users: { email: `analytics-check-${id}@example.invalid`, name: "Analytics check", department: "finance",
+  users: { email: `analytics-check-${id}@example.invalid`, name: "Analytics check", group_id: "default",
     role: "user", is_active: false, created_at: at, password_hash: "private canary" },
   messages: { user_id: id, chatroom_id: id, role: "assistant", created_at: at, status: "completed", usage,
     content: "private canary", question: "private canary", visualization: { html: "private canary" },
@@ -34,6 +34,7 @@ try {
     verify(reader.getCollection(`analytics_${name}`).findOne({ _id: id }), `Analytics view unavailable: ${name}`);
   }
   const user = reader.analytics_users.findOne({ _id: id });
+  verify.equal(user.group_id, "default");
   verify(!Object.hasOwn(user, "password_hash"));
   verify.equal(reader.analytics_users.countDocuments({ _id: id, password_hash: { $exists: true } }), 0);
   const message = reader.analytics_messages.findOne({ _id: id });

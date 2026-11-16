@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Brain, ChevronDown, FileText, Lightbulb, LogOut, MessageSquare, Monitor, Moon, Network, ShieldCheck, Sun, UserRound, Users } from "lucide-react";
+import { Brain, ChevronDown, FileText, Lightbulb, LogOut, MessageSquare, Monitor, Moon, Network, ShieldCheck, Settings, Sun, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -25,6 +25,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useAuth, useMe } from "@/lib/auth";
+import { DEFAULT_SPACE_ID, useSpaces } from "@/lib/catalogs";
 import type { KnowledgeDocument, Page, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -39,11 +40,12 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/chat", label: "Chat", short: "Chat", icon: MessageSquare },
   { href: "/documents", label: "Documents", short: "Documents", icon: FileText, match: "/document" },
-  { href: "/graph/finance", label: "Knowledge graph", short: "Graph", icon: Network, match: "/graph" },
+  { href: "/graph/default", label: "Knowledge graph", short: "Graph", icon: Network, match: "/graph" },
 ];
 const USERS: NavItem = { href: "/admin/users", label: "Users", short: "Users", icon: Users };
+const SETTINGS: NavItem = { href: "/admin/settings", label: "Settings", short: "Settings", icon: Settings };
 const INSIGHTS: NavItem = { href: "/admin/insights", label: "Insights", short: "Insights", icon: Lightbulb };
-// Phones keep five tabs: one leads to the admin pages, which switch between users and insights.
+// Phones group the admin pages under one tab.
 const ADMIN: NavItem = { href: "/admin/users", label: "Admin", short: "Admin", icon: ShieldCheck, match: "/admin" };
 const THEMES = [
   { value: "light", label: "Light", icon: Sun },
@@ -66,7 +68,7 @@ function UserMenu({ user, mobile = false }: { user: User; mobile?: boolean }) {
           Account
         </> : <>
           <Avatar name={user.name} />
-          <span className="hidden max-w-40 truncate font-medium md:inline">{user.name}</span>
+          <span className="hidden max-w-40 truncate font-medium xl:inline">{user.name}</span>
           <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
         </>}
       </DropdownMenuTrigger>
@@ -110,6 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useMe();
   const router = useRouter();
   const pathname = usePathname();
+  const spaces = useSpaces(status === "signed-in");
   const admin = me.data?.user.role === "admin";
   const pending = useQuery({
     queryKey: ["documents", "pending-count"],
@@ -135,8 +138,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const nav: NavItem[] = admin ? [...NAV, USERS, INSIGHTS] : NAV;
-  const phoneNav: NavItem[] = admin ? [...NAV, ADMIN] : NAV;
+  const graphSpace = spaces.data?.find((space) => space.indexed_documents > 0)?.id ?? DEFAULT_SPACE_ID;
+  const mainNav = NAV.map((item) => item.match === "/graph" ? { ...item, href: `/graph/${graphSpace}` } : item);
+  const nav: NavItem[] = admin ? [...mainNav, USERS, INSIGHTS, SETTINGS] : mainNav;
+  const phoneNav: NavItem[] = admin ? [...mainNav, ADMIN] : mainNav;
   const reviews = pending.data?.total ?? 0;
   const current = (item: NavItem) => pathname.startsWith(item.match ?? item.href);
   const pageScroll = pathname === "/admin/users";
@@ -149,16 +154,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
         <nav aria-label="Main" className="flex flex-1 items-center gap-1">
           {nav.map((item) => {
-            const { href, label, icon: Icon } = item;
+            const { href, label, short, icon: Icon } = item;
             const active = current(item);
             return (
-              <Link key={href} href={href} aria-current={active ? "page" : undefined}
+              <Link key={href} href={href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:min-h-11",
                   active && "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground",
                 )}>
                 <Icon className="size-4" />
-                {label}
+                <span className="hidden lg:inline">{label}</span><span className="lg:hidden">{short}</span>
                 {href === "/documents" && reviews > 0 && (
                   <ReviewCount count={reviews} className="bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300" />
                 )}

@@ -10,7 +10,19 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from client import ApiClient
+from client import ApiClient, read_events
+
+
+class EventTests(unittest.TestCase):
+    def test_keepalives_and_empty_packets_preserve_event_order(self) -> None:
+        stream = (
+            ': keepalive\n\nevent: status\ndata: {"step":"writing"}\n\n'
+            ': still connected\n\n\nevent: done\ndata: {"status":"completed"}\n\n'
+        )
+        self.assertEqual(
+            read_events(stream),
+            [("status", {"step": "writing"}), ("done", {"status": "completed"})],
+        )
 
 
 class SessionTests(unittest.TestCase):
@@ -20,6 +32,7 @@ class SessionTests(unittest.TestCase):
         bodies = []
 
         def answer(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.host, "fixture")
             if request.url.path.endswith("/auth/refresh"):
                 self.assertIn("refresh_token=fixture", request.headers["cookie"])
                 refreshes.append(request)
@@ -30,7 +43,9 @@ class SessionTests(unittest.TestCase):
                 return httpx.Response(401, json={"error": {"code": "TOKEN_EXPIRED"}})
             return httpx.Response(201, json={"id": "document"})
 
-        with ApiClient(transport=httpx.MockTransport(answer)) as session:
+        with ApiClient(
+            base_url="http://fixture/api/v1", transport=httpx.MockTransport(answer)
+        ) as session:
             session.headers["Authorization"] = "Bearer old"
             session.cookies.set("refresh_token", "fixture", path="/api/v1/auth")
 

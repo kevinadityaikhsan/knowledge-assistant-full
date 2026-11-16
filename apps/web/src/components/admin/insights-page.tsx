@@ -15,8 +15,9 @@ import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSpaceNames, useSpaces } from "@/lib/catalogs";
 import { api, post } from "@/lib/api";
-import { SPACES, SPACE_NAMES, formatDate, formatRelative, plainWords } from "@/lib/format";
+import { formatDate, formatRelative, plainWords } from "@/lib/format";
 import type { Conflict, KnowledgeGap, RatedAnswer, SpaceId } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -26,7 +27,6 @@ const TABS = [
   { value: "rated", label: "Answer feedback", short: "Feedback" },
   { value: "conflicts", label: "Possible conflicts", short: "Conflicts" },
 ] as const;
-const SPACE_FILTER = [{ value: "all", label: "All spaces" }, ...SPACES.map((space) => ({ value: space.id, label: space.name }))];
 const GAP_KINDS: Record<KnowledgeGap["kind"], { label: string; className: string }> = {
   none: { label: "Not covered", className: "bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300" },
   partial: { label: "Partly covered", className: "bg-amber-50 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200" },
@@ -44,7 +44,8 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 function Spaces({ ids }: { ids: SpaceId[] }) {
-  return ids.map((id) => <Tag key={id}>{SPACE_NAMES[id]}</Tag>);
+  const names = useSpaceNames();
+  return ids.map((id) => <Tag key={id}>{names[id] ?? id}</Tag>);
 }
 
 function Gaps({ items, space }: { items: KnowledgeGap[]; space: string }) {
@@ -183,10 +184,12 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
 
 /** Anonymous gaps, answer feedback and possible conflicts in the active documents. */
 export function InsightsPage() {
+  const spaces = useSpaces();
+  const spaceFilter = [{ value: "all", label: "All spaces" }, ...(spaces.data ?? []).map(({ id, name }) => ({ value: id, label: name }))];
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = TABS.find(({ value }) => value === searchParams.get("tab"))?.value ?? "gaps";
-  const space = SPACES.find(({ id }) => id === searchParams.get("space"))?.id ?? "all";
+  const space = (spaces.data ?? []).find(({ id }) => id === searchParams.get("space"))?.id ?? "all";
   const status = searchParams.get("status") === "dismissed" ? "dismissed" : "open";
   const rating = searchParams.get("rating") === "up" ? "up" : "down";
   const filter = space === "all" ? "" : `space_id=${space}`;
@@ -248,7 +251,7 @@ export function InsightsPage() {
         </header>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl label="Show" options={tabs} value={tab} onChange={(value) => navigate({ tab: value === "gaps" ? null : value })} />
-          <SegmentedControl label="Space" options={SPACE_FILTER} value={space} onChange={(value) => navigate({ space: value === "all" ? null : value })} />
+          <SegmentedControl className="max-w-full flex-wrap [&_button]:min-w-0 [&_button]:max-w-full [&_button]:truncate" label="Space" options={spaceFilter} value={space} onChange={(value) => navigate({ space: value === "all" ? null : value })} />
           {tab === "rated" && (
             <SegmentedControl label="Rating" options={[{ value: "down", label: "Rated down" }, { value: "up", label: "Rated up" }]}
               value={rating} onChange={(value) => navigate({ rating: value === "down" ? null : value })} />

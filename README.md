@@ -1,6 +1,6 @@
 # Knowledge Assistant
 
-A department knowledge assistant. Users chat with shared knowledge spaces (Finance, HR, Marketing), and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
+A document knowledge assistant. Users chat with shared knowledge spaces, and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
 
 - **Evidence and graph exploration:** hybrid retrieval combines passages, facts and entity links. Answers cite source pages; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
 - **Interactive answers:** CopilotKit renders streamed document interfaces in chat. Jev identifies suitable questions; the per-answer Visualize option requests a supported visual. Controls update without model calls, selections persist across reloads, and conversational edits create new snapshots. OpenIntelligentUI's design playbook is served through MCP.
@@ -95,7 +95,7 @@ npx playwright install chromium
 npm test                       # production build and browser tests with fixture API responses
 ```
 
-From the repository root, `python scripts/test_configure_env.py` checks settings and `uv run evaluation/check_documents.py` the sample corpus. The offline evaluation checks are `uv run evaluation/test_client.py`, `uv run evaluation/test_run.py` and `uv run evaluation/test_kg.py`. With the stack up, two checks run against isolated records and a model stub:
+From the repository root, `python scripts/test_configure_env.py` checks settings and `uv run evaluation/check_documents.py` the public corpus. The offline evaluation checks are `uv run evaluation/test_client.py`, `uv run evaluation/test_run.py` and `uv run evaluation/test_kg.py`. With the stack up, two checks run against isolated records and a model stub:
 
 ```sh
 docker compose run --rm --no-deps -e LLM_MODE=mock -e PYTHONPATH=/verify/src -v "${PWD}/apps/api:/verify:ro" --entrypoint python api /verify/checks/document_state.py
@@ -122,18 +122,18 @@ With observability and analytics running, `docker compose --profile analytics ru
 ```sh
 uv run evaluation/run.py                # routed effort, with the app and the observability profile up
 uv run evaluation/run.py --effort high  # every answer at one effort: low, medium or high
-uv run evaluation/run.py --reindex      # delete and upload the sample corpus
-uv run evaluation/kg_eval.py            # the knowledge graph of the sample corpus
+uv run evaluation/run.py --reindex      # delete and upload the public corpus
+uv run evaluation/kg_eval.py            # the knowledge graph of the public corpus
 node apps/web/scripts/evaluate-visualizations.mjs --live  # billable browser checks against Compose
 ```
 
 `--reindex` deletes matching queued and indexed samples before upload. Processing samples must finish first; interruption can leave samples unavailable. Activate inactive samples before evaluation. The runner renews expired sessions during setup and prediction.
 
-The runner indexes a sample corpus of 7 fictional English documents (26 pages; Word, PDF, PowerPoint and Excel), asks the 39 questions in `evaluation/golden.jsonl`, some in Indonesian, through the API, and records the scores in the MLflow experiment `knowledge-assistant-evaluation`. Each answerable question is labelled with the effort it needs: 25 lookups (`low`), five of them with facts on two pages, and 10 hard questions (`medium` or `high`) that apply a rule to a case or chain rules across pages. `gpt-6.1-terra` judges correctness and language.
+The runner creates the named spaces in `evaluation/corpus.json`, indexes its public source files and asks the questions in `evaluation/golden.jsonl` through the API. The corpus contains England school guidance, DOCX healthcare templates, attendance statistics in PDF/XLSX and a financial-report excerpt. The manifest records editions, licensing, checksums and physical page counts; [source notes](evaluation/README.md) describe attribution and evidence numbering. Indexing and judges make paid model calls; estimate the selected batch before running a full evaluation.
 
 `kg_eval.py` scores graph fact recall, grounded precision, entity merges and cross-document links against `evaluation/kg_golden.json` in the `knowledge-assistant-kg` experiment. MLflow records the model configuration, scores, latency and cost for each run.
 
-The browser evaluation uses `evaluation/visualization_cases.json` to check grounded visual answers, selected-view edits, topic switching and unsupported requests at desktop and phone widths. It requires the sample documents to be indexed. Results and screenshots stay in `.work/visualization-evaluation`; its chats are deleted and its dedicated account is disabled after the run.
+The browser evaluation uses `evaluation/visualization_cases.json` to check grounded visual answers, selected-view edits, topic switching and unsupported requests at desktop and phone widths. It requires the public documents to be indexed. Results and screenshots stay in `.work/visualization-evaluation`; its chats are deleted and its dedicated account is disabled after the run.
 
 `evaluation/decision_cases.json` holds labelled English and Indonesian cases for Jev's routing, language, effort, guard and entity identity. The check calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong accepted labels, merge results, latency and usage:
 
@@ -148,7 +148,7 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `apps/web` | Next.js app |
 | `apps/api` | API and indexing worker (one image, two commands) |
 | `apps/embedding` | Embedding service |
-| `evaluation/` | Sample corpus and its checks, golden sets, Jev decision cases and MLflow evaluation runners |
+| `evaluation/` | Public document corpus and its checks, golden sets, Jev decision cases and MLflow evaluation runners |
 | `infra/` | Service images, configuration, bootstrap scripts and dashboards |
 | `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
 | `postman/` | API contract and request/response examples |

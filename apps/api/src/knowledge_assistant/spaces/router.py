@@ -3,16 +3,17 @@ neighbourhood, entity search, and an entity with the facts the active documents 
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from knowledge_assistant.auth.deps import CurrentUser
+from knowledge_assistant.auth.deps import AdminUser, CurrentUser, current_user
 from knowledge_assistant.chatrooms.service import chat_language
 from knowledge_assistant.clients.embedding import embed_query
-from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.clients.mongo import documents, spaces
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.retrieval.search import lucene_words
+from knowledge_assistant.shared.catalog import CatalogCreate, CatalogUpdate, add_entry, edit_entry
 from knowledge_assistant.shared.errors import not_found
-from knowledge_assistant.spaces.catalog import SPACES, SpaceId
+from knowledge_assistant.spaces.catalog import SpaceId, require_space, space_catalog
 from knowledge_assistant.spaces.evidence import (
     entity_metadata,
     public_entities,
@@ -22,7 +23,7 @@ from knowledge_assistant.spaces.evidence import (
 from knowledge_assistant.spaces.facts import ENDS, FACT_FIELDS
 from knowledge_assistant.spaces.questions import about_entity, starters
 
-router = APIRouter(tags=["spaces"])
+router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
 NEIGHBOURS = 40
 SEARCH_CANDIDATES = 50
@@ -152,9 +153,19 @@ async def list_spaces(_: CurrentUser) -> list[dict]:
     ]
     counts = {row["_id"]: row["count"] async for row in await documents.aggregate(pipeline)}
     return [
-        {"id": space_id, **meta, "indexed_documents": counts.get(space_id, 0)}
-        for space_id, meta in SPACES.items()
+        {**meta, "indexed_documents": counts.get(space_id, 0)}
+        for space_id, meta in (await space_catalog()).items()
     ]
+
+
+@router.post("/spaces", status_code=201)
+async def create_space(body: CatalogCreate, _: AdminUser) -> dict:
+    return await add_entry(spaces, body)
+
+
+@router.patch("/spaces/{space_id}")
+async def update_space(space_id: SpaceId, body: CatalogUpdate, _: AdminUser) -> dict:
+    return await edit_entry(spaces, space_id, body)
 
 
 async def _notable_fact(
@@ -169,7 +180,7 @@ async def _notable_fact(
     return facts[0] if facts else None
 
 
-@router.get("/spaces/{space_id}/overview")
+@router.get("/spaces/{space_id}/overview", dependencies=[Depends(require_space)])
 async def space_overview(space_id: SpaceId, user: CurrentUser) -> dict:
     """What a space holds: its active documents, the entities they share, a notable fact and
     questions to start with, in or from documents in the language of the user's latest chat."""
@@ -210,7 +221,7 @@ async def space_overview(space_id: SpaceId, user: CurrentUser) -> dict:
     }
 
 
-@router.get("/spaces/{space_id}/graph")
+@router.get("/spaces/{space_id}/graph", dependencies=[Depends(require_space)])
 async def space_graph(
     space_id: SpaceId,
     _: CurrentUser,
@@ -249,7 +260,7 @@ async def space_graph(
     return {"nodes": nodes, "edges": edges, "documents": names, "related_documents": related}
 
 
-@router.get("/spaces/{space_id}/entities")
+@router.get("/spaces/{space_id}/entities", dependencies=[Depends(require_space)])
 async def search_entities(
     space_id: SpaceId,
     _: CurrentUser,
@@ -301,7 +312,7 @@ def _by_document(mentions: list[dict]) -> list[dict]:
     return list(by_document.values())
 
 
-@router.get("/spaces/{space_id}/entities/{entity_id}")
+@router.get("/spaces/{space_id}/entities/{entity_id}", dependencies=[Depends(require_space)])
 async def space_entity(
     space_id: SpaceId,
     entity_id: str,

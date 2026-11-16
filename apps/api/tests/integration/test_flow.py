@@ -2,10 +2,11 @@
 
 Run with the stack up: uv run pytest -m integration
 Admin credentials come from the repository's .env file.
+INTEGRATION_API_URL selects the API base URL, defaulting to http://localhost:8000/api/v1.
 """
 
 import io
-import json
+import os
 import time
 import uuid
 import zipfile
@@ -15,11 +16,12 @@ from pathlib import Path
 
 import httpx
 import pytest
+from evaluation.client import ApiClient, read_events
 from pypdf import PdfWriter
 
 pytestmark = pytest.mark.integration
 
-API = "http://localhost:8000/api/v1"
+API = os.environ.get("INTEGRATION_API_URL", "http://localhost:8000/api/v1")
 ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
 
 
@@ -66,19 +68,11 @@ def _pdf() -> bytes:
 
 
 def _client(email: str, password: str) -> httpx.Client:
-    client = httpx.Client(base_url=API, timeout=300)
+    client = ApiClient(base_url=API)
     response = client.post("/auth/login", json={"email": email, "password": password})
     response.raise_for_status()
     client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"
     return client
-
-
-def _events(stream: str) -> list[tuple[str, dict]]:
-    events = []
-    for block in stream.strip().split("\n\n"):
-        fields = dict(line.split(": ", 1) for line in block.splitlines())
-        events.append((fields["event"], json.loads(fields["data"])))
-    return events
 
 
 def _wait_for(client: httpx.Client, document_id: str, statuses: set[str]) -> dict:
@@ -112,7 +106,7 @@ def admin() -> Iterator[httpx.Client]:
 def user(admin: httpx.Client) -> Iterator[httpx.Client]:
     email = f"flow-{uuid.uuid4().hex[:8]}@example.com"
     created = admin.post(
-        "/users", json={"email": email, "name": "Flow Tester", "department": "finance"}
+        "/users", json={"email": email, "name": "Flow Tester", "group_id": "default"}
     )
     assert created.status_code == 201
     with closing(_client(email, created.json()["temporary_password"])) as client:
@@ -123,12 +117,56 @@ def user(admin: httpx.Client) -> Iterator[httpx.Client]:
             assert changed.status_code == 204
             again = client.post("/me/password", json={"new_password": "flow-password-2"})
             assert again.json()["error"]["code"] == "INVALID_CREDENTIALS"
+            client.patch("/me/memories/settings", json={"enabled": False}).raise_for_status()
             yield client
         finally:
             _disable_user(admin, created.json()["user"]["id"])
 
 
-def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> None:
+@pytest.fixture(scope="module")
+def catalogs(admin: httpx.Client) -> dict[str, str]:
+    name = f"Integration {uuid.uuid4().hex[:8]}"
+    result = {}
+    for kind in ("spaces", "groups"):
+        response = admin.post(f"/{kind}", json={"name": name})
+        assert response.status_code == 201, response.text
+        result[kind] = response.json()["id"]
+    return result
+
+
+def test_catalog_management(
+    admin: httpx.Client, user: httpx.Client, catalogs: dict[str, str]
+) -> None:
+    account = user.get("/me").json()["user"]
+    assert account["group_id"] == "default"
+    for kind in ("spaces", "groups"):
+        assert any(item["id"] == "default" for item in user.get(f"/{kind}").json())
+        assert user.post(f"/{kind}", json={"name": "Unauthorized"}).status_code == 403
+        assert (
+            user.patch(f"/{kind}/{catalogs[kind]}", json={"name": "Unauthorized"}).status_code
+            == 403
+        )
+        assert admin.patch(f"/{kind}/default", json={"name": "Other"}).status_code == 409
+        renamed = admin.patch(
+            f"/{kind}/{catalogs[kind]}", json={"name": f"{kind} {catalogs[kind]}"}
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["id"] == catalogs[kind]
+        duplicate = admin.post(f"/{kind}", json={"name": renamed.json()["name"].upper()})
+        assert duplicate.status_code == 409
+    assignment = {"group_id": catalogs["groups"]}
+    assert user.patch(f"/users/{account['id']}", json=assignment).status_code == 403
+    assert admin.patch(f"/users/{account['id']}", json=assignment).status_code == 200
+    assert user.get("/me").json()["user"]["group_id"] == catalogs["groups"]
+    invalid = admin.patch(f"/users/{account['id']}", json={"group_id": "not-configured"})
+    assert invalid.status_code == 404
+    assert user.get("/me").json()["user"]["group_id"] == catalogs["groups"]
+
+
+def test_document_to_cited_answer(
+    admin: httpx.Client, user: httpx.Client, catalogs: dict[str, str]
+) -> None:
+    space = catalogs["spaces"]
     name = f"Flow Policy {uuid.uuid4().hex[:6]}"
 
     # A user's upload waits for review; the admin approves it and the worker indexes it.
@@ -139,7 +177,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     )
     uploaded = user.post(
         "/documents",
-        data={"space_id": "finance"},
+        data={"space_id": space},
         files={"file": (f"{name}.docx", policy, "application/octet-stream")},
     )
     assert uploaded.status_code == 201, uploaded.text
@@ -171,21 +209,22 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     assert indexed["usage"]["input_tokens"] > 0
     # It comes with the questions it answers, in English and Indonesian.
     assert indexed["questions"] and all(q["en"] and q["id"] for q in indexed["questions"])
-    facts = user.get("/spaces/finance/facts", params={"document_id": first["id"]}).json()
+    facts = user.get(f"/spaces/{space}/facts", params={"document_id": first["id"]}).json()
     assert facts and all(f["document_id"] == first["id"] for f in facts)
-    found = user.get("/spaces/finance/facts", params={"q": "reimbursement claims"}).json()
+    found = user.get(f"/spaces/{space}/facts", params={"q": "reimbursement claims"}).json()
     assert any(f["document_id"] == first["id"] for f in found)
 
     # The answer cites the indexed document, and the citation opens its PDF.
-    chatroom = user.post("/chatrooms", json={"title": "Flow"}).json()
-    assert chatroom["space_ids"] == ["finance"]
+    chatroom = user.post("/chatrooms", json={"title": "Flow", "space_ids": [space]}).json()
+    assert chatroom["space_ids"] == [space]
     answer = user.post(
         f"/chatrooms/{chatroom['id']}/messages",
         json={"content": f"Within how many days must a claim be submitted under the {name}?"},
     )
-    events = _events(answer.text)
+    events = read_events(answer.text)
     kinds = [kind for kind, _ in events]
-    assert kinds[0] == "status" and kinds[-1] == "done"
+    assert kinds[0] == "accepted" and kinds[-1] == "done"
+    assert dict(events)["accepted"]["user_message_id"] == dict(events)["done"]["user_message_id"]
     assert "token" in kinds and "citations" in kinds
     citations = dict(events)["citations"]["citations"]
     assert any(c["document_id"] == first["id"] for c in citations)
@@ -193,7 +232,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
 
     link = user.get(f"/documents/{first['id']}/file-link?page=1").json()
     assert link["url"].startswith("/api/v1/files/") and link["url"].endswith("#page=1")
-    pdf = httpx.get(f"http://localhost:8000{link['url'].split('#')[0]}")
+    pdf = httpx.get(str(httpx.URL(API).join(link["url"].split("#")[0])))
     assert pdf.status_code == 200
     assert pdf.headers["content-type"] == "application/pdf"
 
@@ -206,9 +245,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
         f"/messages/{history[0]['id']}/feedback", json={"rating": "down", "reason": "incomplete"}
     )
     assert rated.json()["reason"] == "incomplete"
-    disliked = admin.get(
-        "/insights/feedback", params={"rating": "down", "space_id": "finance"}
-    ).json()
+    disliked = admin.get("/insights/feedback", params={"rating": "down", "space_id": space}).json()
     assert any(item["message_id"] == history[0]["id"] for item in disliked)
     # A rating can be taken back.
     assert user.delete(f"/messages/{history[0]['id']}/feedback").status_code == 204
@@ -219,7 +256,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
 
     # A request can set the reasoning effort of its answer.
     question = {"content": f"Who approves claims under the {name}?", "reasoning_effort": "high"}
-    forced = _events(user.post(f"/chatrooms/{chatroom['id']}/messages", json=question).text)
+    forced = read_events(user.post(f"/chatrooms/{chatroom['id']}/messages", json=question).text)
     writing = [data for kind, data in forced if kind == "status" and data["step"] == "writing"]
     assert writing == [{"step": "writing", "effort": "high"}]
     latest = user.get(f"/chatrooms/{chatroom['id']}/messages", params={"limit": 1}).json()
@@ -227,9 +264,9 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
 
     # A question about which documents exist is answered from the catalog, citing first pages.
     # The untitled chat gets a written title; the named one keeps its own.
-    listing = user.post("/chatrooms", json={"space_ids": ["finance"]}).json()
+    listing = user.post("/chatrooms", json={"space_ids": [space]}).json()
     found = {"content": f"Is there a document about the {name}?"}
-    listed = _events(user.post(f"/chatrooms/{listing['id']}/messages", json=found).text)
+    listed = read_events(user.post(f"/chatrooms/{listing['id']}/messages", json=found).text)
     groups = [data["citations"] for kind, data in listed if kind == "citations"]
     assert (first["id"], 1) in [(c["document_id"], c["page_start"]) for g in groups for c in g]
     titles = {c["id"]: c["title"] for c in user.get("/chatrooms").json()["items"]}
@@ -239,17 +276,17 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
 
     # A chat about one document answers from it alone, until its scope is lifted.
     scoped = user.post("/chatrooms", json={"document_ids": [first["id"]]}).json()
-    assert scoped["space_ids"] == ["finance"]
+    assert scoped["space_ids"] == [space]
     assert [d["id"] for d in scoped["documents"]] == [first["id"]]
     asked = {"content": "Who approves claims above IDR 5,000,000?"}
-    only = _events(user.post(f"/chatrooms/{scoped['id']}/messages", json=asked).text)
+    only = read_events(user.post(f"/chatrooms/{scoped['id']}/messages", json=asked).text)
     cited = [
         c["document_id"] for kind, data in only if kind == "citations" for c in data["citations"]
     ]
     assert cited and set(cited) == {first["id"]}
     # Asking what the document is about goes to the catalog, which stays within the limit too.
     about = {"content": "What is this document about?"}
-    catalog = _events(user.post(f"/chatrooms/{scoped['id']}/messages", json=about).text)
+    catalog = read_events(user.post(f"/chatrooms/{scoped['id']}/messages", json=about).text)
     cited = [c["document_id"] for k, data in catalog if k == "citations" for c in data["citations"]]
     assert cited and set(cited) == {first["id"]}
     lifted = user.patch(f"/chatrooms/{scoped['id']}", json={"document_ids": []}).json()
@@ -263,7 +300,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     user.post(f"/chatrooms/{chatroom['id']}/messages", json={"content": uncovered})
     deadline = time.time() + 60
     while time.time() < deadline:
-        gaps = admin.get("/insights/gaps", params={"space_id": "finance", "days": 1}).json()
+        gaps = admin.get("/insights/gaps", params={"space_id": space, "days": 1}).json()
         if any(name in gap["question"] for gap in gaps):
             break
         time.sleep(2)
@@ -275,7 +312,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     listed = user.get("/documents", params=both).json()["items"]
     assert [d["status"] for d in listed] == ["inactive"]
     question = {"content": f"Within how many days must a claim be submitted under the {name}?"}
-    hidden = _events(user.post(f"/chatrooms/{chatroom['id']}/messages", json=question).text)
+    hidden = read_events(user.post(f"/chatrooms/{chatroom['id']}/messages", json=question).text)
     citations = [data["citations"] for kind, data in hidden if kind == "citations"]
     assert first["id"] not in [c["document_id"] for group in citations for c in group]
     assert admin.post(f"/documents/{first['id']}/activate").json()["status"] == "indexed"
@@ -284,7 +321,7 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     updated = _docx(f"{name}", "Reimbursement claims must be submitted within 14 days.")
     newer = admin.post(
         "/documents",
-        data={"space_id": "finance"},
+        data={"space_id": space},
         files={"file": (f"{name}.docx", updated, "application/octet-stream")},
     ).json()
     assert newer["status"] == "pending_review"
@@ -309,10 +346,10 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     assert gone.json()["error"]["code"] == "DOCUMENT_REPLACED"
 
     # The graph holds what the current version states, each fact with its quote and page.
-    graph = user.get("/spaces/finance/graph", params={"document_id": newer["id"]}).json()
+    graph = user.get(f"/spaces/{space}/graph", params={"document_id": newer["id"]}).json()
     assert graph["nodes"]
-    matches = user.get("/spaces/finance/entities", params={"q": "reimbursement claim"}).json()
-    entities = [user.get(f"/spaces/finance/entities/{m['id']}").json() for m in matches]
+    matches = user.get(f"/spaces/{space}/entities", params={"q": "reimbursement claim"}).json()
+    entities = [user.get(f"/spaces/{space}/entities/{m['id']}").json() for m in matches]
     facts = [f for entity in entities for f in entity["facts"]]
     assert any(f["document_id"] == newer["id"] and f["quote"] and f["page"] == 1 for f in facts)
     assert not any(f["document_id"] == first["id"] for f in facts)
@@ -323,16 +360,16 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
     rival_file = _docx(rival_name, "Reimbursement claims must be submitted within 7 days.")
     rival = admin.post(
         "/documents",
-        data={"space_id": "finance"},
+        data={"space_id": space},
         files={"file": (f"{rival_name}.docx", rival_file, "application/octet-stream")},
     ).json()
     admin.post(f"/documents/{rival['id']}/approve", json={})
     assert _wait_for(admin, rival["id"], {"indexed", "failed"})["status"] == "indexed"
-    conflicts = admin.get("/insights/conflicts", params={"space_id": "finance"}).json()
+    conflicts = admin.get("/insights/conflicts", params={"space_id": space}).json()
     pairs = [{s["document_id"] for s in c["statements"]} for c in conflicts]
     assert {newer["id"], rival["id"]} in pairs
     assert admin.delete(f"/documents/{rival['id']}").status_code == 204
-    conflicts = admin.get("/insights/conflicts", params={"space_id": "finance"}).json()
+    conflicts = admin.get("/insights/conflicts", params={"space_id": space}).json()
     assert {newer["id"], rival["id"]} not in [
         {s["document_id"] for s in c["statements"]} for c in conflicts
     ]
@@ -345,12 +382,13 @@ def test_document_to_cited_answer(admin: httpx.Client, user: httpx.Client) -> No
 def test_chatroom_rules(user: httpx.Client) -> None:
     created = [user.post("/chatrooms", json={}).json() for _ in range(7)]
     assert all("id" in room for room in created)
+    assert all(room["space_ids"] == ["default"] for room in created)
 
     chatroom = next(c for c in created if "id" in c)
     no_space = user.patch(f"/chatrooms/{chatroom['id']}", json={"space_ids": []})
     assert no_space.json()["error"]["code"] == "SPACE_REQUIRED"
 
-    refused = _events(
+    refused = read_events(
         user.post(f"/chatrooms/{chatroom['id']}/messages", json={"content": "???"}).text
     )
     assert refused[-1] == ("done", refused[-1][1]) and refused[-1][1]["status"] == "refused"
@@ -368,7 +406,7 @@ def test_upload_slots(admin: httpx.Client, user: httpx.Client) -> None:
     def upload(client: httpx.Client, name: str) -> httpx.Response:
         return client.post(
             "/documents",
-            data={"space_id": "hr"},
+            data={"space_id": "default"},
             files={"file": (f"{name}.pdf", _pdf(), "application/pdf")},
         )
 
@@ -385,7 +423,9 @@ def test_upload_slots(admin: httpx.Client, user: httpx.Client) -> None:
 
     # Another user's pending upload is hidden from them; the uploader withdraws their own.
     email = f"other-{uuid.uuid4().hex[:8]}@example.com"
-    other = admin.post("/users", json={"email": email, "name": "Other", "department": "hr"}).json()
+    other = admin.post(
+        "/users", json={"email": email, "name": "Other", "group_id": "default"}
+    ).json()
     with closing(_client(email, other["temporary_password"])) as stranger:
         try:
             stranger.post(

@@ -1,20 +1,15 @@
 # /// script
 # requires-python = ">=3.13"
 # dependencies = [
-#     "neo4j==6.4.0",
-#     "httpx==0.28.1",
-#     "mlflow-skinny==3.18.0",
-#     "python-docx==1.2.0",
-#     "python-pptx==1.0.2",
-#     "openpyxl==3.1.5",
-#     "fpdf2==2.8.9",
+#     "neo4j==6.4.0", "httpx==0.28.1", "mlflow-skinny==3.18.0",
+#     "pandas==2.3.3", "pypdf==6.20.0",
 # ]
 # ///
-"""Scores the knowledge graph of the sample corpus against evaluation/kg_golden.json.
+"""Scores the knowledge graph of the public corpus against evaluation/kg_golden.json.
 
 The `judge` alias decides which gold facts the graph holds (recall) and which of the graph's facts
-the original document supports (precision). The original is the source text build_documents.py
-renders the document from, so a transcription error that the graph repeats counts as unsupported.
+the original document supports (precision). Original PDF text supplies independent evidence;
+gold fact references use physical PDF page numbers.
 Entity checks come from the graph: name pairs that must be one entity or must stay apart, and
 entities that must link documents. Structure counts cover every space. Results go to the MLflow
 experiment `knowledge-assistant-kg`.
@@ -34,8 +29,10 @@ from pathlib import Path
 import httpx
 import mlflow
 from neo4j import GraphDatabase, Session
+from pypdf import PdfReader
 
-from build_documents import DOCUMENTS
+from corpus import MANIFEST, resolve_spaces, source_path
+from run import login
 
 ROOT = Path(__file__).resolve().parent
 LITELLM = "http://localhost:4000/v1/chat/completions"
@@ -44,14 +41,14 @@ CODE = re.compile(r"\b[A-Za-z]+[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+\b")
 UNITS = {"idr", "usd", "rp", "day", "days", "night", "per", "px", "mm", "pt", "wib", "hari", "jam"}
 UNITS |= {"hour", "hours", "week", "weeks", "month", "months", "bulan", "minggu", "x", "th"}
 
-RECALL_SYSTEM = """You check whether a knowledge graph captured the facts of a company document.
+RECALL_SYSTEM = """You check whether a knowledge graph captured the facts of a source document.
 For each numbered gold fact, read the graph's statements about the same document and answer:
 - present: one or more statements state the whole fact, with its numbers, roles and conditions;
 - partial: the statements cover the fact only in part, or without its value or condition;
 - absent: no statement covers it.
 Judge meaning, not wording; statements may be in English or Indonesian."""
 
-PRECISION_SYSTEM = """You check statements taken from a company document against the document.
+PRECISION_SYSTEM = """You check statements taken from a source document against the document.
 For each numbered statement answer supported when the document says it, with the same numbers,
 roles and conditions. Answer unsupported when the document contradicts it, doesn't say it, or
 attaches a condition to it that the statement leaves out."""
@@ -280,8 +277,19 @@ def main() -> None:
     env = read_env()
     golden = json.loads((ROOT / "kg_golden.json").read_text(encoding="utf-8"))
     files = sorted({f["document"] for f in golden["facts"]})
-    originals = {Path(name).name: source for name, source, _ in DOCUMENTS}
-    texts = {document: originals[document] for document in files}
+    admin = login(env["FIRST_ADMIN_EMAIL"], env["FIRST_ADMIN_PASSWORD"])
+    try:
+        spaces = resolve_spaces(admin)
+    finally:
+        admin.close()
+    for category in ("facts", "same", "distinct", "linked"):
+        for item in golden[category]:
+            item["space"] = spaces[item["space"]]
+    originals = {source_path(item).name: source_path(item) for item in MANIFEST["documents"]}
+    texts = {
+        document: "\n".join(page.extract_text() for page in PdfReader(originals[document]).pages)
+        for document in files
+    }
     driver = GraphDatabase.driver("bolt://localhost:7687", auth=("neo4j", env["NEO4J_PASSWORD"]))
     with driver.session() as session:
         graph = load_graph(session, files)

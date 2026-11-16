@@ -15,7 +15,7 @@ export const document: KnowledgeDocument = {
     queued_at: date, started_at: date, finished_at: date, duration_ms: 1, error: null, stages: [] },
 };
 const me: Me = {
-  user: { id: "admin", name: "Admin", email: "admin@example.com", department: "finance",
+  user: { id: "admin", name: "Admin", email: "admin@example.com", group_id: "default",
     role: "admin", must_change_password: false, created_at: date },
   quota: { active_chatrooms: 0, pending_uploads: 0, max_pending_uploads: null },
   usage_today: { cost_usd: 0, limit_usd: 1, resets_at: date },
@@ -55,7 +55,8 @@ export async function mockApi(page: Page) {
     else if (path === "/me/memories") result = { items: [], total: 0, page: 1, page_size: 10, enabled: true, limit: 100 };
     else if (path === "/chat-sections") result = { items: [] };
     else if (path === "/chatrooms") result = { items: [], has_more: false };
-    else if (path === "/spaces") result = [{ id: "finance", name: "Finance", description: "Finance", indexed_documents: 1 }];
+    else if (path === "/groups") result = [{ id: "default", name: "Default", description: "Users" }];
+    else if (path === "/spaces") result = [{ id: "default", name: "Default", description: "Documents", indexed_documents: 0 }, { id: "finance", name: "Finance", description: "Finance", indexed_documents: 1 }, { id: "hr", name: "HR", description: "HR", indexed_documents: 0 }, { id: "marketing", name: "Marketing", description: "Marketing", indexed_documents: 0 }];
     else if (path === "/documents") {
       const statuses = url.searchParams.getAll("status");
       const items = !statuses.length || statuses.includes(state.document.status) ? [state.document] : [];

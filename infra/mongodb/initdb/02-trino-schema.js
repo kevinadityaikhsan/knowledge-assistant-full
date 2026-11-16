@@ -46,7 +46,7 @@ const schemas = {
   users: [
     ["email", "varchar"],
     ["name", "varchar"],
-    ["department", "varchar"],
+    ["group_id", "varchar"],
     ["role", "varchar"],
     ["is_active", "boolean"],
     ["created_at", "timestamp(3)"],

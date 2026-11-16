@@ -43,7 +43,6 @@ class Settings(BaseSettings):
     first_admin_email: str = ""
     first_admin_password: str = ""
     first_admin_name: str = "Admin"
-    first_admin_department: str = "finance"
     cookie_secure: bool = True
 
     access_token_minutes: int = 15

@@ -6,7 +6,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 - `apps/api`: API and worker, one image with two commands. Python 3.13, uv.
 - `apps/embedding`: embedding service. Python 3.13, uv; the lock file targets Linux only (CPU PyTorch), so run it in Docker.
 - `apps/web`: Next.js 16. Read `apps/web/AGENTS.md` before changing it.
-- `evaluation/`: sample corpus, golden set and MLflow evaluation runner; scripts declare their dependencies inline and run with `uv run`.
+- `evaluation/`: public document corpus, golden set and MLflow evaluation runner; scripts declare their dependencies inline and run with `uv run`.
 - `infra/`: service images, configuration, bootstrap scripts and dashboards. Rebuild images when their source changes and restart services when mounted configuration changes; `mongodb/initdb` and `postgres/initdb` run only on an empty data volume.
 
 ## Commands

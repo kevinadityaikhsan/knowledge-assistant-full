@@ -43,6 +43,7 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     )
     monkeypatch.setattr(router, "document_view", view)
     monkeypatch.setattr(router.storage, "put_pdf", AsyncMock())
+    monkeypatch.setattr(router, "require_space", AsyncMock())
     admin = {"_id": ObjectId(), "role": "admin", "name": "Admin"}
     for _ in range(2):
         await router.upload(

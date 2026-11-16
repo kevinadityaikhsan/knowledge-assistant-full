@@ -48,7 +48,7 @@ from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.pagination import Page
 from knowledge_assistant.shared.time import iso, now
-from knowledge_assistant.spaces.catalog import SpaceId
+from knowledge_assistant.spaces.catalog import SpaceId, require_space
 from knowledge_assistant.usage.pricing import zero_usage
 
 router = APIRouter(tags=["documents"])
@@ -147,6 +147,7 @@ async def _check_upload_slots(user: dict) -> None:
 
 @router.post("/documents", status_code=201)
 async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceId, Form()]) -> dict:
+    await require_space(space_id)
     if user["role"] != "admin":
         await _check_upload_slots(user)
     data = await file.read(settings.max_upload_bytes + 1)

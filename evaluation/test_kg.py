@@ -2,7 +2,7 @@
 # requires-python = ">=3.13"
 # dependencies = [
 #     "neo4j==6.4.0", "httpx==0.28.1", "mlflow-skinny==3.18.0",
-#     "python-docx==1.2.0", "python-pptx==1.0.2", "openpyxl==3.1.5", "fpdf2==2.8.9",
+#     "pandas==2.3.3", "pypdf==6.20.0",
 # ]
 # ///
 """Offline graph structure checks with shared passages and non-sample documents."""

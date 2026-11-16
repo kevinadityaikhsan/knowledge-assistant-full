@@ -1,5 +1,6 @@
 """Check analytics reads and database permission boundaries against the running tools."""
 
+import json
 import os
 from contextlib import closing
 from pathlib import Path
@@ -11,7 +12,7 @@ from psycopg2 import sql
 from sqlalchemy.engine import URL, make_url
 
 
-def check_datasets(admin: URL) -> None:
+def check_definitions(admin: URL) -> None:
     with closing(
         psycopg2.connect(
             host=admin.host,
@@ -27,17 +28,28 @@ def check_datasets(admin: URL) -> None:
             saved = {
                 str(key).replace("-", ""): query for key, query in cursor.fetchall()
             }
+            cursor.execute("SELECT uuid, params FROM slices")
+            charts = {
+                str(key).replace("-", ""): json.loads(params)
+                for key, params in cursor.fetchall()
+            }
     datasets = list(Path(__file__).with_name("dashboards").glob("datasets/**/*.yaml"))
     assert datasets, "No provisioned dataset definitions found"
     for path in datasets:
         config = yaml.safe_load(path.read_text())
         assert saved.get(config["uuid"].replace("-", "")) == config["sql"], path.name
-    print("Provisioned Superset dataset SQL matches the configured definitions.")
+    for path in Path(__file__).with_name("dashboards").glob("charts/*.yaml"):
+        config = yaml.safe_load(path.read_text())
+        params = charts[config["uuid"].replace("-", "")]
+        for field in ("groupby", "query_mode"):
+            if field in config["params"]:
+                assert params.get(field) == config["params"][field], path.name
+    print("Provisioned Superset dataset SQL and chart fields match their definitions.")
 
 
 def main() -> None:
     admin = make_url(os.environ["DATABASE_URL"])
-    check_datasets(admin)
+    check_definitions(admin)
     for database, views in VIEWS.items():
         roles = [ROLE, "trino_ro"] if database == "litellm" else [ROLE]
         for role in roles:

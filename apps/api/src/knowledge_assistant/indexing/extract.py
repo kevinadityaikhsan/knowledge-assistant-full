@@ -20,7 +20,7 @@ from knowledge_assistant.clients.llm import chat_model, gather_calls
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
-EXTRACT_SYSTEM = """You turn one passage of a company document into knowledge-graph facts.
+EXTRACT_SYSTEM = """You turn one passage of a source document into knowledge-graph facts.
 Document: {title}
 About the document: {description}
 Section: {section}

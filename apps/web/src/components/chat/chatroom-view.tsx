@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { SpaceChips } from "@/components/chat/space-chips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, patch } from "@/lib/api";
-import { SPACE_NAMES } from "@/lib/format";
+import { useSpaceNames } from "@/lib/catalogs";
 import type { Chatroom, Citation, MessagePage, ReasoningEffort, SpaceId } from "@/lib/types";
 import type { Visualization } from "@/lib/visualizations";
 
@@ -39,12 +39,12 @@ interface PendingAnswer {
   afterId: string | null;
 }
 
-function statusText(event: { step: string; space_ids?: string[]; effort?: ReasoningEffort }): string {
+function statusText(event: { step: string; space_ids?: string[]; effort?: ReasoningEffort }, names: Record<string, string>): string {
   if (event.step === "compacting") return "Compacting conversation…";
   if (event.step === "visualizing") return "Preparing the visual explanation…";
   if (event.step === "searching") {
-    const names = (event.space_ids ?? []).map((id) => SPACE_NAMES[id as SpaceId]).join(", ");
-    return `Searching ${names}…`;
+    const label = (event.space_ids ?? []).map((id) => names[id] ?? id).join(", ");
+    return `Searching ${label}…`;
   }
   if (event.step === "writing") {
     return event.effort === "low" ? "Writing the answer…" : "Thinking it through…";
@@ -102,6 +102,7 @@ export function ChatroomView({ chatroom, navigation }: { chatroom: Chatroom; nav
 }
 
 function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation?: React.ReactNode }) {
+  const spaceNames = useSpaceNames();
   const queryClient = useQueryClient();
   const requestedView = useSearchParams().get("view");
   const openedView = useRef<string | null>(null);
@@ -260,7 +261,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
       onEvent: ({ event }) => {
         if (event.type === "CUSTOM") {
           if (event.name === "accepted") accepted = true;
-          if (event.name === "status") { const status = event.value as Parameters<typeof statusText>[0]; answer = { ...answer, status: statusText(status), compacting: status.step === "compacting" }; }
+          if (event.name === "status") { const status = event.value as Parameters<typeof statusText>[0]; answer = { ...answer, status: statusText(status, spaceNames), compacting: status.step === "compacting" }; }
           if (event.name === "citations") answer = { ...answer, citations: (event.value as { citations: Citation[] }).citations };
           if (event.name === "done") answer = { ...answer, messageId: (event.value as { message_id: string }).message_id };
         } else if (event.type === "RUN_ERROR") answer = { ...answer, error: typeof event.message === "string" ? event.message : "The answer failed." };

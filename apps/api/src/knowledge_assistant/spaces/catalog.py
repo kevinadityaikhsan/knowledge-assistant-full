@@ -1,11 +1,21 @@
-"""The fixed knowledge spaces. A user's department is one of these ids."""
+"""Shared knowledge spaces managed by administrators."""
 
-from typing import Literal
+from knowledge_assistant.clients.mongo import spaces
+from knowledge_assistant.shared.catalog import CatalogId, entries, require_entry
+from knowledge_assistant.shared.errors import not_found
 
-SpaceId = Literal["finance", "hr", "marketing"]
+SpaceId = CatalogId
 
-SPACES: dict[str, dict[str, str]] = {
-    "finance": {"name": "Finance", "description": "Finance policies, procedures and forms"},
-    "hr": {"name": "HR", "description": "HR policies, benefits and onboarding"},
-    "marketing": {"name": "Marketing", "description": "Brand guidelines, campaigns and playbooks"},
-}
+
+async def space_catalog() -> dict[str, dict]:
+    return {entry["id"]: entry for entry in await entries(spaces)}
+
+
+async def require_space(space_id: SpaceId) -> None:
+    await require_entry(spaces, space_id)
+
+
+async def validate_spaces(space_ids: list[str]) -> None:
+    found = await spaces.find({"_id": {"$in": space_ids}}, {"_id": 1}).to_list()
+    if set(space_ids) != {entry["_id"] for entry in found}:
+        raise not_found()

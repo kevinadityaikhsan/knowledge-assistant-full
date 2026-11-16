@@ -102,7 +102,6 @@ services:
       FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL}
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD}
       FIRST_ADMIN_NAME: ${FIRST_ADMIN_NAME:-Admin}
-      FIRST_ADMIN_DEPARTMENT: ${FIRST_ADMIN_DEPARTMENT:-finance}
       MEM0_API_KEY: ${MEM0_API_KEY}
       MAX_SAVED_MEMORIES: ${MAX_SAVED_MEMORIES:-100}
       UI_MCP_URL: ${UI_MCP_URL:-http://open-intelligent-ui:3100/mcp}
@@ -493,6 +492,7 @@ services:
     volumes:
       - ./infra/superset/init.sh:/app/init.sh:ro
       - ./infra/superset/configure_postgres.py:/app/configure_postgres.py:ro
+      - ./infra/superset/configure_charts.py:/app/configure_charts.py:ro
       - ./infra/superset/dashboards:/app/dashboards:ro
     depends_on:
       postgres: { condition: service_healthy }

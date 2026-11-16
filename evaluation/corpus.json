@@ -1,0 +1,106 @@
+{
+  "spaces": {
+    "school-operations": "School operations - England",
+    "financial-reports": "Public financial reports"
+  },
+  "documents": [
+    {
+      "path": "school-operations/School attendance responsibilities - August 2024.pdf",
+      "title": "Summary table of responsibilities for school attendance",
+      "publisher": "Department for Education",
+      "jurisdiction": "England",
+      "edition": "2024-08-19",
+      "url": "https://assets.publishing.service.gov.uk/media/66bf301e253aee7aafdbdfea/Summary_table_of_responsibilities_for_school_attendance_-_August_2024.pdf",
+      "license": "Open Government Licence v3.0",
+      "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "sha256": "855e8d8e6323c7d4aa1433742778c0f6f012a20855c43ffddb7eaa7ae5b9a017",
+      "bytes": 270004,
+      "pages": 14,
+      "source_page_offset": 0
+    },
+    {
+      "path": "school-operations/Behaviour in schools - February 2024.pdf",
+      "title": "Behaviour in schools",
+      "publisher": "Department for Education",
+      "jurisdiction": "England",
+      "edition": "2024-02",
+      "url": "https://assets.publishing.service.gov.uk/media/65ce3721e1bdec001a3221fe/Behaviour_in_schools_-_advice_for_headteachers_and_school_staff_Feb_2024.pdf",
+      "license": "Open Government Licence v3.0",
+      "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "sha256": "3be788f5cf42e100bdb8292b5d2e5a399b25e7ee8e6d3e27ee6177386ba2b316",
+      "bytes": 449621,
+      "pages": 34,
+      "source_page_offset": 0
+    },
+    {
+      "path": "school-operations/Supporting pupils with medical conditions - December 2015.pdf",
+      "title": "Supporting pupils at school with medical conditions",
+      "publisher": "Department for Education",
+      "jurisdiction": "England",
+      "edition": "2015-12",
+      "url": "https://assets.publishing.service.gov.uk/media/5ce6a72e40f0b620a103bd53/supporting-pupils-at-school-with-medical-conditions.pdf",
+      "license": "Open Government Licence v3.0",
+      "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "sha256": "29ba4c652a0a534806131df53ff04e7ef52d944c46efe43ba773631660fdda0a",
+      "bytes": 317312,
+      "pages": 29,
+      "source_page_offset": 0
+    },
+    {
+      "path": "school-operations/Medical conditions templates.docx",
+      "title": "Supporting pupils with medical conditions - templates",
+      "publisher": "Department for Education",
+      "jurisdiction": "England",
+      "edition": "2014-05",
+      "url": "https://assets.publishing.service.gov.uk/media/5a75090f40f0b6360e472d23/Supporting_pupils_with_medical_conditions_-_templates.docx",
+      "license": "Open Government Licence v3.0",
+      "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "sha256": "778823112b2ce36439d8bec253025c4553cca3c64dd3c8f6e1ca78f9f99a77d2",
+      "bytes": 123293,
+      "pages": 14,
+      "source_page_offset": 0
+    },
+    {
+      "path": "school-operations/Pupil absence tables - England 2018-2019.xlsx",
+      "title": "Pupil absence in schools in England - National and local authority tables",
+      "publisher": "Department for Education",
+      "jurisdiction": "England",
+      "edition": "2018-2019",
+      "url": "https://assets.publishing.service.gov.uk/media/5e7a6facd3bf7f52f2f5bcbf/Absence_3term_201819_tables.xlsx",
+      "license": "Open Government Licence v3.0",
+      "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "sha256": "6f69a7fb71321197d6790601cdf0b3707ba7c985d3a5bf6be8f37428d6d0818f",
+      "bytes": 238304,
+      "pages": 18,
+      "source_page_offset": 0
+    },
+    {
+      "path": "school-operations/Pupil absence - England 2018-2019.pdf",
+      "title": "Pupil absence in schools in England",
+      "publisher": "Department for Education",
+      "jurisdiction": "England",
+      "edition": "2018-2019",
+      "url": "https://assets.publishing.service.gov.uk/media/5e7b249386650c7440889fb8/Absence_3term.pdf",
+      "license": "Open Government Licence v3.0",
+      "license_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "sha256": "367bb3cba26679c96eee9f36da66703487cf7e02012d64b4272223733206c310",
+      "bytes": 376653,
+      "pages": 12,
+      "source_page_offset": 0
+    },
+    {
+      "path": "financial-reports/UMC annual report 2019 - page 24.pdf",
+      "title": "United Microelectronics Corporation annual report 2019 - page 24",
+      "publisher": "United Microelectronics Corporation via TAT-DQA / T2-RAGBench",
+      "jurisdiction": "Taiwan",
+      "edition": "2019",
+      "url": "https://huggingface.co/datasets/G4KMU/t2-ragbench/resolve/main/data/TAT-DQA/test/raw/03a98443a7286862ffe1b6bcc2193e54.pdf",
+      "license": "CC BY 4.0 (dataset)",
+      "license_url": "https://github.com/NExTplusplus/TAT-DQA#license",
+      "sha256": "f84f0e3e5f87fedaf87a7f4cd2ce101b228f630f57d54ad933eb3035b73e02c5",
+      "bytes": 42850,
+      "pages": 1,
+      "source_page_offset": 23
+    }
+  ]
+}

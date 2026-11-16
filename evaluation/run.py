@@ -4,7 +4,7 @@
 # ///
 """Runs the golden set against the running stack and records the scores in MLflow.
 
-Sample documents that their space doesn't hold yet are uploaded and indexed first. Questions go
+Corpus documents that their space doesn't hold yet are uploaded and indexed first. Questions go
 through the public API as an evaluation user, exactly as the web app sends them. Each answer uses
 the reasoning effort the router chooses, or the one given with --effort. The judge model is the
 LiteLLM `judge` alias.
@@ -28,7 +28,8 @@ import mlflow
 from mlflow.entities import Feedback
 from mlflow.genai.scorers import Correctness, Guidelines, scorer
 
-from client import ApiClient
+from client import ApiClient, read_events
+from corpus import MANIFEST, resolve_spaces, source_path
 
 ROOT = Path(__file__).resolve().parent
 JUDGE = "openai:/judge"
@@ -65,11 +66,13 @@ def wait_until_indexed(admin: httpx.Client, document_ids: list[str]) -> None:
         raise TimeoutError(f"Still indexing after 15 minutes: {sorted(waiting)}")
 
 
-def index_documents(admin: httpx.Client, reindex: bool) -> None:
-    """Uploads the sample documents their space doesn't hold yet, then waits for indexing."""
+def index_documents(admin: httpx.Client, reindex: bool) -> dict[str, str]:
+    """Uploads corpus documents their space doesn't hold yet, then waits for indexing."""
+    spaces = resolve_spaces(admin, create=True)
     waiting = []
-    for path in sorted((ROOT / "documents").glob("*/*")):
-        space = path.parent.name
+    for source in MANIFEST["documents"]:
+        path = source_path(source)
+        space = spaces[path.parent.name]
         found = admin.get("/documents", params={"space_id": space, "q": path.stem}).json()["items"]
         current = [
             document
@@ -92,6 +95,7 @@ def index_documents(admin: httpx.Client, reindex: bool) -> None:
         waiting.append(response.json()["id"])
         print(f"Uploaded {space}/{path.name}")
     wait_until_indexed(admin, waiting)
+    return spaces
 
 
 def evaluation_user(admin: httpx.Client, mode: str) -> httpx.Client:
@@ -103,7 +107,7 @@ def evaluation_user(admin: httpx.Client, mode: str) -> httpx.Client:
     if found:
         response = admin.post(f"/users/{found['id']}/reset-password")
     else:
-        account = {"email": email, "name": f"Evaluation ({mode})", "department": "finance"}
+        account = {"email": email, "name": f"Evaluation ({mode})", "group_id": "default"}
         response = admin.post("/users", json=account)
     response.raise_for_status()
     temporary = response.json()
@@ -128,13 +132,7 @@ def ask(client: httpx.Client, chatroom_id: str, question: str, effort: str | Non
             break
         time.sleep(int(response.headers["Retry-After"]) + 1)
     response.raise_for_status()
-    events = []
-    for block in response.text.strip().split("\n\n"):
-        fields = dict(
-            line.split(": ", 1) for line in block.splitlines() if line and not line.startswith(":")
-        )
-        if "event" in fields:
-            events.append((fields["event"], json.loads(fields["data"])))
+    events = read_events(response.text)
     done = next((data for event, data in events if event == "done"), None)
     if done is None:
         raise RuntimeError("The answer stream ended without completion.")
@@ -153,9 +151,13 @@ def ask(client: httpx.Client, chatroom_id: str, question: str, effort: str | Non
     }
 
 
-def answering(client: httpx.Client, effort: str | None) -> Callable[[str, str, list[str]], dict]:
+def answering(
+    client: httpx.Client, effort: str | None, spaces: dict[str, str] | None = None
+) -> Callable[[str, str, list[str]], dict]:
     def predict(space: str, question: str, history: list[str]) -> dict:
-        chatroom = client.post("/chatrooms", json={"space_ids": [space]}).json()
+        chatroom = client.post(
+            "/chatrooms", json={"space_ids": [(spaces or {}).get(space, space)]}
+        ).json()
         try:
             for earlier in history:
                 ask(client, chatroom["id"], earlier, effort)
@@ -175,10 +177,16 @@ def _cited(citations: list[dict], source: dict) -> bool:
 
 @scorer
 def cites_expected_pages(outputs: dict, expectations: dict) -> Feedback:
-    """Answers cite every page that holds the facts; refusals and uncovered questions cite none."""
+    """Required evidence is cited; optional sources support context in uncovered answers."""
     citations = outputs["citations"]
     pages = "; ".join(f"{c['filename']} p. {c['page_start']}" for c in citations)
     if "sources" not in expectations:
+        if "optional_sources" in expectations:
+            valid = all(
+                any(_cited([citation], source) for source in expectations["optional_sources"])
+                for citation in citations
+            )
+            return Feedback(value=valid, rationale=pages or "no citations")
         return Feedback(value=not citations, rationale=pages or "no citations")
     hit = all(_cited(citations, source) for source in expectations["sources"])
     return Feedback(value=hit, rationale=pages or "no citations")
@@ -187,11 +195,11 @@ def cites_expected_pages(outputs: dict, expectations: dict) -> Feedback:
 def _precision(outputs: dict, expectations: dict, matches: Callable[[dict, dict], bool]) -> float:
     """Share of citations that match one of the expected sources."""
     citations = outputs["citations"]
-    if "sources" not in expectations:
+    sources = expectations.get("sources", []) + expectations.get("optional_sources", [])
+    if not sources:
         return 0.0 if citations else 1.0
     if not citations:
-        return 0.0
-    sources = expectations["sources"]
+        return 0.0 if expectations.get("sources") else 1.0
     return sum(any(matches(c, s) for s in sources) for c in citations) / len(citations)
 
 
@@ -250,7 +258,11 @@ def dataset() -> list[dict]:
     for line in (ROOT / "golden.jsonl").read_text(encoding="utf-8").splitlines():
         case = json.loads(line)
         expectations = {"expected_response": case["expected_response"]}
-        expectations |= {key: case[key] for key in ("sources", "effort", "behavior") if key in case}
+        expectations |= {
+            key: case[key]
+            for key in ("sources", "optional_sources", "effort", "behavior")
+            if key in case
+        }
         records.append(
             {
                 "inputs": {
@@ -293,7 +305,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--effort", choices=EFFORTS, help="answer every question at this effort")
     parser.add_argument(
-        "--reindex", action="store_true", help="delete and re-upload the sample documents"
+        "--reindex", action="store_true", help="delete and re-upload the corpus documents"
     )
     args = parser.parse_args()
     mode = args.effort or "routed"
@@ -306,7 +318,7 @@ def main() -> None:
     experiment = mlflow.set_experiment("knowledge-assistant-evaluation")
 
     admin = login(env["FIRST_ADMIN_EMAIL"], env["FIRST_ADMIN_PASSWORD"])
-    index_documents(admin, args.reindex)
+    spaces = index_documents(admin, args.reindex)
     client = evaluation_user(admin, mode)
     records = dataset()
     with mlflow.start_run(run_name=time.strftime(f"golden-{mode}-%Y%m%d-%H%M")) as run:
@@ -320,7 +332,7 @@ def main() -> None:
         )
         result = mlflow.genai.evaluate(
             data=records,
-            predict_fn=answering(client, args.effort),
+            predict_fn=answering(client, args.effort, spaces),
             scorers=scorers(routed=args.effort is None),
         )
         grouped = grouped_metrics(experiment.experiment_id, run.info.run_id)

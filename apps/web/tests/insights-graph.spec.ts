@@ -31,14 +31,15 @@ for (const width of [360, 1024]) {
   });
 }
 
-test("space counts fail explicitly while filtering remains available", async ({ page }) => {
+test("space catalog failures can be retried before filtering", async ({ page }) => {
   await mockApi(page);
   let failed = true;
   await page.route("**/api/v1/spaces", (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
   await page.goto("/documents");
   const spaces = page.getByRole("region", { name: "Knowledge spaces", exact: true });
   await expect(spaces.getByRole("alert")).toBeVisible();
-  await expect(spaces.getByRole("button", { name: /^Finance/ })).toBeVisible();
+  await expect(spaces.getByRole("button", { name: /^All spaces/ })).toBeVisible();
+  await expect(spaces.getByRole("button", { name: /^Finance/ })).toHaveCount(0);
   failed = false;
   await spaces.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(spaces.getByRole("button", { name: "All spaces 1", exact: true })).toBeVisible();

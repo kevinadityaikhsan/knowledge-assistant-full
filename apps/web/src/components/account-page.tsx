@@ -6,8 +6,9 @@ import Link from "next/link";
 import { Avatar } from "@/components/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { GroupName } from "@/components/catalog-name";
 import { useMe } from "@/lib/auth";
-import { SPACE_NAMES, formatDate, formatTokens, formatUsd } from "@/lib/format";
+import { formatDate, formatTokens, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function StatCard({ title, value, of, hint, progress }: {
@@ -50,7 +51,7 @@ export function AccountPage() {
               <span className={cn("rounded-full px-2 py-0.5", user.role === "admin" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground")}>
                 {user.role === "admin" ? "Admin" : "User"}
               </span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{SPACE_NAMES[user.department]}</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{<GroupName id={user.group_id} />}</span>
               <span className="py-0.5 font-normal text-muted-foreground">Member since {formatDate(user.created_at)}</span>
             </div>
           </div>

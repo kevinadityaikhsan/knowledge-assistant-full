@@ -10,7 +10,55 @@ from unittest.mock import patch
 
 import httpx
 
-from run import ask, evaluation_user, wait_until_indexed
+from corpus import resolve_spaces
+from run import _precision, ask, cites_expected_pages, evaluation_user, wait_until_indexed
+
+
+class CitationTests(unittest.TestCase):
+    def test_optional_context_does_not_require_a_citation_for_abstention(self) -> None:
+        source = {"document": "Report.pdf", "page": 1}
+        expected = {"optional_sources": [source]}
+        outputs = {"citations": []}
+        self.assertTrue(cites_expected_pages(outputs, expected).value)
+        self.assertEqual(_precision(outputs, expected, lambda c, s: True), 1.0)
+        outputs["citations"] = [{"filename": "Report.pdf", "page_start": 1, "page_end": 1}]
+        self.assertTrue(cites_expected_pages(outputs, expected).value)
+        outputs["citations"][0]["page_start"] = 2
+        outputs["citations"][0]["page_end"] = 2
+        self.assertFalse(cites_expected_pages(outputs, expected).value)
+        self.assertFalse(cites_expected_pages({"citations": []}, {"sources": [source]}).value)
+
+
+class CatalogTests(unittest.TestCase):
+    def test_named_spaces_resolve_existing_ids_and_create_only_missing_entries(self) -> None:
+        created = []
+
+        def reply(request: httpx.Request) -> httpx.Response:
+            if request.method == "GET":
+                return httpx.Response(
+                    200,
+                    json=[
+                        {"id": "default", "name": "Default"},
+                        {"id": "reports", "name": "PUBLIC FINANCIAL REPORTS"},
+                    ],
+                )
+            created.append(json.loads(request.content)["name"])
+            return httpx.Response(201, json={"id": "schools"})
+
+        with httpx.Client(
+            base_url="http://fixture", transport=httpx.MockTransport(reply)
+        ) as client:
+            with self.assertRaisesRegex(ValueError, "Knowledge space is missing"):
+                resolve_spaces(client)
+            self.assertEqual(created, [])
+            self.assertEqual(
+                resolve_spaces(client, create=True),
+                {
+                    "school-operations": "schools",
+                    "financial-reports": "reports",
+                },
+            )
+        self.assertEqual(created, ["School operations - England"])
 
 
 class ConversationTests(unittest.TestCase):

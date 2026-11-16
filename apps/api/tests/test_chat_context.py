@@ -161,6 +161,10 @@ async def test_compaction_streams_progress_and_inherits_answer_usage(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     append_turn(context, 9000)
+    monkeypatch.setattr(
+        "knowledge_assistant.chat.graph.space_catalog",
+        AsyncMock(return_value={"default": {"name": "Default"}}),
+    )
     builder = StateGraph(ChatState)
     builder.add_node("prepare", prepare)
     builder.add_edge(START, "prepare")

@@ -4,7 +4,7 @@
     <h2 id="system">Runtime and ownership</h2>
     <p class="lead">The application separates browser interaction, request handling, document processing, and evidence storage.</p>
   </header>
-  <p>Knowledge Assistant answers questions from shared Finance, HR, and Marketing documents. Each answer can carry page citations, and the same evidence supplies a graph of entities, responsibilities, requirements, limits, and deadlines. English and Indonesian questions use the corresponding answer language.</p>
+  <p>Knowledge Assistant answers questions from documents organized in shared knowledge spaces. Each answer can carry page citations, and the same evidence supplies a graph of entities, responsibilities, requirements, limits, and deadlines. English and Indonesian questions use the corresponding answer language.</p>
   <figure>
     {{diagram:runtime}}
     <figcaption>The browser uses one origin. MongoDB coordinates indexing through document records; shared service clients supply graph evidence, vectors, objects, and inference. Redis holds rate counters, repetition guards, and answer locks.</figcaption>

@@ -8,7 +8,7 @@ cache_timeout: null
 catalog: mongodb
 schema: knowledge
 sql: "SELECT\n  m.created_at,\n  m.status,\n  m.language,\n  array_join(m.space_ids,\
-  \ ', ') AS spaces,\n  u.name AS user_name,\n  u.department,\n  m.usage.cost_usd\
+  \ ', ') AS spaces,\n  u.name AS user_name,\n  u.group_id,\n  m.usage.cost_usd\
   \ AS cost_usd,\n  m.usage.input_tokens AS input_tokens,\n  m.usage.output_tokens\
   \ AS output_tokens,\n  m.latency.first_token_ms / 1000.0 AS first_token_seconds,\n\
   \  m.latency.total_ms / 1000.0 AS answer_seconds,\n  coalesce(m.reasoning_effort,\
@@ -126,8 +126,8 @@ columns:
   python_date_format: null
   datetime_format: null
   extra: null
-- column_name: department
-  verbose_name: null
+- column_name: group_id
+  verbose_name: Group ID
   is_dttm: false
   is_active: true
   type: VARCHAR

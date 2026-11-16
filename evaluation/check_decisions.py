@@ -17,13 +17,21 @@ from knowledge_assistant.indexing.resolve import _judge
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
+from corpus import MANIFEST
+
 
 async def check() -> dict:
     cases = json.loads(Path(__file__).with_name("decision_cases.json").read_text(encoding="utf-8"))
     tracker = UsageTracker()
     results = []
     for case in cases["chat"]:
-        state = {"history": [], "memory": "", "document_names": [], **case}
+        state = {
+            "space_names": MANIFEST["spaces"],
+            "history": [],
+            "memory": "",
+            "document_names": [],
+            **case,
+        }
         started = time.perf_counter()
         result = await decide.ainvoke(
             {"model": "decide", "state": decision_context(state), "questions": QUESTIONS},

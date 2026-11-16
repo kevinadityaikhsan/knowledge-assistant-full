@@ -7,6 +7,7 @@ import { chromium, expect, request } from "@playwright/test";
 if (!process.argv.includes("--live")) throw new Error("Pass --live to run billable visualization checks.");
 const root = new URL("../../../", import.meta.url);
 process.loadEnvFile(fileURLToPath(new URL(".env", root)));
+const manifest = JSON.parse(await readFile(new URL("evaluation/corpus.json", root), "utf8"));
 const cases = JSON.parse(await readFile(new URL("evaluation/visualization_cases.json", root), "utf8"));
 const output = new URL(".work/visualization-evaluation/", root);
 await mkdir(output, { recursive: true });
@@ -14,6 +15,7 @@ const base = "http://localhost:3000/api/v1";
 const report = { cases: [], errors: [], cost_usd: 0 };
 const rooms = [];
 let auth, admin, qa, browser, userId;
+let spaceIds;
 
 async function api(client, method, path, data) {
   const response = await client[method](base + path, { data, timeout: 240_000 });
@@ -26,6 +28,12 @@ try {
   auth = await request.newContext();
   const signed = await api(auth, "post", "/auth/login", { email: process.env.FIRST_ADMIN_EMAIL, password: process.env.FIRST_ADMIN_PASSWORD });
   admin = await request.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${signed.access_token}` } });
+  const catalog = await api(admin, "get", "/spaces");
+  spaceIds = Object.fromEntries(Object.entries(manifest.spaces).map(([key, name]) => {
+    const space = catalog.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+    assert(space, `Knowledge space is missing: ${name}`);
+    return [key, space.id];
+  }));
   const email = "visualization-evaluation@example.com";
   const name = "Visualization evaluation";
   let user = (await api(admin, "get", `/users?q=${email}`)).items.find((item) => item.email === email);
@@ -36,7 +44,7 @@ try {
     await api(admin, "patch", `/users/${userId}`, { is_active: true });
     temporary = await api(admin, "post", `/users/${userId}/reset-password`, {});
   } else {
-    temporary = await api(admin, "post", "/users", { email, name, department: "finance" });
+    temporary = await api(admin, "post", "/users", { email, name, group_id: "default" });
     user = temporary.user;
     userId = user.id;
   }
@@ -58,7 +66,7 @@ try {
   let room, previous;
   for (const spec of cases) {
     if (!room || spec.fresh) {
-      room = await api(qa, "post", "/chatrooms", { title: spec.id, space_ids: [spec.space] });
+      room = await api(qa, "post", "/chatrooms", { title: spec.id, space_ids: [spaceIds[spec.space]] });
       rooms.push(room.id);
       previous = null;
       await page.goto(`http://localhost:3000/chat/${room.id}`);
@@ -81,7 +89,7 @@ try {
     assert(answer && answer.status === "completed", `${spec.id}: answer did not complete.`);
     assert.equal(!!answer.visualization_id, spec.visual, `${spec.id}: unexpected presentation.`);
     if (spec.adjust) assert.equal(answer.visualization_parent_id, spec.parent ? target.id : null, `${spec.id}: incorrect edit lineage.`);
-    for (const source of spec.sources) assert(answer.citations.some((citation) => citation.filename === source.document && citation.page_start <= source.page && citation.page_end >= source.page), `${spec.id}: missing source ${source.document}:${source.page}`);
+    for (const source of spec.sources ?? []) assert(answer.citations.some((citation) => citation.filename === source.document && citation.page_start <= source.page && citation.page_end >= source.page), `${spec.id}: missing source ${source.document}:${source.page}`);
     const response = page.locator(`#message-${answer.id}`);
     let content = answer.content;
     if (answer.visualization_id) {
@@ -100,7 +108,7 @@ try {
             return {
               width: body.clientWidth, scrollWidth: body.scrollWidth, height: body.scrollHeight,
               text: body.innerText, chartData: charts.map((chart) => chart.data),
-              marks: body.querySelectorAll("canvas,svg,[role='img'],[role='graphics-document']").length,
+              marks: body.querySelectorAll("canvas,svg,[role='img'],[role='graphics-document'],figure[aria-label]").length,
               smallLabels: labels.filter((node) => parseFloat(getComputedStyle(node).fontSize) * Math.abs(node.getScreenCTM()?.a ?? 1) < 10).length,
               innerScroll: [...body.querySelectorAll("*")].filter((node) => /(auto|scroll)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 2).length,
             };
@@ -114,22 +122,7 @@ try {
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
       await expect(response.getByRole("alert")).toHaveCount(0);
-      if (spec.persist_sort) {
-        const sorted = async () => {
-          const frame = response.frameLocator("iframe");
-          const first = await frame.getByText("X", { exact: true }).boundingBox();
-          const last = await frame.getByText("Instagram", { exact: true }).boundingBox();
-          return !!first && !!last && first.y < last.y;
-        };
-        await response.frameLocator("iframe").getByRole("button", { name: "Most posts", exact: true }).click();
-        await expect.poll(async () => (await api(qa, "get", `/messages/${answer.id}/visualization`)).revision).toBeGreaterThan(result.visualization.revision);
-        await expect.poll(sorted).toBe(true);
-        await page.reload();
-        await expect.poll(sorted).toBe(true);
-        await response.frameLocator("iframe").getByRole("button", { name: "Playbook", exact: true }).click();
-        await expect.poll(sorted).toBe(false);
-        result.control_state_restored = true;
-      }
+
     }
     for (const term of spec.terms) assert(normalized(content).includes(normalized(term)), `${spec.id}: expected evidence missing: ${term}`);
     assert(!/\u2014|\p{Extended_Pictographic}/u.test(content), `${spec.id}: unwanted punctuation or symbols.`);

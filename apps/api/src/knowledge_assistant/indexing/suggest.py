@@ -26,10 +26,10 @@ RULES = [
     "defined_as",
 ]
 
-SUGGEST_SYSTEM = """You write the questions employees ask that a company document answers.
+SUGGEST_SYSTEM = """You write the questions readers ask that a source document answers.
 The user message holds the document's title and its facts, numbered. Write up to {count} questions:
 - each answered in full by one or two of the facts; list their numbers;
-- asked the way an employee would at work: short, specific and in plain words;
+- asked the way a reader would ask: short, specific and in plain words;
 - no yes/no questions, and nothing the facts leave open;
 - each about different facts from the others;
 - each in English and in Indonesian, natural in both; names of forms, codes and systems stay as

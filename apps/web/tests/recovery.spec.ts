@@ -207,15 +207,15 @@ test(`admin selectors identify both their purpose and account at ${width}px`, as
   await page.setViewportSize({ width, height: 900 });
   await mockApi(page);
   await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: [
-    { id: "user", name: "Employee", email: "employee@example.com", department: "finance", role: "user", is_active: true,
+    { id: "user", name: "Employee", email: "employee@example.com", group_id: "default", role: "user", is_active: true,
       must_change_password: false, created_at: date, usage_today: { cost_usd: 0 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } },
   ], total: 1 } }));
   await page.goto("/admin/users");
-  await expect(page.getByRole("combobox", { name: "Department for Employee" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Group for Employee" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Role for Employee" })).toBeVisible();
   await page.getByRole("button", { name: "New user" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("combobox", { name: "Department", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Group", exact: true })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "Role", exact: true })).toBeVisible();
 });
 }

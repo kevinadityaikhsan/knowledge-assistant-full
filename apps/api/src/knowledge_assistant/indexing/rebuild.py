@@ -3,7 +3,7 @@ each document's questions again from its new facts, and looks for conflicts agai
 
 Each document's replacement knowledge is prepared before its facts switch in one transaction.
 Run in the worker container while the indexing queue is empty:
-    python -m knowledge_assistant.indexing.rebuild [--space finance]
+    python -m knowledge_assistant.indexing.rebuild [--space default]
 """
 
 import argparse

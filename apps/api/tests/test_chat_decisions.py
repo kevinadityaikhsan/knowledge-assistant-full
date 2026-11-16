@@ -143,6 +143,9 @@ def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99)
 @pytest.fixture(autouse=True)
 def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
+        chat_graph, "space_catalog", AsyncMock(return_value={"finance": {"name": "Finance"}})
+    )
+    monkeypatch.setattr(
         chat_graph, "recall", AsyncMock(return_value=(STATE["memory"], STATE["history"]))
     )
 

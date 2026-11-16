@@ -21,7 +21,7 @@ SENTENCE = re.compile(r"(?<=[.!?:;])\s+|\n+")
 MARKUP = re.compile(r"[#*_|>`]+|-{3,}")
 MIN_CHARS = 4
 
-REVIEW_SYSTEM = """You compare two versions of a company document. The user message lists the
+REVIEW_SYSTEM = """You compare two versions of a source document. The user message lists the
 passages whose wording differs, numbered: what the previous version said and what the new version
 says. List the changes in meaning an employee should know about: a rule, amount, deadline, role,
 form or step that was added, removed or changed. Leave out differences in wording, layout or

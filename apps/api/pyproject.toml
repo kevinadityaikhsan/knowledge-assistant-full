@@ -1,7 +1,7 @@
 [project]
 name = "knowledge-assistant"
 version = "0.1.0"
-description = "Department knowledge assistant: API and document indexing worker."
+description = "Document knowledge assistant: API and document indexing worker."
 requires-python = ">=3.13"
 dependencies = [
     "ag-ui-protocol==1.0.0",
@@ -74,5 +74,6 @@ ban-relative-imports = "all"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+pythonpath = ["../.."]
 markers = ["integration: runs against the local stack on http://localhost:8000"]
 addopts = "-m 'not integration'"

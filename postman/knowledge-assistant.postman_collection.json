@@ -235,7 +235,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"access_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzA2YTFmMCJ9.c2lnbmF0dXJl\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 900,\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"department\": \"finance\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  }\n}"
+              "body": "{\n  \"access_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzA2YTFmMCJ9.c2lnbmF0dXJl\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 900,\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  }\n}"
             },
             {
               "name": "OK (must change password)",
@@ -286,7 +286,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"access_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzA2YTFmMCJ9.c2lnbmF0dXJl\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 900,\n  \"user\": {\n    \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"email\": \"raka@example.com\",\n    \"name\": \"Raka\",\n    \"department\": \"hr\",\n    \"role\": \"user\",\n    \"must_change_password\": true,\n    \"created_at\": \"2026-10-09T09:00:00Z\"\n  }\n}"
+              "body": "{\n  \"access_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzA2YTFmMCJ9.c2lnbmF0dXJl\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 900,\n  \"user\": {\n    \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"email\": \"raka@example.com\",\n    \"name\": \"Raka\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": true,\n    \"created_at\": \"2026-10-09T09:00:00Z\"\n  }\n}"
             },
             {
               "name": "Invalid credentials",
@@ -529,7 +529,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"access_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzA2YTFmMCJ9.c2lnbmF0dXJl\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 900,\n  \"user\": {\n    \"id\": \"6706a000c2b1a4d3e5f60700\",\n    \"email\": \"admin@example.com\",\n    \"name\": \"Admin\",\n    \"department\": \"finance\",\n    \"role\": \"admin\",\n    \"must_change_password\": false,\n    \"created_at\": \"2026-10-01T00:00:00Z\"\n  }\n}"
+              "body": "{\n  \"access_token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2NzA2YTFmMCJ9.c2lnbmF0dXJl\",\n  \"token_type\": \"bearer\",\n  \"expires_in\": 900,\n  \"user\": {\n    \"id\": \"6706a000c2b1a4d3e5f60700\",\n    \"email\": \"admin@example.com\",\n    \"name\": \"Admin\",\n    \"group_id\": \"default\",\n    \"role\": \"admin\",\n    \"must_change_password\": false,\n    \"created_at\": \"2026-10-01T00:00:00Z\"\n  }\n}"
             }
           ],
           "event": [
@@ -757,7 +757,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"department\": \"finance\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  },\n  \"quota\": {\n    \"active_chatrooms\": 3,\n    \"pending_uploads\": 1,\n    \"max_pending_uploads\": 5\n  },\n  \"usage_today\": {\n    \"cost_usd\": 0.0412,\n    \"limit_usd\": 1.0,\n    \"resets_at\": \"2026-10-09T17:00:00Z\"\n  },\n  \"usage_total\": {\n    \"input_tokens\": 182340,\n    \"output_tokens\": 40211,\n    \"cost_usd\": 0.76679\n  },\n  \"chat_language\": \"en\"\n}"
+              "body": "{\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  },\n  \"quota\": {\n    \"active_chatrooms\": 3,\n    \"pending_uploads\": 1,\n    \"max_pending_uploads\": 5\n  },\n  \"usage_today\": {\n    \"cost_usd\": 0.0412,\n    \"limit_usd\": 1.0,\n    \"resets_at\": \"2026-10-09T17:00:00Z\"\n  },\n  \"usage_total\": {\n    \"input_tokens\": 182340,\n    \"output_tokens\": 40211,\n    \"cost_usd\": 0.76679\n  },\n  \"chat_language\": \"en\"\n}"
             },
             {
               "name": "Token expired",
@@ -1523,7 +1523,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n      \"email\": \"dina@example.com\",\n      \"name\": \"Dina\",\n      \"department\": \"finance\",\n      \"role\": \"user\",\n      \"must_change_password\": false,\n      \"created_at\": \"2026-10-09T08:15:00Z\",\n      \"is_active\": true,\n      \"usage_today\": {\n        \"cost_usd\": 0.0412\n      },\n      \"usage_total\": {\n        \"input_tokens\": 182340,\n        \"output_tokens\": 40211,\n        \"cost_usd\": 0.76679\n      }\n    },\n    {\n      \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n      \"email\": \"raka@example.com\",\n      \"name\": \"Raka\",\n      \"department\": \"hr\",\n      \"role\": \"user\",\n      \"must_change_password\": true,\n      \"created_at\": \"2026-10-09T09:00:00Z\",\n      \"is_active\": true,\n      \"usage_today\": {\n        \"cost_usd\": 0.0\n      },\n      \"usage_total\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 2\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n      \"email\": \"dina@example.com\",\n      \"name\": \"Dina\",\n      \"group_id\": \"default\",\n      \"role\": \"user\",\n      \"must_change_password\": false,\n      \"created_at\": \"2026-10-09T08:15:00Z\",\n      \"is_active\": true,\n      \"usage_today\": {\n        \"cost_usd\": 0.0412\n      },\n      \"usage_total\": {\n        \"input_tokens\": 182340,\n        \"output_tokens\": 40211,\n        \"cost_usd\": 0.76679\n      }\n    },\n    {\n      \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n      \"email\": \"raka@example.com\",\n      \"name\": \"Raka\",\n      \"group_id\": \"default\",\n      \"role\": \"user\",\n      \"must_change_password\": true,\n      \"created_at\": \"2026-10-09T09:00:00Z\",\n      \"is_active\": true,\n      \"usage_today\": {\n        \"cost_usd\": 0.0\n      },\n      \"usage_total\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 2\n}"
             },
             {
               "name": "Forbidden",
@@ -1598,7 +1598,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"department\": \"hr\",\n  \"role\": \"user\"\n}",
+              "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"group_id\": \"{{group_id}}\",\n  \"role\": \"user\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1629,7 +1629,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"department\": \"hr\",\n  \"role\": \"user\"\n}",
+                  "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"group_id\": \"default\",\n  \"role\": \"user\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1652,7 +1652,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"user\": {\n    \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"email\": \"raka@example.com\",\n    \"name\": \"Raka\",\n    \"department\": \"hr\",\n    \"role\": \"user\",\n    \"must_change_password\": true,\n    \"created_at\": \"2026-10-09T09:00:00Z\",\n    \"is_active\": true\n  },\n  \"temporary_password\": \"q7Vd2mXrLp9aT4wK\"\n}"
+              "body": "{\n  \"user\": {\n    \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"email\": \"raka@example.com\",\n    \"name\": \"Raka\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": true,\n    \"created_at\": \"2026-10-09T09:00:00Z\",\n    \"is_active\": true\n  },\n  \"temporary_password\": \"q7Vd2mXrLp9aT4wK\"\n}"
             },
             {
               "name": "Email taken",
@@ -1675,7 +1675,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"department\": \"hr\",\n  \"role\": \"user\"\n}",
+                  "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"group_id\": \"default\",\n  \"role\": \"user\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1721,7 +1721,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"department\": \"hr\",\n  \"role\": \"user\"\n}",
+                  "raw": "{\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"group_id\": \"default\",\n  \"role\": \"user\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1744,7 +1744,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Invalid fields.\",\n    \"details\": {\n      \"fields\": [\n        {\n          \"field\": \"department\",\n          \"message\": \"Input should be 'finance', 'hr' or 'marketing'\"\n        }\n      ]\n    }\n  }\n}"
+              "body": "{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Invalid fields.\",\n    \"details\": {\n      \"fields\": [\n        {\n          \"field\": \"group\",\n          \"message\": \"Input should be 'finance', 'hr' or 'marketing'\"\n        }\n      ]\n    }\n  }\n}"
             }
           ],
           "event": [
@@ -1786,14 +1786,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"department\": \"marketing\",\n  \"is_active\": true\n}",
+              "raw": "{\n  \"group_id\": \"{{group_id}}\",\n  \"is_active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Any of `name`, `department`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
+            "description": "Any of `name`, `group`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
           },
           "response": [
             {
@@ -1818,14 +1818,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"department\": \"marketing\",\n  \"is_active\": true\n}",
+                  "raw": "{\n  \"group_id\": \"default\",\n  \"is_active\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "Any of `name`, `department`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
+                "description": "Any of `name`, `group`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
               },
               "status": "OK",
               "code": 200,
@@ -1841,7 +1841,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"department\": \"marketing\",\n  \"role\": \"user\",\n  \"must_change_password\": true,\n  \"created_at\": \"2026-10-09T09:00:00Z\",\n  \"is_active\": true\n}"
+              "body": "{\n  \"id\": \"6706a5d2c2b1a4d3e5f60760\",\n  \"email\": \"raka@example.com\",\n  \"name\": \"Raka\",\n  \"group_id\": \"default\",\n  \"role\": \"user\",\n  \"must_change_password\": true,\n  \"created_at\": \"2026-10-09T09:00:00Z\",\n  \"is_active\": true\n}"
             },
             {
               "name": "Own account",
@@ -1865,14 +1865,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"department\": \"marketing\",\n  \"is_active\": true\n}",
+                  "raw": "{\n  \"group_id\": \"default\",\n  \"is_active\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "Any of `name`, `department`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
+                "description": "Any of `name`, `group`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
               },
               "status": "Conflict",
               "code": 409,
@@ -1912,14 +1912,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"department\": \"marketing\",\n  \"is_active\": true\n}",
+                  "raw": "{\n  \"group_id\": \"default\",\n  \"is_active\": true\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "Any of `name`, `department`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
+                "description": "Any of `name`, `group`, `role`, `is_active`. Disabling revokes the user's sessions. Admins can't disable or demote their own account."
               },
               "status": "Not Found",
               "code": 404,
@@ -2054,6 +2054,219 @@
       }
     },
     {
+      "name": "Groups",
+      "description": "Accounts belong to one group. Admins create groups and assign users. Groups do not grant knowledge-space access. Names are unique within each catalog, ignoring case; identifiers remain stable on rename. Default cannot be renamed. Unknown IDs return 404; duplicate names return 409 NAME_EXISTS.",
+      "item": [
+        {
+          "name": "List groups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/groups",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "groups"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/groups",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "groups"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "[\n  {\n    \"id\": \"default\",\n    \"name\": \"Default\",\n    \"description\": \"Users without a custom group\"\n  }\n]"
+            }
+          ]
+        },
+        {
+          "name": "Create group",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/groups",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "groups"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Operations\",\n  \"description\": \"Operations team\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/groups",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "groups"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Operations\",\n  \"description\": \"Operations team\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"6706a000c2b1a4d3e5f60761\",\n  \"name\": \"Operations\",\n  \"description\": \"Operations team\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update group",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/groups/{{group_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "groups",
+                "{{group_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Unassigned accounts\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/groups/{{group_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "groups",
+                    "{{group_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Unassigned accounts\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"default\",\n  \"name\": \"Default\",\n  \"description\": \"Unassigned accounts\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Spaces",
       "item": [
         {
@@ -2101,7 +2314,7 @@
                 }
               ],
               "cookie": [],
-              "body": "[\n  {\n    \"id\": \"finance\",\n    \"name\": \"Finance\",\n    \"description\": \"Finance policies, procedures and forms\",\n    \"indexed_documents\": 12\n  },\n  {\n    \"id\": \"hr\",\n    \"name\": \"HR\",\n    \"description\": \"HR policies, benefits and onboarding\",\n    \"indexed_documents\": 8\n  },\n  {\n    \"id\": \"marketing\",\n    \"name\": \"Marketing\",\n    \"description\": \"Brand guidelines, campaigns and playbooks\",\n    \"indexed_documents\": 5\n  }\n]"
+              "body": "[\n  {\n    \"id\": \"default\",\n    \"name\": \"Default\",\n    \"description\": \"Shared documents without a custom knowledge space\",\n    \"indexed_documents\": 0\n  }\n]"
             }
           ]
         },
@@ -2156,7 +2369,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"language\": \"en\",\n  \"documents\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"summary\": \"Accounting and reporting rules for the hospital units, including petty cash and bank reconciliation.\",\n      \"facts\": 336,\n      \"entities\": 210\n    },\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"summary\": \"How departments hold, spend and top up petty cash, with the PC-01 and PC-02 forms.\",\n      \"facts\": 14,\n      \"entities\": 12\n    }\n  ],\n  \"facts\": 350,\n  \"entities\": 214,\n  \"shared\": [\n    {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\",\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\",\n        \"6706b100c2b1a4d3e5f60750\"\n      ],\n      \"degree\": 14\n    }\n  ],\n  \"fact\": {\n    \"id\": \"f3c1a9e07b2d4c58a6e1f0b9d2c7a4e3\",\n    \"predicate\": \"has_limit\",\n    \"value\": \"IDR 1,000,000\",\n    \"condition\": \"a single payment\",\n    \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n    \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n    \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n    \"filename\": \"Petty Cash Procedure.pdf\",\n    \"page\": 2,\n    \"subject\": {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\"\n    },\n    \"object\": null\n  },\n  \"questions\": [\n    \"What is the most I can pay from petty cash in one payment?\",\n    \"Who approves a claim of IDR 10,000,000?\"\n  ]\n}"
+              "body": "{\n  \"language\": \"en\",\n  \"documents\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"summary\": \"Accounting and reporting rules for the hospital units, including petty cash and bank reconciliation.\",\n      \"facts\": 336,\n      \"entities\": 210\n    },\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"summary\": \"How groups hold, spend and top up petty cash, with the PC-01 and PC-02 forms.\",\n      \"facts\": 14,\n      \"entities\": 12\n    }\n  ],\n  \"facts\": 350,\n  \"entities\": 214,\n  \"shared\": [\n    {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\",\n      \"document_ids\": [\n        \"6706a011c2b1a4d3e5f60702\",\n        \"6706b100c2b1a4d3e5f60750\"\n      ],\n      \"degree\": 14\n    }\n  ],\n  \"fact\": {\n    \"id\": \"f3c1a9e07b2d4c58a6e1f0b9d2c7a4e3\",\n    \"predicate\": \"has_limit\",\n    \"value\": \"IDR 1,000,000\",\n    \"condition\": \"a single payment\",\n    \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n    \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n    \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n    \"filename\": \"Petty Cash Procedure.pdf\",\n    \"page\": 2,\n    \"subject\": {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\"\n    },\n    \"object\": null\n  },\n  \"questions\": [\n    \"What is the most I can pay from petty cash in one payment?\",\n    \"Who approves a claim of IDR 10,000,000?\"\n  ]\n}"
             }
           ]
         },
@@ -2503,7 +2716,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"ent_7f3a91c2d4e5b6a7\",\n  \"name\": \"Petty cash\",\n  \"type\": \"concept\",\n  \"space_id\": \"finance\",\n  \"aliases\": [\n    \"Kas kecil\"\n  ],\n  \"facts\": [\n    {\n      \"id\": \"f3c1a9e07b2d4c58a6e1f0b9d2c7a4e3\",\n      \"predicate\": \"has_limit\",\n      \"value\": \"IDR 1,000,000\",\n      \"condition\": \"a single payment\",\n      \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2,\n      \"subject\": {\n        \"id\": \"ent_7f3a91c2d4e5b6a7\",\n        \"name\": \"Petty cash\",\n        \"type\": \"concept\"\n      },\n      \"object\": null\n    },\n    {\n      \"id\": \"0b7e4d2a91c84f6eb3a5c9d1e8f20a76\",\n      \"predicate\": \"requires\",\n      \"value\": null,\n      \"condition\": \"every payment\",\n      \"statement\": \"Every petty cash payment needs a Petty Cash Voucher (form PC-01) signed by the receiver.\",\n      \"quote\": \"Every payment needs a receipt and a Petty Cash Voucher (form PC-01)\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2,\n      \"subject\": {\n        \"id\": \"ent_7f3a91c2d4e5b6a7\",\n        \"name\": \"Petty cash\",\n        \"type\": \"concept\"\n      },\n      \"object\": {\n        \"id\": \"ent_2a90bd41c3f5e6d7\",\n        \"name\": \"Petty Cash Voucher (form PC-01)\",\n        \"type\": \"form\"\n      }\n    }\n  ],\n  \"documents\": [\n    {\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"pages\": [\n        1,\n        2,\n        3\n      ],\n      \"descriptions\": [\n        \"Each department may hold a petty cash fund of IDR 10,000,000.\"\n      ]\n    }\n  ],\n  \"questions\": [\n    \"What is the most I can pay from petty cash in one payment?\",\n    \"Which form do I need for a petty cash payment?\"\n  ]\n}"
+              "body": "{\n  \"id\": \"ent_7f3a91c2d4e5b6a7\",\n  \"name\": \"Petty cash\",\n  \"type\": \"concept\",\n  \"space_id\": \"default\",\n  \"aliases\": [\n    \"Kas kecil\"\n  ],\n  \"facts\": [\n    {\n      \"id\": \"f3c1a9e07b2d4c58a6e1f0b9d2c7a4e3\",\n      \"predicate\": \"has_limit\",\n      \"value\": \"IDR 1,000,000\",\n      \"condition\": \"a single payment\",\n      \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2,\n      \"subject\": {\n        \"id\": \"ent_7f3a91c2d4e5b6a7\",\n        \"name\": \"Petty cash\",\n        \"type\": \"concept\"\n      },\n      \"object\": null\n    },\n    {\n      \"id\": \"0b7e4d2a91c84f6eb3a5c9d1e8f20a76\",\n      \"predicate\": \"requires\",\n      \"value\": null,\n      \"condition\": \"every payment\",\n      \"statement\": \"Every petty cash payment needs a Petty Cash Voucher (form PC-01) signed by the receiver.\",\n      \"quote\": \"Every payment needs a receipt and a Petty Cash Voucher (form PC-01)\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2,\n      \"subject\": {\n        \"id\": \"ent_7f3a91c2d4e5b6a7\",\n        \"name\": \"Petty cash\",\n        \"type\": \"concept\"\n      },\n      \"object\": {\n        \"id\": \"ent_2a90bd41c3f5e6d7\",\n        \"name\": \"Petty Cash Voucher (form PC-01)\",\n        \"type\": \"form\"\n      }\n    }\n  ],\n  \"documents\": [\n    {\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"pages\": [\n        1,\n        2,\n        3\n      ],\n      \"descriptions\": [\n        \"Each group may hold a petty cash fund of IDR 10,000,000.\"\n      ]\n    }\n  ],\n  \"questions\": [\n    \"What is the most I can pay from petty cash in one payment?\",\n    \"Which form do I need for a petty cash payment?\"\n  ]\n}"
             },
             {
               "name": "Not found",
@@ -2898,6 +3111,170 @@
               "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Not found.\",\n    \"details\": null\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Create space",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/spaces",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "spaces"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"School operations - England\",\n  \"description\": \"School guidance and attendance statistics\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/spaces",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "spaces"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"School operations - England\",\n  \"description\": \"School guidance and attendance statistics\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"6706a000c2b1a4d3e5f60760\",\n  \"name\": \"School operations - England\",\n  \"description\": \"School guidance and attendance statistics\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update space",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/spaces/{{space_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "spaces",
+                "{{space_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Shared document collection\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/spaces/{{space_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "spaces",
+                    "{{space_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"description\": \"Shared document collection\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"default\",\n  \"name\": \"Default\",\n  \"description\": \"Shared document collection\"\n}"
+            }
+          ]
         }
       ]
     },
@@ -2981,7 +3358,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n      \"title\": \"What is the deadline for submitting a reimbursement?\",\n      \"space_ids\": [\n        \"finance\"\n      ],\n      \"documents\": [],\n      \"usage\": {\n        \"input_tokens\": 4213,\n        \"output_tokens\": 418,\n        \"cost_usd\": 0.012606\n      },\n      \"created_at\": \"2026-10-09T08:20:00Z\",\n      \"updated_at\": \"2026-10-09T08:31:12Z\",\n      \"last_message_at\": \"2026-10-09T08:31:12Z\",\n      \"section_id\": null\n    }\n  ],\n  \"has_more\": false\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n      \"title\": \"What is the deadline for submitting a reimbursement?\",\n      \"space_ids\": [\n        \"default\"\n      ],\n      \"documents\": [],\n      \"usage\": {\n        \"input_tokens\": 4213,\n        \"output_tokens\": 418,\n        \"cost_usd\": 0.012606\n      },\n      \"created_at\": \"2026-10-09T08:20:00Z\",\n      \"updated_at\": \"2026-10-09T08:31:12Z\",\n      \"last_message_at\": \"2026-10-09T08:31:12Z\",\n      \"section_id\": null\n    }\n  ],\n  \"has_more\": false\n}"
             },
             {
               "name": "Password change required",
@@ -3077,7 +3454,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"New chat\",\n  \"space_ids\": [\n    \"finance\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:20:00Z\",\n  \"last_message_at\": null,\n  \"section_id\": null\n}"
+              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"New chat\",\n  \"space_ids\": [\n    \"default\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:20:00Z\",\n  \"last_message_at\": null,\n  \"section_id\": null\n}"
             }
           ]
         },
@@ -3102,14 +3479,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"space_ids\": [\n    \"finance\"\n  ]\n}",
+              "raw": "{\n  \"space_ids\": [\n    \"default\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays. New chats start in Recent. Accounts can retain any number of chats."
+            "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.group]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays. New chats start in Recent. Accounts can retain any number of chats."
           },
           "response": [
             {
@@ -3133,14 +3510,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"space_ids\": [\n    \"finance\"\n  ]\n}",
+                  "raw": "{\n  \"space_ids\": [\n    \"default\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.group]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Created",
               "code": 201,
@@ -3156,7 +3533,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"New chat\",\n  \"space_ids\": [\n    \"finance\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:20:00Z\",\n  \"last_message_at\": null,\n  \"section_id\": null\n}"
+              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"New chat\",\n  \"space_ids\": [\n    \"default\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:20:00Z\",\n  \"last_message_at\": null,\n  \"section_id\": null\n}"
             },
             {
               "name": "Space required",
@@ -3186,7 +3563,7 @@
                     }
                   }
                 },
-                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.group]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -3232,7 +3609,7 @@
                     }
                   }
                 },
-                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.group]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Created",
               "code": 201,
@@ -3248,7 +3625,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"New chat\",\n  \"space_ids\": [\n    \"finance\"\n  ],\n  \"documents\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"space_id\": \"finance\"\n    }\n  ],\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:20:00Z\",\n  \"last_message_at\": null,\n  \"section_id\": null\n}"
+              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"New chat\",\n  \"space_ids\": [\n    \"default\"\n  ],\n  \"documents\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"space_id\": \"default\"\n    }\n  ],\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:20:00Z\",\n  \"last_message_at\": null,\n  \"section_id\": null\n}"
             },
             {
               "name": "Document not active",
@@ -3278,7 +3655,7 @@
                     }
                   }
                 },
-                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.department]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
+                "description": "All fields optional. Defaults: `title` \"New chat\", `space_ids` = `[user.group]`.\n\n`document_ids` (up to 5 active documents) limits the answers to those documents; the chat's spaces become theirs and `documents` names them.\n\nA chat without its own title gets one written from its questions with the answers of turns 1, 2, 4, 8, and so on. A `title` given here or set with Update chatroom stays."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -3333,7 +3710,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"finance\",\n    \"hr\"\n  ]\n}",
+              "raw": "{\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"default\",\n    \"default\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3365,7 +3742,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"finance\",\n    \"hr\"\n  ]\n}",
+                  "raw": "{\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"default\",\n    \"default\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -3388,7 +3765,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"finance\",\n    \"hr\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 4213,\n    \"output_tokens\": 418,\n    \"cost_usd\": 0.012606\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:31:12Z\",\n  \"last_message_at\": \"2026-10-09T08:31:12Z\",\n  \"section_id\": null\n}"
+              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"default\",\n    \"default\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 4213,\n    \"output_tokens\": 418,\n    \"cost_usd\": 0.012606\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:31:12Z\",\n  \"last_message_at\": \"2026-10-09T08:31:12Z\",\n  \"section_id\": null\n}"
             },
             {
               "name": "Space required",
@@ -3482,7 +3859,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"What is the deadline for submitting a reimbursement?\",\n  \"space_ids\": [\n    \"finance\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 4213,\n    \"output_tokens\": 418,\n    \"cost_usd\": 0.012606\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:31:12Z\",\n  \"last_message_at\": \"2026-10-09T08:31:12Z\",\n  \"section_id\": null\n}"
+              "body": "{\n  \"id\": \"6706a2b4c2b1a4d3e5f60721\",\n  \"title\": \"What is the deadline for submitting a reimbursement?\",\n  \"space_ids\": [\n    \"default\"\n  ],\n  \"documents\": [],\n  \"usage\": {\n    \"input_tokens\": 4213,\n    \"output_tokens\": 418,\n    \"cost_usd\": 0.012606\n  },\n  \"created_at\": \"2026-10-09T08:20:00Z\",\n  \"updated_at\": \"2026-10-09T08:31:12Z\",\n  \"last_message_at\": \"2026-10-09T08:31:12Z\",\n  \"section_id\": null\n}"
             },
             {
               "name": "Not found",
@@ -3506,7 +3883,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"finance\",\n    \"hr\"\n  ]\n}",
+                  "raw": "{\n  \"title\": \"Reimbursement rules\",\n  \"space_ids\": [\n    \"default\",\n    \"default\"\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -3704,7 +4081,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n      \"chatroom_id\": \"6706a2b4c2b1a4d3e5f60721\",\n      \"role\": \"assistant\",\n      \"content\": \"Claims must be submitted within 30 days of the expense date, with the original receipts attached [1].\",\n      \"status\": \"completed\",\n      \"space_ids\": [\n        \"finance\"\n      ],\n      \"language\": \"en\",\n      \"citations\": [\n        {\n          \"n\": 1,\n          \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"page_start\": 4,\n          \"page_end\": 4,\n          \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n          \"document_status\": \"indexed\"\n        }\n      ],\n      \"usage\": {\n        \"input_tokens\": 4213,\n        \"output_tokens\": 418,\n        \"cost_usd\": 0.012606\n      },\n      \"latency\": {\n        \"first_token_ms\": 3420,\n        \"total_ms\": 5180\n      },\n      \"reasoning_effort\": \"low\",\n      \"feedback\": null,\n      \"created_at\": \"2026-10-09T08:31:12Z\",\n      \"suggestions\": [\n        \"Which receipts must I attach to a claim?\",\n        \"Who approves a claim of IDR 10,000,000?\"\n      ],\n      \"visualization_id\": null,\n      \"visualization_error\": null,\n      \"parts\": [\n        {\n          \"type\": \"text\",\n          \"id\": \"text\",\n          \"text\": \"Claims must be submitted within 30 days of the expense date, with the original receipts attached [1].\"\n        }\n      ],\n      \"visualization_parent_id\": null\n    },\n    {\n      \"id\": \"6706a3c8c2b1a4d3e5f60732\",\n      \"chatroom_id\": \"6706a2b4c2b1a4d3e5f60721\",\n      \"role\": \"user\",\n      \"content\": \"What is the deadline for submitting a reimbursement?\",\n      \"created_at\": \"2026-10-09T08:31:05Z\"\n    }\n  ],\n  \"has_more\": false\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n      \"chatroom_id\": \"6706a2b4c2b1a4d3e5f60721\",\n      \"role\": \"assistant\",\n      \"content\": \"Claims must be submitted within 30 days of the expense date, with the original receipts attached [1].\",\n      \"status\": \"completed\",\n      \"space_ids\": [\n        \"default\"\n      ],\n      \"language\": \"en\",\n      \"citations\": [\n        {\n          \"n\": 1,\n          \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"page_start\": 4,\n          \"page_end\": 4,\n          \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n          \"document_status\": \"indexed\"\n        }\n      ],\n      \"usage\": {\n        \"input_tokens\": 4213,\n        \"output_tokens\": 418,\n        \"cost_usd\": 0.012606\n      },\n      \"latency\": {\n        \"first_token_ms\": 3420,\n        \"total_ms\": 5180\n      },\n      \"reasoning_effort\": \"low\",\n      \"feedback\": null,\n      \"created_at\": \"2026-10-09T08:31:12Z\",\n      \"suggestions\": [\n        \"Which receipts must I attach to a claim?\",\n        \"Who approves a claim of IDR 10,000,000?\"\n      ],\n      \"visualization_id\": null,\n      \"visualization_error\": null,\n      \"parts\": [\n        {\n          \"type\": \"text\",\n          \"id\": \"text\",\n          \"text\": \"Claims must be submitted within 30 days of the expense date, with the original receipts attached [1].\"\n        }\n      ],\n      \"visualization_parent_id\": null\n    },\n    {\n      \"id\": \"6706a3c8c2b1a4d3e5f60732\",\n      \"chatroom_id\": \"6706a2b4c2b1a4d3e5f60721\",\n      \"role\": \"user\",\n      \"content\": \"What is the deadline for submitting a reimbursement?\",\n      \"created_at\": \"2026-10-09T08:31:05Z\"\n    }\n  ],\n  \"has_more\": false\n}"
             }
           ]
         },
@@ -4635,7 +5012,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"finance\",\n      \"filename\": \"Reimbursement Policy.docx\",\n      \"source_format\": \"docx\",\n      \"size_bytes\": 951204,\n      \"page_count\": 14,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"pending_review\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": null,\n      \"reviewed_at\": null,\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": null,\n        \"attempts\": 0,\n        \"queued_at\": null,\n        \"started_at\": null,\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"note\": null\n        }\n      ]\n    },\n    {\n      \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n      \"space_id\": \"finance\",\n      \"filename\": \"Travel Expense Guideline.xlsx\",\n      \"source_format\": \"xlsx\",\n      \"size_bytes\": 288190,\n      \"page_count\": 9,\n      \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n      \"language\": \"en\",\n      \"questions\": [\n        {\n          \"en\": \"By when must I submit a reimbursement claim?\",\n          \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n          \"entities\": [\n            \"ent_7f3a91c2d4e5b6a7\"\n          ]\n        },\n        {\n          \"en\": \"Who approves a claim of IDR 10,000,000?\",\n          \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n          \"entities\": [\n            \"ent_c51e0f77a8b9c0d1\",\n            \"ent_ac32dbecfef263d8\"\n          ]\n        }\n      ],\n      \"changes\": null,\n      \"knowledge\": {\n        \"entities\": 21,\n        \"facts\": 34,\n        \"merged\": 3,\n        \"rejected\": {\n          \"quote_not_in_text\": 1\n        }\n      },\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n      \"reviewed_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": null,\n        \"attempts\": 1,\n        \"queued_at\": \"2026-10-07T02:30:00Z\",\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"finished_at\": \"2026-10-07T02:33:08Z\",\n        \"duration_ms\": 184000,\n        \"error\": null,\n        \"stages\": [\n          {\n            \"name\": \"ocr\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:30:04Z\",\n            \"duration_ms\": 61000,\n            \"error\": null\n          },\n          {\n            \"name\": \"summarize\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:05Z\",\n            \"duration_ms\": 2400,\n            \"error\": null\n          },\n          {\n            \"name\": \"chunk\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:07Z\",\n            \"duration_ms\": 300,\n            \"error\": null\n          },\n          {\n            \"name\": \"embed\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:07Z\",\n            \"duration_ms\": 8200,\n            \"error\": null\n          },\n          {\n            \"name\": \"extract\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:15Z\",\n            \"duration_ms\": 95000,\n            \"error\": null\n          },\n          {\n            \"name\": \"merge\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:32:50Z\",\n            \"duration_ms\": 12000,\n            \"error\": null\n          },\n          {\n            \"name\": \"write\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:02Z\",\n            \"duration_ms\": 6500,\n            \"error\": null\n          },\n          {\n            \"name\": \"suggest\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:09Z\",\n            \"duration_ms\": 9100,\n            \"error\": null\n          },\n          {\n            \"name\": \"conflicts\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:18Z\",\n            \"duration_ms\": 3200,\n            \"error\": null\n          },\n          {\n            \"name\": \"finalize\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:21Z\",\n            \"duration_ms\": 900,\n            \"error\": null\n          }\n        ]\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-07T02:11:00Z\",\n          \"by\": {\n            \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n            \"name\": \"Raka\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-10-07T02:30:00Z\",\n          \"by\": {\n            \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n            \"name\": \"Admin\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"processing\",\n          \"at\": \"2026-10-07T02:30:04Z\",\n          \"by\": {\n            \"user_id\": null,\n            \"name\": \"worker\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"indexed\",\n          \"at\": \"2026-10-07T02:33:08Z\",\n          \"by\": {\n            \"user_id\": null,\n            \"name\": \"worker\"\n          },\n          \"note\": null\n        }\n      ]\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 2\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"default\",\n      \"filename\": \"Reimbursement Policy.docx\",\n      \"source_format\": \"docx\",\n      \"size_bytes\": 951204,\n      \"page_count\": 14,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"pending_review\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": null,\n      \"reviewed_at\": null,\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": null,\n        \"attempts\": 0,\n        \"queued_at\": null,\n        \"started_at\": null,\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"note\": null\n        }\n      ]\n    },\n    {\n      \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n      \"space_id\": \"default\",\n      \"filename\": \"Travel Expense Guideline.xlsx\",\n      \"source_format\": \"xlsx\",\n      \"size_bytes\": 288190,\n      \"page_count\": 9,\n      \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n      \"language\": \"en\",\n      \"questions\": [\n        {\n          \"en\": \"By when must I submit a reimbursement claim?\",\n          \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n          \"entities\": [\n            \"ent_7f3a91c2d4e5b6a7\"\n          ]\n        },\n        {\n          \"en\": \"Who approves a claim of IDR 10,000,000?\",\n          \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n          \"entities\": [\n            \"ent_c51e0f77a8b9c0d1\",\n            \"ent_ac32dbecfef263d8\"\n          ]\n        }\n      ],\n      \"changes\": null,\n      \"knowledge\": {\n        \"entities\": 21,\n        \"facts\": 34,\n        \"merged\": 3,\n        \"rejected\": {\n          \"quote_not_in_text\": 1\n        }\n      },\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n      \"reviewed_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": null,\n        \"attempts\": 1,\n        \"queued_at\": \"2026-10-07T02:30:00Z\",\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"finished_at\": \"2026-10-07T02:33:08Z\",\n        \"duration_ms\": 184000,\n        \"error\": null,\n        \"stages\": [\n          {\n            \"name\": \"ocr\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:30:04Z\",\n            \"duration_ms\": 61000,\n            \"error\": null\n          },\n          {\n            \"name\": \"summarize\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:05Z\",\n            \"duration_ms\": 2400,\n            \"error\": null\n          },\n          {\n            \"name\": \"chunk\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:07Z\",\n            \"duration_ms\": 300,\n            \"error\": null\n          },\n          {\n            \"name\": \"embed\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:07Z\",\n            \"duration_ms\": 8200,\n            \"error\": null\n          },\n          {\n            \"name\": \"extract\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:31:15Z\",\n            \"duration_ms\": 95000,\n            \"error\": null\n          },\n          {\n            \"name\": \"merge\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:32:50Z\",\n            \"duration_ms\": 12000,\n            \"error\": null\n          },\n          {\n            \"name\": \"write\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:02Z\",\n            \"duration_ms\": 6500,\n            \"error\": null\n          },\n          {\n            \"name\": \"suggest\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:09Z\",\n            \"duration_ms\": 9100,\n            \"error\": null\n          },\n          {\n            \"name\": \"conflicts\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:18Z\",\n            \"duration_ms\": 3200,\n            \"error\": null\n          },\n          {\n            \"name\": \"finalize\",\n            \"attempt\": 1,\n            \"started_at\": \"2026-10-07T02:33:21Z\",\n            \"duration_ms\": 900,\n            \"error\": null\n          }\n        ]\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-07T02:11:00Z\",\n          \"by\": {\n            \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n            \"name\": \"Raka\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-10-07T02:30:00Z\",\n          \"by\": {\n            \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n            \"name\": \"Admin\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"processing\",\n          \"at\": \"2026-10-07T02:30:04Z\",\n          \"by\": {\n            \"user_id\": null,\n            \"name\": \"worker\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"indexed\",\n          \"at\": \"2026-10-07T02:33:08Z\",\n          \"by\": {\n            \"user_id\": null,\n            \"name\": \"worker\"\n          },\n          \"note\": null\n        }\n      ]\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 2\n}"
             }
           ]
         },
@@ -4720,7 +5097,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"finance\",\n      \"filename\": \"Reimbursement Policy.docx\",\n      \"source_format\": \"docx\",\n      \"size_bytes\": 951204,\n      \"page_count\": 14,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"processing\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ],\n      \"processing\": {\n        \"stage\": \"ocr\",\n        \"progress\": {\n          \"done\": 9,\n          \"total\": 14\n        },\n        \"queue_position\": null,\n        \"attempts\": 1,\n        \"queued_at\": \"2026-10-09T09:20:00Z\",\n        \"started_at\": \"2026-10-09T09:20:03Z\",\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-10-09T09:20:00Z\",\n          \"by\": {\n            \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n            \"name\": \"Admin\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"processing\",\n          \"at\": \"2026-10-09T09:20:03Z\",\n          \"by\": {\n            \"user_id\": null,\n            \"name\": \"worker\"\n          },\n          \"note\": null\n        }\n      ]\n    },\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"finance\",\n      \"filename\": \"Petty Cash SOP.pdf\",\n      \"source_format\": \"pdf\",\n      \"size_bytes\": 310442,\n      \"page_count\": 6,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"queued\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"reviewed_at\": \"2026-10-09T09:12:44Z\",\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": 1,\n        \"attempts\": 0,\n        \"queued_at\": \"2026-10-09T09:21:30Z\",\n        \"started_at\": null,\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n            \"name\": \"Admin\"\n          },\n          \"note\": null\n        }\n      ]\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 50,\n  \"total\": 2\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"default\",\n      \"filename\": \"Reimbursement Policy.docx\",\n      \"source_format\": \"docx\",\n      \"size_bytes\": 951204,\n      \"page_count\": 14,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"processing\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ],\n      \"processing\": {\n        \"stage\": \"ocr\",\n        \"progress\": {\n          \"done\": 9,\n          \"total\": 14\n        },\n        \"queue_position\": null,\n        \"attempts\": 1,\n        \"queued_at\": \"2026-10-09T09:20:00Z\",\n        \"started_at\": \"2026-10-09T09:20:03Z\",\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-10-09T09:20:00Z\",\n          \"by\": {\n            \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n            \"name\": \"Admin\"\n          },\n          \"note\": null\n        },\n        {\n          \"status\": \"processing\",\n          \"at\": \"2026-10-09T09:20:03Z\",\n          \"by\": {\n            \"user_id\": null,\n            \"name\": \"worker\"\n          },\n          \"note\": null\n        }\n      ]\n    },\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"default\",\n      \"filename\": \"Petty Cash SOP.pdf\",\n      \"source_format\": \"pdf\",\n      \"size_bytes\": 310442,\n      \"page_count\": 6,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"queued\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"reviewed_at\": \"2026-10-09T09:12:44Z\",\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": 1,\n        \"attempts\": 0,\n        \"queued_at\": \"2026-10-09T09:21:30Z\",\n        \"started_at\": null,\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n            \"name\": \"Admin\"\n          },\n          \"note\": null\n        }\n      ]\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 50,\n  \"total\": 2\n}"
             }
           ]
         },
@@ -4803,7 +5180,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"pending_review\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": null,\n  \"reviewed_at\": null,\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 0,\n    \"queued_at\": null,\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"pending_review\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": null,\n  \"reviewed_at\": null,\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 0,\n    \"queued_at\": null,\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Created (admin, queued)",
@@ -4851,7 +5228,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Petty Cash SOP.pdf\",\n  \"source_format\": \"pdf\",\n  \"size_bytes\": 310442,\n  \"page_count\": 6,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:12:44Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 1,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:12:44Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Petty Cash SOP.pdf\",\n  \"source_format\": \"pdf\",\n  \"size_bytes\": 310442,\n  \"page_count\": 6,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:12:44Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 1,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:12:44Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Too large",
@@ -5157,7 +5534,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"processing\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": \"ocr\",\n    \"progress\": {\n      \"done\": 9,\n      \"total\": 14\n    },\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": \"2026-10-09T09:20:03Z\",\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-09T09:20:03Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": []\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"processing\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": \"ocr\",\n    \"progress\": {\n      \"done\": 9,\n      \"total\": 14\n    },\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": \"2026-10-09T09:20:03Z\",\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-09T09:20:03Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": []\n}"
             },
             {
               "name": "Indexed (own upload)",
@@ -5190,7 +5567,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a011c2b1a4d3e5f60702\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.pdf\",\n  \"source_format\": \"pdf\",\n  \"size_bytes\": 482113,\n  \"page_count\": 12,\n  \"summary\": \"This policy sets out how employees claim business expenses back. It covers the Expense Claim Form (EC-01), the 30-day deadline, receipts, and who approves each claim amount.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-08T03:02:10Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-08T04:10:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-08T04:10:00Z\",\n    \"started_at\": \"2026-10-08T04:10:02Z\",\n    \"finished_at\": \"2026-10-08T04:13:06Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:10:02Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:03Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:13Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:12:48Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:00Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:07Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:16Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:19Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-08T03:02:10Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-08T04:10:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-08T04:10:02Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-08T04:13:06Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": []\n}"
+              "body": "{\n  \"id\": \"6706a011c2b1a4d3e5f60702\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.pdf\",\n  \"source_format\": \"pdf\",\n  \"size_bytes\": 482113,\n  \"page_count\": 12,\n  \"summary\": \"This policy sets out how employees claim business expenses back. It covers the Expense Claim Form (EC-01), the 30-day deadline, receipts, and who approves each claim amount.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-08T03:02:10Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-08T04:10:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-08T04:10:00Z\",\n    \"started_at\": \"2026-10-08T04:10:02Z\",\n    \"finished_at\": \"2026-10-08T04:13:06Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:10:02Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:03Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:13Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:12:48Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:00Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:07Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:16Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:19Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-08T03:02:10Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-08T04:10:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-08T04:10:02Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-08T04:13:06Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": []\n}"
             },
             {
               "name": "Indexed (someone else's upload)",
@@ -5223,7 +5600,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null\n      }\n    ]\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": []\n}"
+              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"default\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null\n      }\n    ]\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": []\n}"
             },
             {
               "name": "New version, with what changed",
@@ -5256,7 +5633,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.pdf\",\n  \"source_format\": \"pdf\",\n  \"size_bytes\": 482113,\n  \"page_count\": 12,\n  \"summary\": \"This policy sets out how employees claim business expenses back. It covers the Expense Claim Form (EC-01), the 30-day deadline, receipts, and who approves each claim amount.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": {\n    \"previous\": {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    },\n    \"items\": [\n      {\n        \"kind\": \"changed\",\n        \"summary\": \"Claims are now due within 14 days instead of 30.\",\n        \"before\": \"Claims must be submitted no later than 30 days after the expense date\",\n        \"after\": \"Claims must be submitted no later than 14 days after the expense date\",\n        \"page\": 4\n      }\n    ],\n    \"compared_at\": \"2026-10-10T02:15:40Z\"\n  },\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-08T03:02:10Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-08T04:10:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-08T04:10:00Z\",\n    \"started_at\": \"2026-10-08T04:10:02Z\",\n    \"finished_at\": \"2026-10-08T04:13:06Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:10:02Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:03Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:13Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:12:48Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:00Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:07Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:16Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:19Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-08T03:02:10Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-08T04:10:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-08T04:10:02Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-08T04:13:06Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"replaced\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.pdf\",\n  \"source_format\": \"pdf\",\n  \"size_bytes\": 482113,\n  \"page_count\": 12,\n  \"summary\": \"This policy sets out how employees claim business expenses back. It covers the Expense Claim Form (EC-01), the 30-day deadline, receipts, and who approves each claim amount.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": {\n    \"previous\": {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    },\n    \"items\": [\n      {\n        \"kind\": \"changed\",\n        \"summary\": \"Claims are now due within 14 days instead of 30.\",\n        \"before\": \"Claims must be submitted no later than 30 days after the expense date\",\n        \"after\": \"Claims must be submitted no later than 14 days after the expense date\",\n        \"page\": 4\n      }\n    ],\n    \"compared_at\": \"2026-10-10T02:15:40Z\"\n  },\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-08T03:02:10Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-08T04:10:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-08T04:10:00Z\",\n    \"started_at\": \"2026-10-08T04:10:02Z\",\n    \"finished_at\": \"2026-10-08T04:13:06Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:10:02Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:03Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:05Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:11:13Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:12:48Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:00Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:07Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:16Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-08T04:13:19Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-08T03:02:10Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-08T04:10:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-08T04:10:02Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-08T04:13:06Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ],\n  \"previous_versions\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"replaced\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ]\n}"
             },
             {
               "name": "Not found",
@@ -5693,7 +6070,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"finance\",\n      \"filename\": \"Reimbursement Policy.docx\",\n      \"source_format\": \"docx\",\n      \"size_bytes\": 951204,\n      \"page_count\": 14,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"pending_review\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": null,\n      \"reviewed_at\": null,\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": null,\n        \"attempts\": 0,\n        \"queued_at\": null,\n        \"started_at\": null,\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"note\": null\n        }\n      ]\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 1\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706b100c2b1a4d3e5f60750\",\n      \"space_id\": \"default\",\n      \"filename\": \"Reimbursement Policy.docx\",\n      \"source_format\": \"docx\",\n      \"size_bytes\": 951204,\n      \"page_count\": 14,\n      \"summary\": null,\n      \"knowledge\": null,\n      \"status\": \"pending_review\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n      \"reviewed_by\": null,\n      \"reviewed_at\": null,\n      \"review_note\": null,\n      \"replaced_by\": null,\n      \"replaced_at\": null,\n      \"would_replace\": [\n        {\n          \"id\": \"6706a011c2b1a4d3e5f60702\",\n          \"filename\": \"Reimbursement Policy.pdf\",\n          \"status\": \"indexed\",\n          \"uploaded_by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"indexed_at\": \"2026-10-08T04:13:06Z\"\n        }\n      ],\n      \"processing\": {\n        \"stage\": null,\n        \"progress\": null,\n        \"queue_position\": null,\n        \"attempts\": 0,\n        \"queued_at\": null,\n        \"started_at\": null,\n        \"finished_at\": null,\n        \"duration_ms\": null,\n        \"error\": null,\n        \"stages\": []\n      },\n      \"usage\": {\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      \"status_history\": [\n        {\n          \"status\": \"pending_review\",\n          \"at\": \"2026-10-09T09:12:44Z\",\n          \"by\": {\n            \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n            \"name\": \"Dina\"\n          },\n          \"note\": null\n        }\n      ]\n    }\n  ],\n  \"page\": 1,\n  \"page_size\": 20,\n  \"total\": 1\n}"
             }
           ]
         },
@@ -5746,7 +6123,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"default\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             }
           ]
         },
@@ -5829,7 +6206,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 2,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 2,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Replace confirmation required",
@@ -6021,7 +6398,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 2,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 2,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T09:20:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Document version in progress",
@@ -6152,7 +6529,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"rejected\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": \"Draft version; the approved 2026 policy is already indexed.\",\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 0,\n    \"queued_at\": null,\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"rejected\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": \"Draft version; the approved 2026 policy is already indexed.\"\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"rejected\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": \"Draft version; the approved 2026 policy is already indexed.\",\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 0,\n    \"queued_at\": null,\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"rejected\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": \"Draft version; the approved 2026 policy is already indexed.\"\n    }\n  ]\n}"
             },
             {
               "name": "Note required",
@@ -6303,7 +6680,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 1,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T10:02:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706b100c2b1a4d3e5f60750\",\n  \"space_id\": \"default\",\n  \"filename\": \"Reimbursement Policy.docx\",\n  \"source_format\": \"docx\",\n  \"size_bytes\": 951204,\n  \"page_count\": 14,\n  \"summary\": null,\n  \"knowledge\": null,\n  \"status\": \"queued\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"name\": \"Dina\"\n  },\n  \"uploaded_at\": \"2026-10-09T09:12:44Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-09T09:20:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [\n    {\n      \"id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Reimbursement Policy.pdf\",\n      \"status\": \"indexed\",\n      \"uploaded_by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"indexed_at\": \"2026-10-08T04:13:06Z\"\n    }\n  ],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": 1,\n    \"attempts\": 0,\n    \"queued_at\": \"2026-10-09T10:02:00Z\",\n    \"started_at\": null,\n    \"finished_at\": null,\n    \"duration_ms\": null,\n    \"error\": null,\n    \"stages\": []\n  },\n  \"usage\": {\n    \"input_tokens\": 0,\n    \"output_tokens\": 0,\n    \"cost_usd\": 0.0\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-09T09:12:44Z\",\n      \"by\": {\n        \"user_id\": \"6706a1f0c2b1a4d3e5f60718\",\n        \"name\": \"Dina\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-09T09:20:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Invalid state",
@@ -6392,7 +6769,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"inactive\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"inactive\",\n      \"at\": \"2026-10-10T08:00:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"default\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"inactive\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"inactive\",\n      \"at\": \"2026-10-10T08:00:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Invalid state",
@@ -6549,7 +6926,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"finance\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"inactive\",\n      \"at\": \"2026-10-10T08:00:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-10T09:00:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"6706a4e1c2b1a4d3e5f60741\",\n  \"space_id\": \"default\",\n  \"filename\": \"Travel Expense Guideline.xlsx\",\n  \"source_format\": \"xlsx\",\n  \"size_bytes\": 288190,\n  \"page_count\": 9,\n  \"summary\": \"This guideline sets daily allowances and hotel caps by grade for domestic and international trips. It also lists the transport classes and the receipts each claim needs.\",\n  \"language\": \"en\",\n  \"questions\": [\n    {\n      \"en\": \"By when must I submit a reimbursement claim?\",\n      \"id\": \"Kapan batas waktu pengajuan klaim penggantian biaya?\",\n      \"entities\": [\n        \"ent_7f3a91c2d4e5b6a7\"\n      ]\n    },\n    {\n      \"en\": \"Who approves a claim of IDR 10,000,000?\",\n      \"id\": \"Siapa yang menyetujui klaim sebesar IDR 10.000.000?\",\n      \"entities\": [\n        \"ent_c51e0f77a8b9c0d1\",\n        \"ent_ac32dbecfef263d8\"\n      ]\n    }\n  ],\n  \"changes\": null,\n  \"knowledge\": {\n    \"entities\": 21,\n    \"facts\": 34,\n    \"merged\": 3,\n    \"rejected\": {\n      \"quote_not_in_text\": 1\n    }\n  },\n  \"status\": \"indexed\",\n  \"uploaded_by\": {\n    \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n    \"name\": \"Raka\"\n  },\n  \"uploaded_at\": \"2026-10-07T02:11:00Z\",\n  \"reviewed_by\": {\n    \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n    \"name\": \"Admin\"\n  },\n  \"reviewed_at\": \"2026-10-07T02:30:00Z\",\n  \"review_note\": null,\n  \"replaced_by\": null,\n  \"replaced_at\": null,\n  \"would_replace\": [],\n  \"processing\": {\n    \"stage\": null,\n    \"progress\": null,\n    \"queue_position\": null,\n    \"attempts\": 1,\n    \"queued_at\": \"2026-10-07T02:30:00Z\",\n    \"started_at\": \"2026-10-07T02:30:04Z\",\n    \"finished_at\": \"2026-10-07T02:33:08Z\",\n    \"duration_ms\": 184000,\n    \"error\": null,\n    \"stages\": [\n      {\n        \"name\": \"ocr\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:30:04Z\",\n        \"duration_ms\": 61000,\n        \"error\": null,\n        \"input_tokens\": 9800,\n        \"output_tokens\": 12700,\n        \"cost_usd\": 0.00733\n      },\n      {\n        \"name\": \"summarize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:05Z\",\n        \"duration_ms\": 2400,\n        \"error\": null,\n        \"input_tokens\": 3100,\n        \"output_tokens\": 160,\n        \"cost_usd\": 0.00039\n      },\n      {\n        \"name\": \"chunk\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 300,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"embed\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:07Z\",\n        \"duration_ms\": 8200,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"extract\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:31:15Z\",\n        \"duration_ms\": 95000,\n        \"error\": null,\n        \"input_tokens\": 41200,\n        \"output_tokens\": 30400,\n        \"cost_usd\": 0.01932\n      },\n      {\n        \"name\": \"merge\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:32:50Z\",\n        \"duration_ms\": 12000,\n        \"error\": null,\n        \"input_tokens\": 10200,\n        \"output_tokens\": 9800,\n        \"cost_usd\": 0.00592\n      },\n      {\n        \"name\": \"write\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:02Z\",\n        \"duration_ms\": 6500,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      },\n      {\n        \"name\": \"suggest\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:09Z\",\n        \"duration_ms\": 9100,\n        \"error\": null,\n        \"input_tokens\": 2100,\n        \"output_tokens\": 1900,\n        \"cost_usd\": 0.00116\n      },\n      {\n        \"name\": \"conflicts\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:18Z\",\n        \"duration_ms\": 3200,\n        \"error\": null,\n        \"input_tokens\": 1400,\n        \"output_tokens\": 220,\n        \"cost_usd\": 0.00025\n      },\n      {\n        \"name\": \"finalize\",\n        \"attempt\": 1,\n        \"started_at\": \"2026-10-07T02:33:21Z\",\n        \"duration_ms\": 900,\n        \"error\": null,\n        \"input_tokens\": 0,\n        \"output_tokens\": 0,\n        \"cost_usd\": 0.0\n      }\n    ]\n  },\n  \"usage\": {\n    \"input_tokens\": 67800,\n    \"output_tokens\": 55180,\n    \"cost_usd\": 0.03437\n  },\n  \"status_history\": [\n    {\n      \"status\": \"pending_review\",\n      \"at\": \"2026-10-07T02:11:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a5d2c2b1a4d3e5f60760\",\n        \"name\": \"Raka\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-10-07T02:30:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"processing\",\n      \"at\": \"2026-10-07T02:30:04Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-07T02:33:08Z\",\n      \"by\": {\n        \"user_id\": null,\n        \"name\": \"worker\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"inactive\",\n      \"at\": \"2026-10-10T08:00:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    },\n    {\n      \"status\": \"indexed\",\n      \"at\": \"2026-10-10T09:00:00Z\",\n      \"by\": {\n        \"user_id\": \"6706a000c2b1a4d3e5f60700\",\n        \"name\": \"Admin\"\n      },\n      \"note\": null\n    }\n  ]\n}"
             },
             {
               "name": "Invalid state",
@@ -6736,7 +7113,7 @@
               "query": [
                 {
                   "key": "space_id",
-                  "value": "finance",
+                  "value": "default",
                   "description": "One space; all when left out",
                   "disabled": true
                 },
@@ -6768,7 +7145,7 @@
                   "query": [
                     {
                       "key": "space_id",
-                      "value": "finance",
+                      "value": "default",
                       "description": "One space; all when left out",
                       "disabled": true
                     },
@@ -6796,7 +7173,7 @@
                 }
               ],
               "cookie": [],
-              "body": "[\n  {\n    \"question\": \"How many days of study leave can employees take?\",\n    \"kind\": \"none\",\n    \"missing\": \"Study leave entitlement\",\n    \"space_ids\": [\n      \"hr\"\n    ],\n    \"count\": 4,\n    \"last_at\": \"2026-10-09T07:12:00Z\"\n  },\n  {\n    \"question\": \"Write me a short poem about the ocean.\",\n    \"kind\": \"outside\",\n    \"missing\": null,\n    \"space_ids\": [\n      \"finance\"\n    ],\n    \"count\": 1,\n    \"last_at\": \"2026-10-08T10:02:00Z\"\n  }\n]"
+              "body": "[\n  {\n    \"question\": \"How many days of study leave can employees take?\",\n    \"kind\": \"none\",\n    \"missing\": \"Study leave entitlement\",\n    \"space_ids\": [\n      \"default\"\n    ],\n    \"count\": 4,\n    \"last_at\": \"2026-10-09T07:12:00Z\"\n  },\n  {\n    \"question\": \"Write me a short poem about the ocean.\",\n    \"kind\": \"outside\",\n    \"missing\": null,\n    \"space_ids\": [\n      \"default\"\n    ],\n    \"count\": 1,\n    \"last_at\": \"2026-10-08T10:02:00Z\"\n  }\n]"
             },
             {
               "name": "Not an admin",
@@ -6815,7 +7192,7 @@
                   "query": [
                     {
                       "key": "space_id",
-                      "value": "finance",
+                      "value": "default",
                       "description": "One space; all when left out",
                       "disabled": true
                     },
@@ -6869,7 +7246,7 @@
                 },
                 {
                   "key": "space_id",
-                  "value": "finance",
+                  "value": "default",
                   "description": "One space; all when left out",
                   "disabled": true
                 },
@@ -6906,7 +7283,7 @@
                     },
                     {
                       "key": "space_id",
-                      "value": "finance",
+                      "value": "default",
                       "description": "One space; all when left out",
                       "disabled": true
                     },
@@ -6934,7 +7311,7 @@
                 }
               ],
               "cookie": [],
-              "body": "[\n  {\n    \"message_id\": \"6706a3c9c2b1a4d3e5f60733\",\n    \"question\": \"What is the deadline for submitting a reimbursement?\",\n    \"answer\": \"Claims must be submitted within **30 days** of the expense date, with the original receipts attached [1].\",\n    \"citations\": [\n      {\n        \"n\": 1,\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Reimbursement Policy.pdf\",\n        \"page_start\": 4,\n        \"page_end\": 4,\n        \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n        \"document_status\": \"indexed\"\n      }\n    ],\n    \"reason\": \"outdated\",\n    \"comment\": \"Cited the old policy\",\n    \"at\": \"2026-10-09T08:40:00Z\",\n    \"space_ids\": [\n      \"finance\"\n    ]\n  }\n]"
+              "body": "[\n  {\n    \"message_id\": \"6706a3c9c2b1a4d3e5f60733\",\n    \"question\": \"What is the deadline for submitting a reimbursement?\",\n    \"answer\": \"Claims must be submitted within **30 days** of the expense date, with the original receipts attached [1].\",\n    \"citations\": [\n      {\n        \"n\": 1,\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Reimbursement Policy.pdf\",\n        \"page_start\": 4,\n        \"page_end\": 4,\n        \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n        \"document_status\": \"indexed\"\n      }\n    ],\n    \"reason\": \"outdated\",\n    \"comment\": \"Cited the old policy\",\n    \"at\": \"2026-10-09T08:40:00Z\",\n    \"space_ids\": [\n      \"default\"\n    ]\n  }\n]"
             },
             {
               "name": "200 - Rated up",
@@ -6958,7 +7335,7 @@
                     },
                     {
                       "key": "space_id",
-                      "value": "finance",
+                      "value": "default",
                       "description": "One space; all when left out",
                       "disabled": true
                     },
@@ -6986,7 +7363,7 @@
                 }
               ],
               "cookie": [],
-              "body": "[\n  {\n    \"message_id\": \"6706a3c9c2b1a4d3e5f60733\",\n    \"question\": \"What is the deadline for submitting a reimbursement?\",\n    \"answer\": \"Claims must be submitted within **30 days** of the expense date, with the original receipts attached [1].\",\n    \"citations\": [\n      {\n        \"n\": 1,\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Reimbursement Policy.pdf\",\n        \"page_start\": 4,\n        \"page_end\": 4,\n        \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n        \"document_status\": \"indexed\"\n      }\n    ],\n    \"reason\": null,\n    \"comment\": null,\n    \"at\": \"2026-10-09T08:40:00Z\",\n    \"space_ids\": [\n      \"finance\"\n    ]\n  }\n]"
+              "body": "[\n  {\n    \"message_id\": \"6706a3c9c2b1a4d3e5f60733\",\n    \"question\": \"What is the deadline for submitting a reimbursement?\",\n    \"answer\": \"Claims must be submitted within **30 days** of the expense date, with the original receipts attached [1].\",\n    \"citations\": [\n      {\n        \"n\": 1,\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Reimbursement Policy.pdf\",\n        \"page_start\": 4,\n        \"page_end\": 4,\n        \"snippet\": \"Claims must be submitted no later than 30 days after the expense date, together with the original receipts...\",\n        \"document_status\": \"indexed\"\n      }\n    ],\n    \"reason\": null,\n    \"comment\": null,\n    \"at\": \"2026-10-09T08:40:00Z\",\n    \"space_ids\": [\n      \"default\"\n    ]\n  }\n]"
             }
           ]
         },
@@ -7007,7 +7384,7 @@
               "query": [
                 {
                   "key": "space_id",
-                  "value": "finance",
+                  "value": "default",
                   "description": "One space; all when left out",
                   "disabled": true
                 },
@@ -7039,7 +7416,7 @@
                   "query": [
                     {
                       "key": "space_id",
-                      "value": "finance",
+                      "value": "default",
                       "description": "One space; all when left out",
                       "disabled": true
                     },
@@ -7067,7 +7444,7 @@
                 }
               ],
               "cookie": [],
-              "body": "[\n  {\n    \"id\": \"6706c210c2b1a4d3e5f60790\",\n    \"space_id\": \"finance\",\n    \"entity\": {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\"\n    },\n    \"predicate\": \"has_limit\",\n    \"statements\": [\n      {\n        \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n        \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Petty Cash Procedure.pdf\",\n        \"page\": 2\n      },\n      {\n        \"statement\": \"Petty cash payments of up to IDR 2,000,000 are allowed.\",\n        \"quote\": \"payments of up to IDR 2,000,000 are allowed\",\n        \"document_id\": \"6706b100c2b1a4d3e5f60750\",\n        \"filename\": \"Accounting Guidelines 2.1.pdf\",\n        \"page\": 17\n      }\n    ],\n    \"explanation\": \"The two documents set different limits for a single petty cash payment.\",\n    \"status\": \"open\",\n    \"found_at\": \"2026-10-09T09:00:00Z\"\n  }\n]"
+              "body": "[\n  {\n    \"id\": \"6706c210c2b1a4d3e5f60790\",\n    \"space_id\": \"default\",\n    \"entity\": {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\"\n    },\n    \"predicate\": \"has_limit\",\n    \"statements\": [\n      {\n        \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n        \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n        \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n        \"filename\": \"Petty Cash Procedure.pdf\",\n        \"page\": 2\n      },\n      {\n        \"statement\": \"Petty cash payments of up to IDR 2,000,000 are allowed.\",\n        \"quote\": \"payments of up to IDR 2,000,000 are allowed\",\n        \"document_id\": \"6706b100c2b1a4d3e5f60750\",\n        \"filename\": \"Accounting Guidelines 2.1.pdf\",\n        \"page\": 17\n      }\n    ],\n    \"explanation\": \"The two documents set different limits for a single petty cash payment.\",\n    \"status\": \"open\",\n    \"found_at\": \"2026-10-09T09:00:00Z\"\n  }\n]"
             },
             {
               "name": "None",
@@ -7086,7 +7463,7 @@
                   "query": [
                     {
                       "key": "space_id",
-                      "value": "finance",
+                      "value": "default",
                       "description": "One space; all when left out",
                       "disabled": true
                     },
@@ -7183,7 +7560,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706c210c2b1a4d3e5f60790\",\n  \"space_id\": \"finance\",\n  \"entity\": {\n    \"id\": \"ent_7f3a91c2d4e5b6a7\",\n    \"name\": \"Petty cash\"\n  },\n  \"predicate\": \"has_limit\",\n  \"statements\": [\n    {\n      \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2\n    },\n    {\n      \"statement\": \"Petty cash payments of up to IDR 2,000,000 are allowed.\",\n      \"quote\": \"payments of up to IDR 2,000,000 are allowed\",\n      \"document_id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"page\": 17\n    }\n  ],\n  \"explanation\": \"The two documents set different limits for a single petty cash payment.\",\n  \"status\": \"dismissed\",\n  \"found_at\": \"2026-10-09T09:00:00Z\"\n}"
+              "body": "{\n  \"id\": \"6706c210c2b1a4d3e5f60790\",\n  \"space_id\": \"default\",\n  \"entity\": {\n    \"id\": \"ent_7f3a91c2d4e5b6a7\",\n    \"name\": \"Petty cash\"\n  },\n  \"predicate\": \"has_limit\",\n  \"statements\": [\n    {\n      \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2\n    },\n    {\n      \"statement\": \"Petty cash payments of up to IDR 2,000,000 are allowed.\",\n      \"quote\": \"payments of up to IDR 2,000,000 are allowed\",\n      \"document_id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"page\": 17\n    }\n  ],\n  \"explanation\": \"The two documents set different limits for a single petty cash payment.\",\n  \"status\": \"dismissed\",\n  \"found_at\": \"2026-10-09T09:00:00Z\"\n}"
             },
             {
               "name": "Not found",
@@ -7273,7 +7650,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706c210c2b1a4d3e5f60790\",\n  \"space_id\": \"finance\",\n  \"entity\": {\n    \"id\": \"ent_7f3a91c2d4e5b6a7\",\n    \"name\": \"Petty cash\"\n  },\n  \"predicate\": \"has_limit\",\n  \"statements\": [\n    {\n      \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2\n    },\n    {\n      \"statement\": \"Petty cash payments of up to IDR 2,000,000 are allowed.\",\n      \"quote\": \"payments of up to IDR 2,000,000 are allowed\",\n      \"document_id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"page\": 17\n    }\n  ],\n  \"explanation\": \"The two documents set different limits for a single petty cash payment.\",\n  \"status\": \"open\",\n  \"found_at\": \"2026-10-09T09:00:00Z\"\n}"
+              "body": "{\n  \"id\": \"6706c210c2b1a4d3e5f60790\",\n  \"space_id\": \"default\",\n  \"entity\": {\n    \"id\": \"ent_7f3a91c2d4e5b6a7\",\n    \"name\": \"Petty cash\"\n  },\n  \"predicate\": \"has_limit\",\n  \"statements\": [\n    {\n      \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Petty Cash Procedure.pdf\",\n      \"page\": 2\n    },\n    {\n      \"statement\": \"Petty cash payments of up to IDR 2,000,000 are allowed.\",\n      \"quote\": \"payments of up to IDR 2,000,000 are allowed\",\n      \"document_id\": \"6706b100c2b1a4d3e5f60750\",\n      \"filename\": \"Accounting Guidelines 2.1.pdf\",\n      \"page\": 17\n    }\n  ],\n  \"explanation\": \"The two documents set different limits for a single petty cash payment.\",\n  \"status\": \"open\",\n  \"found_at\": \"2026-10-09T09:00:00Z\"\n}"
             }
           ]
         }
@@ -8507,7 +8884,7 @@
     },
     {
       "key": "space_id",
-      "value": "finance",
+      "value": "default",
       "type": "string"
     },
     {
@@ -8576,6 +8953,11 @@
     {
       "key": "section_id",
       "value": "6706a2b4c2b1a4d3e5f60750"
+    },
+    {
+      "key": "group_id",
+      "value": "default",
+      "type": "string"
     }
   ]
 }

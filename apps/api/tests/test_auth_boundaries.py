@@ -32,7 +32,7 @@ async def test_access_token_requires_the_current_password(
     user = {
         "_id": ObjectId(),
         "role": "user",
-        "department": "hr",
+        "group_id": "default",
         "password_changed_at": now(),
         "is_active": True,
         "must_change_password": False,

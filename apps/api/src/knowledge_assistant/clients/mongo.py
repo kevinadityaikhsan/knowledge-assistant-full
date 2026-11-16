@@ -3,6 +3,7 @@
 from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
 
 from knowledge_assistant.settings import settings
+from knowledge_assistant.shared.time import now
 
 client: AsyncMongoClient = AsyncMongoClient(settings.mongodb_uri, tz_aware=True)
 db = client[settings.mongodb_db]
@@ -13,9 +14,29 @@ chatrooms = db.chatrooms
 messages = db.messages
 documents = db.documents
 conflicts = db.conflicts
+spaces = db.spaces
+groups = db.groups
 
 
 async def ensure_indexes() -> None:
+    for collection, description in (
+        (spaces, "Shared documents without a custom knowledge space"),
+        (groups, "Users without a custom group"),
+    ):
+        await collection.create_index("name_key", unique=True)
+        await collection.update_one(
+            {"_id": "default"},
+            {
+                "$setOnInsert": {
+                    "name": "Default",
+                    "name_key": "default",
+                    "description": description,
+                    "created_at": now(),
+                    "updated_at": now(),
+                }
+            },
+            upsert=True,
+        )
     await users.create_index("email", unique=True)
     await auth_sessions.create_index("token_hash", unique=True)
     await auth_sessions.create_index("expires_at", expireAfterSeconds=0)

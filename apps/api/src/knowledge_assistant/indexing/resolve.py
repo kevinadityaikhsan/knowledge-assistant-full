@@ -25,7 +25,7 @@ CANDIDATE_SIMILARITY = 0.78
 NEIGHBOURS = 3
 PAIRS_PER_CALL = 40
 
-JUDGE_SYSTEM = """You decide whether two names from one company's documents refer to the same thing.
+JUDGE_SYSTEM = """You decide whether two names in a knowledge space refer to the same thing.
 Answer same only when both name one role, department, process, policy, form, system, document or
 concept: a translation ("Petty cash" and "Kas kecil"), an abbreviation ("HR" and "Human
 Resources"), or another wording or spelling of the same name.

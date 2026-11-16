@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils";
 const PAGES = [
   { href: "/admin/users", label: "Users" },
   { href: "/admin/insights", label: "Insights" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
-/** Moves between the admin pages on phones, where one tab of the bottom bar leads to both; wider
- * screens have both in the header. */
-export function AdminTabs({ current }: { current: "/admin/users" | "/admin/insights" }) {
+/** Admin navigation on phones. */
+export function AdminTabs({ current }: { current: "/admin/users" | "/admin/insights" | "/admin/settings" }) {
   return (
     <nav aria-label="Admin" className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-0.5 text-sm sm:hidden">
       {PAGES.map((page) => (

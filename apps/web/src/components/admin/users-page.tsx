@@ -23,18 +23,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, patch, post } from "@/lib/api";
+import { useGroups } from "@/lib/catalogs";
 import { useMe } from "@/lib/auth";
-import { SPACE_NAMES, SPACES, formatUsd } from "@/lib/format";
-import type { AdminUser, Page, Role, SpaceId, User } from "@/lib/types";
+import { formatUsd } from "@/lib/format";
+import type { AdminUser, Page, Role, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ROLES: Record<Role, string> = { user: "User", admin: "Admin" };
 
-function SpaceSelect({ value, onChange, label }: { value: SpaceId; onChange: (value: SpaceId) => void; label?: string }) {
+function GroupSelect({ value, onChange, label }: { value: string; onChange: (value: string) => void; label?: string }) {
+  const groups = useGroups();
+  const names = Object.fromEntries((groups.data ?? []).map(({ id, name }) => [id, name]));
   return (
-    <Select value={value} onValueChange={(v) => v && onChange(v as SpaceId)} items={SPACE_NAMES}>
+    <Select value={value} onValueChange={(v) => v && onChange(v)} items={names}>
       <SelectTrigger className="w-full" aria-label={label}><SelectValue /></SelectTrigger>
-      <SelectContent>{SPACES.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
+      <SelectContent>{(groups.data ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
     </Select>
   );
 }
@@ -78,13 +81,13 @@ function PasswordDialog({ password, onClose }: { password: string | null; onClos
 function CreateUserDialog({ onCreated }: { onCreated: (password: string) => void }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ email: "", name: "", department: "finance" as SpaceId, role: "user" as Role });
+  const [form, setForm] = useState({ email: "", name: "", group_id: "default", role: "user" as Role });
   const create = useMutation({
     mutationFn: () => post<{ user: User; temporary_password: string }>("/users", form),
     onSuccess: async ({ temporary_password }) => {
       await queryClient.invalidateQueries({ queryKey: ["users"] });
       setOpen(false);
-      setForm({ email: "", name: "", department: "finance", role: "user" });
+      setForm({ email: "", name: "", group_id: "default", role: "user" });
       onCreated(temporary_password);
     },
     onError: (error) => toast.error(error.message),
@@ -111,8 +114,8 @@ function CreateUserDialog({ onCreated }: { onCreated: (password: string) => void
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-2">
-              <Label>Department</Label>
-              <SpaceSelect label="Department" value={form.department} onChange={(department) => setForm({ ...form, department })} />
+              <Label>Group</Label>
+              <GroupSelect label="Group" value={form.group_id} onChange={(group_id) => setForm({ ...form, group_id })} />
             </div>
             <div className="grid gap-2">
               <Label>Role</Label>
@@ -138,7 +141,7 @@ interface UserProps {
 function useUserActions({ user, onPassword }: UserProps) {
   const queryClient = useQueryClient();
   const update = useMutation({
-    mutationFn: (changes: Partial<Pick<AdminUser, "department" | "role" | "is_active">>) =>
+    mutationFn: (changes: Partial<Pick<AdminUser, "group_id" | "role" | "is_active">>) =>
       patch(`/users/${user.id}`, changes),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
     onError: (error) => toast.error(error.message),
@@ -184,7 +187,7 @@ function UserRow(props: UserProps) {
   return (
     <TableRow className={user.is_active ? undefined : "text-muted-foreground"}>
       <TableCell><UserIdentity user={user} /></TableCell>
-      <TableCell><SpaceSelect label={`Department for ${user.name}`} value={user.department} onChange={(department) => update.mutate({ department })} /></TableCell>
+      <TableCell><GroupSelect label={`Group for ${user.name}`} value={user.group_id} onChange={(group_id) => update.mutate({ group_id })} /></TableCell>
       <TableCell>
         {isSelf ? ROLES[user.role] : <RoleSelect label={`Role for ${user.name}`} value={user.role} onChange={(role) => update.mutate({ role })} />}
       </TableCell>
@@ -216,7 +219,7 @@ function UserCard(props: UserProps) {
         </label>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <SpaceSelect label={`Department for ${user.name}`} value={user.department} onChange={(department) => update.mutate({ department })} />
+        <GroupSelect label={`Group for ${user.name}`} value={user.group_id} onChange={(group_id) => update.mutate({ group_id })} />
         {isSelf
           ? <span className="flex items-center px-2.5 text-sm">{ROLES[user.role]}</span>
           : <RoleSelect label={`Role for ${user.name}`} value={user.role} onChange={(role) => update.mutate({ role })} />}
@@ -258,7 +261,7 @@ export function UsersPage() {
                 </span>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">Accounts, departments, roles and LLM usage. Turn an account off to block its sign-in.</p>
+            <p className="text-sm text-muted-foreground">Accounts, groups, roles and LLM usage. Turn an account off to block its sign-in.</p>
           </div>
           <CreateUserDialog onCreated={setPassword} />
         </div>
@@ -282,7 +285,7 @@ export function UsersPage() {
           <TableHeader className="sticky top-12 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)] [&_th]:font-semibold">
             <TableRow>
               <TableHead>User</TableHead>
-              <TableHead>Department</TableHead>
+              <TableHead>Group</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Can sign in</TableHead>
               <TableHead>Cost today</TableHead>

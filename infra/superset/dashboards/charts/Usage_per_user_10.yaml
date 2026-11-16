@@ -11,7 +11,7 @@ params:
   query_mode: aggregate
   groupby:
   - user_name
-  - department
+  - group_id
   metrics:
   - expressionType: SQL
     sqlExpression: COUNT(*)
@@ -27,7 +27,7 @@ params:
   table_timestamp_format: smart_date
 query_context: '{"datasource": {"id": 8, "type": "table"}, "force": false, "queries":
   [{"time_range": "No filter", "filters": [], "extras": {"having": "", "where": ""},
-  "applied_time_extras": {}, "columns": ["user_name", "department"], "metrics": [{"expressionType":
+  "applied_time_extras": {}, "columns": ["user_name", "group_id"], "metrics": [{"expressionType":
   "SQL", "label": "Answers", "sqlExpression": "COUNT(*)"}, {"expressionType": "SQL",
   "label": "Cost (USD)", "sqlExpression": "SUM(cost_usd)"}, {"expressionType": "SQL",
   "label": "First token (s)", "sqlExpression": "AVG(first_token_seconds)"}], "orderby":
@@ -36,7 +36,7 @@ query_context: '{"datasource": {"id": 8, "type": "table"}, "force": false, "quer
   false, "order_desc": true, "url_params": {}, "custom_params": {}, "custom_form_data":
   {}, "post_processing": [], "time_offsets": []}], "form_data": {"adhoc_filters":
   [], "annotation_layers": [], "datasource": "8__table", "groupby": ["user_name",
-  "department"], "metrics": [{"expressionType": "SQL", "label": "Answers", "sqlExpression":
+  "group_id"], "metrics": [{"expressionType": "SQL", "label": "Answers", "sqlExpression":
   "COUNT(*)"}, {"expressionType": "SQL", "label": "Cost (USD)", "sqlExpression": "SUM(cost_usd)"},
   {"expressionType": "SQL", "label": "First token (s)", "sqlExpression": "AVG(first_token_seconds)"}],
   "order_desc": true, "query_mode": "aggregate", "row_limit": 100, "slice_id": 24,

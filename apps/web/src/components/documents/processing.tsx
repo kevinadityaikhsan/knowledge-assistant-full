@@ -5,6 +5,7 @@ import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 
 import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
+import { SpaceName } from "@/components/catalog-name";
 import { Tag } from "@/components/tag";
 import { documentsPath } from "@/components/documents/views";
 import {
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
-import { SPACE_NAMES, formatPageCount, formatRelative } from "@/lib/format";
+import { formatPageCount, formatRelative } from "@/lib/format";
 import type { KnowledgeDocument, Page, SpaceId } from "@/lib/types";
 
 function percent(document: KnowledgeDocument): number | null {
@@ -38,7 +39,7 @@ function ProcessingItem({ document, onOpen }: { document: KnowledgeDocument; onO
             <StatusBadge status={document.status} />
           </div>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <Tag>{SPACE_NAMES[document.space_id]}</Tag>
+            <Tag className="max-w-52"><SpaceName id={document.space_id} /></Tag>
             <span className="font-medium text-foreground">{stageText(document)}</span>
             <span>
               {processing

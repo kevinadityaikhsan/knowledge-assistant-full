@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { SPACES } from "@/lib/format";
+import { useSpaces } from "@/lib/catalogs";
 import type { Chatroom, KnowledgeDocument, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +28,7 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
   align?: "start" | "end";
   anchor?: React.RefObject<HTMLElement | null>;
 }) {
+  const spaces = useSpaces();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const active = useQuery({
@@ -73,12 +74,12 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
           <div className="-mx-1 grid max-h-64 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-1">
             {active.isLoading && <Skeleton className="h-24 w-full" />}
             {active.error && <QueryError error={active.error} retry={() => void active.refetch()} />}
-            {SPACES.map((space) => {
+            {(spaces.data ?? []).map((space) => {
               const documents = items.filter((doc) => doc.space_id === space.id);
               if (!documents.length) return null;
               return (
                 <div key={space.id} role="group" aria-label={space.name} className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-                  <p className="px-1.5 text-xs font-medium text-muted-foreground">{space.name}</p>
+                  <p className="px-1.5 text-xs font-medium text-muted-foreground wrap-anywhere">{space.name}</p>
                   {documents.map((doc) => (
                     <label key={doc.id}
                       className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-accent has-[[data-disabled]]:cursor-default has-[[data-disabled]]:opacity-50">

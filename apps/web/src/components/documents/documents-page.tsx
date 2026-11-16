@@ -17,8 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { SPACES } from "@/lib/format";
-import type { DocumentStatus, KnowledgeDocument, Page, Space, SpaceId } from "@/lib/types";
+import { useSpaces } from "@/lib/catalogs";
+import type { DocumentStatus, KnowledgeDocument, Page, SpaceId } from "@/lib/types";
 
 const SECTION_SIZE = 5;
 const YOUR_UPLOADS: DocumentStatus[] = ["pending_review", "queued", "processing", "failed", "rejected"];
@@ -94,9 +94,9 @@ function DocumentSection(props: SectionProps) {
 }
 
 function SpacesCard({ space, onSpace }: { space: SpaceId | null; onSpace: (space: SpaceId | null) => void }) {
-  const spaces = useQuery({ queryKey: ["spaces"], queryFn: () => api<Space[]>("/spaces") });
+  const spaces = useSpaces();
   const counts = spaces.data ? Object.fromEntries(spaces.data.map((item) => [item.id, item.indexed_documents])) : null;
-  const options = [{ id: null, name: "All spaces" }, ...SPACES];
+  const options = [{ id: null, name: "All spaces" }, ...(spaces.data ?? [])];
   return (
     <section className="grid gap-2 rounded-xl border bg-card p-4 shadow-xs" aria-label="Knowledge spaces">
       <div className="flex items-baseline justify-between gap-2">
@@ -109,8 +109,8 @@ function SpacesCard({ space, onSpace }: { space: SpaceId | null; onSpace: (space
           <li key={item.id ?? "all"}>
             <button type="button" aria-pressed={space === item.id} onClick={() => onSpace(item.id)}
               className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted aria-pressed:bg-accent aria-pressed:text-accent-foreground">
-              <span>{item.name}</span>
-              <span className="font-medium tabular-nums">{counts ? item.id ? counts[item.id] ?? 0 : Object.values(counts).reduce((sum, count) => sum + count, 0) : "—"}</span>
+              <span className="min-w-0 truncate" title={item.name}>{item.name}</span>
+              <span className="shrink-0 font-medium tabular-nums">{counts ? item.id ? counts[item.id] ?? 0 : Object.values(counts).reduce((sum, count) => sum + count, 0) : "—"}</span>
             </button>
           </li>
         ))}

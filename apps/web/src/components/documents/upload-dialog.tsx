@@ -20,14 +20,14 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ApiError, api, post, upload } from "@/lib/api";
+import { useSpaces, DEFAULT_SPACE_ID } from "@/lib/catalogs";
 import { useMe } from "@/lib/auth";
-import { ACCEPTED_FILES, SPACES, formatBytes, formatPageCount } from "@/lib/format";
+import { ACCEPTED_FILES, formatBytes, formatPageCount } from "@/lib/format";
 import type { KnowledgeDocument, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const EXTENSIONS = ACCEPTED_FILES.split(",");
-const SPACE_CHOICES = SPACES.map((space) => ({ value: space.id, label: space.name }));
 
 interface Item {
   file: File;
@@ -169,7 +169,9 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
   const me = useMe();
   const queryClient = useQueryClient();
   const [items, setItems] = useState<Item[]>(() => initialFiles.map(toItem));
-  const [space, setSpace] = useState<SpaceId>(me.data?.user.department ?? "finance");
+  const spaces = useSpaces();
+  const choices = (spaces.data ?? []).map(({ id, name }) => ({ value: id, label: name }));
+  const [space, setSpace] = useState<SpaceId>(DEFAULT_SPACE_ID);
   const admin = me.data?.user.role === "admin";
   const quota = me.data?.quota;
   const slotsLeft = quota?.max_pending_uploads == null ? null : quota.max_pending_uploads - quota.pending_uploads;
@@ -214,7 +216,7 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
           {!started && (
             <div className="grid gap-1.5">
               <span className="text-sm font-medium">Space</span>
-              <SegmentedControl label="Space" options={SPACE_CHOICES} value={space} onChange={setSpace} className="w-full" />
+              <SegmentedControl className="max-w-full flex-wrap [&_button]:min-w-0 [&_button]:max-w-full [&_button]:truncate" label="Space" options={choices} value={space} onChange={setSpace} />
             </div>
           )}
           {!started && <DropZone onFiles={(files) => setItems((current) => [...current, ...files.map(toItem)])} />}

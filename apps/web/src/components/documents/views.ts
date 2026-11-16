@@ -1,4 +1,3 @@
-import { SPACES } from "@/lib/format";
 import type { DocumentStatus, SpaceId } from "@/lib/types";
 
 interface DocumentFilters {
@@ -85,8 +84,3 @@ export const VIEWS: Record<string, DocumentView> = {
     empty: "No documents match.",
   },
 };
-
-export const SPACE_OPTIONS: { value: SpaceId | "all"; label: string }[] = [
-  { value: "all", label: "All spaces" },
-  ...SPACES.map((space) => ({ value: space.id, label: space.name })),
-];

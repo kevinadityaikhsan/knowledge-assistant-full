@@ -3,18 +3,18 @@ that connect two entities."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from knowledge_assistant.auth.deps import CurrentUser
+from knowledge_assistant.auth.deps import CurrentUser, current_user
 from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.indexing.extract import Predicate
 from knowledge_assistant.retrieval.search import lucene_words
 from knowledge_assistant.shared.errors import ApiError, not_found
-from knowledge_assistant.spaces.catalog import SpaceId
+from knowledge_assistant.spaces.catalog import SpaceId, require_space
 from knowledge_assistant.spaces.evidence import entity_metadata, public_facts, published_ids
 
-router = APIRouter(tags=["spaces"])
+router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
 SEARCH_CANDIDATES = 50
 MAX_PATHS = 5
@@ -96,7 +96,7 @@ async def search_facts(space_id: str, text: str, limit: int, published: list[str
     return await public_facts(list(found.values())[:limit], published)
 
 
-@router.get("/spaces/{space_id}/facts")
+@router.get("/spaces/{space_id}/facts", dependencies=[Depends(require_space)])
 async def list_facts(
     space_id: SpaceId,
     _: CurrentUser,
@@ -133,7 +133,7 @@ def assemble(found: list[dict], facts: dict[str, dict], entities: dict[str, dict
     ]
 
 
-@router.get("/spaces/{space_id}/paths")
+@router.get("/spaces/{space_id}/paths", dependencies=[Depends(require_space)])
 async def find_paths(
     space_id: SpaceId,
     _: CurrentUser,

@@ -1,0 +1,93 @@
+import { expect, test } from "@playwright/test";
+
+import { mockApi } from "./fixtures";
+
+test("graph navigation opens a populated space and empty spaces link to available graphs", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/v1/spaces/default/graph*", (route) => route.fulfill({ json: { nodes: [], edges: [], documents: [], related_documents: [] } }));
+  await page.goto("/graph/default?view=map");
+  const navigation = page.getByRole("navigation", { name: "Main", exact: true }).first();
+  await expect(navigation.getByRole("link", { name: "Knowledge graph" })).toHaveAttribute("href", "/graph/finance");
+  await expect(page.getByLabel("Spaces with documents").getByRole("link", { name: "Finance (1)" })).toHaveAttribute("href", "/graph/finance?view=map");
+  await page.getByRole("combobox", { name: "Knowledge space" }).click();
+  await expect(page.getByRole("option", { name: "Finance 1 active documents" })).toBeVisible();
+  await page.getByRole("option", { name: "Finance 1 active documents" }).click();
+  await expect(page).toHaveURL(/\/graph\/finance\?view=map$/);
+});
+
+test("graph navigation keeps Default available when no space has indexed documents", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/v1/spaces", (route) => route.fulfill({ json: [
+    { id: "default", name: "Default", description: "Documents", indexed_documents: 0 },
+  ] }));
+  await page.goto("/documents");
+  await expect(page.getByRole("navigation", { name: "Main", exact: true }).first().getByRole("link", { name: "Knowledge graph" })).toHaveAttribute("href", "/graph/default");
+});
+
+test("admins create independent spaces and groups and edit names without changing IDs", async ({ page }) => {
+  await mockApi(page);
+  const entries = {
+    spaces: [{ id: "default", name: "Default", description: "Documents", indexed_documents: 0 }],
+    groups: [{ id: "default", name: "Default", description: "Users" }],
+  };
+  await page.route(/\/api\/v1\/(spaces|groups)(?:\/[^/?]+)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname.split("/");
+    const kind = path[3] as keyof typeof entries;
+    if (route.request().method() === "GET") return route.fulfill({ json: entries[kind] });
+    const body = route.request().postDataJSON();
+    if (route.request().method() === "POST") {
+      const entry = { id: `custom-${kind}`, ...body };
+      entries[kind].push(entry);
+      return route.fulfill({ status: 201, json: entry });
+    }
+    const entry = entries[kind].find(({ id }) => id === path[4]);
+    Object.assign(entry!, body);
+    return route.fulfill({ json: entry });
+  });
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("heading", { name: "Spaces and groups" })).toBeVisible();
+  for (const kind of ["space", "group"]) {
+    await page.getByRole("button", { name: `New ${kind}`, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Name", { exact: true }).fill(kind === "space" ? "School operations" : "Operations");
+    await dialog.getByLabel("Description").fill(`A ${kind} description`);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+  }
+  await expect(page.getByText("School operations", { exact: true })).toBeVisible();
+  await expect(page.getByText("Operations", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Operations group", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Support");
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Support", { exact: true })).toBeVisible();
+  expect(entries.groups[1].id).toBe("custom-groups");
+  expect(entries.spaces[1].name).toBe("School operations");
+});
+
+test("a new chat starts in Default independently of its account group", async ({ page }) => {
+  const state = await mockApi(page);
+  state.me = { ...state.me, user: { ...state.me.user, group_id: "operations" } };
+  await page.goto("/chat");
+  const spaces = page.getByRole("group", { name: "Spaces to search", exact: true });
+  await expect(spaces.getByRole("button", { name: "Default", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(spaces.getByRole("button", { name: "Finance", exact: true })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("custom space names stay within the phone layout", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await mockApi(page);
+  const longName = "A".repeat(80);
+  await page.route("**/api/v1/spaces", (route) => route.fulfill({ json: [
+    { id: "default", name: "Default", description: "Documents", indexed_documents: 0 },
+    { id: "finance", name: longName, description: "Custom space", indexed_documents: 1 },
+  ] }));
+  for (const path of ["/documents", "/chat", "/admin/insights", "/graph/default"]) {
+    await page.goto(path);
+    await expect(page.getByRole("navigation", { name: "Main" }).last()).toBeVisible();
+    if (path.startsWith("/graph")) {
+      await page.getByRole("combobox", { name: "Knowledge space" }).click();
+      await expect(page.getByRole("option", { name: longName })).toBeVisible();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  }
+});

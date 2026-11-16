@@ -20,7 +20,7 @@ for (const view of ["roles", "rules"]) {
       controls.getByRole("textbox", { name: `Filter ${view}` })].map((element) => element.boundingBox()));
     expect(Math.max(...positions.map((box) => box!.y)) - Math.min(...positions.map((box) => box!.y))).toBeLessThan(6);
     await space.click();
-    await page.getByRole("option", { name: "HR", exact: true }).click();
+    await page.getByRole("option", { name: "HR 0 active documents", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/graph/hr\\?view=${view}`));
     expect(mapRequests).toEqual([]);
   });

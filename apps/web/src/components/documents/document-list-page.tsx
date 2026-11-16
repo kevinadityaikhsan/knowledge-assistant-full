@@ -9,18 +9,21 @@ import { useState } from "react";
 import { DocumentDialog } from "@/components/documents/document-dialog";
 import { DocumentRow } from "@/components/documents/document-row";
 import { QueryError } from "@/components/query-error";
-import { SPACE_OPTIONS, VIEWS, documentsPath } from "@/components/documents/views";
+import { VIEWS, documentsPath } from "@/components/documents/views";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSpaces } from "@/lib/catalogs";
 import { api } from "@/lib/api";
 import type { KnowledgeDocument, Page, SpaceId } from "@/lib/types";
 
 const PAGE_SIZE = 20;
 
 export function DocumentListPage() {
+  const spaces = useSpaces();
+  const options = [{ value: "all", label: "All spaces" }, ...(spaces.data ?? []).map(({ id, name }) => ({ value: id, label: name }))];
   const { view } = useParams<{ view: string }>();
   const definition = VIEWS[view];
   const router = useRouter();
@@ -82,7 +85,7 @@ export function DocumentListPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <SegmentedControl label="Space" options={SPACE_OPTIONS} value={space ?? "all"}
+          <SegmentedControl className="max-w-full flex-wrap [&_button]:min-w-0 [&_button]:max-w-full [&_button]:truncate" label="Space" options={options} value={space ?? "all"}
             onChange={(value) => navigate({ space: value === "all" ? null : value })} />
           {!definition.mine && (
             <label className="flex items-center gap-2 text-sm">

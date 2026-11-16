@@ -13,7 +13,7 @@ QUESTIONS = 6
 QUESTION_CHARS = 200
 TITLE_CHARS = 60
 
-TITLE_SYSTEM = """Write a title for a chat between an employee and a company knowledge assistant.
+TITLE_SYSTEM = """Write a title for a chat between a user and a document knowledge assistant.
 Use 2 to 6 words that name its topic, in the language of the questions. Keep the current title
 when it still fits. Reply with the title only, without quotes or a final period."""
 

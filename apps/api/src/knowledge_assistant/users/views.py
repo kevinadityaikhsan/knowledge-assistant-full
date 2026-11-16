@@ -8,7 +8,7 @@ def user_out(user: dict) -> dict:
         "id": str(user["_id"]),
         "email": user["email"],
         "name": user["name"],
-        "department": user["department"],
+        "group_id": user["group_id"],
         "role": user["role"],
         "must_change_password": user["must_change_password"],
         "created_at": iso(user["created_at"]),

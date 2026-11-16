@@ -7,13 +7,14 @@ import { toast } from "sonner";
 
 import { useDocumentViewer } from "@/components/document-viewer";
 import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
+import { SpaceName } from "@/components/catalog-name";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { post } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { SPACE_NAMES, formatPageCount, formatRelative } from "@/lib/format";
+import { formatPageCount, formatRelative } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -172,8 +173,8 @@ export function DocumentRow({ document, onOpen, showStatus = false, showSpace = 
             </button>
             <dl aria-label="File details" className="flex items-center gap-3 text-xs">
               {showSpace && <div className="flex w-20 shrink-0 justify-center">
-                <dt className="sr-only">Department</dt>
-                <dd><Tag>{SPACE_NAMES[document.space_id]}</Tag></dd>
+                <dt className="sr-only">Space</dt>
+                <dd className="min-w-0"><Tag className="max-w-full"><SpaceName id={document.space_id} /></Tag></dd>
               </div>}
               <div className={cn("flex items-center", showSpace && "border-l pl-3")}>
                 <dt className="sr-only">Length</dt>

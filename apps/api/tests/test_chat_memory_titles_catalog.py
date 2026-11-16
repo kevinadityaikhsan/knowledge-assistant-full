@@ -40,7 +40,7 @@ def test_a_catalog_card_cites_the_first_page_with_its_summary() -> None:
         "summary": "Annual, sick and special leave.",
         "processing": {"finished_at": datetime(2026, 10, 10, 19, 30, tzinfo=UTC)},
     }
-    source = card(document)
+    source = card(document, {"hr": "HR"})
     assert (source["page_start"], source["page_end"], source["chunk_id"]) == (1, 1, None)
     facts, summary = source["text"].split("\n")
     assert facts == "HR · PDF · 4 pages · indexed 11 Oct 2026"
@@ -73,7 +73,11 @@ def test_catalog_questions_take_their_own_route() -> None:
     assert route({"analysis": analysis(True, "catalog")}) == "catalog"
     assert route({"analysis": analysis(True, "knowledge")}) == "retrieve"
     assert route({"analysis": analysis(False, "catalog")}) == "refuse"
-    counts = _counts({"finance": 4, "hr": 3, "marketing": 2}, ["finance"])
+    counts = _counts(
+        {"finance": 4, "hr": 3, "marketing": 2},
+        ["finance"],
+        {"finance": "Finance", "hr": "HR", "marketing": "Marketing"},
+    )
     assert counts.split("; ") == [
         "Finance 4",
         "HR 3 (not searched in this chat)",

@@ -1,5 +1,6 @@
-"""HTTP client for authenticated evaluation requests and serialized token renewal."""
+"""Authenticated evaluation requests, token renewal and server-sent events."""
 
+import json
 from threading import Lock
 from typing import Any
 
@@ -8,9 +9,20 @@ import httpx
 API = "http://localhost:8000/api/v1"
 
 
+def read_events(stream: str) -> list[tuple[str, dict]]:
+    events = []
+    for block in stream.strip().split("\n\n"):
+        fields = dict(
+            line.split(": ", 1) for line in block.splitlines() if line and not line.startswith(":")
+        )
+        if "event" in fields:
+            events.append((fields["event"], json.loads(fields["data"])))
+    return events
+
+
 class ApiClient(httpx.Client):
-    def __init__(self, **options: Any) -> None:
-        super().__init__(base_url=API, timeout=300, **options)
+    def __init__(self, base_url: str = API, **options: Any) -> None:
+        super().__init__(base_url=base_url, timeout=300, **options)
         self._refresh_lock = Lock()
 
     def send(self, request: httpx.Request, **options: Any) -> httpx.Response:

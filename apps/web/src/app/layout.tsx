@@ -10,7 +10,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: "Knowledge Assistant",
-  description: "Department knowledge assistant with cited answers",
+  description: "Document knowledge assistant with cited answers",
 };
 
 // The browser bar takes the page background of the system theme.

@@ -1,70 +1,96 @@
 [
   {
-    "id": "travel-allowances",
-    "space": "finance",
-    "question": "Create a bar chart comparing domestic daily allowances for Staff, Supervisor, Manager and Director. Show the full IDR amounts.",
+    "id": "umc-trend",
+    "space": "financial-reports",
+    "fresh": true,
+    "question": "Visualize UMC wafer sales by application across 2017, 2018 and 2019. Make the percentages easy to compare.",
     "visual": true,
     "chart": true,
-    "terms": ["Staff", "Supervisor", "Manager", "Director", "350000", "450000", "600000", "850000"],
-    "sources": [{"document": "Travel and Expense Policy.docx", "page": 2}]
+    "terms": [
+      "2017",
+      "2018",
+      "2019",
+      "Communication",
+      "Consumer",
+      "Computer",
+      "Others"
+    ],
+    "sources": [
+      {
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "page": 1
+      }
+    ]
   },
   {
-    "id": "travel-hotel-edit",
-    "space": "finance",
+    "id": "umc-edit",
+    "space": "financial-reports",
     "adjust": true,
-    "question": "Add the hotel cap per night for each grade while keeping the domestic daily allowances visible. Use full IDR amounts and distinguish per day from per night.",
+    "question": "Keep the same data, focus on communication versus consumer applications and make it readable on a phone.",
     "visual": true,
     "parent": true,
-    "terms": ["350000", "450000", "600000", "850000", "900000", "1100000", "1500000", "2500000"],
-    "sources": [{"document": "Travel and Expense Policy.docx", "page": 2}]
+    "terms": [
+      "48.6",
+      "45.2",
+      "52.2",
+      "29.4",
+      "28.6",
+      "26.4"
+    ],
+    "sources": [
+      {
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "page": 1
+      }
+    ]
   },
   {
-    "id": "travel-layout-edit",
-    "space": "finance",
-    "adjust": true,
-    "question": "Keep the same data and make this comparison easy to read on a phone, with clear units and a compact legend.",
-    "visual": true,
-    "parent": true,
-    "terms": ["350000", "450000", "600000", "850000", "900000", "1100000", "1500000", "2500000"],
-    "sources": [{"document": "Travel and Expense Policy.docx", "page": 2}]
-  },
-  {
-    "id": "petty-cash-topic-switch",
-    "space": "finance",
-    "adjust": true,
-    "question": "Using only Petty Cash Procedure.pdf, visualize the spending and fund replenishment procedure, including the amount thresholds, forms and reconciliation deadline. Show full IDR amounts.",
-    "visual": true,
-    "parent": false,
-    "terms": ["1000000", "3000000", "PC-01", "PC-02"],
-    "sources": [{"document": "Petty Cash Procedure.pdf", "page": 2}, {"document": "Petty Cash Procedure.pdf", "page": 3}]
-  },
-  {
-    "id": "onboarding-timeline",
-    "space": "hr",
+    "id": "attendance-roles",
+    "space": "school-operations",
     "fresh": true,
-    "question": "Walk me through the onboarding milestones, including the first day, mandatory training deadlines, buddy period and probation review.",
+    "question": "Help me understand how parents, schools, trustees and local authorities share attendance responsibilities.",
     "visual": true,
-    "terms": ["14", "30", "12"],
-    "sources": [{"document": "Employee Onboarding Guide.pptx", "page": 2}, {"document": "Employee Onboarding Guide.pptx", "page": 4}, {"document": "Employee Onboarding Guide.pptx", "page": 5}]
+    "terms": [
+      "Parents",
+      "Schools"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 5
+      }
+    ]
   },
   {
-    "id": "marketing-schedule",
-    "space": "marketing",
+    "id": "attendance-support",
+    "space": "school-operations",
     "fresh": true,
-    "question": "Visualize the weekly posting frequency and best posting times for Instagram, LinkedIn, TikTok and X. Keep the frequency and time units separate. Include accessible buttons named Playbook and Most posts for ordering, and remember the chosen order after reload.",
+    "question": "Visualize how support differs for pupils at risk of persistent absence, persistently absent pupils and severely absent pupils. Do not invent a mandatory linear process.",
     "visual": true,
-    "persist_sort": true,
-    "terms": ["Instagram", "LinkedIn", "TikTok", "19:00", "08:00", "20:00", "12:00"],
-    "sources": [{"document": "Social Media Playbook.xlsx", "page": 1}]
+    "terms": [
+      "support"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 6
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ]
   },
   {
-    "id": "unsupported-conversions",
-    "space": "marketing",
+    "id": "unsupported-series",
+    "space": "financial-reports",
     "fresh": true,
-    "force": true,
-    "question": "Show a chart of actual monthly campaign conversion counts for January through December 2026. Use only documented figures, without estimates or sample values.",
+    "question": "Make a line chart of UMC wafer sales for 2023 through 2025.",
     "visual": false,
-    "terms": [],
-    "sources": []
+    "terms": []
   }
 ]

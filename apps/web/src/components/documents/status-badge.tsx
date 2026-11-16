@@ -15,8 +15,9 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { SpaceName } from "@/components/catalog-name";
 import { Tag } from "@/components/tag";
-import { SPACE_NAMES, STAGE_LABELS, STATUS_LABELS, formatBytes, formatPageCount } from "@/lib/format";
+import { STAGE_LABELS, STATUS_LABELS, formatBytes, formatPageCount } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +84,7 @@ export function DocumentFacts({ document, stateControl }: { document: KnowledgeD
       <div className="flex flex-wrap items-center gap-2">
         {stateControl ?? <StatusBadge status={document.status} />}
         {stage && <span className="text-xs text-muted-foreground">{stage}</span>}
-        <Tag>{SPACE_NAMES[document.space_id]}</Tag>
+        <Tag className="max-w-52"><SpaceName id={document.space_id} /></Tag>
       </div>
       <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:ml-auto">
         {[

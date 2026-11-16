@@ -1,14 +1,16 @@
 # Knowledge Assistant architecture
 
-Knowledge Assistant answers work questions from shared Finance, HR and Marketing documents. MongoDB controls ownership and document eligibility; Neo4j supplies searchable evidence with page citations.
+Knowledge Assistant answers work questions from documents organized in shared knowledge spaces. MongoDB controls ownership and document eligibility; Neo4j supplies searchable evidence with page citations.
 
 The [engineering guide](technical-documentation/main.html) explains execution paths. The [Postman collection](../postman/knowledge-assistant.postman_collection.json) defines the API contract, and [Compose](../compose.yaml) defines service versions and runtime configuration.
 
 ## 1. Product
 
-Admins create accounts, review uploads and manage document availability. Users own private chats and upload proposals; every account can read shared knowledge in all three spaces. Department selects the initial chat space.
+Admins manage accounts, user groups, knowledge spaces and document availability. Fresh installations include a Default group and a Default space. New accounts join Default unless an admin assigns another group; new chats initially search the Default space. Groups organize accounts independently of document spaces and do not grant access. Every account can read shared knowledge; chats and upload proposals remain owner-scoped. Catalog identifiers remain stable when names change.
 
 Chat supports document questions, catalog questions and personal-memory controls in English and Indonesian. Answers link to evidence and the knowledge graph. Admin insights collect coverage gaps, positive and negative feedback, and possible policy conflicts.
+
+Knowledge graph navigation opens the first space with indexed documents, falling back to Default. The space selector shows active document counts; empty maps link to populated spaces. Direct graph links retain their selected scope.
 
 ## 2. System
 
@@ -113,7 +115,7 @@ API startup requires a signing secret of at least 32 bytes. Access JWTs last 15 
 
 Admin-created accounts must replace their temporary password before ordinary operations. Password changes require the current password except when setting a password from the matching temporary-password session. Conditional writes preserve an overlapping admin reset. Password hashing uses Argon2id on a dedicated executor; unknown accounts undergo dummy verification.
 
-Shared knowledge is readable across departments. Unshared uploads are visible only to their owner and admins; foreign private records return 404. PDF links are short-lived, purpose-specific JWTs issued after a visibility check, and file serving checks current document state.
+Shared knowledge is readable by every authenticated account. Unshared uploads are visible only to their owner and admins; foreign private records return 404. PDF links are short-lived, purpose-specific JWTs issued after a visibility check, and file serving checks current document state.
 
 NGINX routes pages and API traffic on one origin, streams uploads/answers and permits 21 MiB requests for multipart overhead. NGINX access logs omit query strings and signed file tokens. The API emits structured application logs with access logging disabled. Traced graph state carries the user ID without authentication records. Host frontend development uses the Next.js API rewrite.
 
@@ -129,7 +131,7 @@ MLflow records application traces, golden-set evaluations and knowledge-graph ev
 
 Prometheus scrapes API, worker, Mem0, embedding and cAdvisor metrics. Grafana provisions dashboards and alerts from `infra/grafana`. Labels use bounded task/service values; user and document IDs belong in protected traces and logs.
 
-Superset queries projected MongoDB analytics views and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. MongoDB grants Trino access only to the projected views and its schema metadata; source collections are inaccessible, including through native queries. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration. Superset initialization synchronizes provisioned datasets and dashboards by UUID.
+Superset queries projected MongoDB analytics views and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. MongoDB grants Trino access only to the projected views and its schema metadata; source collections are inaccessible, including through native queries. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration. Superset initialization synchronizes provisioned datasets, charts and dashboards by UUID.
 
 Readiness checks dependencies without model inference. Worker heartbeats identify abandoned document claims. Bounded ASCII request IDs connect gateway and application logs; invalid incoming values receive generated IDs.
 
@@ -159,7 +161,7 @@ The Postman collection covers application endpoints and the separate Mem0 admini
 | `apps/embedding` | Shared embedding encoder and its isolated check |
 | `apps/web` | Main Next.js interface and Playwright tests |
 | `infra` | Third-party service images, adapters, configuration, bootstrap and dashboards |
-| `evaluation` | Sample corpus, golden sets, decision cases and evaluation runners |
+| `evaluation` | Public source corpus, golden sets, decision cases and evaluation runners |
 | `postman` | API collection and environment templates |
 | `docs/technical-documentation` | Engineering-guide chapters, diagrams, styles and generated HTML |
 | `scripts` | Local settings generation and checks |
@@ -182,6 +184,8 @@ Size hosts from concurrent indexing, evaluation and analytics latency, anonymous
 
 The [README](../README.md#tests) and `AGENTS.md` list commands. Unit tests and browser fixtures run without paid model calls. Container checks exercise document lifecycle, hybrid memory CRUD, embedding cancellation and gateway routing using isolated data or stubs.
 
-Integration tests, golden-set evaluation, decision checks, graph rebuilds and conflict review can use provider credits. Run these only with explicit authorization. Golden-set accounts disable cross-chat memory to isolate cases. MLflow records model configuration and measured scores for each evaluation run.
+The live integration suite exercises catalog permissions, group assignment and document lifecycle through the API. `INTEGRATION_API_URL` selects its target; integration and evaluation share token renewal and SSE parsing. Isolated stacks use matching MongoDB databases across API, worker and Mem0, with separate storage buckets, Redis namespaces and memory storage.
+
+Integration tests, golden-set evaluation, decision checks, graph rebuilds and conflict review can use provider credits. Run these only with explicit authorization. Golden-set accounts disable cross-chat memory to isolate cases; cases distinguish required citation pages from optional supporting context. MLflow records model configuration and measured scores for each evaluation run.
 
 `node apps/web/scripts/evaluate-visualizations.mjs --live` runs the visualization cases against the Compose stack. It checks document citations, content and layout edits, topic switching, unsupported data and desktop/phone layouts. Results, screenshots and JavaScript heap samples stay in `.work/visualization-evaluation`; test chats are deleted and the evaluation account is disabled after the run.

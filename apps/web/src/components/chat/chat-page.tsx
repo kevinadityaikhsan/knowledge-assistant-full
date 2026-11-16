@@ -24,7 +24,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, patch, post, remove } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { SPACES } from "@/lib/format";
+import { DEFAULT_SPACE_ID } from "@/lib/catalogs";
 import type { Chatroom, ChatSection, KnowledgeDocument, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -65,10 +65,7 @@ function NewChat({ onCreate }: {
     combine: loadedDocuments,
   });
   const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
-  const [spaces, setSpaces] = useState<SpaceId[]>(() => {
-    const linked = SPACES.find((space) => space.id === searchParams.get("space"));
-    return [linked?.id ?? me.data?.user.department ?? "finance"];
-  });
+  const [spaces, setSpaces] = useState<SpaceId[]>(() => [searchParams.get("space") ?? DEFAULT_SPACE_ID]);
   const [sending, setSending] = useState(false);
   const [visualize, setVisualize] = useState(false);
   const chips = useRef<HTMLDivElement>(null);

@@ -1,12 +1,5 @@
-import type { DocumentStatus, SpaceId } from "@/lib/types";
+import type { DocumentStatus } from "@/lib/types";
 
-export const SPACES: { id: SpaceId; name: string }[] = [
-  { id: "finance", name: "Finance" },
-  { id: "hr", name: "HR" },
-  { id: "marketing", name: "Marketing" },
-];
-
-export const SPACE_NAMES: Record<SpaceId, string> = { finance: "Finance", hr: "HR", marketing: "Marketing" };
 
 export const STATUS_LABELS: Record<DocumentStatus, string> = {
   pending_review: "Pending review",

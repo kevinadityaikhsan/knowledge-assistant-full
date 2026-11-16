@@ -35,7 +35,7 @@ def access_token(user: dict) -> str:
     claims = {
         "sub": str(user["_id"]),
         "role": user["role"],
-        "dept": user["department"],
+        "group": user["group_id"],
         "pwd": password_stamp(user),
         "purpose": "access",
     }

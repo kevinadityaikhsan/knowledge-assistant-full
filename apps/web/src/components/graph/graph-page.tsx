@@ -3,6 +3,7 @@
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, ListFilter, Route } from "lucide-react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import { SPACE_NAMES } from "@/lib/format";
+import { useSpaces } from "@/lib/catalogs";
 import type { EntityRef, FactPath, GraphData, GraphEdge, GraphNode, KnowledgeDocument, Page, PathResult, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -185,6 +186,8 @@ function DocumentFilter({ spaceId, value, onChange }: {
 }
 
 export function GraphPage() {
+  const spaces = useSpaces();
+  const names = Object.fromEntries((spaces.data ?? []).map(({ id, name }) => [id, name]));
   const { spaceId } = useParams<{ spaceId: SpaceId }>();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -308,14 +311,19 @@ export function GraphPage() {
 
   return (
     <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <h1 className="sr-only">{SPACE_NAMES[spaceId]} knowledge graph</h1>
+      <h1 className="sr-only">{names[spaceId]} knowledge graph</h1>
       <div role="group" aria-label="Knowledge graph controls"
         className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-6">
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
-          <Select value={spaceId} items={SPACE_NAMES} onValueChange={(value) => value && router.push(`/graph/${value}?view=${view}`)}>
-            <SelectTrigger aria-label="Knowledge space" className="w-24 shrink-0 sm:w-32"><SelectValue /></SelectTrigger>
+          <Select value={spaceId} items={names} onValueChange={(value) => value && router.push(`/graph/${value}?view=${view}`)}>
+            <SelectTrigger aria-label="Knowledge space" title={names[spaceId]} className="w-36 shrink-0 sm:w-48"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {Object.entries(SPACE_NAMES).map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+              {(spaces.data ?? []).map(({ id, name, indexed_documents }) => (
+                <SelectItem key={id} value={id}>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums" aria-label={`${indexed_documents} active documents`}>{indexed_documents}</span>
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           {compact ? (
@@ -405,7 +413,8 @@ export function GraphPage() {
               </div>
             </>
           ) : failed ? null : (
-            <p className="p-10 text-center text-sm text-muted-foreground">
+            <div className="grid justify-items-center gap-3 p-10 text-center text-sm text-muted-foreground">
+              <p>
               {loading
                 ? "Loading…"
                 : mode === "path"
@@ -413,7 +422,17 @@ export function GraphPage() {
                     : documentId
                       ? "This document has no entities in the graph."
                       : "No entities yet. They appear once documents in this space are indexed."}
-            </p>
+              </p>
+              {!loading && mode === "overview" && !documentId && (spaces.data ?? []).some((space) => space.indexed_documents > 0) && (
+                <div className="flex flex-wrap justify-center gap-2" aria-label="Spaces with documents">
+                  {(spaces.data ?? []).filter((space) => space.indexed_documents > 0).map((space) => (
+                    <Link key={space.id} href={`/graph/${space.id}?view=map`} className="rounded-md border px-3 py-2 font-medium text-foreground hover:bg-accent">
+                      {space.name} <span className="text-muted-foreground tabular-nums">({space.indexed_documents})</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
         {view === "map" && showDetails && (

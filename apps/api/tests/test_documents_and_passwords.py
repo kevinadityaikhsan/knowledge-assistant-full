@@ -18,7 +18,7 @@ from knowledge_assistant.users.router import (
 @pytest.mark.parametrize(
     "model,fields",
     [
-        (UserCreate, {"name": "  ", "email": "person@example.com", "department": "hr"}),
+        (UserCreate, {"name": "  ", "email": "person@example.com", "group_id": "default"}),
         (UserUpdate, {"name": "  "}),
         (ChatroomUpdate, {"title": "  "}),
         (RejectBody, {"note": "  "}),

@@ -3,7 +3,7 @@
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.usage.tracker import UsageTracker
 
-DESCRIBE_SYSTEM = """You describe company documents for a document catalog.
+DESCRIBE_SYSTEM = """You describe source documents for a document catalog.
 Write two sentences on what the document covers: its subject, and the rules, forms, amounts or
 procedures it sets out. Write in the document's language. Reply with the description only."""
 
