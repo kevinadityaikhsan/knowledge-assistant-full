@@ -1,4 +1,4 @@
-import type { DocumentStatus } from "@/lib/types";
+import type { Citation, DocumentStatus } from "@/lib/types";
 
 
 export const STATUS_LABELS: Record<DocumentStatus, string> = {
@@ -15,6 +15,7 @@ export const STATUS_LABELS: Record<DocumentStatus, string> = {
 
 export const STAGE_LABELS: Record<string, string> = {
   ocr: "Reading the pages",
+  parse: "Reading spreadsheet cells",
   summarize: "Describing it",
   chunk: "Splitting into passages",
   embed: "Embedding passages",
@@ -97,6 +98,12 @@ export function formatBytes(bytes: number): string {
 
 export function formatPages(start: number, end: number): string {
   return start === end ? `p. ${start}` : `pp. ${start}–${end}`;
+}
+
+export function citationLocation(citation: Pick<Citation, "worksheet" | "cell_range" | "page_start" | "page_end">): string {
+  return citation.worksheet
+    ? `${citation.worksheet}!${citation.cell_range ?? ""}`
+    : formatPages(citation.page_start, citation.page_end);
 }
 
 // Markdown marks: headings and quotes at line starts, emphasis, table pipes and rules, code ticks;

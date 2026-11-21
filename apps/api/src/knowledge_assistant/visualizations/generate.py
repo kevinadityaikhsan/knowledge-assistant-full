@@ -41,6 +41,7 @@ def visual_citations(sources: list[dict]) -> list[dict]:
             "page_start": s["page_start"],
             "page_end": s["page_end"],
             "snippet": s["text"][:200],
+            **{key: s[key] for key in ("worksheet", "cell_range") if s.get(key)},
         }
         for s in sources
     ]

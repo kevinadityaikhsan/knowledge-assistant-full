@@ -27,7 +27,8 @@ WITH d
 UNWIND $chunks AS chunk
 CREATE (c:{chunk} {{
   id: chunk.id, space_id: $space_id, document_id: $document_id, filename: $filename,
-  page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text
+  page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text,
+  worksheet: chunk.worksheet, cell_range: chunk.cell_range, sheet_range: chunk.sheet_range
 }})
 CREATE (c)-[:PART_OF]->(d)
 WITH c, chunk
@@ -116,7 +117,8 @@ CHUNKS = """CALL () {
   MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c
 }
 RETURN c.id AS id, c.text AS text, c.page_start AS page_start, c.page_end AS page_end,
-       c.section AS section
+       c.section AS section, c.worksheet AS worksheet, c.cell_range AS cell_range,
+       c.sheet_range AS sheet_range
 ORDER BY page_start"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})

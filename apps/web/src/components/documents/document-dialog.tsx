@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDocumentViewer } from "@/components/document-viewer";
 import { ActiveSwitch, invalidateDocuments } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
+import { OriginalFile } from "@/components/documents/original-file";
 import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
 import { QueryError } from "@/components/query-error";
 import { Tag } from "@/components/tag";
@@ -226,9 +227,12 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
             <MessageSquare /> Ask about this document
           </Link>}
           {WITH_PDF.includes(document.status) && (
-            <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}>
-              <Eye /> View PDF
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}>
+                <Eye /> View PDF
+              </Button>
+              {document.original_available && <OriginalFile documentId={document.id} filename={document.filename} />}
+            </>
           )}
           {document.status === "indexed" && (
             <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>

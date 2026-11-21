@@ -45,3 +45,30 @@ def test_section_is_the_nearest_heading_above_even_on_an_earlier_page() -> None:
     assert chunks[0]["section"] == "Travel"
     assert next(c for c in chunks if c["page_start"] == 2)["section"] == "Travel"
     assert chunks[-1]["section"] == "Hotels"
+
+
+def test_table_continuations_retain_column_headers_on_their_page() -> None:
+    header = "| Area | Primary overall absence, % | Secondary overall absence, % |\n"
+    separator = "|---|---:|---:|\n"
+    rows = [f"| Local authority {i:03d} | 4.0 | 5.5 |" for i in range(200)]
+    page = "# Table 9\n\n" + header + separator + "\n".join(rows)
+    chunks = chunk_pages(["# Cover", page, "# Notes\n\nNot a table."])
+    tables = [chunk for chunk in chunks if "Local authority" in chunk["text"]]
+    assert len(tables) > 1
+    assert all(header + separator in chunk["text"] for chunk in tables)
+    assert all(chunk["section"] == "Table 9" for chunk in tables)
+    assert all(chunk["page_start"] == chunk["page_end"] == 2 for chunk in tables)
+    assert all(any(row in chunk["text"] for chunk in tables) for row in rows)
+    assert chunks[-1]["text"] == "# Notes\n\nNot a table."
+
+
+def test_table_headers_do_not_cross_table_boundaries() -> None:
+    first = "Item | Number\n--- | ---:\n" + "\n".join(f"A{i} | {i}" for i in range(400))
+    second = "Reason | Percentage\n--- | ---:\n" + "\n".join(f"B{i} | {i}.0" for i in range(400))
+    chunks = chunk_pages([first + "\n\n" + second])
+    continuation = next(
+        c["text"]
+        for c in chunks
+        if c["text"].startswith("Reason | Percentage\n") and "B399" in c["text"]
+    )
+    assert "Item | Number" not in continuation

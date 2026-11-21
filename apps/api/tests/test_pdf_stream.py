@@ -7,12 +7,13 @@ import pytest
 from starlette.requests import ClientDisconnect
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.documents.router import PDFResponse
+from knowledge_assistant.documents.router import DocumentFileResponse
 
 
 @pytest.mark.parametrize("mode", ["complete", "read_error", "disconnect", "cancel"])
+@pytest.mark.parametrize("original", [False, True])
 async def test_pdf_stream_is_bounded_and_closes_on_every_exit(
-    monkeypatch: pytest.MonkeyPatch, mode: str
+    monkeypatch: pytest.MonkeyPatch, mode: str, original: bool
 ) -> None:
     reads: list[int] = []
     closes = []
@@ -49,7 +50,9 @@ async def test_pdf_stream_is_bounded_and_closes_on_every_exit(
             if mode == "cancel":
                 await asyncio.Future()
 
-    response = PDFResponse("document", {"Cache-Control": "private, max-age=300"})
+    response = DocumentFileResponse(
+        "document", {"Cache-Control": "private, max-age=300"}, original=original
+    )
     task = asyncio.create_task(
         response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), send)
     )
@@ -70,7 +73,9 @@ async def test_pdf_stream_is_bounded_and_closes_on_every_exit(
         assert remaining == 0 and len(reads) == 4
         headers = dict(sent[0]["headers"])
         assert headers[b"content-length"] == b"3145728"
-        assert headers[b"content-type"] == b"application/pdf"
+        assert headers[b"content-type"] == (
+            b"application/octet-stream" if original else b"application/pdf"
+        )
     assert await asyncio.to_thread(closed.wait, 2)
     assert closes == [True]
 
@@ -91,7 +96,7 @@ async def test_cancelled_pdf_acquisition_closes_the_late_body(
         return {"Body": SimpleNamespace(close=close), "ContentLength": 0}
 
     monkeypatch.setattr(storage, "s3", SimpleNamespace(get_object=get_object))
-    response = PDFResponse("document", {})
+    response = DocumentFileResponse("document", {})
     task = asyncio.create_task(
         response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), AsyncMock())
     )

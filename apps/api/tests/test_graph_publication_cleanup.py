@@ -141,7 +141,7 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
         if len(refreshed) == 1:
             raise RuntimeError("embedding unavailable")
 
-    async def delete_pdf(value: str) -> None:
+    async def delete_artifacts(value: str) -> None:
         deleted.append(value)
 
     collection = CleanupDocuments(document)
@@ -149,7 +149,7 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
     monkeypatch.setattr(graph_store, "documents", collection)
     monkeypatch.setattr(graph_store, "refresh_entities", refresh)
     monkeypatch.setattr(service, "documents", collection)
-    monkeypatch.setattr(service.storage, "delete_pdf", delete_pdf)
+    monkeypatch.setattr(service.storage, "delete_artifacts", delete_artifacts)
 
     with pytest.raises(RuntimeError, match="embedding unavailable"):
         await service.clean_up(document_id)

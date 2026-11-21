@@ -57,13 +57,13 @@ def upload_records(monkeypatch: pytest.MonkeyPatch) -> UploadRecords:
     monkeypatch.setattr(router, "page_count", lambda _: 1)
     monkeypatch.setattr(router, "document_view", AsyncMock(return_value={}))
     monkeypatch.setattr(storage, "put_pdf", AsyncMock())
-    monkeypatch.setattr(storage, "delete_pdf", AsyncMock())
+    monkeypatch.setattr(storage, "delete_artifacts", AsyncMock())
 
     async def candidates(cutoff: object) -> AsyncIterator[list[str]]:
         assert abs((now() - cutoff).total_seconds() - 3600) < 5
         yield [str(records.record["_id"])]
 
-    monkeypatch.setattr(storage, "pdf_ids_before", candidates)
+    monkeypatch.setattr(storage, "artifact_ids_before", candidates)
     return records
 
 
@@ -107,7 +107,7 @@ async def test_uncertain_publication_retains_only_committed_sources(
         assert not service.can_see({"role": "admin"}, upload_records.record)
         upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
     await service.clean_orphaned_uploads()
-    assert storage.delete_pdf.await_count == (0 if committed else 1)
+    assert storage.delete_artifacts.await_count == (0 if committed else 1)
     assert upload_records.record["status"] == ("queued" if committed else "deleted")
 
 
@@ -133,7 +133,7 @@ async def test_expired_reservation_fences_a_late_publication(
         await task
     assert error.value.code == "INVALID_STATE"
     assert upload_records.record["status"] == "deleted"
-    storage.delete_pdf.assert_awaited_once()
+    storage.delete_artifacts.assert_awaited_once()
 
 
 async def test_late_storage_write_remains_discoverable_after_expiry(
@@ -155,7 +155,7 @@ async def test_late_storage_write_remains_discoverable_after_expiry(
     with pytest.raises(ApiError):
         await task
     await service.clean_orphaned_uploads()
-    assert storage.delete_pdf.await_count == 2
+    assert storage.delete_artifacts.await_count == 2
     assert upload_records.record["cleanup_pending"]
 
 
@@ -168,6 +168,7 @@ async def test_storage_scan_limits_candidates_to_old_document_keys(
         {
             "Contents": [
                 {"Key": f"documents/{old}.pdf", "LastModified": cutoff - timedelta(seconds=1)},
+                {"Key": f"documents/{old}.source", "LastModified": cutoff - timedelta(seconds=1)},
                 {"Key": f"documents/{recent}.pdf", "LastModified": now()},
                 {"Key": "documents/notes.pdf", "LastModified": cutoff - timedelta(days=1)},
                 {"Key": f"mlflow/{old}.pdf", "LastModified": cutoff - timedelta(days=1)},
@@ -185,4 +186,41 @@ async def test_storage_scan_limits_candidates_to_old_document_keys(
     monkeypatch.setattr(
         storage, "s3", SimpleNamespace(get_paginator=lambda _: SimpleNamespace(paginate=paginate))
     )
-    assert [ids async for ids in storage.pdf_ids_before(cutoff)] == [[old]]
+    assert [ids async for ids in storage.artifact_ids_before(cutoff)] == [[old]]
+
+
+async def test_original_write_failure_never_publishes_the_pdf_only_upload(
+    upload_records: UploadRecords,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(router, "to_pdf", AsyncMock(return_value=b"%PDF fixture"))
+    monkeypatch.setattr(
+        storage, "put_source", AsyncMock(side_effect=RuntimeError("S3 unavailable"))
+    )
+    with pytest.raises(RuntimeError, match="S3 unavailable"):
+        await router.upload(
+            {"_id": ObjectId(), "role": "admin", "name": "Admin"},
+            UploadFile(filename="Values.csv", file=io.BytesIO(b"A,B\n1,2\n")),
+            "finance",
+        )
+    storage.put_pdf.assert_awaited_once()
+    assert upload_records.record["status"] == "uploading"
+    upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
+    await service.clean_orphaned_uploads()
+    storage.delete_artifacts.assert_awaited_once()
+
+
+async def test_deleting_artifacts_propagates_a_partial_storage_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deleted = []
+
+    def delete_object(**kwargs: object) -> None:
+        deleted.append(kwargs["Key"])
+        if str(kwargs["Key"]).endswith(".source"):
+            raise RuntimeError("Source removal failed")
+
+    monkeypatch.setattr(storage, "s3", SimpleNamespace(delete_object=delete_object))
+    with pytest.raises(RuntimeError, match="Source removal failed"):
+        await storage.delete_artifacts("a" * 24)
+    assert deleted == [f"documents/{'a' * 24}.pdf", f"documents/{'a' * 24}.source"]

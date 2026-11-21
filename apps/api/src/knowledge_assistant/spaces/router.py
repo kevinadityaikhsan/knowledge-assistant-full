@@ -248,7 +248,7 @@ async def space_graph(
     ids = [node["id"] for node in nodes]
     edges = await rows(EDGES_QUERY, ids=ids, published_ids=published)
     mentioned = {doc_id for node in nodes for doc_id in node["document_ids"]}
-    shown = [document_id] if document_id else list(mentioned)
+    shown = [document_id] if document_id else (list(mentioned) if entity else published)
     names = await rows(DOCUMENT_NAMES_QUERY, ids=shown, published_ids=published)
     related = []
     if document_id and published:

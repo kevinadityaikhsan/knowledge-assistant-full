@@ -399,7 +399,7 @@ export function GraphPage() {
             retry={() => void (mode === "path" ? paths.refetch() : graph.refetch())} /></div>}
           {view !== "map" ? (
             <RuleTables spaceId={spaceId} documentId={documentId} kind={view} filter={filter} onOpen={open} />
-          ) : !showMap ? null : shown.nodes.length > 0 ? (
+          ) : !showMap ? null : shown.nodes.length > 0 || shown.documents.length > 0 ? (
             <>
               <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />
               <div className="relative min-h-0 flex-1">

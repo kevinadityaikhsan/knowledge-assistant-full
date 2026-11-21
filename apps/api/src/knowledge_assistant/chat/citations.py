@@ -29,6 +29,7 @@ def build_citations(answer: str, sources: list[dict]) -> list[dict]:
                     "page_end": source["page_end"],
                     "chunk_id": source["chunk_id"],
                     "snippet": " ".join(source["text"].split())[:SNIPPET_CHARS],
+                    **{key: source[key] for key in ("worksheet", "cell_range") if source.get(key)},
                 }
             )
     return citations

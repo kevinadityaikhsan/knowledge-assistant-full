@@ -27,6 +27,7 @@ from knowledge_assistant.chat.prompts import (
     REFUSALS,
     format_sources,
 )
+from knowledge_assistant.chat.tables import enrich
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.retrieval.catalog import catalog_sources, space_counts
 from knowledge_assistant.retrieval.search import search
@@ -52,6 +53,7 @@ class ChatState(TypedDict, total=False):
     visualization_requested: bool
     analysis: Analysis
     sources: list[dict]
+    table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
     counts: dict[str, int]
@@ -259,6 +261,11 @@ async def retrieve(state: ChatState) -> dict:
     }
 
 
+async def table_reasoning(state: ChatState) -> dict:
+    sources, error = await enrich(state, state["sources"])
+    return {"sources": sources, "table_error": error}
+
+
 async def catalog(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
@@ -282,6 +289,19 @@ async def generate(state: ChatState) -> dict:
         sources=format_sources(state["sources"]),
         counts=_counts(state.get("counts", {}), state["space_ids"], state.get("space_names", {})),
     )
+    if any(source.get("worksheet") for source in state["sources"]):
+        system += (
+            "\nNative spreadsheet rows carry exact cell addresses. Opening rows and footnotes "
+            "repeat as context; never count them as additional observations. Excerpts are "
+            "not a complete dataset. Use verified native-source operations for calculations "
+            "and dataset-wide rankings. If no verified operation supports the requested "
+            "calculation, explain that it cannot be verified from the excerpts. Preserve "
+            "displayed versus raw precision, units, source-year conflicts, errors and blanks."
+        )
+    if state.get("table_error"):
+        system += (
+            "\n" + state["table_error"] + ". Do not substitute a calculation from partial rows."
+        )
     saved = "\n".join(record["memory"][:500] for record in state.get("saved_memories", []))[:3200]
     recent = "\n".join(f"{role}: {text}" for role, text in state["history"])
     system += (
@@ -301,6 +321,7 @@ def build_graph() -> CompiledStateGraph:
     builder.add_node(analyze)
     builder.add_node(refuse)
     builder.add_node(retrieve)
+    builder.add_node(table_reasoning)
     builder.add_node(review_evidence)
     builder.add_node(refine_search)
     builder.add_node(catalog)
@@ -311,7 +332,8 @@ def build_graph() -> CompiledStateGraph:
     builder.add_conditional_edges(
         "analyze", route, ["retrieve", "catalog", "refuse", "memory_reply"]
     )
-    builder.add_edge("retrieve", "review_evidence")
+    builder.add_edge("retrieve", "table_reasoning")
+    builder.add_edge("table_reasoning", "review_evidence")
     builder.add_conditional_edges(
         "review_evidence",
         route_evidence,

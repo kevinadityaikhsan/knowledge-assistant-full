@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 
 import { CitationCard } from "@/components/chat/citation-card";
 import { type EntityMatcher, EntityLink, isEntityHref, linkEntities } from "@/components/chat/entity-links";
-import { formatPages } from "@/lib/format";
+import { citationLocation } from "@/lib/format";
 import type { Citation } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -97,7 +97,7 @@ export function CitationList({ citations, content, reserveSpace = false }: { cit
             <span className="min-w-0 flex-1 truncate">{citation.filename}</span>
             {(gone || citation.document_status === "replaced" || citation.document_status === "inactive") &&
               <CircleAlert aria-hidden className="size-3 shrink-0 text-amber-700 dark:text-amber-300" />}
-            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{formatPages(citation.page_start, citation.page_end)}</span>
+            <span className="max-w-[45%] min-w-0 truncate whitespace-nowrap text-muted-foreground" title={citationLocation(citation)}>{citationLocation(citation)}</span>
           </CitationCard>
         );
       })}

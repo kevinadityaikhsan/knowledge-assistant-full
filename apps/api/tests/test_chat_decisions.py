@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -10,7 +11,7 @@ import pytest
 from bson import ObjectId
 from langchain_core.callbacks import BaseCallbackHandler
 
-from knowledge_assistant.chat import evidence, generation, stream
+from knowledge_assistant.chat import evidence, generation, stream, tables
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
@@ -26,7 +27,7 @@ STATE = {
     "memory": "The user is a Grade M2 manager.",
     "history": [("human", "I use the EC-01 expense form.")],
     "document_names": ["Travel Policy.pdf"],
-    "document_ids": ["doc-1"],
+    "document_ids": ["aaaaaaaaaaaaaaaaaaaaaaaa"],
 }
 
 
@@ -143,6 +144,11 @@ def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99)
 @pytest.fixture(autouse=True)
 def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
+        tables,
+        "documents",
+        SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
+    )
+    monkeypatch.setattr(
         chat_graph, "space_catalog", AsyncMock(return_value={"finance": {"name": "Finance"}})
     )
     monkeypatch.setattr(
@@ -198,7 +204,7 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     count = len(expected)
     assert tracker.input_tokens == count * 50 and tracker.output_tokens == count * 20
     if intent == "knowledge":
-        assert retrieval.await_args.args[2:] == (["finance"], ["doc-1"])
+        assert retrieval.await_args.args[2:] == (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
     else:
         assert not retrieval.called
 
@@ -578,8 +584,11 @@ async def test_evidence_review_refines_search_once_and_preserves_scope(
         )
     assert reviews == 2 and retrieval.await_count == (1 if editing else 2)
     assert final["retrieval_attempts"] == 2
-    catalog.assert_awaited_once_with("", [], ["finance"], ["doc-1"])
-    assert all(call.args[2:] == (["finance"], ["doc-1"]) for call in retrieval.await_args_list)
+    catalog.assert_awaited_once_with("", [], ["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
+    assert all(
+        call.args[2:] == (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
+        for call in retrieval.await_args_list
+    )
     assert retrieval.await_args.args[0] == "How are unidentified cash receipts handled?"
     assert final["analysis"].visualization_action == ("edit" if editing else "create")
     assert final["reasoning_effort"] == "high"

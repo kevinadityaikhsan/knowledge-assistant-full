@@ -8,14 +8,47 @@ import hashlib
 import json
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 from pypdf import PdfReader
 
 from corpus import MANIFEST, ROOT, source_path
 
+NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+RELATIONSHIP = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+
+def spreadsheet_cells(path: Path, source: dict) -> None:
+    """Checks worksheet/page mapping and cached source values for a spreadsheet answer key."""
+    with zipfile.ZipFile(path) as archive:
+        sheets = ElementTree.fromstring(archive.read("xl/workbook.xml")).findall(
+            "m:sheets/m:sheet", NS
+        )
+        sheet = sheets[source["page"] - 1]
+        assert sheet.attrib["name"] == source["sheet"], source
+        relations = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+        target = next(
+            r.attrib["Target"] for r in relations if r.attrib["Id"] == sheet.attrib[RELATIONSHIP]
+        )
+        name = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
+        strings = [
+            "".join(item.itertext())
+            for item in ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+        ]
+        cells = {}
+        for cell in ElementTree.fromstring(archive.read(name)).findall("m:sheetData/m:row/m:c", NS):
+            value = cell.findtext("m:v", namespaces=NS)
+            if value is not None:
+                cells[cell.attrib["r"]] = (
+                    strings[int(value)] if cell.get("t") == "s" else float(value)
+                )
+        for coordinate, expected in source["cells"].items():
+            assert cells[coordinate] == expected, (source["sheet"], coordinate, expected)
+
 
 def main() -> None:
     pages = {}
+    paths = {}
     expected = set()
     for document in MANIFEST["documents"]:
         path = source_path(document)
@@ -32,6 +65,7 @@ def main() -> None:
             with zipfile.ZipFile(path) as archive:
                 assert "[Content_Types].xml" in archive.namelist(), path
         pages[path.name] = document["pages"]
+        paths[path.name] = path
     assert {path.resolve() for path in (ROOT / "documents").rglob("*.*")} == expected
     golden = [
         json.loads(line)
@@ -44,6 +78,8 @@ def main() -> None:
         sources = case.get("sources", [case] if "document" in case else [])
         for source in sources + case.get("optional_sources", []):
             assert 1 <= source["page"] <= pages[source["document"]], source
+            if "cells" in source:
+                spreadsheet_cells(paths[source["document"]], source)
     assert len({case["id"] for case in golden}) == len(golden)
     print(f"Checked {len(expected)} public documents and {len(golden)} answer cases.")
 

@@ -72,6 +72,10 @@ def respond(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error": {"message": "Unknown mock endpoint."}})
     content = RESPONSES[alias]
     schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
+    if alias == "analyze" and "inspections" in schema.get("properties", {}):
+        content = {"inspections": []}
+    if alias == "analyze" and "operations" in schema.get("properties", {}):
+        content = {"operations": []}
     if isinstance(content, dict) and "properties" in schema:
         content = {key: value for key, value in content.items() if key in schema["properties"]}
     text = content if isinstance(content, str) else json.dumps(content)

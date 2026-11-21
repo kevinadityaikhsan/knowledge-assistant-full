@@ -9,6 +9,7 @@ import { useDocumentViewer } from "@/components/document-viewer";
 import { DocumentActivity, KnowledgeField, UsageField } from "@/components/documents/document-dialog";
 import { ActiveSwitch } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
+import { OriginalFile } from "@/components/documents/original-file";
 import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
 import { Tag } from "@/components/tag";
 import { EntityChip, PageChip } from "@/components/graph/chips";
@@ -167,7 +168,10 @@ export function DocumentPage() {
                 <MessageSquare /> Ask about this document
               </Link>}
               {["indexed", "inactive", "pending_review", "queued", "processing", "failed"].includes(document.status) && (
-                <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}><Eye /> View PDF</Button>
+                <>
+                  <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}><Eye /> View PDF</Button>
+                  {document.original_available && <OriginalFile documentId={document.id} filename={document.filename} />}
+                </>
               )}
               {active && (
                 <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>

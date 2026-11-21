@@ -97,6 +97,8 @@ export interface Citation {
   page_end: number;
   snippet: string;
   document_status: DocumentStatus;
+  worksheet?: string;
+  cell_range?: string;
 }
 
 export interface MessagePage {
@@ -158,6 +160,7 @@ export interface KnowledgeDocument {
   space_id: SpaceId;
   filename: string;
   source_format: string;
+  original_available?: boolean;
   size_bytes: number;
   page_count: number;
   summary: string | null;

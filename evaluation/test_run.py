@@ -11,10 +11,30 @@ from unittest.mock import patch
 import httpx
 
 from corpus import resolve_spaces
-from run import _precision, ask, cites_expected_pages, evaluation_user, wait_until_indexed
+from run import _cited, _precision, ask, cites_expected_pages, evaluation_user, wait_until_indexed
 
 
 class CitationTests(unittest.TestCase):
+    def test_expected_cells_require_matching_sheet_and_complete_coverage(self) -> None:
+        source = {
+            "document": "Rates.xlsx",
+            "page": 2,
+            "sheet": "Rates",
+            "cells": {"I28": 4, "I50": 10.1},
+        }
+        citation = {
+            "filename": "Rates.xlsx",
+            "page_start": 2,
+            "page_end": 2,
+            "worksheet": "Rates",
+            "cell_range": "I28:I39",
+        }
+        self.assertFalse(_cited([citation], source))
+        self.assertTrue(_cited([citation, {**citation, "cell_range": "I50:I50"}], source))
+        self.assertFalse(
+            _cited([{**citation, "worksheet": "Other", "cell_range": "A1:Z99"}], source)
+        )
+
     def test_optional_context_does_not_require_a_citation_for_abstention(self) -> None:
         source = {"document": "Report.pdf", "page": 1}
         expected = {"optional_sources": [source]}

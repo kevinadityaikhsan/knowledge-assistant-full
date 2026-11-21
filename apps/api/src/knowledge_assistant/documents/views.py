@@ -74,6 +74,8 @@ def document_out(
         "space_id": document["space_id"],
         "filename": document["filename"],
         "source_format": document["source_format"],
+        "original_available": document.get("original_available", False)
+        and document["status"] not in {"replaced", "rejected", "deleted"},
         "size_bytes": document["size_bytes"],
         "page_count": document["page_count"],
         "summary": document["summary"],

@@ -16,6 +16,7 @@ Run with the app and the observability profile up:
 import argparse
 import json
 import os
+import re
 import secrets
 import statistics
 import sys
@@ -143,7 +144,11 @@ def ask(client: httpx.Client, chatroom_id: str, question: str, effort: str | Non
         "status": message["status"],
         "reasoning_effort": message["reasoning_effort"],
         "citations": [
-            {key: c[key] for key in ("filename", "page_start", "page_end")}
+            {
+                key: c[key]
+                for key in ("filename", "page_start", "page_end", "worksheet", "cell_range")
+                if key in c
+            }
             for c in message["citations"]
         ],
         "first_token_seconds": message["latency"]["first_token_ms"] / 1000,
@@ -168,10 +173,38 @@ def answering(
     return predict
 
 
+def _address(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([A-Z]+)([1-9][0-9]*)", value)
+    if not match:
+        raise ValueError("Invalid source cell address")
+    column = 0
+    for letter in match[1]:
+        column = column * 26 + ord(letter) - ord("A") + 1
+    return column, int(match[2])
+
+
+def _contains(cell_range: str, cell: str) -> bool:
+    try:
+        first, _, last = cell_range.partition(":")
+        a, b = _address(first)
+        c, d = _address(last or first)
+        x, y = _address(cell)
+        return a <= x <= c and b <= y <= d
+    except ValueError:
+        return False
+
+
 def _cited(citations: list[dict], source: dict) -> bool:
-    return any(
-        c["filename"] == source["document"] and c["page_start"] <= source["page"] <= c["page_end"]
+    matching = [
+        c
         for c in citations
+        if c["filename"] == source["document"]
+        and c["page_start"] <= source["page"] <= c["page_end"]
+        and (not source.get("sheet") or c.get("worksheet") == source["sheet"])
+    ]
+    return bool(matching) and all(
+        any(_contains(c.get("cell_range", ""), cell) for c in matching)
+        for cell in source.get("cells", {})
     )
 
 

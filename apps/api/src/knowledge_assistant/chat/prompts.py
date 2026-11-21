@@ -119,5 +119,7 @@ def format_sources(sources: list[dict]) -> str:
         heading = f"[{n}] {source['filename']}, {pages}"
         if source.get("section"):
             heading += f", {source['section']}"
+        if source.get("worksheet"):
+            heading += f", cells {source.get('cell_range', '')}"
         blocks.append(f"{heading}\n{source['text']}")
     return "\n\n".join(blocks)

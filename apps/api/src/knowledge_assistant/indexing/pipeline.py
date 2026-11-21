@@ -2,6 +2,7 @@
 also when it fails. The document's graph data is written unsearchable and published when it is
 marked indexed."""
 
+import asyncio
 import logging
 import time
 import uuid
@@ -15,6 +16,7 @@ from knowledge_assistant import tracing
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.service import (
     KNOWLEDGE_STATUSES,
     WORKER,
@@ -135,18 +137,44 @@ async def _finalize(document: dict, older: list[dict]) -> None:
         )
 
 
+async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
+    document_id = str(document["_id"])
+    if document.get("source_format") not in spreadsheets.FORMATS:
+        with closing(split_pages(await storage.get_pdf(document_id))) as pages:
+
+            async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
+                return await transcribe(pages, tracker, progress)
+
+            return await run_stage(document, "ocr", document["page_count"], ocr), None
+
+    async def parse(_: UsageTracker, __: Progress) -> list[dict]:
+        if not document.get("original_available"):
+            raise spreadsheets.invalid("The original spreadsheet is required for indexing.")
+        parsed = await asyncio.to_thread(
+            spreadsheets.read, await storage.get_source(document_id), document["source_format"]
+        )
+        if len(parsed) != document["page_count"]:
+            raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
+        await documents.update_one(
+            {"_id": document["_id"]},
+            {"$set": {"worksheets": [spreadsheets.catalog_entry(s) for s in parsed]}},
+        )
+        return await asyncio.to_thread(spreadsheets.chunks, parsed)
+
+    prepared = await run_stage(document, "parse", None, parse)
+    openings: dict[str, str] = {}
+    for chunk in prepared:
+        openings.setdefault(chunk["worksheet"], chunk["text"])
+    return list(openings.values()), prepared
+
+
 async def index_document(document: dict) -> None:
     await confirmed_versions(document)
     document_id = str(document["_id"])
     with tracing.document_trace(document_id):
         # A previous attempt may have left partial graph data behind.
         await remove_document(document_id)
-        with closing(split_pages(await storage.get_pdf(document_id))) as pages:
-
-            async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
-                return await transcribe(pages, tracker, progress)
-
-            texts = await run_stage(document, "ocr", document["page_count"], ocr)
+        texts, native_chunks = await _read_document(document)
 
         async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
             summary = await describe(document["filename"], texts, tracker)
@@ -159,7 +187,8 @@ async def index_document(document: dict) -> None:
         }
 
         async def chunk(_: UsageTracker, __: Progress) -> list[dict]:
-            return [{**c, "id": uuid.uuid4().hex} for c in chunk_pages(texts)]
+            prepared = native_chunks if native_chunks is not None else chunk_pages(texts)
+            return [{**c, "id": uuid.uuid4().hex} for c in prepared]
 
         chunks = await run_stage(document, "chunk", None, chunk)
         texts.clear()

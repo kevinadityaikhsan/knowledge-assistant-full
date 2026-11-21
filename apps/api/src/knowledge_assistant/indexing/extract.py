@@ -178,6 +178,9 @@ async def extract(
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
 
     async def one(chunk: dict) -> Extraction:
+        if chunk.get("worksheet"):
+            await progress(1)
+            return Extraction(entities=[], facts=[])
         system = EXTRACT_SYSTEM.format(**context, section=chunk["section"] or "-")
         async with semaphore:
             result = await model.ainvoke(

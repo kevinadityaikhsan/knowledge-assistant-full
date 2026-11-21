@@ -43,6 +43,7 @@ from knowledge_assistant.documents.service import (
     version_conflict,
     visible_to,
 )
+from knowledge_assistant.documents.spreadsheets import FORMATS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError
@@ -172,6 +173,7 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
 
     document_id = ObjectId()
     document = _new_document(document_id, user, space_id, filename, file_format, len(data))
+    document["original_available"] = file_format in FORMATS
     document["page_count"] = pages
     # Matching indexed, inactive, queued, or processing versions require review.
     direct = (
@@ -190,6 +192,8 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
         {**document, "status": "uploading", "status_history": [], "upload_started_at": now()}
     )
     await storage.put_pdf(str(document_id), pdf)
+    if document["original_available"]:
+        await storage.put_source(str(document_id), data)
     document = await _publish_upload(document)
     return await document_view(document, user)
 
@@ -391,16 +395,39 @@ async def file_link(
     }
 
 
-class PDFResponse(StreamingResponse):
-    def __init__(self, document_id: str, headers: dict[str, str]) -> None:
+class DocumentFileResponse(StreamingResponse):
+    def __init__(
+        self, document_id: str, headers: dict[str, str], *, original: bool = False
+    ) -> None:
         self.document_id = document_id
-        super().__init__((), media_type="application/pdf", headers=headers)
+        self.original = original
+        super().__init__(
+            (),
+            media_type="application/octet-stream" if original else "application/pdf",
+            headers=headers,
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async with storage.open_pdf(self.document_id) as source:
+        async with storage.open_file(self.document_id, original=self.original) as source:
             self.headers["Content-Length"] = str(source["ContentLength"])
-            self.body_iterator = storage.pdf_chunks(source["Body"])
+            self.body_iterator = storage.file_chunks(source["Body"])
             await super().__call__(scope, receive, send)
+
+
+@router.get("/documents/{document_id}/source")
+async def original_file(document_id: str, user: CurrentUser) -> Response:
+    await rate_limit.hit("file_link", str(user["_id"]), 60, 60)
+    document = await get_visible_document(document_id, user)
+    if document["status"] not in PDF_STATUSES or not document.get("original_available"):
+        raise ApiError(410, "SOURCE_UNAVAILABLE", "The original spreadsheet is unavailable.")
+    return DocumentFileResponse(
+        str(document["_id"]),
+        {
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(document['filename'])}",
+            "Cache-Control": "private, no-store",
+        },
+        original=True,
+    )
 
 
 @router.get("/files/{token}")
@@ -409,7 +436,7 @@ async def open_file(token: str) -> Response:
     if document["status"] not in PDF_STATUSES:
         raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
     name = quote(f"{PurePath(document['filename']).stem}.pdf")
-    return PDFResponse(
+    return DocumentFileResponse(
         str(document["_id"]),
         headers={
             "Content-Disposition": f"inline; filename*=UTF-8''{name}",

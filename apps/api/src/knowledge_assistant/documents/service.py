@@ -201,7 +201,7 @@ async def retire(
     note: str | None = None,
     extra: dict | None = None,
 ) -> dict:
-    """Moves a document to a final status, then removes its graph data and PDF; the record stays.
+    """Moves a document to a final status, then removes graph data and files; the record stays.
     A removal that fails stays marked, and the worker finishes it."""
     marked = {**(extra or {}), "cleanup_pending": True, "search_sync_pending": False}
     updated = await change_status(document, allowed_from, status, by, note, marked)
@@ -213,7 +213,7 @@ async def retire(
 
 
 async def clean_orphaned_uploads() -> None:
-    """Expire unfinished reservations and remove unowned or retired PDFs older than one hour."""
+    """Expire unfinished reservations and remove unowned or retired files older than one hour."""
     cutoff = now() - timedelta(hours=1)
     await documents.update_many(
         {"status": "uploading", "upload_started_at": {"$lt": cutoff}},
@@ -229,7 +229,7 @@ async def clean_orphaned_uploads() -> None:
             },
         },
     )
-    async for ids in storage.pdf_ids_before(cutoff):
+    async for ids in storage.artifact_ids_before(cutoff):
         found = documents.find(
             {
                 "_id": {"$in": [ObjectId(value) for value in ids]},
@@ -240,11 +240,11 @@ async def clean_orphaned_uploads() -> None:
         retained = {str(document["_id"]) async for document in found}
         for document_id in ids:
             if document_id not in retained:
-                await storage.delete_pdf(document_id)
+                await storage.delete_artifacts(document_id)
 
 
 async def clean_up(document_id: ObjectId) -> None:
-    """Removes a retired document's graph data and PDF, which is safe to repeat."""
+    """Removes a retired document's graph data and files, which is safe to repeat."""
     await remove_document(str(document_id))
-    await storage.delete_pdf(str(document_id))
+    await storage.delete_artifacts(str(document_id))
     await documents.update_one({"_id": document_id}, {"$unset": {"cleanup_pending": ""}})

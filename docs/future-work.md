@@ -39,7 +39,10 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Document evidence quality
 
-- Index and verify the remaining public behaviour guidance, medical guidance and native absence workbook in individually costed batches. Assess dense-sheet readability and source-cell provenance before bulk spreadsheet OCR.
+- Evaluate grouped aggregation, joins, cross-sheet arithmetic and query-engine resource use before extending the trusted operation set. Verify inferred logical regions and semantic headers on arbitrary layouts; named Excel tables provide explicit boundaries.
+
+- Verify native-table visualization creation and edits on held-out English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
+- Index and verify the remaining public behaviour and medical guidance in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
 - Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.

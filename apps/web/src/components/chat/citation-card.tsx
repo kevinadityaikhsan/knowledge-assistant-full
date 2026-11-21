@@ -4,9 +4,10 @@ import { FileText } from "lucide-react";
 import { useState } from "react";
 
 import { useDocumentViewer } from "@/components/document-viewer";
+import { OriginalFile } from "@/components/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatPages, plainWords } from "@/lib/format";
+import { citationLocation, plainWords } from "@/lib/format";
 import type { Citation } from "@/lib/types";
 
 const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
@@ -41,7 +42,7 @@ export function CitationCard({ citation, additional = [], previewOnClick = false
         } else setOpen(next);
       }}>
       <PopoverTrigger openOnHover delay={200} closeDelay={100}
-        aria-label={label ?? `Source ${citation.n}: ${citation.filename}, ${formatPages(citation.page_start, citation.page_end)}${STATUS_NOTES[citation.document_status] ? `. ${STATUS_NOTES[citation.document_status]}` : ""}`}
+        aria-label={label ?? `Source ${citation.n}: ${citation.filename}, ${citationLocation(citation)}${STATUS_NOTES[citation.document_status] ? `. ${STATUS_NOTES[citation.document_status]}` : ""}`}
         render={<button type="button" className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`} />}>
         {children}
       </PopoverTrigger>
@@ -51,14 +52,18 @@ export function CitationCard({ citation, additional = [], previewOnClick = false
             <FileText aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
             <span className="shrink-0 text-primary">[{source.n}]</span>
             <span className="min-w-0 flex-1 wrap-anywhere">{source.filename}</span>
-            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{formatPages(source.page_start, source.page_end)}</span>
+            {!source.worksheet && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{citationLocation(source)}</span>}
           </p>
+          {source.worksheet && <p className="wrap-anywhere text-muted-foreground">{citationLocation(source)}</p>}
           <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(source.snippet)}…</blockquote>
           {STATUS_NOTES[source.document_status] && (
             <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[source.document_status]}</p>
           )}
           {source.document_status !== "deleted" && (
-            <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${source.n}, ${formatPages(source.page_start, source.page_end)}` : undefined} onClick={() => openPage(source)}>Open the page</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${source.n}, ${citationLocation(source)}` : undefined} onClick={() => openPage(source)}>{source.worksheet ? "PDF preview" : "Open the page"}</Button>
+              {source.worksheet && source.document_status !== "replaced" && <OriginalFile documentId={source.document_id} filename={source.filename} />}
+            </div>
           )}
         </div>)}
       </PopoverContent>

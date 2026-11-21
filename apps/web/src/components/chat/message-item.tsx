@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
-import { formatDuration, formatPages, formatUsd } from "@/lib/format";
+import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { Visualization } from "@/lib/visualizations";
@@ -182,7 +182,7 @@ function plainText(message: Message, visual?: Visualization): string {
   let content = message.visualization_error || message.content;
   if (!content && visual) content = visual.title;
   const sources = (visual?.citations ?? message.citations ?? []).map(
-    (citation) => `[${citation.n}] ${citation.filename}, ${formatPages(citation.page_start, citation.page_end)}`,
+    (citation) => `[${citation.n}] ${citation.filename}, ${citationLocation(citation)}`,
   );
   return sources.length ? `${content}\n\nSources:\n${sources.join("\n")}` : content;
 }
