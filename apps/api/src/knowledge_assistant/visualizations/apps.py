@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from contextlib import nullcontext
 from datetime import timedelta
 
@@ -13,7 +14,11 @@ from mcp.client.streamable_http import streamable_http_client
 from knowledge_assistant import tracing
 from knowledge_assistant.settings import settings
 
+# Answers skip the guidance for this long after a failed fetch.
+RETRY_SECONDS = 60
+
 _guidance: str | None = None
+_failed_at = -RETRY_SECONDS
 _lock = asyncio.Lock()
 logger = logging.getLogger(__name__)
 
@@ -101,9 +106,14 @@ Do not add a chat input, sources drawer, revision bar or outer application heade
 
 
 async def guidance() -> str:
-    global _guidance
+    """The cached design guidance, fetched once per process; empty while it is unavailable."""
+    global _guidance, _failed_at
+    if _guidance is None and time.monotonic() - _failed_at < RETRY_SECONDS:
+        return ""
     try:
         async with _lock:
+            if _guidance is None and time.monotonic() - _failed_at < RETRY_SECONDS:
+                return ""
             if _guidance is None:
                 async with (
                     httpx.AsyncClient(timeout=httpx.Timeout(15, connect=5)) as http,
@@ -133,5 +143,6 @@ async def guidance() -> str:
                         raise ValueError("The UI design guidance is empty.")
             return _guidance
     except Exception:
+        _failed_at = time.monotonic()
         logger.warning("UI authoring guidance is unavailable", exc_info=True)
         return ""

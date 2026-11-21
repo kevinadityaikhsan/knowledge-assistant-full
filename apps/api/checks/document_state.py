@@ -21,8 +21,8 @@ os.environ["LLM_MODE"] = "mock"
 
 from knowledge_assistant.clients import mongo, neo4j, storage
 from knowledge_assistant.documents import service
-from knowledge_assistant.documents.router import _finish_upload
-from knowledge_assistant.indexing import graph_store, pipeline
+from knowledge_assistant.indexing import conflicts, graph_store, pipeline
+from knowledge_assistant.retrieval import search
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.worker import handle_failure, maintain
@@ -310,26 +310,161 @@ async def check_upload_reservations() -> None:
             },
         ]
     )
-    assert (await _finish_upload({"_id": completed, "status": "queued"}))["status"] == "queued"
+    published = await service.finish_upload({"_id": completed, "status": "queued"})
+    assert published["status"] == "queued"
 
     async def candidates(_: object) -> AsyncIterator[list[str]]:
         yield [str(expired), str(completed)]
 
     deleted = AsyncMock()
     with (
-        patch.object(storage, "pdf_ids_before", candidates),
-        patch.object(storage, "delete_pdf", deleted),
+        patch.object(storage, "artifact_ids_before", candidates),
+        patch.object(storage, "delete_artifacts", deleted),
     ):
         await service.clean_orphaned_uploads()
     deleted.assert_awaited_once_with(str(expired))
     try:
-        await _finish_upload({"_id": expired, "status": "queued"})
+        await service.finish_upload({"_id": expired, "status": "queued"})
     except ApiError as error:
         assert error.code == "INVALID_STATE"
     else:
         raise AssertionError("An expired reservation published after storage cleanup")
     assert (await mongo.documents.find_one({"_id": completed}))["status"] == "queued"
     print("Upload reservation expiry fences publication and preserves committed sources.")
+
+
+async def check_failure_cleanup() -> None:
+    document = {
+        "_id": ObjectId(),
+        "space_id": CHECK_DB,
+        "filename": "Failed.pdf",
+        "filename_key": "failed",
+        "status": "processing",
+        "processing": {"attempts": 3},
+        "status_history": [],
+        "chunk_id": uuid.uuid4().hex,
+    }
+    await mongo.documents.insert_one(document)
+    chunk = {
+        "id": document["chunk_id"],
+        "seq": 0,
+        "text": "Stale rule.",
+        "page_start": 1,
+        "page_end": 1,
+        "section": None,
+        "embedding": VECTOR,
+    }
+    prepared = knowledge(document, "Stale rule")
+    await graph_store.write_document(document, [chunk], prepared, active=False)
+    with (
+        patch.object(service, "remove_document", AsyncMock(side_effect=RuntimeError("Neo down"))),
+        patch("knowledge_assistant.worker.logger.exception"),
+    ):
+        await handle_failure(document, RuntimeError("Extraction failed"))
+    stored = await mongo.documents.find_one({"_id": document["_id"]})
+    assert stored["status"] == "failed" and stored["graph_cleanup_pending"], stored
+    await maintain()
+    assert "graph_cleanup_pending" not in await mongo.documents.find_one({"_id": document["_id"]})
+    left = await neo4j.rows(
+        "MATCH (n:Chunk|InactiveChunk|Fact|InactiveFact {document_id: $id}) RETURN n",
+        id=str(document["_id"]),
+    )
+    assert not left and not await neo4j.rows(
+        "MATCH (e:Entity {id: $id}) RETURN e", id=prepared["entities"][0]["id"]
+    )
+    print("A failed indexing attempt's graph data is removed, also after a failed first try.")
+
+
+async def check_chunk_order() -> None:
+    document = {"_id": ObjectId(), "space_id": CHECK_DB, "filename": "Order.pdf"}
+    await mongo.documents.insert_one(document)
+    chunks = [
+        {
+            "id": uuid.uuid4().hex,
+            "seq": n,
+            "text": f"Part {n}",
+            "page_start": 1,
+            "page_end": 1,
+            "section": None,
+            "embedding": VECTOR,
+        }
+        for n in range(6)
+    ]
+    empty = {"entities": [], "mentions": [], "facts": []}
+    await graph_store.write_document(document, chunks[::-1], empty)
+    stored = await graph_store.document_chunks(str(document["_id"]))
+    assert [c["text"] for c in stored] == [f"Part {n}" for n in range(6)], stored
+    scoped = {"vector": VECTOR, "document_ids": [str(document["_id"])], "k": 3}
+    assert not await neo4j.rows(search.SCOPED_VECTOR_QUERY, space_ids=["elsewhere"], **scoped)
+    assert len(await neo4j.rows(search.SCOPED_VECTOR_QUERY, space_ids=[CHECK_DB], **scoped)) == 3
+    print("Chunks keep their order within a page, and scoped search stays in the chat's spaces.")
+
+
+async def check_entity_drop_waits_for_new_mentions() -> None:
+    entity, chunk = f"{CHECK_DB}_late", f"{CHECK_DB}_late_chunk"
+    await neo4j.rows(
+        "CREATE (:Entity {id: $entity, space_id: $space}), "
+        "(:Chunk {id: $chunk, document_id: $chunk, space_id: $space})",
+        entity=entity,
+        chunk=chunk,
+        space=CHECK_DB,
+    )
+    mention = {
+        "chunk_id": chunk,
+        "entity_id": entity,
+        "name": "Late",
+        "surface": "Late",
+        "aliases": [],
+        "type": "concept",
+        "description": "Late",
+    }
+    # The writer's statements: entities are locked before mentions are added.
+    async with neo4j.driver.session() as session:
+        tx = await session.begin_transaction()
+        await tx.run(
+            graph_store.WRITE_ENTITIES,
+            entities=[{"id": entity, "name": "Late", "type": "concept"}],
+            space_id=CHECK_DB,
+        )
+        await tx.run(graph_store.WRITE_MENTIONS.format(chunk="Chunk"), mentions=[mention])
+        dropping = asyncio.create_task(neo4j.rows(graph_store.DROP_ENTITIES, ids=[entity]))
+        await asyncio.sleep(0.5)
+        await tx.commit()
+    await asyncio.wait_for(dropping, 10)
+    assert await neo4j.rows("MATCH (e:Entity {id: $id}) RETURN e", id=entity)
+    print("Dropping an unmentioned entity waits for a mention that is being written.")
+
+
+async def check_conflict_queries() -> None:
+    first, second = f"{CHECK_DB}_a", f"{CHECK_DB}_b"
+    await neo4j.rows(
+        "CREATE (s:Entity {id: $first + '_s', space_id: $space, name: 'Claim'}), "
+        "(o:Entity {id: $first + '_o', space_id: $space, name: 'Manager'}) "
+        "WITH s, o UNWIND [[$first, 'Limit is 1.'], [$second, 'Limit is 2.']] AS side "
+        "CREATE (c:Chunk {id: side[0], document_id: side[0], space_id: $space, page_start: 1, "
+        "filename: side[0]})-[:STATES]->(f:Fact {id: side[0] + '_f', document_id: side[0], "
+        "space_id: $space, predicate: 'has_limit', statement: side[1], quote: side[1]}), "
+        "(f)-[:SUBJECT]->(s), (f)-[:OBJECT]->(o)",
+        first=first,
+        second=second,
+        space=CHECK_DB,
+    )
+    pairs = await neo4j.rows(
+        conflicts.CANDIDATES,
+        space_id=CHECK_DB,
+        document_id=None,
+        exclude=[],
+        rules=conflicts.RULES,
+        limit=10,
+    )
+    assert len(pairs) == 1, pairs
+    sides = [
+        {"key": "kept", "document_id": first, "statement": "Limit is 1."},
+        {"key": "reworded", "document_id": first, "statement": "The limit is 1."},
+    ]
+    stated = {row["key"]: row["stated"] for row in await neo4j.rows(conflicts.STATED, sides=sides)}
+    assert stated == {"kept": True, "reworded": False}, stated
+    print("Conflict pairs come once per statement pair, and reworded statements are detected.")
 
 
 async def main() -> None:
@@ -342,6 +477,11 @@ async def main() -> None:
         await check_entity_cleanup()
         await check_entity_metadata()
         await check_upload_reservations()
+        with patch.object(graph_store, "embed", vectors):
+            await check_failure_cleanup()
+            await check_chunk_order()
+        await check_entity_drop_waits_for_new_mentions()
+        await check_conflict_queries()
     finally:
         assert CHECK_DB.startswith("knowledge_check_") and len(CHECK_DB) == 48
         await neo4j.rows("MATCH (n {space_id: $space}) DETACH DELETE n", space=CHECK_DB)

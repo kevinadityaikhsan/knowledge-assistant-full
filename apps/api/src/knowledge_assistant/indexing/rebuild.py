@@ -21,6 +21,7 @@ from knowledge_assistant.indexing.graph_store import (
 )
 from knowledge_assistant.indexing.knowledge import build_knowledge, context
 from knowledge_assistant.indexing.suggest import write_questions
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -65,7 +66,12 @@ async def main(space: str | None) -> None:
         query["space_id"] = space
     found = await documents.find(query).sort("processing.finished_at", 1).to_list()
     for document in found:
-        await rebuild_document(document)
+        try:
+            await rebuild_document(document)
+        except ApiError as error:
+            if error.code != "INVALID_STATE":
+                raise
+            logger.warning("Skipped %s, which is no longer indexed", document["filename"])
     # Regenerated statements require fresh conflict checks; dismissed conflicts remain recorded.
     for space_id in sorted({document["space_id"] for document in found}):
         count = await find_conflicts(space_id, None, UsageTracker(), replace_open=True)

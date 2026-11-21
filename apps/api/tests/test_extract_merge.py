@@ -173,6 +173,22 @@ def test_an_entity_is_derived_from_its_mentions() -> None:
     assert _entity_row({"id": "ent_2", "documents": [], "mentions": []}) is None
 
 
+def test_article_and_punctuation_aliases_give_no_identity_key() -> None:
+    manager = ExtractedEntity(
+        name="Manager", surface="Manager", type="role", description="A role.", aliases=["The", "-"]
+    )
+    mentions, _, _ = check(CHUNK, Extraction(entities=[manager], facts=[]), "Handbook")
+    assert mentions[0]["aliases"] == []
+    assert group(mentions)[0]["keys"] == ["manager"]
+    record = {
+        "id": "ent_1",
+        "documents": ["d1"],
+        "mentions": [{"name": "Manager", "surface": "the", "aliases": ["A", "--"], "type": "role"}],
+    }
+    row = _entity_row(record)
+    assert row["aliases"] == [] and row["keys"] == ["manager"]
+
+
 def test_empty_names_and_surfaces_do_not_invent_entities() -> None:
     extraction = Extraction(
         entities=[

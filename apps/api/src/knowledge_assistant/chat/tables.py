@@ -96,6 +96,9 @@ def _matches(row: dict[str, spreadsheets.Cell], condition: Filter) -> bool:
     if condition.operator == "not_empty":
         return cell is not None and not cell.error and text != ""
     if condition.operator in {"gt", "lt"}:
+        # A blank cell holds no number to compare; text and error cells fail explicitly.
+        if cell is None or (text == "" and not cell.error):
+            return False
         value = _number(cell, "raw")
         try:
             target = Decimal(condition.value)

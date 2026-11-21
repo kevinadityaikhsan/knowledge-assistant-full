@@ -1,4 +1,4 @@
-"""Message guard that runs before any LLM call: format rules and repeated messages."""
+"""Message guard that runs before any LLM call: format rules and repeated requests."""
 
 import hashlib
 
@@ -7,7 +7,8 @@ from bson import ObjectId
 from knowledge_assistant.clients.redis import redis
 
 MAX_CHARS = 2000
-REPEAT_LIMIT = 3
+# Answers to the same request within the window; the next arrival gets the canned reply.
+REPEAT_LIMIT = 2
 REPEAT_WINDOW_SECONDS = 600
 
 UNCLEAR_REPLY = (
@@ -28,10 +29,25 @@ def format_problem(text: str) -> str | None:
     return None
 
 
-async def repeat_problem(chatroom_id: ObjectId, text: str) -> str | None:
-    """Returns the canned reply when the same text arrives REPEAT_LIMIT times within the window."""
-    digest = hashlib.sha1(" ".join(text.lower().split()).encode()).hexdigest()
-    key = f"guard:{chatroom_id}:{digest}"
+def variant(effort_override: str | None, visualization_requested: bool) -> str:
+    """The request options; a question asked again with another effort or view counts apart."""
+    return f"{effort_override or 'auto'}:{'view' if visualization_requested else 'text'}"
+
+
+def _key(chatroom_id: ObjectId, text: str, variant: str) -> str:
+    digest = hashlib.sha1(f"{variant}:{' '.join(text.lower().split())}".encode()).hexdigest()
+    return f"guard:{chatroom_id}:{digest}"
+
+
+async def repeat_problem(chatroom_id: ObjectId, text: str, variant: str) -> str | None:
+    """Returns the canned reply once the same request was answered REPEAT_LIMIT times within the
+    window."""
+    count = await redis.get(_key(chatroom_id, text, variant))
+    return REPEATED_REPLY if count is not None and int(count) >= REPEAT_LIMIT else None
+
+
+async def record_answer(chatroom_id: ObjectId, text: str, variant: str) -> None:
+    """Counts a request the model answered or refused; a failed attempt stays uncounted."""
+    key = _key(chatroom_id, text, variant)
     async with redis.pipeline(transaction=True) as pipe:
-        count, _ = await pipe.incr(key).expire(key, REPEAT_WINDOW_SECONDS, nx=True).execute()
-    return REPEATED_REPLY if count >= REPEAT_LIMIT else None
+        await pipe.incr(key).expire(key, REPEAT_WINDOW_SECONDS, nx=True).execute()

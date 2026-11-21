@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import hashlib
 import logging
+from datetime import datetime
 from itertools import batched
 from typing import Literal
 
@@ -30,7 +31,8 @@ MAX_PAIRS = 120
 # Statements this close in meaning are about the same rule even when their subjects are named
 # differently, such as "claims" and "expense claims".
 SIMILAR = 0.85
-NEAR = 6
+# Nearest statements searched per fact; the fact itself and its own document's facts are among them.
+NEAR = 20
 # Relations that state a rule; values in tables and loose links differ between documents by design.
 RULES = [
     "approves",
@@ -60,7 +62,9 @@ MATCH (e)<-[:SUBJECT|OBJECT]-(b:Fact)<-[:STATES]-(cb:Chunk)
 WHERE b.predicate = a.predicate AND cb.document_id <> ca.document_id
   AND NOT cb.document_id IN $exclude
   AND ($document_id IS NOT NULL OR ca.document_id < cb.document_id)
-WITH e, a, ca, b, cb
+WITH e, a, ca, b, cb ORDER BY e.id
+// Facts that share their subject and object form one pair.
+WITH a, ca, b, cb, collect(e)[0] AS e
 LIMIT $limit
 RETURN {PAIR}"""
 
@@ -81,6 +85,12 @@ MATCH (a)-[:SUBJECT]->(e:Entity)
 WITH e, a, ca, b, cb
 LIMIT $limit
 RETURN {PAIR}"""
+
+STATED = """UNWIND $sides AS side
+RETURN side.key AS key, EXISTS {
+  MATCH (f:Fact|InactiveFact {document_id: side.document_id})
+  WHERE f.statement = side.statement
+} AS stated"""
 
 JUDGE_SYSTEM = """You check whether two statements from different source documents contradict each
 other. They are about the same entity and the same kind of rule. Answer for each numbered pair:
@@ -199,19 +209,32 @@ async def find_conflicts(
             ]
         )
     if replace_open:
+        cleared = {pair_key(pair) for pair in unique} - {pair_key(pair) for pair in found}
         await conflicts.delete_many(
             {
                 "space_id": space_id,
                 "status": "open",
                 "found_at": {"$lt": started},
-                "key": {
-                    "$in": sorted(
-                        {pair_key(pair) for pair in unique} - {pair_key(pair) for pair in found}
-                    )
-                },
+                "key": {"$in": sorted(cleared | await _unstated(space_id, started))},
             }
         )
     return len(found)
+
+
+async def _unstated(space_id: str, before: datetime) -> set[str]:
+    """Open conflicts found before `before` with a statement the graph no longer holds, such as
+    one a rebuild reworded. Conflicts this run did not review keep their verdict otherwise."""
+    found = await conflicts.find(
+        {"space_id": space_id, "status": "open", "found_at": {"$lt": before}},
+        {"key": 1, "statements": 1},
+    ).to_list()
+    sides = [
+        {"key": c["key"], "document_id": side["document_id"], "statement": side["statement"]}
+        for c in found
+        for side in c["statements"]
+    ]
+    stated = await rows(STATED, sides=sides) if sides else []
+    return {row["key"] for row in stated if not row["stated"]}
 
 
 async def check_new_document(document: dict, older: list[dict], tracker: UsageTracker) -> None:

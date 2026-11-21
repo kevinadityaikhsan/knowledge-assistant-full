@@ -11,7 +11,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, Form, Query, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
-from pymongo import ASCENDING, DESCENDING, ReturnDocument
+from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError
 from starlette.types import Receive, Scope, Send
 
@@ -31,6 +31,7 @@ from knowledge_assistant.documents.service import (
     actor,
     change_status,
     document_view,
+    finish_upload,
     get_document,
     get_visible_document,
     indexed_versions,
@@ -200,7 +201,7 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
 
 async def _publish_upload(document: dict) -> dict:
     try:
-        return await _finish_upload(document)
+        return await finish_upload(document)
     except DuplicateKeyError as error:
         if not version_conflict(error):
             raise
@@ -208,21 +209,7 @@ async def _publish_upload(document: dict) -> dict:
         document["reviewed_by"] = document["reviewed_at"] = None
         document["processing"]["queued_at"] = None
         document["status_history"][0]["status"] = "pending_review"
-        return await _finish_upload(document)
-
-
-async def _finish_upload(document: dict) -> dict:
-    stored = await documents.find_one_and_update(
-        {"_id": document["_id"], "status": "uploading"},
-        {
-            "$set": {key: value for key, value in document.items() if key != "_id"},
-            "$unset": {"upload_started_at": ""},
-        },
-        return_document=ReturnDocument.AFTER,
-    )
-    if stored is None:
-        raise ApiError(409, "INVALID_STATE", "The upload expired. Try uploading the file again.")
-    return stored
+        return await finish_upload(document)
 
 
 def _sort(statuses: list[str]) -> list[tuple[str, int]]:

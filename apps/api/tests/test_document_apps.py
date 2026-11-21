@@ -209,3 +209,19 @@ def test_ui_snapshot_bounds_do_not_choose_a_visual_family() -> None:
     assert code.html.startswith("<head>")
     with pytest.raises(ValueError):
         UiCode(html="x" * 80001)
+
+
+async def test_failed_design_guidance_is_not_fetched_again_by_every_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempts: list[int] = []
+
+    def unavailable(*args: object, **kwargs: object) -> None:
+        attempts.append(1)
+        raise RuntimeError("Unavailable")
+
+    monkeypatch.setattr(apps, "_guidance", None)
+    monkeypatch.setattr(apps, "_failed_at", -apps.RETRY_SECONDS)
+    monkeypatch.setattr(apps, "streamable_http_client", unavailable)
+    assert await apps.guidance() == "" and await apps.guidance() == ""
+    assert attempts == [1]

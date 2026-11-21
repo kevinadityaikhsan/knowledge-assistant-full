@@ -145,10 +145,12 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
         deleted.append(value)
 
     collection = CleanupDocuments(document)
+    removed_conflicts = AsyncMock()
     monkeypatch.setattr(graph_store, "driver", SimpleNamespace(session=Session))
     monkeypatch.setattr(graph_store, "documents", collection)
     monkeypatch.setattr(graph_store, "refresh_entities", refresh)
     monkeypatch.setattr(service, "documents", collection)
+    monkeypatch.setattr(service, "conflicts", SimpleNamespace(delete_many=removed_conflicts))
     monkeypatch.setattr(service.storage, "delete_artifacts", delete_artifacts)
 
     with pytest.raises(RuntimeError, match="embedding unavailable"):
@@ -164,3 +166,4 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
     assert deleted == [str(document_id)]
     assert "cleanup_pending" not in document
     assert document["cleanup_entities"] == []
+    removed_conflicts.assert_awaited_once_with({"document_ids": str(document_id)})

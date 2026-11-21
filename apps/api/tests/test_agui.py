@@ -190,6 +190,13 @@ async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
         "_id": ObjectId(),
         "question": "Question",
         "status": "completed",
+        "request": {
+            "visualization_id": None,
+            "visualization_activity_id": None,
+            "visualization_requested": False,
+        },
+        # The graph chose to edit an earlier view, which the request did not name.
+        "visualization_parent_id": str(ObjectId()),
         "visualization_sources": [source],
         "parts": [
             {"type": "text", "id": "text", "text": "Supported answer"},

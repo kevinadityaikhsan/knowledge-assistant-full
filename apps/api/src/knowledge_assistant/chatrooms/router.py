@@ -38,7 +38,6 @@ from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.spaces.catalog import SpaceId, validate_spaces
 from knowledge_assistant.usage.totals import check_daily_cap
 from knowledge_assistant.visualizations import service as visuals
-from knowledge_assistant.visualizations.service import owned_message
 
 router = APIRouter(tags=["chatrooms"])
 
@@ -185,17 +184,33 @@ async def room_changes(body: ChatroomUpdate, user: dict) -> dict:
     return changes
 
 
+def scope_conflict() -> ApiError:
+    return ApiError(
+        409, "DOCUMENT_SCOPE_ACTIVE", "Lift the chat's document limit before choosing spaces."
+    )
+
+
 @router.patch("/chatrooms/{chatroom_id}")
 async def update_chatroom(chatroom_id: str, body: ChatroomUpdate, user: CurrentUser) -> dict:
     chatroom = await get_owned_chatroom(chatroom_id, user)
     changes = await room_changes(body, user)
+    # A chat limited to documents searches their spaces; its spaces change with its documents.
+    spaces_only = "space_ids" in changes and "documents" not in changes
+    if spaces_only and chatroom["documents"]:
+        raise scope_conflict()
     if changes:
         changed = await chatrooms.update_one(
-            {"_id": chatroom["_id"], "user_id": user["_id"], "deleted_at": None},
+            {
+                "_id": chatroom["_id"],
+                "user_id": user["_id"],
+                "deleted_at": None,
+                **({"documents": []} if spaces_only else {}),
+            },
             {"$set": changes},
         )
         if not changed.matched_count:
-            raise not_found()
+            await get_owned_chatroom(chatroom_id, user)
+            raise scope_conflict()
     if body.section_id and not await has_section(user, body.section_id):
         await chatrooms.update_one(
             {"_id": chatroom["_id"], "user_id": user["_id"], "section_id": body.section_id},
@@ -370,13 +385,19 @@ async def answer_response(
     chatroom = await get_owned_chatroom(chatroom_id, user)
     if body.visualization_activity_id and not body.visualization_id:
         raise ApiError(422, "BAD_REQUEST", "Select the saved view that owns this activity.")
-    if body.visualization_id:
-        visual_message, visual_room = await owned_message(body.visualization_id, user)
-        if visual_room["_id"] != chatroom["_id"] or not visual_message.get("visualization"):
-            raise not_found()
     if replay := await saved_response(chatroom, user, body, run):
         return replay
+    # A selected view is checked before the stream starts, so its errors are plain responses.
+    visual = (
+        await visuals.context(chatroom, user, body.visualization_id, body.visualization_activity_id)
+        if body.visualization_id
+        else None
+    )
+    if body.visualization_id and visual is None:
+        raise not_found()
     await rate_limit.hit("chat", str(user["_id"]), 10, 60)
+    # shortcut: the cap is checked before each answer, so answers running at once in different
+    # chats can pass it together; reserve spend before answering when the cap must be exact.
     await check_daily_cap(user)
     lock = await acquire_answer_lock(chatroom["_id"])
     if lock is None:
@@ -385,6 +406,8 @@ async def answer_response(
         )
     try:
         replay = await saved_response(chatroom, user, body, run)
+        # The answer uses the chat's settings as they are once it holds the chat.
+        chatroom = await get_owned_chatroom(chatroom_id, user)
     except BaseException:
         await release_answer_lock(chatroom["_id"], lock)
         raise
@@ -401,6 +424,7 @@ async def answer_response(
             body.visualization_id,
             body.visualization_activity_id,
             body.visualization_requested,
+            visual,
         )
     else:
         source = agui_events(
@@ -416,6 +440,7 @@ async def answer_response(
                 run.run_id,
                 body.visualization_activity_id,
                 body.visualization_requested,
+                visual,
             ),
             chatroom_id,
             run.run_id,
@@ -442,12 +467,12 @@ async def saved_response(
     )
     if saved is None:
         return None
-    if (
-        saved["question"] != body.content
-        or saved.get("visualization_parent_id") != body.visualization_id
-        or saved.get("visualization_parent_activity_id") != body.visualization_activity_id
-        or saved.get("visualization_requested", False) != body.visualization_requested
-    ):
+    request = {
+        "visualization_id": body.visualization_id,
+        "visualization_activity_id": body.visualization_activity_id,
+        "visualization_requested": body.visualization_requested,
+    }
+    if saved["question"] != body.content or saved.get("request") != request:
         raise ApiError(409, "RUN_CHANGED", "This run ID belongs to another request.")
     eligible = await visuals.active_sources(saved, room) == saved.get("visualization_sources", [])
 
@@ -487,20 +512,33 @@ async def saved_response(
     )
 
 
+async def rated_answer(message_id: str, user: dict) -> ObjectId:
+    """A completed answer in one of the user's chats, which the user may rate."""
+    try:
+        message = await messages.find_one(
+            {
+                "_id": ObjectId(message_id),
+                "user_id": user["_id"],
+                "role": "assistant",
+                "status": "completed",
+            },
+            {"chatroom_id": 1},
+        )
+    except InvalidId:
+        message = None
+    if message is None:
+        raise not_found()
+    await get_owned_chatroom(str(message["chatroom_id"]), user)
+    return message["_id"]
+
+
 @router.post("/messages/{message_id}/feedback")
 async def give_feedback(message_id: str, body: FeedbackBody, user: CurrentUser) -> dict:
     if body.reason and body.rating != "down":
         raise ApiError(422, "REASON_NEEDS_DOWN", "A reason goes with a thumbs-down only.")
     feedback = {"rating": body.rating, "reason": body.reason, "comment": body.comment, "at": now()}
-    try:
-        result = await messages.update_one(
-            {"_id": ObjectId(message_id), "user_id": user["_id"], "role": "assistant"},
-            {"$set": {"feedback": feedback}},
-        )
-    except InvalidId:
-        raise not_found() from None
-    if result.matched_count == 0:
-        raise not_found()
+    answer_id = await rated_answer(message_id, user)
+    await messages.update_one({"_id": answer_id}, {"$set": {"feedback": feedback}})
     CHAT_FEEDBACK.labels(body.rating).inc()
     return {**feedback, "at": iso(feedback["at"])}
 
@@ -508,12 +546,5 @@ async def give_feedback(message_id: str, body: FeedbackBody, user: CurrentUser) 
 @router.delete("/messages/{message_id}/feedback", status_code=204)
 async def remove_feedback(message_id: str, user: CurrentUser) -> None:
     """Takes a rating back, so the answer has none."""
-    try:
-        result = await messages.update_one(
-            {"_id": ObjectId(message_id), "user_id": user["_id"], "role": "assistant"},
-            {"$set": {"feedback": None}},
-        )
-    except InvalidId:
-        raise not_found() from None
-    if result.matched_count == 0:
-        raise not_found()
+    answer_id = await rated_answer(message_id, user)
+    await messages.update_one({"_id": answer_id}, {"$set": {"feedback": None}})

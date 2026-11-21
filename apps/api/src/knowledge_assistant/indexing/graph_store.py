@@ -16,7 +16,7 @@ from pymongo import ReturnDocument
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import driver
-from knowledge_assistant.indexing.extract import canonical, identity_key, pick_name
+from knowledge_assistant.indexing.extract import canonical, identity_keys, pick_name
 from knowledge_assistant.shared.errors import ApiError
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ SET d.space_id = $space_id, d.filename = $filename
 WITH d
 UNWIND $chunks AS chunk
 CREATE (c:{chunk} {{
-  id: chunk.id, space_id: $space_id, document_id: $document_id, filename: $filename,
+  id: chunk.id, seq: chunk.seq, space_id: $space_id, document_id: $document_id, filename: $filename,
   page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text,
   worksheet: chunk.worksheet, cell_range: chunk.cell_range, sheet_range: chunk.sheet_range
 }})
@@ -87,8 +87,12 @@ WITH e, row
 CALL db.create.setNodeVectorProperty(e, 'embedding', row.embedding)
 RETURN e.id AS id"""
 
+# The lock waits for writes that add mentions, so the check sees their committed mentions.
 DROP_ENTITIES = """UNWIND $ids AS id MATCH (e:Entity {id: id})
-WHERE NOT EXISTS { MATCH ()-[:MENTIONS]->(e) }
+WITH e ORDER BY e.id
+SET e._metadata_lock = true
+REMOVE e._metadata_lock
+WITH e WHERE NOT EXISTS { MATCH ()-[:MENTIONS]->(e) }
 DELETE e"""
 
 TOUCHED = """CALL () {
@@ -116,10 +120,10 @@ CHUNKS = """CALL () {
   UNION
   MATCH (c:InactiveChunk {document_id: $document_id}) RETURN c
 }
-RETURN c.id AS id, c.text AS text, c.page_start AS page_start, c.page_end AS page_end,
-       c.section AS section, c.worksheet AS worksheet, c.cell_range AS cell_range,
-       c.sheet_range AS sheet_range
-ORDER BY page_start"""
+RETURN c.id AS id, c.seq AS seq, c.text AS text, c.page_start AS page_start,
+       c.page_end AS page_end, c.section AS section, c.worksheet AS worksheet,
+       c.cell_range AS cell_range, c.sheet_range AS sheet_range
+ORDER BY seq, page_start"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
 SET d._search_lock = true
@@ -145,15 +149,16 @@ def _entity_row(record: dict) -> dict | None:
     aliases: dict[str, str] = {}
     for m in mentions:
         for alias in [m["name"], m["surface"], *m["aliases"]]:
-            if alias and canonical(alias) != canonical(name):
-                aliases.setdefault(canonical(alias), alias)
+            key = canonical(alias or "")
+            if key and key != canonical(name):
+                aliases.setdefault(key, alias)
     names = sorted(aliases.values())
     return {
         "id": record["id"],
         "name": name,
         "type": Counter(m["type"] for m in mentions).most_common(1)[0][0],
         "aliases": names,
-        "keys": sorted({identity_key(n) for n in [name, *names]}),
+        "keys": sorted(identity_keys([name, *names])),
         "alias_text": " · ".join(names),
         "documents": record["documents"],
     }
@@ -198,14 +203,22 @@ async def _write_knowledge(
 
 
 async def write_knowledge(document: dict, knowledge: dict, active: bool = True) -> None:
-    """Writes the entities, mentions and facts of a document whose chunks are stored."""
+    """Writes the entities, mentions and facts of a document whose chunks are stored. Its entities
+    stay marked for repair until their metadata is derived from the new mentions."""
+    affected = [entity["id"] for entity in knowledge["entities"]]
+    await documents.update_one(
+        {"_id": document["_id"]}, {"$addToSet": {"cleanup_entities": {"$each": affected}}}
+    )
 
     async def work(tx: AsyncManagedTransaction) -> None:
         await _write_knowledge(tx, document, knowledge, active)
 
     async with driver.session() as session:
         await session.execute_write(work)
-    await refresh_entities([entity["id"] for entity in knowledge["entities"]])
+    try:
+        await repair_entities(str(document["_id"]), affected)
+    except Exception:
+        logger.exception("Entity metadata repair for %s remains pending", document["_id"])
 
 
 async def repair_entities(document_id: str, affected: list[str]) -> None:

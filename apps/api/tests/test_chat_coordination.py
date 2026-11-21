@@ -3,6 +3,7 @@ import contextvars
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
@@ -228,3 +229,23 @@ async def test_idle_stream_sends_comments_without_restarting_or_leaking_work(
                 with pytest.raises(StopAsyncIteration):
                     await anext(heartbeat)
     assert closed.is_set()
+
+
+@pytest.mark.parametrize("live", [True, False])
+async def test_a_chat_deleted_while_answering_teaches_no_saved_memory(
+    monkeypatch: pytest.MonkeyPatch, live: bool
+) -> None:
+    room, user = {"_id": ObjectId()}, {"_id": ObjectId()}
+    run = stream.AnswerRun(room, user, "I prefer short answers", None)
+    run.status, run.learn_memory, run.memory_only = "completed", True, True
+    schedule, record = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(stream.personal_memory, "schedule", schedule)
+    monkeypatch.setattr(stream.guard, "record_answer", record)
+    monkeypatch.setattr(
+        stream,
+        "chatrooms",
+        SimpleNamespace(find_one=AsyncMock(return_value=room if live else None)),
+    )
+    await stream._after_answer(run, room, user, str(ObjectId()), "auto:text")
+    assert schedule.await_count == int(live)
+    record.assert_awaited_once()

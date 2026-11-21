@@ -122,8 +122,11 @@ async def compare(
 async def write_changes(
     document: dict, previous: dict, chunks: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores what changed since `previous`; the caller records optional failures."""
+    """Stores what changed since `previous`; the caller records optional failures. A previous
+    version removed meanwhile leaves nothing to compare."""
     old_chunks = await document_chunks(str(previous["_id"]))
+    if not old_chunks:
+        return
     items = await compare(old_chunks, chunks, tracker)
     changes = {
         "previous": {

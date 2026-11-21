@@ -372,3 +372,13 @@ def test_repeated_worksheet_context_compacts_without_dropping_rows_or_sources() 
     assert len(result) == 3 and result[0]["text"] == sources[0]["text"]
     assert [s["text"] for s in result[1:]] == ["A3=3", "A4=4"]
     assert native.compact_sources(result) == result
+
+
+def test_numeric_filters_leave_out_blank_cells_and_still_reject_text() -> None:
+    sheet = numbers()
+    sheet.rows[0][1] = native.Cell("B2", None, "")
+    count = operation(operation="count", filters=[Filter(column="B", operator="lt", value="3")])
+    assert calculate(sheet, count)["result"]["value"] == "1"
+    sheet.rows[1][1] = native.Cell("B3", "n/a", "n/a")
+    with pytest.raises(ValueError, match="ambiguous"):
+        calculate(sheet, count)

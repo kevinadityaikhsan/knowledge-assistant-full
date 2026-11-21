@@ -126,11 +126,15 @@ class AnswerRun:
         self.chatroom = chatroom
         self.user = user
         self.question = question
+        # The run request as the client sent it, which a replay of its run ID must repeat.
+        self.request: dict = {}
         # The question as the analysis rewrote it to stand on its own, once the graph has run.
         self.standalone: str | None = None
         self.answer = ""
         # Guard refusals are excluded from knowledge-gap insights.
         self.guarded = False
+        # A canned guard reply, which no model call produced.
+        self.canned = False
         self.effort_override = effort_override
         self.effort: str | None = None
         self.started = time.perf_counter()
@@ -154,6 +158,8 @@ class AnswerRun:
         self.activity_target: str | None = None
         self.visualization: dict | None = None
         self.visualization_context: dict | None = None
+        # The kept view's stored fields, or the reason it was dropped.
+        self.visual: dict = {}
 
     def token(self, text: str) -> dict:
         if self.first_token_at is None:
@@ -184,11 +190,7 @@ class AnswerRun:
             "frontend_tools": self.frontend_tools,
             "frontend_context": self.frontend_context,
             "visualization_target": self.visualization_target,
-            "visualization_context": await visuals.context(
-                self.chatroom, self.user, self.visualization_target, self.activity_target
-            )
-            if self.visualization_target
-            else None,
+            "visualization_context": self.visualization_context,
         }
         tags = {
             "user_id": str(self.user["_id"]),
@@ -256,46 +258,58 @@ class AnswerRun:
             logger.warning("Picking the next questions failed", exc_info=True)
             return []
 
-    async def visual_fields(self) -> dict:
+    async def check_visual(self) -> None:
+        """Keeps the generated view only while the room still allows every document it shows. A
+        room deleted meanwhile keeps its scope, so the answer and its usage are still saved."""
         if self.status != "completed" or not self.visualization:
-            return {}
-        room = await visuals.get_owned_chatroom(str(self.chatroom["_id"]), self.user)
+            return
+        room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
         sources = evidence(self.sources)
-        if await visuals.active_sources({"visualization_sources": sources}, room) != sources:
+        if (
+            room is None
+            or await visuals.active_sources({"visualization_sources": sources}, room) != sources
+        ):
             self.visualization = None
-            return {"visualization_error": "The document evidence changed. Try again."}
-        return {
+            self.visual = {"visualization_error": "The document evidence changed. Try again."}
+            return
+        self.visual = {
             "visualization": visuals.stored(self.visualization, sources),
             "visualization_sources": sources,
             "visualization_parent_id": self.visualization_target,
             "visualization_parent_activity_id": self.activity_target,
         }
 
-    async def save(self, title: str | None) -> str:
-        answer = drop_invalid_markers("".join(self.parts), len(self.sources))
-        self.answer = answer
-        citations = build_citations(answer, self.sources)
-        if self.visualization:
-            citations = build_citations(
+    def citations(self) -> list[dict]:
+        """The sources the text cites; a kept view shows, and so cites, every source."""
+        if self.visual.get("visualization"):
+            return build_citations(
                 " ".join(f"[{n}]" for n in range(1, len(self.sources) + 1)), self.sources
             )
+        return build_citations("".join(self.parts), self.sources)
+
+    async def save(self, title: str | None) -> str:
+        if self.status != "completed":
+            self.visualization = None
+            self.visual = {}
+        answer = drop_invalid_markers("".join(self.parts), len(self.sources))
+        citations = self.citations()
         usage = self.tracker.totals()
         finished = time.perf_counter()
         first_token = self.first_token_at or finished
-        extra = await self.visual_fields()
-        self.answer = answer_for_review(
-            answer, self.visualization if not extra.get("visualization_error") else None
-        )
+        self.answer = answer_for_review(answer, self.visualization)
+        parts = [
+            {**part, "text": drop_invalid_markers(part["text"], len(self.sources))}
+            if part["type"] == "text"
+            else part
+            for part in self.body_parts
+            if part["type"] == "text" or self.visual.get("visualization")
+        ]
         result = await messages.insert_one(
             {
-                **extra,
-                "parts": [
-                    part
-                    for part in self.body_parts
-                    if part["type"] == "text" or extra.get("visualization")
-                ],
+                **self.visual,
+                "parts": parts,
                 "run_id": self.run_id,
-                "visualization_requested": self.visualization_requested,
+                "request": self.request,
                 "tool_call_ids": self.tool_call_ids,
                 "chatroom_id": self.chatroom["_id"],
                 "user_id": self.user["_id"],
@@ -361,16 +375,25 @@ async def answer_data(
     run_id: str | None = None,
     activity_target: str | None = None,
     visualization_requested: bool = False,
+    visualization_context: dict | None = None,
 ) -> AsyncIterator[dict]:
     """Streams status, token, citations, done (or error) events for one question, holding the
-    chatroom's answer lock (`lock`, its token) until the answer is saved."""
+    chatroom's answer lock (`lock`, its token) until the answer is saved. The caller validates
+    the selected view and passes its `visualization_context`."""
     run = AnswerRun(chatroom, user, question, effort_override)
+    run.request = {
+        "visualization_id": visualization_target,
+        "visualization_activity_id": activity_target,
+        "visualization_requested": visualization_requested,
+    }
     run.visualization_target = visualization_target
     run.activity_target = activity_target
+    run.visualization_context = visualization_context
     run.frontend_tools = frontend_tools or []
     run.frontend_context = frontend_context or []
     run.run_id = run_id
     run.visualization_requested = visualization_requested
+    variant = guard.variant(effort_override, visualization_requested)
     user_message_id = ""
     title_task: asyncio.Task | None = None
     title: str | None = None
@@ -390,11 +413,11 @@ async def answer_data(
         run.user_message_id = user_message_id
         yield {"event": "accepted", "data": {"user_message_id": user_message_id}}
         canned = guard.format_problem(question) or await guard.repeat_problem(
-            chatroom["_id"], question
+            chatroom["_id"], question, variant
         )
         if canned:
             run.status = "refused"
-            run.guarded = True
+            run.guarded = run.canned = True
             yield run.token(canned)
         else:
             current = None if chatroom["title"] == DEFAULT_TITLE else chatroom["title"]
@@ -403,7 +426,8 @@ async def answer_data(
             )
             async for event in _locked_events(run.graph_events(), keeper):
                 yield event
-            citations = build_citations("".join(run.parts), run.sources)
+            await _while_locked(run.check_visual(), keeper)
+            citations = run.citations()
             if citations:
                 yield {
                     "event": "citations",
@@ -435,19 +459,33 @@ async def answer_data(
                     keeper.cancel()
                     await asyncio.gather(keeper, return_exceptions=True)
                     await release_answer_lock(chatroom["_id"], lock)
-            await _after_answer(run, chatroom, user, message_id)
+            await _after_answer(run, chatroom, user, message_id, variant)
         finally:
             CHAT_STREAMS.dec()
     done = {"user_message_id": user_message_id, "message_id": message_id, "status": run.status}
     yield {"event": "done", "data": done}
 
 
-async def _after_answer(run: AnswerRun, chatroom: dict, user: dict, message_id: str) -> None:
-    if run.status == "completed" and run.learn_memory:
-        try:
+async def _live(chatroom_id: ObjectId) -> bool:
+    return (
+        await chatrooms.find_one({"_id": chatroom_id, "deleted_at": None}, {"_id": 1}) is not None
+    )
+
+
+async def _after_answer(
+    run: AnswerRun, chatroom: dict, user: dict, message_id: str, variant: str
+) -> None:
+    """Counts a question the model answered or refused, schedules saved-memory learning and
+    checks coverage; a failed turn or a canned reply counts as nothing."""
+    if run.status == "failed" or run.canned:
+        return
+    try:
+        await guard.record_answer(chatroom["_id"], run.question, variant)
+        # A chat deleted while it answered teaches no saved memory.
+        if run.status == "completed" and run.learn_memory and await _live(chatroom["_id"]):
             await personal_memory.schedule(message_id, user, run.question, chatroom["_id"])
-        except Exception:
-            logger.exception("Scheduling saved memory failed")
+    except Exception:
+        logger.exception("Recording the answer's follow-up work failed")
     if run.status == "completed" and not run.memory_only:
         question = run.standalone or run.question
         checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
@@ -463,6 +501,7 @@ async def answer_events(
     visualization_target: str | None = None,
     activity_target: str | None = None,
     visualization_requested: bool = False,
+    visualization_context: dict | None = None,
 ) -> AsyncIterator[str]:
     async with aclosing(
         answer_data(
@@ -474,6 +513,7 @@ async def answer_events(
             visualization_target,
             activity_target=activity_target,
             visualization_requested=visualization_requested,
+            visualization_context=visualization_context,
         )
     ) as source:
         async for item in source:

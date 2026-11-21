@@ -38,6 +38,7 @@ from knowledge_assistant.indexing.ocr import split_pages, transcribe
 from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.indexing.summary import describe
 from knowledge_assistant.metrics import INDEXING_STAGE
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -128,13 +129,18 @@ async def _finalize(document: dict, older: list[dict]) -> None:
         },
     )
     for version in older:
-        await retire(
-            version,
-            KNOWLEDGE_STATUSES,
-            "replaced",
-            WORKER,
-            extra={"replaced_by": document["_id"], "replaced_at": now()},
-        )
+        try:
+            await retire(
+                version,
+                KNOWLEDGE_STATUSES,
+                "replaced",
+                WORKER,
+                extra={"replaced_by": document["_id"], "replaced_at": now()},
+            )
+        except ApiError as error:
+            # A version an admin deleted meanwhile is already retired.
+            if error.code != "INVALID_STATE":
+                raise
 
 
 async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
@@ -188,7 +194,7 @@ async def index_document(document: dict) -> None:
 
         async def chunk(_: UsageTracker, __: Progress) -> list[dict]:
             prepared = native_chunks if native_chunks is not None else chunk_pages(texts)
-            return [{**c, "id": uuid.uuid4().hex} for c in prepared]
+            return [{**c, "id": uuid.uuid4().hex, "seq": n} for n, c in enumerate(prepared)]
 
         chunks = await run_stage(document, "chunk", None, chunk)
         texts.clear()

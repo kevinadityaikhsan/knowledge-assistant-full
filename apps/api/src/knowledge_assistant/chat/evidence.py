@@ -147,7 +147,8 @@ async def review_evidence(state: dict) -> dict:
         )
     if analysis.continues_visualization and state.get("visualization_context"):
         updates["visualization_action"] = "edit"
-    if updates.get("visualization_action") == "edit" and not state.get("visualization_target"):
+    action = updates.get("visualization_action", analysis.visualization_action)
+    if action == "edit" and not state.get("visualization_target"):
         updates["visualization_action"] = "create"
     updated = analysis.model_copy(update=updates)
     retry = min(aligned, supported) < 0.70 and state.get("retrieval_attempts", 0) < 2

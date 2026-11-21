@@ -6,7 +6,7 @@
   </header>
   <h3>Publication is an ordered operation</h3>
   <p>Indexing writes chunks and facts under <code>InactiveChunk</code>/<code>InactiveFact</code> labels. Finalization makes the graph evidence searchable, changes MongoDB from processing to indexed, and then retires confirmed predecessors. Public reads require MongoDB indexed eligibility as well as active evidence, so graph data from an unpublished or retired record cannot independently qualify.</p>
-  <p>If the process stops after publication but before predecessor retirement, maintenance identifies the confirmed older versions and completes retirement. An unconfirmed predecessor is retained. Core indexing retries remove their own partial graph data before rebuilding it.</p>
+  <p>If the process stops after publication but before predecessor retirement, maintenance identifies the confirmed older versions and completes retirement. An unconfirmed predecessor is retained. Each indexing attempt starts by removing graph data an earlier attempt left. An attempt that ends as <code>failed</code> or returns to review removes its graph data at once; <code>graph_cleanup_pending</code> keeps a failed removal for maintenance. Entities that a write touches stay marked for metadata repair until their names, aliases and embeddings are derived from the new mentions, so a failed refresh never discards the indexing work.</p>
   <h3>Activation and deactivation use revisions</h3>
   <pre><code>MongoDB:
   save target status
@@ -22,7 +22,7 @@ MongoDB:
   clear pending only if status/revision still match</code></pre>
   <p>Deactivation removes MongoDB eligibility immediately. If graph synchronization fails, the API returns HTTP 503 <code>SEARCH_SYNC_PENDING</code> while retaining the requested state. The interface refreshes the record and shows the error. Maintenance retries the latest revision; an older request cannot overwrite a newer graph state.</p>
   <h3>Retirement separates history from evidence removal</h3>
-  <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data and the PDF. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Mention writers and metadata updates share entity write locks. Metadata updates validate the snapshot relationship IDs; stale snapshots leave repair pending. Orphan deletion rechecks mentions and cannot detach newly added relationships.</p>
+  <p>Rejection, withdrawal, replacement, and deletion retain document history while removing graph data, the PDF and the document's conflicts. <code>cleanup_pending</code> persists until that work completes. Affected entity IDs are stored before their graph links disappear, so remaining documents' names, aliases, types, document lists, and embeddings can be repaired. Mention writers and metadata updates share entity write locks. Metadata updates validate the snapshot relationship IDs; stale snapshots leave repair pending. Orphan deletion takes the entity write lock before it rechecks mentions, so it waits for a writer that is adding one.</p>
   <p>Inactive documents keep their PDF and graph data for reactivation. Replaced records point to the newer version. Room deletion is also logical: it hides the room from navigation while retaining messages and usage.</p>
   <table>
     <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>

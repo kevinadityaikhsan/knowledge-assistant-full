@@ -466,6 +466,7 @@ async def test_selected_visual_does_not_turn_a_new_question_into_an_edit(
     monkeypatch.setattr(stream.graph, "astream", checked_stream)
     run = stream.AnswerRun(room, user, STATE["question"], None)
     run.visualization_target = context["id"]
+    run.visualization_context = context
     _ = [event async for event in run.graph_events()]
     assert run.visualization_target is None
     assert run.visualization_context is None
@@ -665,3 +666,16 @@ async def test_memory_intent_defaults_to_read_only_and_respects_guard(
         assert final["status"] == "completed"
         assert "Prefers concise answers." in final["answer"]
         listing.assert_awaited_once()
+
+
+async def test_an_edit_without_a_saved_view_creates_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
+    change_choice(raw, "visualization_action", "edit", confidence=0.1)
+    monkeypatch.setattr(
+        evidence.decide, "ainvoke", AsyncMock(return_value=DecisionResult.model_validate(raw))
+    )
+    analysis = chat_graph.Analysis(**{**RESPONSES["analyze"], "visualization_action": "edit"})
+    result = await evidence.review_evidence(
+        {**STATE, "analysis": analysis, "sources": [SOURCE], "visualization_target": None}
+    )
+    assert result["analysis"].visualization_action == "create"

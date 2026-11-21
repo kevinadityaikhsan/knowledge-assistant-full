@@ -135,6 +135,7 @@ async def test_conflict_refresh_reconciles_only_after_successful_writes(
     stored = SimpleNamespace(
         bulk_write=AsyncMock(side_effect=RuntimeError("Write failed") if write_fails else None),
         delete_many=AsyncMock(),
+        find=lambda *_: SimpleNamespace(to_list=AsyncMock(return_value=[])),
     )
     monkeypatch.setattr(conflicts, "conflicts", stored)
     if write_fails:
@@ -174,12 +175,25 @@ async def test_incomplete_or_duplicate_conflict_verdicts_preserve_findings(
     stored.delete_many.assert_not_awaited()
 
 
-async def test_conflict_refresh_preserves_unreviewed_and_dismissed_keys(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("still_stated", [True, False])
+async def test_conflict_refresh_keeps_unreviewed_conflicts_whose_statements_remain(
+    monkeypatch: pytest.MonkeyPatch, still_stated: bool
 ) -> None:
     reviewed, omitted = _pair("A1", "B1"), _pair("A2", "B2")
     records = {pair_key(reviewed): "open", pair_key(omitted): "open", "dismissed": "dismissed"}
-    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[[reviewed], []]))
+    stored = [
+        {
+            "key": pair_key(pair),
+            "statements": [
+                {"statement": pair["first"]["statement"], "document_id": "a"},
+                {"statement": pair["second"]["statement"], "document_id": "b"},
+            ],
+        }
+        for pair in (reviewed, omitted)
+    ]
+    # A rebuild that reworded the omitted pair's statement leaves its conflict unstated.
+    stated = [{"key": item["key"], "stated": still_stated} for item in stored]
+    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[[reviewed], [], stated]))
     result = Verdicts(verdicts=[Verdict(pair=1, verdict="consistent", explanation="")])
     model = SimpleNamespace(ainvoke=AsyncMock(return_value=result))
     monkeypatch.setattr(
@@ -193,6 +207,14 @@ async def test_conflict_refresh_preserves_unreviewed_and_dismissed_keys(
             if records.get(key) == query["status"]:
                 records.pop(key)
 
-    monkeypatch.setattr(conflicts, "conflicts", SimpleNamespace(delete_many=delete))
+    monkeypatch.setattr(
+        conflicts,
+        "conflicts",
+        SimpleNamespace(
+            delete_many=delete,
+            find=lambda *_: SimpleNamespace(to_list=AsyncMock(return_value=stored)),
+        ),
+    )
     assert await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True) == 0
-    assert records == {pair_key(omitted): "open", "dismissed": "dismissed"}
+    expected = {pair_key(omitted): "open"} if still_stated else {}
+    assert records == {**expected, "dismissed": "dismissed"}

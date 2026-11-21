@@ -50,9 +50,13 @@ async def catalog_sources(
 ) -> list[dict]:
     names = {key: entry["name"] for key, entry in (await space_catalog()).items()}
     if document_ids:
-        query = {"_id": {"$in": [ObjectId(i) for i in document_ids]}, "status": "indexed"}
+        query = {
+            "_id": {"$in": [ObjectId(i) for i in document_ids]},
+            "status": "indexed",
+            "space_id": {"$in": space_ids},
+        }
         return [card(document, names) for document in await documents.find(query).to_list()]
-    if not topic:
+    if not topic.strip():
         query = {"status": "indexed", "space_id": {"$in": space_ids}}
         cursor = documents.find(query).sort([("space_id", 1), ("filename", 1)]).limit(LIST_LIMIT)
         return [card(document, names) for document in await cursor.to_list()]

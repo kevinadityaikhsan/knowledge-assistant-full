@@ -3717,7 +3717,7 @@
                 }
               }
             },
-            "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent."
+            "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent. A chat limited to documents searches their spaces: changing `space_ids` alone answers 409 `DOCUMENT_SCOPE_ACTIVE` until `document_ids: []` lifts the limit."
           },
           "response": [
             {
@@ -3749,7 +3749,7 @@
                     }
                   }
                 },
-                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again."
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent. A chat limited to documents searches their spaces: changing `space_ids` alone answers 409 `DOCUMENT_SCOPE_ACTIVE` until `document_ids: []` lifts the limit."
               },
               "status": "OK",
               "code": 200,
@@ -3796,7 +3796,7 @@
                     }
                   }
                 },
-                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again."
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent. A chat limited to documents searches their spaces: changing `space_ids` alone answers 409 `DOCUMENT_SCOPE_ACTIVE` until `document_ids: []` lifts the limit."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -3813,6 +3813,53 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"SPACE_REQUIRED\",\n    \"message\": \"Turn on at least one space.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "Document limit active",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/chatrooms/{{chatroom_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "chatrooms",
+                    "{{chatroom_id}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"space_ids\": [\"default\"]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent. A chat limited to documents searches their spaces: changing `space_ids` alone answers 409 `DOCUMENT_SCOPE_ACTIVE` until `document_ids: []` lifts the limit."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"DOCUMENT_SCOPE_ACTIVE\",\n    \"message\": \"Lift the chat's document limit before choosing spaces.\",\n    \"details\": null\n  }\n}"
             },
             {
               "name": "Scope lifted",
@@ -3843,7 +3890,7 @@
                     }
                   }
                 },
-                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again."
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent. A chat limited to documents searches their spaces: changing `space_ids` alone answers 409 `DOCUMENT_SCOPE_ACTIVE` until `document_ids: []` lifts the limit."
               },
               "status": "OK",
               "code": 200,
@@ -3890,7 +3937,7 @@
                     }
                   }
                 },
-                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again."
+                "description": "Rename, change the space toggles, or change the document scope. At least one space. A title set here replaces the written ones for good. `document_ids: []` lifts the scope, so answers use the whole of the chat's spaces again. section_id moves the chat into an owned section; null returns it to Recent. A move alone preserves updated_at. A concurrently deleted destination returns 409 SECTIONS_CHANGED and leaves the chat in Recent. A chat limited to documents searches their spaces: changing `space_ids` alone answers 409 `DOCUMENT_SCOPE_ACTIVE` until `document_ids: []` lifts the limit."
               },
               "status": "Not Found",
               "code": 404,
@@ -4656,7 +4703,7 @@
                 }
               }
             },
-            "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional."
+            "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional. Completed answers in the caller's open chats only; other messages are not found."
           },
           "response": [
             {
@@ -4689,7 +4736,7 @@
                     }
                   }
                 },
-                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional."
+                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional. Completed answers in the caller's open chats only; other messages are not found."
               },
               "status": "OK",
               "code": 200,
@@ -4737,7 +4784,7 @@
                     }
                   }
                 },
-                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional."
+                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional. Completed answers in the caller's open chats only; other messages are not found."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -4785,7 +4832,7 @@
                     }
                   }
                 },
-                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional."
+                "description": "`rating`: `up` | `down`. With a thumbs-down, `reason` (optional): `wrong` | `incomplete` | `outdated` | `off_topic`, which the admins' insights group by. `comment` optional. Completed answers in the caller's open chats only; other messages are not found."
               },
               "status": "Not Found",
               "code": 404,
@@ -4821,7 +4868,7 @@
                 "feedback"
               ]
             },
-            "description": "Takes the rating back, so the answer has none."
+            "description": "Takes the rating back, so the answer has none. Completed answers in the caller's open chats only; other messages are not found."
           },
           "response": [
             {
@@ -4840,7 +4887,7 @@
                     "feedback"
                   ]
                 },
-                "description": "Takes the rating back, so the answer has none."
+                "description": "Takes the rating back, so the answer has none. Completed answers in the caller's open chats only; other messages are not found."
               },
               "status": "No Content",
               "code": 204,
@@ -4870,7 +4917,7 @@
                     "feedback"
                   ]
                 },
-                "description": "Takes the rating back, so the answer has none."
+                "description": "Takes the rating back, so the answer has none. Completed answers in the caller's open chats only; other messages are not found."
               },
               "status": "Not Found",
               "code": 404,

@@ -150,6 +150,11 @@ def identity_key(name: str) -> str:
     return f"code:{codes.pop()}" if len(codes) == 1 else canonical(name)
 
 
+def identity_keys(names: list[str]) -> set[str]:
+    """The identity keys of names; a name of only articles or punctuation has none."""
+    return {key for name in names if (key := identity_key(name))}
+
+
 def entity_id(space_id: str, key: str) -> str:
     return "ent_" + hashlib.sha1(f"{space_id}:{key}".encode()).hexdigest()[:16]
 
@@ -224,8 +229,10 @@ def _mentions(
         )
         for alias in [item.name, item.surface, *item.aliases]:
             alias = alias.strip()
+            if not canonical(alias):
+                continue
             names[canonical(alias)] = key
-            if alias and alias != mention["name"] and alias not in mention["aliases"]:
+            if alias != mention["name"] and alias not in mention["aliases"]:
                 mention["aliases"].append(alias)
     return mentions, names
 
@@ -301,5 +308,5 @@ def group(mentions: list[dict]) -> list[dict]:
         item["type"] = Counter(m["type"] for m in found).most_common(1)[0][0]
         aliases = {a for m in found for a in [m["name"], *m["aliases"]]} - {item["name"]}
         item["aliases"] = sorted(aliases)
-        item["keys"] = sorted({item["key"], *(identity_key(a) for a in aliases)})
+        item["keys"] = sorted({item["key"], *identity_keys(list(aliases))})
     return list(groups.values())
