@@ -1,4 +1,4 @@
-import { InsightsPage } from "@/components/admin/insights-page";
+import { InsightsPage } from "@/features/admin/insights-page";
 
 export const instant = false;
 

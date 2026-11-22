@@ -1,4 +1,4 @@
-import { GraphPage } from "@/components/graph/graph-page";
+import { GraphPage } from "@/features/graph/graph-page";
 
 export const instant = false;
 

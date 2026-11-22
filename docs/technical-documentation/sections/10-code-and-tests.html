@@ -5,17 +5,18 @@
     <p class="lead">Follow a user action through its frontend component, route handler, domain service, and storage/model client. Tests exercise the same boundaries with controlled failure cases.</p>
   </header>
   <h3>Module responsibilities</h3>
-  <p>Frontend component paths below are relative to <code>apps/web/src</code>. Python domain paths are relative to <code>apps/api/src/knowledge_assistant</code>; infrastructure and evaluation paths are relative to the repository root.</p>
+  <p>Frontend component paths below are relative to <code>apps/web/src</code>. A feature imports only the features before it in auth, account, memories, graph, documents, chat and admin; <code>components/</code> and <code>lib/</code> import none. Python domain paths are relative to <code>apps/api/src/knowledge_assistant</code>; infrastructure and evaluation paths are relative to the repository root.</p>
   <table>
     <thead><tr><th>Area</th><th>Start here</th><th>Follow into</th></tr></thead>
     <tbody>
-      <tr><td>Browser/session</td><td><code>lib/</code></td><td>Auth context, API refresh, typed DTOs.</td></tr>
-      <tr><td>Chat UI</td><td><code>components/chat/</code></td><td>Room scope, event handling, Markdown, citations, feedback.</td></tr>
-      <tr><td>Documents UI</td><td><code>components/documents/</code></td><td>Upload progress, review confirmation, state controls, history.</td></tr>
-      <tr><td>Graph UI</td><td><code>components/graph/</code></td><td>URL state, map layouts, Rules/Roles, entity evidence and paths.</td></tr>
+      <tr><td>Browser/session</td><td><code>lib/</code></td><td>Auth context, API refresh, query keys, typed DTOs.</td></tr>
+      <tr><td>Chat UI</td><td><code>features/chat/</code></td><td>Room scope, event handling, Markdown, citations, feedback.</td></tr>
+      <tr><td>Documents UI</td><td><code>features/documents/</code></td><td>Upload progress, review confirmation, state controls, history.</td></tr>
+      <tr><td>Graph UI</td><td><code>features/graph/</code></td><td>URL state, map layouts, Rules/Roles, entity evidence and paths.</td></tr>
+      <tr><td>Admin and account UI</td><td><code>features/admin/</code>, <code>features/account/</code>, <code>features/memories/</code>, <code>features/auth/</code></td><td>Insights, users and settings; profile and saved memories; sign-in and password change.</td></tr>
       <tr><td>API domains</td><td><code>auth/</code>, <code>chatrooms/</code>, <code>documents/</code></td><td>Route models, authorization, transitions, API representations.</td></tr>
       <tr><td>Answer engine</td><td><code>chat/</code>, <code>retrieval/</code></td><td>Analysis/routing, ranking fusion, streaming, memory, markers.</td></tr>
-      <tr><td>Document visuals</td><td><code>visualizations/</code>, <code>components/chat/visualization.tsx</code></td><td>Grounded source bundles, native tool streaming, saved snapshots, control-state CAS and sandbox boundaries.</td></tr>
+      <tr><td>Document visuals</td><td><code>visualizations/</code>, <code>features/chat/visualization.tsx</code></td><td>Grounded source bundles, native tool streaming, saved snapshots, control-state CAS and sandbox boundaries.</td></tr>
       <tr><td>Knowledge engine</td><td><code>worker.py</code>, <code>indexing/</code></td><td>Queue claims, stage orchestration, identity, graph publication.</td></tr>
       <tr><td>Integrations</td><td><code>clients/</code>, <code>infra/litellm/</code></td><td>Model aliases and prices, System One decisions, storage, conversion, vectors, key budgets.</td></tr>
     </tbody>

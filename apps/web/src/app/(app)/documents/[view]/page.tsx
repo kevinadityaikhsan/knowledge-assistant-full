@@ -1,4 +1,4 @@
-import { DocumentListPage } from "@/components/documents/document-list-page";
+import { DocumentListPage } from "@/features/documents/document-list-page";
 
 export const instant = false;
 

@@ -143,7 +143,7 @@ Execution details: [operation](technical-documentation/main.html#operation).
 
 ## 9. Frontend
 
-Next.js App Router, TanStack Query, shadcn/ui components and shared formatting helpers form the web interface. Page components live under `src/app`; feature components live under `src/components`; transport, authentication, query keys and domain types live under `src/lib`.
+Next.js App Router, TanStack Query, shadcn/ui components and shared formatting helpers form the web interface. Routes under `src/app` render features from `src/features`: auth, account, memories, graph, documents, chat and admin, in that dependency order. A feature imports only the features before it, and ESLint enforces the order. Shared components live under `src/components`; transport, authentication, query keys, document requests and domain types live under `src/lib`. Neither imports a feature.
 
 Authentication restores the session before protected reads, and an account with a temporary password reads nothing until it is changed. Requests renew an access token about to expire before sending. Query keys come from `src/lib/query-keys.ts` and start with their resource, so a document change refreshes document lists, the knowledge graph, insights, citations and account data together. Completed answers reconcile recent messages into loaded history. Full conversation refreshes revalidate the loaded range and citation status. Failed initial reads provide retry actions, and failed refreshes retain cached content. A list page past the end moves to the last page. Admin pages show to admins only.
 

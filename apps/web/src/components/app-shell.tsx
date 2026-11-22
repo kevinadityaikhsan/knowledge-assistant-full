@@ -9,7 +9,7 @@ import { useEffect } from "react";
 
 import { Avatar, Logo } from "@/components/brand";
 import { DocumentViewerProvider } from "@/components/document-viewer";
-import { documentsPath } from "@/components/documents/views";
+import { documentsPath } from "@/lib/documents";
 import { QueryError } from "@/components/query-error";
 import {
   DropdownMenu,

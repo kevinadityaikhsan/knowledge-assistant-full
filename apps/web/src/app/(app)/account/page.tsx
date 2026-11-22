@@ -1,4 +1,4 @@
-import { AccountPage } from "@/components/account-page";
+import { AccountPage } from "@/features/account/account-page";
 
 export const instant = false;
 
