@@ -30,13 +30,8 @@ class Users:
         await asyncio.sleep(0)
 
 
-async def test_two_admins_demoting_each_other_at_once_keep_one_admin(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    first, second = (
-        {"_id": ObjectId(), "role": "admin", "is_active": True, "name": name} for name in "AB"
-    )
-    users = Users([first, second])
+def admin_accounts(monkeypatch: pytest.MonkeyPatch, accounts: list[dict]) -> Users:
+    users = Users(accounts)
     lock = asyncio.Lock()
 
     @asynccontextmanager
@@ -46,13 +41,38 @@ async def test_two_admins_demoting_each_other_at_once_keep_one_admin(
 
     monkeypatch.setattr(router, "users", users)
     monkeypatch.setattr(router, "redis", SimpleNamespace(lock=admin_lock))
+    return users
+
+
+async def test_two_admins_demoting_each_other_at_once_keep_one_admin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first, second = (
+        {"_id": ObjectId(), "role": "admin", "is_active": True, "name": name} for name in "AB"
+    )
+    users = admin_accounts(monkeypatch, [first, second])
     results = await asyncio.gather(
-        router._remove_admin(second, first, {"role": "user"}),
-        router._remove_admin(first, second, {"role": "user"}),
+        router._disable_or_demote(second, first, {"role": "user"}),
+        router._disable_or_demote(first, second, {"role": "user"}),
         return_exceptions=True,
     )
     assert sum(isinstance(result, ApiError) for result in results) == 1
     assert [a["role"] for a in users.accounts.values()].count("admin") == 1
+
+
+async def test_a_disable_decides_on_the_account_as_it_is_under_the_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Read as a regular account; meanwhile it became the admin and demoted the acting one.
+    acting = {"_id": ObjectId(), "role": "user", "is_active": True}
+    target = {"_id": ObjectId(), "role": "admin", "is_active": True}
+    users = admin_accounts(monkeypatch, [acting, target])
+    with pytest.raises(ApiError) as refused:
+        await router._disable_or_demote(
+            {**target, "role": "user"}, {**acting, "role": "admin"}, {"is_active": False}
+        )
+    assert refused.value.code == "FORBIDDEN"
+    assert users.accounts[target["_id"]]["is_active"] is True
 
 
 @pytest.mark.parametrize("password", ["", "short"])

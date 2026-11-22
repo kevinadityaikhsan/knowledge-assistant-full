@@ -51,8 +51,10 @@ def canonical(name: str) -> str:
 
 
 def identity_key(name: str) -> str:
-    """A form or document code when the name carries exactly one, otherwise the canonical name."""
-    codes = {code.upper() for code in CODE.findall(name)}
+    """A form or document code when the name carries exactly one, otherwise the canonical name.
+    Codes are read from the normalized name, so a typographic dash still joins one."""
+    normalized = unicodedata.normalize("NFKC", name).translate(SYMBOLS)
+    codes = {code.upper() for code in CODE.findall(normalized)}
     return f"code:{codes.pop()}" if len(codes) == 1 else canonical(name)
 
 

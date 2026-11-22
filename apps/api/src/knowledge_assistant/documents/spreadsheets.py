@@ -27,6 +27,8 @@ MAX_EXPANDED_BYTES = 128 * 1024 * 1024
 MAX_EVIDENCE_CHARS = 8_000_000
 # The repeated worksheet context stays well inside the 24,000-character excerpt limit.
 MAX_MERGED_CHARS = 2000
+# Excel's own limit for a number format code.
+MAX_FORMAT_CHARS = 255
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 NUMBER_FORMAT = re.compile(r"([^0#]*)([0#,]+)(?:\.(0+))?([^0#]*)")
 
@@ -43,6 +45,12 @@ def display(value: object, number_format: str) -> str:
         return "" if value is None else str(value)
     if isinstance(value, float) and not math.isfinite(value):
         return f"{value} [non-finite]"
+    return _formatted_number(value, number_format)
+
+
+def _formatted_number(value: int | float | Decimal, number_format: str) -> str:
+    if len(number_format) > MAX_FORMAT_CHARS:
+        raise invalid("The workbook contains a number format longer than Excel allows.")
     if any(c in number_format for c in ';"'):
         return f"{value} [format: {number_format}]"
     code = number_format
@@ -106,6 +114,8 @@ class Sheet:
 def table_definitions(data: bytes) -> dict[str, list[dict]]:
     """Reads named Excel table ranges and columns without loading worksheet cells."""
     result: dict[str, list[dict]] = {}
+    # Each table part belongs to one worksheet, so each is read once.
+    claimed: set[str] = set()
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         for name in archive.namelist():
             if not re.fullmatch(r"xl/worksheets/_rels/[^/]+\.xml.rels", name):
@@ -118,8 +128,9 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                 # An absolute target starts at the package root; a relative one at the sheet.
                 base = "" if target.startswith("/") else "xl/worksheets"
                 path = posixpath.normpath(posixpath.join(base, target.lstrip("/")))
-                if not path.startswith("xl/tables/"):
+                if not path.startswith("xl/tables/") or path in claimed:
                     raise invalid("The workbook contains an invalid table reference.")
+                claimed.add(path)
                 table = fromstring(archive.read(path))
                 tables.append(
                     {

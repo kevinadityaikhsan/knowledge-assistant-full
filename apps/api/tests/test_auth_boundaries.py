@@ -8,11 +8,13 @@ import pytest
 from bson import ObjectId
 from fastapi import FastAPI, Response
 from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import ValidationError
 
 from knowledge_assistant.auth import deps, router, sessions, tokens
 from knowledge_assistant.main import lifespan
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.users import router as users_router
 
 
 @pytest.mark.parametrize("secret", ["", "short-key"])
@@ -164,3 +166,11 @@ async def test_a_logout_that_lost_the_race_with_a_refresh_still_ends_the_session
     assert stored.session["token_hash"] != tokens.hash_refresh_token("first")
     await router.logout(request)
     assert stored.session["revoked_at"] is not None
+
+
+def test_password_and_email_fields_are_bounded_before_any_hashing() -> None:
+    with pytest.raises(ValidationError):
+        users_router.PasswordChange(current_password="x" * 1025, new_password="long enough")
+    with pytest.raises(ValidationError):
+        users_router.UserCreate(email="a" * 310 + "@example.com", name="Long")
+    assert users_router.PasswordChange(current_password="x" * 1024, new_password="long enough")

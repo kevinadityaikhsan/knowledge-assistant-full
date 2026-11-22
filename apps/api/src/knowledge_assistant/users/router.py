@@ -35,13 +35,13 @@ DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 
 
 class PasswordChange(BaseModel):
-    current_password: str | None = None
+    current_password: str | None = Field(None, max_length=1024)
     new_password: str = Field(min_length=8, max_length=128)
 
 
 class UserCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str
+    email: str = Field(max_length=320)
     name: DisplayName
     group_id: CatalogId = "default"
     role: Role = "user"
@@ -172,13 +172,8 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
     changes = body.model_dump(exclude_none=True)
     if body.group_id is not None:
         await require_entry(groups, body.group_id)
-    removes_admin = user["role"] == "admin" and (
-        changes.get("is_active") is False or changes.get("role") == "user"
-    )
-    if removes_admin and user["_id"] == admin["_id"]:
-        raise ApiError(409, "INVALID_STATE", "You can't disable or demote your own account.")
-    if removes_admin:
-        await _remove_admin(user, admin, changes)
+    if changes.get("is_active") is False or changes.get("role") == "user":
+        user = await _disable_or_demote(user, admin, changes)
     elif changes:
         await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
     if changes.get("is_active") is False:
@@ -189,17 +184,25 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
     }
 
 
-async def _remove_admin(user: dict, admin: dict, changes: dict) -> None:
-    """Demotes or disables an admin while another active admin remains. Admin changes take one
-    lock, so two admins demoting each other at once leave one."""
+async def _disable_or_demote(user: dict, admin: dict, changes: dict) -> dict:
+    """Disables or demotes an account, decided on the account as it is under the admin lock; an
+    admin loses the role only while another active admin remains. Admin changes take one lock, so
+    two admins demoting each other at once leave one."""
     async with redis.lock("users:admin-roles", timeout=10, blocking_timeout=10):
-        acting = {"_id": admin["_id"], "role": "admin", "is_active": True}
-        others = {"_id": {"$ne": user["_id"]}, "role": "admin", "is_active": True}
-        if not await users.find_one(acting, {"_id": 1}):
-            raise ApiError(403, "FORBIDDEN", "Only an active admin can change admin accounts.")
-        if not await users.find_one(others, {"_id": 1}):
-            raise ApiError(409, "LAST_ADMIN", "Keep at least one active admin account.")
+        user = await _find_user(str(user["_id"]))
+        if user["role"] == "admin":
+            if user["_id"] == admin["_id"]:
+                raise ApiError(
+                    409, "INVALID_STATE", "You can't disable or demote your own account."
+                )
+            acting = {"_id": admin["_id"], "role": "admin", "is_active": True}
+            others = {"_id": {"$ne": user["_id"]}, "role": "admin", "is_active": True}
+            if not await users.find_one(acting, {"_id": 1}):
+                raise ApiError(403, "FORBIDDEN", "Only an active admin can change admin accounts.")
+            if not await users.find_one(others, {"_id": 1}):
+                raise ApiError(409, "LAST_ADMIN", "Keep at least one active admin account.")
         await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
+    return user
 
 
 @router.post("/users/{user_id}/reset-password")
