@@ -2,15 +2,13 @@
 question, and the facts about the entities its keywords name. A chat about chosen documents
 ranks their passages alone, by exact similarity, which is cheap for a handful of documents."""
 
-import re
-
 from bson import ObjectId
 
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import rows
+from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
 CANDIDATES = 20
@@ -69,23 +67,6 @@ WITH c, count(DISTINCT e) AS entities
 RETURN {CHUNK_FIELDS}
 ORDER BY entities DESC
 LIMIT $k"""
-
-# Lucene queries are built from case-folded words, which hold no syntax characters and are never
-# operators such as AND or NOT.
-WORD = re.compile(r"\w+")
-
-
-def lucene_text(text: str) -> str:
-    """The words of `text` as optional terms; empty when it has none."""
-    return " ".join(WORD.findall(text.casefold()))
-
-
-def lucene_words(text: str) -> str:
-    """Every word of `text` as a prefix or a close spelling, all of them required."""
-    terms = []
-    for word in WORD.findall(text.casefold()):
-        terms.append(f"({word}* OR {word}~)" if len(word) > 3 else f"{word}*")
-    return " AND ".join(terms)
 
 
 async def rankings(

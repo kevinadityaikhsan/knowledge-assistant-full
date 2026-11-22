@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.mongo import users
-from knowledge_assistant.personal_memory.router import MemoryBody, MemorySettings
+from knowledge_assistant.personal_memory.models import MemoryBody, MemorySettings
 from knowledge_assistant.personal_memory.runtime import personal_memory
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, not_found

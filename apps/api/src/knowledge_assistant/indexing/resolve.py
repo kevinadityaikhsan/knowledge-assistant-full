@@ -12,11 +12,11 @@ import re
 from itertools import batched
 from typing import cast
 
-from knowledge_assistant.clients.decisions import NoulAnswer, decide
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.neo4j import driver
-from knowledge_assistant.indexing.extract import entity_id
+from knowledge_assistant.decisions import NoulAnswer, decide
+from knowledge_assistant.knowledge.identity import entity_id
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 

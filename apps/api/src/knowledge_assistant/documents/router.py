@@ -17,6 +17,7 @@ from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError
 from starlette.types import Receive, Scope, Send
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
 from knowledge_assistant.clients import storage
@@ -48,7 +49,6 @@ from knowledge_assistant.documents.service import (
 )
 from knowledge_assistant.documents.spreadsheets import FORMATS
 from knowledge_assistant.settings import settings
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError, error_body
 from knowledge_assistant.shared.pagination import Page
 from knowledge_assistant.shared.time import iso, now

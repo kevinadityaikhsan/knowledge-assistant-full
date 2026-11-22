@@ -73,7 +73,10 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     monkeypatch.setattr(service, "messages", SimpleNamespace(find_one=find_one))
     monkeypatch.setattr(router, "messages", SimpleNamespace(update_one=update_one))
-    monkeypatch.setattr(service, "get_owned_chatroom", AsyncMock(return_value=room))
+    monkeypatch.setattr(
+        service, "chatrooms", SimpleNamespace(find_one=AsyncMock(return_value=room))
+    )
+    monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(return_value=room))
     monkeypatch.setattr(
         service,
         "active_sources",
@@ -265,7 +268,7 @@ async def test_visual_index_rejects_unowned_rooms_and_invalid_pagination(
     setup: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
     if boundary == "room":
-        service.get_owned_chatroom.side_effect = ApiError(404, "NOT_FOUND", "Not found.")
+        router.get_owned_chatroom.side_effect = ApiError(404, "NOT_FOUND", "Not found.")
     monkeypatch.setattr(router, "messages", SimpleNamespace(find_one=AsyncMock(return_value=None)))
     suffix = (
         "?before=invalid" if boundary == "cursor" else "?limit=101" if boundary == "limit" else ""

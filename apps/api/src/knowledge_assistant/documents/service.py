@@ -11,7 +11,7 @@ from pymongo.errors import DuplicateKeyError
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import conflicts, documents
 from knowledge_assistant.documents.views import document_out, document_ref
-from knowledge_assistant.indexing.graph_store import remove_document, set_searchable
+from knowledge_assistant.knowledge.graph_store import remove_document, set_searchable
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import now
 

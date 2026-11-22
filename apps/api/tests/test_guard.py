@@ -3,8 +3,8 @@ from typing import Self
 import pytest
 from bson import ObjectId
 
-from knowledge_assistant.chatrooms import guard
-from knowledge_assistant.chatrooms.guard import MAX_CHARS, UNCLEAR_REPLY, format_problem
+from knowledge_assistant.chat import guard
+from knowledge_assistant.chat.guard import MAX_CHARS, UNCLEAR_REPLY, format_problem
 
 
 @pytest.mark.parametrize("text", ["", "   ", "???!!!", "a" * (MAX_CHARS + 1)])

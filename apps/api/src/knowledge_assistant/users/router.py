@@ -8,23 +8,24 @@ from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.passwords import hash_password, temporary_password, verify_password
 from knowledge_assistant.auth.sessions import revoke_sessions, start_session
 from knowledge_assistant.auth.tokens import password_stamp
+from knowledge_assistant.auth.views import user_out
 from knowledge_assistant.chatrooms.service import chat_language
 from knowledge_assistant.clients.mongo import chatrooms, groups, users
 from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.documents.service import pending_uploads
 from knowledge_assistant.settings import settings
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.catalog import CatalogId, require_entry
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.pagination import Page
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight, now
 from knowledge_assistant.usage.totals import usage_by_user, usage_today
 from knowledge_assistant.users.service import create_user
-from knowledge_assistant.users.views import user_admin_out, user_out
+from knowledge_assistant.users.views import user_admin_out
 
 router = APIRouter(tags=["users"])
 

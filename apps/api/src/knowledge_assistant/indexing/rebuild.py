@@ -15,12 +15,12 @@ from knowledge_assistant.clients.neo4j import driver
 from knowledge_assistant.documents.service import KNOWLEDGE_STATUSES
 from knowledge_assistant.indexing.conflicts import find_conflicts
 from knowledge_assistant.indexing.extract import extract
-from knowledge_assistant.indexing.graph_store import (
+from knowledge_assistant.indexing.knowledge import build_knowledge, context
+from knowledge_assistant.indexing.suggest import write_questions
+from knowledge_assistant.knowledge.graph_store import (
     document_chunks,
     replace_knowledge,
 )
-from knowledge_assistant.indexing.knowledge import build_knowledge, context
-from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.usage.tracker import UsageTracker

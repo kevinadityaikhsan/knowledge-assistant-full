@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_assistant.clients.decisions import TASKS
 from knowledge_assistant.clients.llm import ALIASES
+from knowledge_assistant.decisions import TASKS
 from knowledge_assistant.metrics import LLM_COST
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight
 from knowledge_assistant.usage.pricing import PRICES, cost_usd

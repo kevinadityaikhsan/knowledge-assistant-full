@@ -9,7 +9,7 @@ import pytest
 from bson import ObjectId
 from starlette.requests import ClientDisconnect
 
-from knowledge_assistant.chat import stream
+from knowledge_assistant.chat import lock, stream
 from knowledge_assistant.chatrooms import router, service
 
 
@@ -106,10 +106,10 @@ async def test_renewal_reports_lost_ownership_or_connection_failure(
             raise renewal
         return renewal
 
-    monkeypatch.setattr(service.asyncio, "sleep", sleep)
-    monkeypatch.setattr(service, "redis", SimpleNamespace(eval=evaluate))
+    monkeypatch.setattr(lock.asyncio, "sleep", sleep)
+    monkeypatch.setattr(lock, "redis", SimpleNamespace(eval=evaluate))
     with pytest.raises((RuntimeError, ConnectionError)):
-        await service.keep_answer_lock(ObjectId(), "owner")
+        await lock.keep_answer_lock(ObjectId(), "owner")
 
 
 @pytest.mark.parametrize("renewal", [RuntimeError("lost ownership"), ConnectionError("Redis down")])

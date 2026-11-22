@@ -4,8 +4,8 @@ import httpx
 import pytest
 
 from knowledge_assistant import health
-from knowledge_assistant.clients.decisions import TASKS as DECISION_TASKS
 from knowledge_assistant.clients.llm import ALIASES
+from knowledge_assistant.decisions import TASKS as DECISION_TASKS
 
 
 @pytest.mark.parametrize("complete", [False, True])

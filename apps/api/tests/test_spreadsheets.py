@@ -15,8 +15,8 @@ from openpyxl.worksheet.formula import ArrayFormula
 from knowledge_assistant.chat import tables
 from knowledge_assistant.chat.citations import build_citations
 from knowledge_assistant.chat.tables import Filter, Operation, calculate
-from knowledge_assistant.chatrooms.views import citation_out
 from knowledge_assistant.documents import spreadsheets as native
+from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.indexing import extract, pipeline
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker

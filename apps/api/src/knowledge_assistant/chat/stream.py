@@ -17,22 +17,16 @@ import anyio
 from bson import ObjectId
 
 from knowledge_assistant import tracing
+from knowledge_assistant.chat import guard
 from knowledge_assistant.chat.citations import build_citations, drop_invalid_markers
 from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
-from knowledge_assistant.chat.titles import TITLE_CHARS, retitle
-from knowledge_assistant.chatrooms import guard
-from knowledge_assistant.chatrooms.service import (
-    DEFAULT_TITLE,
-    keep_answer_lock,
-    release_answer_lock,
-)
-from knowledge_assistant.chatrooms.service import (
-    while_locked as _while_locked,
-)
-from knowledge_assistant.chatrooms.views import citation_out
+from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
+from knowledge_assistant.chat.lock import while_locked as _while_locked
+from knowledge_assistant.chat.titles import DEFAULT_TITLE, TITLE_CHARS, retitle
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mongo import chatrooms, messages
+from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.metrics import CHAT_ANSWER, CHAT_ANSWERS, CHAT_FIRST_TOKEN, CHAT_STREAMS
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared.time import now

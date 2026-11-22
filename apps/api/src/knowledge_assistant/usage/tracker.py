@@ -5,13 +5,11 @@ import time
 from typing import Any
 from uuid import UUID
 
-import httpx
-import openai
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages.ai import UsageMetadata
 from langchain_core.outputs import LLMResult
 
-from knowledge_assistant.clients.llm import is_budget_error
+from knowledge_assistant.clients.llm import error_kind
 from knowledge_assistant.metrics import LLM_CALL, LLM_COST, LLM_ERRORS, LLM_TOKENS
 from knowledge_assistant.usage.pricing import cost_usd
 
@@ -85,17 +83,3 @@ def _usage(response: LLMResult) -> UsageMetadata | None:
             if message is not None and message.usage_metadata:
                 return message.usage_metadata
     return None
-
-
-def error_kind(error: BaseException) -> str:
-    """How a model call failed, for an OpenAI SDK error or a plain HTTP one."""
-    if is_budget_error(error):
-        return "budget"
-    status = getattr(getattr(error, "response", None), "status_code", None)
-    if isinstance(error, openai.RateLimitError) or status == 429:
-        return "rate_limit"
-    if isinstance(error, openai.APITimeoutError | httpx.TimeoutException):
-        return "timeout"
-    if status is not None and status >= 500:
-        return "server"
-    return "other"

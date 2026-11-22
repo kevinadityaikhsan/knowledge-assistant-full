@@ -1,4 +1,4 @@
-from knowledge_assistant.retrieval.search import lucene_words
+from knowledge_assistant.clients.neo4j import lucene_words
 from knowledge_assistant.spaces.facts import assemble
 
 

@@ -7,7 +7,8 @@ from bson import ObjectId
 
 from knowledge_assistant import worker
 from knowledge_assistant.clients.llm import gather_calls
-from knowledge_assistant.indexing import graph_store, pipeline
+from knowledge_assistant.indexing import pipeline
+from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
 

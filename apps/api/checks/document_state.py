@@ -21,7 +21,8 @@ os.environ["LLM_MODE"] = "mock"
 
 from knowledge_assistant.clients import mongo, neo4j, storage
 from knowledge_assistant.documents import service
-from knowledge_assistant.indexing import conflicts, graph_store, pipeline
+from knowledge_assistant.indexing import conflicts, pipeline
+from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.retrieval import search
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now

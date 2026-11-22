@@ -11,7 +11,7 @@ import pytest
 from bson import ObjectId
 
 from knowledge_assistant.personal_memory import runtime as service
-from knowledge_assistant.personal_memory.router import MemoryBody
+from knowledge_assistant.personal_memory.models import MemoryBody
 from knowledge_assistant.shared.errors import ApiError
 
 

@@ -27,10 +27,10 @@ from knowledge_assistant.documents.service import (
     retire,
     sync_search_state,
 )
-from knowledge_assistant.indexing.graph_store import repair_entities
 from knowledge_assistant.indexing.knowledge import context
 from knowledge_assistant.indexing.pipeline import index_document
 from knowledge_assistant.indexing.suggest import document_facts, write_questions
+from knowledge_assistant.knowledge.graph_store import repair_entities
 from knowledge_assistant.metrics import DOCUMENTS_PROCESSED, DOCUMENTS_QUEUED, INDEXING_PROGRESS
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.logging import setup_logging

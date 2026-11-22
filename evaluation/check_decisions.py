@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from knowledge_assistant.chat.analysis import QUESTIONS, decision_analysis, decision_context
-from knowledge_assistant.clients.decisions import decide
+from knowledge_assistant.decisions import decide
 from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker

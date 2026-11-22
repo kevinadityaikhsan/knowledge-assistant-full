@@ -7,11 +7,11 @@ from fastapi import APIRouter
 from pydantic import BaseModel, StringConstraints, model_validator
 
 from knowledge_assistant.auth.deps import CurrentUser
+from knowledge_assistant.chatrooms.service import SectionId, section_ids
 from knowledge_assistant.clients.mongo import chatrooms, users
 from knowledge_assistant.shared.errors import ApiError, not_found
 
 router = APIRouter(tags=["chatrooms"])
-SectionId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 SectionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
 
@@ -27,21 +27,6 @@ class SectionOrder(BaseModel):
         if len(self.ids) != len(set(self.ids)):
             raise ValueError("Each section must appear once.")
         return self
-
-
-def section_ids(user: dict) -> list[str]:
-    return [section["id"] for section in user.get("chat_sections", [])]
-
-
-def current_section(chatroom: dict, user: dict) -> str | None:
-    section = chatroom.get("section_id")
-    return section if section in section_ids(user) else None
-
-
-async def has_section(user: dict, section_id: str) -> bool:
-    return bool(
-        await users.find_one({"_id": user["_id"], "chat_sections.id": section_id}, {"_id": 1})
-    )
 
 
 @router.get("/chat-sections")

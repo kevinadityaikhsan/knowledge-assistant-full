@@ -8,11 +8,10 @@ from langchain_core.runnables import chain
 from pydantic import BaseModel, Field, model_validator
 
 from knowledge_assistant import tracing
-from knowledge_assistant.clients.llm import _http_client
+from knowledge_assistant.clients.llm import error_kind, http_client
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
-from knowledge_assistant.usage.tracker import error_kind
 
 # The LiteLLM aliases of the System One tasks, also their usage purposes.
 TASKS = ("decide", "merge")
@@ -75,7 +74,7 @@ class DecisionResult(BaseModel):
 
 async def _request(payload: dict) -> dict:
     """LiteLLM retries rate limits and server errors; a slow answer falls back after 10 s."""
-    response = await _http_client(settings.llm_mode).post(
+    response = await http_client(settings.llm_mode).post(
         f"{settings.litellm_url}/v1/systemone",
         json=payload,
         headers={"Authorization": f"Bearer {settings.litellm_api_key}"},

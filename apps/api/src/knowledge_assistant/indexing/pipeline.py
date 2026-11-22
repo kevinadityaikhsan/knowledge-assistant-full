@@ -28,15 +28,15 @@ from knowledge_assistant.indexing.changes import write_changes
 from knowledge_assistant.indexing.chunking import chunk_pages
 from knowledge_assistant.indexing.conflicts import check_new_document
 from knowledge_assistant.indexing.extract import extract
-from knowledge_assistant.indexing.graph_store import (
-    remove_document,
-    set_searchable,
-    write_document,
-)
 from knowledge_assistant.indexing.knowledge import build_knowledge, context
 from knowledge_assistant.indexing.ocr import split_pages, transcribe
 from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.indexing.summary import describe
+from knowledge_assistant.knowledge.graph_store import (
+    remove_document,
+    set_searchable,
+    write_document,
+)
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now

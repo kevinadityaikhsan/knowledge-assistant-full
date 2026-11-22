@@ -7,12 +7,17 @@ from fastapi import APIRouter, Depends, Query
 
 from knowledge_assistant.auth.deps import CurrentUser, current_user
 from knowledge_assistant.clients.embedding import embed_query
-from knowledge_assistant.clients.neo4j import rows
-from knowledge_assistant.indexing.extract import Predicate
-from knowledge_assistant.retrieval.search import lucene_words
+from knowledge_assistant.clients.neo4j import lucene_words, rows
+from knowledge_assistant.knowledge.vocabulary import Predicate
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.spaces.catalog import SpaceId, require_space
-from knowledge_assistant.spaces.evidence import entity_metadata, public_facts, published_ids
+from knowledge_assistant.spaces.evidence import (
+    ENDS,
+    FACT_FIELDS,
+    entity_metadata,
+    public_facts,
+    published_ids,
+)
 
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
@@ -21,13 +26,6 @@ MAX_PATHS = 5
 # Six facts: a chain longer than that rarely says anything about how two things relate.
 MAX_HOPS = 12
 
-FACT_FIELDS = """f.id AS id, f.predicate AS predicate, f.value AS value, f.condition AS condition,
-f.statement AS statement, f.quote AS quote, c.document_id AS document_id,
-c.filename AS filename, c.page_start AS page, s {.id, .name, .type} AS subject,
-o {.id, .name, .type} AS object"""
-
-ENDS = """MATCH (f)-[:SUBJECT]->(s:Entity)
-OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)"""
 
 LIST_QUERY = f"""MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f:Fact)
 WHERE (size($predicates) = 0 OR f.predicate IN $predicates)

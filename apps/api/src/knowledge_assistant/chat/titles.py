@@ -43,3 +43,6 @@ async def retitle(chatroom: dict, current: str | None, tracker: UsageTracker) ->
         [("system", TITLE_SYSTEM), ("human", prompt)], config={"callbacks": [tracker]}
     )
     return clean(message.text) or None
+
+
+DEFAULT_TITLE = "New chat"

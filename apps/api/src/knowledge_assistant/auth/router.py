@@ -5,6 +5,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.passwords import verify_password
 from knowledge_assistant.auth.sessions import (
     COOKIE_NAME,
@@ -14,13 +15,12 @@ from knowledge_assistant.auth.sessions import (
     token_response,
 )
 from knowledge_assistant.auth.tokens import hash_refresh_token, new_refresh_token
+from knowledge_assistant.auth.views import user_out
 from knowledge_assistant.clients.mongo import auth_sessions, users
 from knowledge_assistant.metrics import LOGIN_FAILURES
 from knowledge_assistant.settings import settings
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
-from knowledge_assistant.users.views import user_out
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

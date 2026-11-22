@@ -1,5 +1,6 @@
 """Chatroom and message representations returned by the API."""
 
+from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.shared.time import iso
 
 
@@ -14,19 +15,6 @@ def chatroom_out(chatroom: dict) -> dict:
         "created_at": iso(chatroom["created_at"]),
         "updated_at": iso(chatroom["updated_at"]),
         "last_message_at": iso(chatroom["last_message_at"]),
-    }
-
-
-def citation_out(citation: dict, document_status: str = "indexed") -> dict:
-    return {
-        "n": citation["n"],
-        "document_id": citation["document_id"],
-        "filename": citation["filename"],
-        "page_start": citation["page_start"],
-        "page_end": citation["page_end"],
-        "snippet": citation["snippet"],
-        "document_status": document_status,
-        **{key: citation[key] for key in ("worksheet", "cell_range") if citation.get(key)},
     }
 
 

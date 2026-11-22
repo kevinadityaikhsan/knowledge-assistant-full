@@ -16,7 +16,7 @@ from pymongo import ReturnDocument
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import driver
-from knowledge_assistant.indexing.extract import canonical, identity_keys, pick_name
+from knowledge_assistant.knowledge.identity import canonical, identity_keys, pick_name
 from knowledge_assistant.shared.errors import ApiError
 
 logger = logging.getLogger(__name__)
@@ -140,7 +140,7 @@ def labels(active: bool) -> dict[str, str]:
     )
 
 
-def _entity_row(record: dict) -> dict | None:
+def entity_row(record: dict) -> dict | None:
     """An entity's name, type, aliases and keys from its mentions; None when nothing mentions it."""
     mentions = [m for m in record["mentions"] if m]
     if not mentions:
@@ -174,7 +174,7 @@ async def refresh_entities(ids: list[str]) -> None:
     rows = [
         {**row, "mention_ids": record["mention_ids"]}
         for record in records
-        if (row := _entity_row(record))
+        if (row := entity_row(record))
     ]
     gone = [record["id"] for record in records if not any(record["mentions"])]
     for batch in batched(rows, 8, strict=False):

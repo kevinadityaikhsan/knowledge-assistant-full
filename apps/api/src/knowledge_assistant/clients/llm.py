@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Iterable
 from functools import lru_cache
 
 import httpx
+import openai
 from langchain_openai import ChatOpenAI
 
 from knowledge_assistant.clients.mock_llm import respond
@@ -53,8 +54,22 @@ def is_budget_error(error: BaseException) -> bool:
     return kind in BUDGET_ERRORS or any(text in message for text in BUDGET_MESSAGES)
 
 
+def error_kind(error: BaseException) -> str:
+    """How a model call failed, for an OpenAI SDK error or a plain HTTP one."""
+    if is_budget_error(error):
+        return "budget"
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if isinstance(error, openai.RateLimitError) or status == 429:
+        return "rate_limit"
+    if isinstance(error, openai.APITimeoutError | httpx.TimeoutException):
+        return "timeout"
+    if status is not None and status >= 500:
+        return "server"
+    return "other"
+
+
 @lru_cache
-def _http_client(mode: str) -> httpx.AsyncClient:
+def http_client(mode: str) -> httpx.AsyncClient:
     """One connection pool for every model call; mock mode answers without the network."""
     return httpx.AsyncClient(transport=httpx.MockTransport(respond) if mode == "mock" else None)
 
@@ -76,7 +91,7 @@ def chat_model(
         model=alias,
         base_url=f"{settings.litellm_url}/v1",
         api_key=settings.litellm_api_key,
-        http_async_client=_http_client(settings.llm_mode),
+        http_async_client=http_client(settings.llm_mode),
         http_client=_sync_http_client(settings.llm_mode),
         streaming=streaming,
         stream_usage=True,

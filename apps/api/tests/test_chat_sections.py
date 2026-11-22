@@ -5,7 +5,7 @@ import pytest
 from bson import ObjectId
 from pydantic import ValidationError
 
-from knowledge_assistant.chatrooms import router, sections
+from knowledge_assistant.chatrooms import router, sections, service
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 
@@ -27,7 +27,7 @@ async def test_order_is_complete_owned_and_compare_and_swap(
 ) -> None:
     update = AsyncMock(return_value=SimpleNamespace(matched_count=1))
     monkeypatch.setattr(sections, "users", SimpleNamespace(update_one=update))
-    ids = sections.section_ids(owner)[::-1]
+    ids = service.section_ids(owner)[::-1]
     assert (await sections.order_sections(sections.SectionOrder(ids=ids), owner))["items"] == owner[
         "chat_sections"
     ][::-1]
@@ -57,7 +57,7 @@ async def test_deletion_unassigns_only_owned_chats_and_interrupted_cleanup_is_vi
     with pytest.raises(ConnectionError):
         await sections.delete_section(section_id, owner)
     assert cleanup.await_args.args[0] == {"user_id": owner["_id"], "section_id": section_id}
-    assert sections.current_section({"section_id": section_id}, {"chat_sections": []}) is None
+    assert service.current_section({"section_id": section_id}, {"chat_sections": []}) is None
     update.return_value.matched_count = 0
     with pytest.raises(ApiError) as missing:
         await sections.rename_section(section_id, sections.SectionBody(name="New"), owner)
@@ -132,7 +132,7 @@ async def test_recent_page_uses_owned_cursor_and_deterministic_order(
         "has_more": False,
     }
     assert find_one.await_args.args[0]["user_id"] == owner["_id"]
-    assert captured["section_id"] == {"$nin": sections.section_ids(owner)}
+    assert captured["section_id"] == {"$nin": service.section_ids(owner)}
     assert captured["$or"][1] == {"updated_at": stamp, "_id": {"$lt": anchor["_id"]}}
     find_one.return_value = None
     with pytest.raises(ApiError):

@@ -3,9 +3,8 @@
 from bson import ObjectId
 from bson.errors import InvalidId
 
-from knowledge_assistant.chatrooms.service import document_statuses, get_owned_chatroom
-from knowledge_assistant.chatrooms.views import citation_out
-from knowledge_assistant.clients.mongo import documents, messages
+from knowledge_assistant.clients.mongo import chatrooms, documents, messages
+from knowledge_assistant.documents.citations import citation_out, document_statuses
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.visualizations.generate import visual_citations
@@ -23,7 +22,12 @@ async def owned_message(
         message = None
     if message is None:
         raise not_found()
-    room = await get_owned_chatroom(str(message["chatroom_id"]), user)
+    # The message's chat must still be the owner's: a deleted chat's views are gone with it.
+    room = await chatrooms.find_one(
+        {"_id": message["chatroom_id"], "user_id": user["_id"], "deleted_at": None}
+    )
+    if room is None:
+        raise not_found()
     return message, room
 
 

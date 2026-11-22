@@ -7,8 +7,9 @@ from itertools import batched
 from pathlib import PurePath
 
 from knowledge_assistant.clients.embedding import embed
-from knowledge_assistant.indexing.extract import Extraction, check, entity_id, group
+from knowledge_assistant.indexing.extract import Extraction, check, group
 from knowledge_assistant.indexing.resolve import embed_groups, resolve
+from knowledge_assistant.knowledge.identity import entity_id
 from knowledge_assistant.usage.tracker import UsageTracker
 
 

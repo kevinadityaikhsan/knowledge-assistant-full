@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 from knowledge_assistant import tracing
 from knowledge_assistant.chat.prompts import ANALYZE_SYSTEM, MEMORY, PREPARE_SYSTEM, SCOPE
-from knowledge_assistant.clients.decisions import ChoiceAnswer, DecisionResult, NoulAnswer, decide
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
+from knowledge_assistant.decisions import ChoiceAnswer, DecisionResult, NoulAnswer, decide
 
 logger = logging.getLogger(__name__)
 Effort = Literal["low", "medium", "high"]

@@ -14,8 +14,8 @@ from knowledge_assistant.chat.analysis import (
     Effort,
     decision_context,
 )
-from knowledge_assistant.clients.decisions import ChoiceAnswer, NoulAnswer, decide
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
+from knowledge_assistant.decisions import ChoiceAnswer, NoulAnswer, decide
 from knowledge_assistant.retrieval.catalog import catalog_sources
 
 logger = logging.getLogger(__name__)

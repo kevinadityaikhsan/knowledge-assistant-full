@@ -37,7 +37,7 @@ async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.Monk
         return respond(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
         model = llm.chat_model("analyze").with_structured_output(Analysis, method="json_schema")
         result = await model.ainvoke([HumanMessage(content="When do I submit a claim?")])
         assert result.language == "en" and result.in_scope
@@ -79,7 +79,7 @@ async def test_litellm_retries_so_the_client_sends_once(monkeypatch: pytest.Monk
         return httpx.Response(429, json=body)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
         with pytest.raises(openai.RateLimitError):
             await llm.chat_model("chat").ainvoke("Question")
     assert len(calls) == 1

@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.indexing.extract import squash
-from knowledge_assistant.indexing.graph_store import document_chunks
+from knowledge_assistant.knowledge.graph_store import document_chunks
+from knowledge_assistant.knowledge.identity import squash
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
 

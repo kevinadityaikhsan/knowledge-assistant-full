@@ -6,7 +6,7 @@ import pytest
 from bson import ObjectId
 
 from knowledge_assistant.documents import service
-from knowledge_assistant.indexing import graph_store
+from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces import evidence, facts, router
 

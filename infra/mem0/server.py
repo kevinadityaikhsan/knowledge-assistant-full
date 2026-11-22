@@ -18,7 +18,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from knowledge_assistant import tracing
 from knowledge_assistant.clients import mongo
 from knowledge_assistant.personal_memory.internal import owner, router
-from knowledge_assistant.personal_memory.router import MemoryBody
+from knowledge_assistant.personal_memory.models import MemoryBody
 from knowledge_assistant.personal_memory.runtime import personal_memory
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, install_error_handlers, not_found

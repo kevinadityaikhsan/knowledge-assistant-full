@@ -2,7 +2,7 @@ import httpx
 import openai
 
 from knowledge_assistant.chat.stream import failure
-from knowledge_assistant.usage.tracker import error_kind
+from knowledge_assistant.clients.llm import error_kind
 
 NO_CREDIT = (
     "litellm.RateLimitError: RateLimitError: OpenAIException - You have no credits remaining. "

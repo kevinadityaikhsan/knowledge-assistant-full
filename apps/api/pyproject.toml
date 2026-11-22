@@ -77,6 +77,7 @@ ban-relative-imports = "all"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# The integration tests drive the API through the evaluation client at the repository root.
 pythonpath = ["../.."]
 markers = ["integration: runs against the local stack on http://localhost:8000"]
 addopts = "-m 'not integration'"

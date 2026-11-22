@@ -13,28 +13,25 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, ValidationError
 from starlette.types import Receive, Scope, Send
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.agui import events as agui_events
+from knowledge_assistant.chat.lock import acquire_answer_lock, release_answer_lock
 from knowledge_assistant.chat.stream import SSE_HEADERS, answer_data, answer_events, with_heartbeat
-from knowledge_assistant.chatrooms.sections import (
+from knowledge_assistant.chatrooms.service import (
     SectionId,
+    create_chatroom,
     current_section,
+    delete_chatroom,
+    get_owned_chatroom,
     has_section,
     section_ids,
 )
-from knowledge_assistant.chatrooms.service import (
-    acquire_answer_lock,
-    create_chatroom,
-    delete_chatroom,
-    document_statuses,
-    get_owned_chatroom,
-    release_answer_lock,
-)
 from knowledge_assistant.chatrooms.views import chatroom_out, message_out
 from knowledge_assistant.clients.mongo import chatrooms, documents, messages
+from knowledge_assistant.documents.citations import document_statuses
 from knowledge_assistant.metrics import CHAT_FEEDBACK
 from knowledge_assistant.personal_memory.service import personal_memory
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.spaces.catalog import SpaceId, validate_spaces
