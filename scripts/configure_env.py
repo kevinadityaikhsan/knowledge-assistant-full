@@ -59,9 +59,10 @@ def configure(path: Path, template: Path) -> None:
                 f"{name}={generated(name)}",
                 text,
             )
-    path.write_text("\n".join([text.rstrip(), *lines]).lstrip("\n") + "\n", encoding="utf-8")
-    # Credentials stay readable by their owner only.
+    # Credentials stay readable by their owner only, from before the file holds any.
+    path.touch(mode=0o600)
     path.chmod(0o600)
+    path.write_text("\n".join([text.rstrip(), *lines]).lstrip("\n") + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

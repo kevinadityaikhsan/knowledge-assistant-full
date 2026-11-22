@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -677,3 +678,12 @@ async def test_an_edit_without_a_saved_view_creates_one(monkeypatch: pytest.Monk
         {**STATE, "analysis": analysis, "sources": [SOURCE], "visualization_target": None}
     )
     assert result["analysis"].visualization_action == "create"
+
+
+def test_decision_cases_expect_only_what_the_decision_service_decides() -> None:
+    # The memory action and the prepared question come from the later prepare step.
+    cases = json.loads(
+        (Path(__file__).parents[3] / "evaluation/decision_cases.json").read_text("utf-8")
+    )
+    for case in cases["chat"]:
+        assert set(case["expected"]) <= set(QUESTIONS), case["id"]

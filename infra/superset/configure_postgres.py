@@ -35,12 +35,14 @@ VIEWS = {
         "metrics": ("latest_metrics", "run_uuid, key, value, timestamp, step"),
     },
     "mem0": {
-        # Paths name accounts and memories; the view keeps their shape alone.
+        # Paths name accounts, memories and entities; the view keeps their shape alone.
         "requests": (
             "request_logs",
             (
-                "method, regexp_replace(regexp_replace(path, '/users/[^/]+', '/users/{user_id}'), "
-                "'/memories/[0-9a-fA-F-]{36}', '/memories/{memory_id}') AS path, "
+                "method, regexp_replace(regexp_replace(regexp_replace(path, "
+                "'/users/[^/]+', '/users/{user_id}'), "
+                "'/memories/[0-9a-fA-F-]{36}', '/memories/{memory_id}'), "
+                r"'/entities/([^/]+)/[^/]+', '/entities/\1/{entity_id}') AS path, "
                 "status_code, latency_ms, created_at"
             ),
         ),

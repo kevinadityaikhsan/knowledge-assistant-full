@@ -1565,7 +1565,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(knowledge_documents_queued)",
+          "expr": "max(knowledge_documents_queued{job=\"worker\"})",
           "legendFormat": "queued",
           "refId": "A"
         }
