@@ -17,6 +17,7 @@ import { useMe } from "@/lib/auth";
 import { plainWords } from "@/lib/format";
 import type { Entity, EntityRef, Fact, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const ORDER = Object.keys(RELATIONS);
 const GROUPINGS = [
@@ -81,21 +82,24 @@ function groupFacts(entity: Entity, facts: Fact[], grouping: Grouping): Group[] 
 
 function useEntity(spaceId: SpaceId, entityId: string, documentId: string | null) {
   return useQuery({
-    queryKey: ["entity", spaceId, entityId, documentId],
+    queryKey: queryKeys.knowledge.entity(spaceId, entityId, documentId),
     queryFn: () => api<Entity>(`/spaces/${spaceId}/entities/${entityId}${documentId ? `?document_id=${documentId}` : ""}`),
   });
 }
 
-/** The facts that link the focus and a neighbour picked in the lanes. */
-function PairView({ entity, other, onOpen, onExpand, onClear }: {
+/** The facts that link the focus and an entity picked in the lanes. An entity two steps out shares
+ * no fact with the focus, so the view offers the chain that connects them. */
+function PairView({ entity, other, otherRef, onOpen, onExpand, onFind, onClear }: {
   entity: Entity;
   other: string;
+  otherRef: EntityRef | null;
   onOpen: (id: string) => void;
   onExpand: (id: string) => void;
+  onFind: (source: string, target: string) => void;
   onClear: () => void;
 }) {
   const facts = entity.facts.filter((fact) => fact.subject.id === other || fact.object?.id === other);
-  const ref = facts[0] ? (facts[0].subject.id === other ? facts[0].subject : facts[0].object) : null;
+  const ref = facts[0] ? (facts[0].subject.id === other ? facts[0].subject : facts[0].object) : otherRef;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <header className="grid grid-cols-[minmax(0,1fr)] gap-2">
@@ -115,23 +119,30 @@ function PairView({ entity, other, onOpen, onExpand, onClear }: {
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {facts.map((fact) => <FactItem key={fact.id} fact={fact} other={null} highlighted={false} onOpen={onOpen} />)}
       </ul>
-      {facts.length === 0 && <p className="text-sm text-muted-foreground">No fact links these two directly.</p>}
+      {facts.length === 0 && (
+        <div className="grid justify-items-start gap-2">
+          <p className="text-sm text-muted-foreground">No fact links these two directly.</p>
+          {ref && <Button size="sm" variant="outline" onClick={() => onFind(entity.id, ref.id)}><Route /> Show how they connect</Button>}
+        </div>
+      )}
     </div>
   );
 }
 
-export function EntityPanel({ spaceId, entityId, documentId, selected, highlight, onOpen, onSelect, onExpand, onConnect }: {
+export function EntityPanel({ spaceId, entityId, documentId, selected, selectedRef, highlight, onOpen, onSelect, onExpand, onFind, onConnect }: {
   spaceId: SpaceId;
   entityId: string;
   /** The document the graph is showing, whose facts alone the panel lists; null for all. */
   documentId: string | null;
-  /** A neighbour picked in the lanes. */
+  /** An entity picked in the lanes, and its name from the graph. */
   selected: string | null;
+  selectedRef: EntityRef | null;
   /** A fact picked in search, shown highlighted. */
   highlight: string | null;
   onOpen: (id: string) => void;
   onSelect: (id: string | null) => void;
   onExpand: (id: string) => void;
+  onFind: (source: string, target: string) => void;
   onConnect: () => void;
 }) {
   const me = useMe();
@@ -141,7 +152,7 @@ export function EntityPanel({ spaceId, entityId, documentId, selected, highlight
   if (!query.data) return <Skeleton className="h-40 w-full" />;
   const entity = query.data;
   if (selected) {
-    return <PairView entity={entity} other={selected} onOpen={onOpen} onExpand={onExpand} onClear={() => onSelect(null)} />;
+    return <PairView entity={entity} other={selected} otherRef={selectedRef} onOpen={onOpen} onExpand={onExpand} onFind={onFind} onClear={() => onSelect(null)} />;
   }
   const language = me.data?.chat_language ?? "en";
 

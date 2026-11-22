@@ -14,6 +14,7 @@ import { api } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
 import type { Chatroom, ChatroomPage, ChatSection } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 export interface ChatActions {
   deleteChat: (room: Chatroom) => void;
@@ -62,7 +63,7 @@ function SectionGroup({ section, index, ...props }: GroupProps & { section: Chat
   const [choice, setChoice] = useState<boolean | null>(null);
   const open = choice ?? (section.id === "recent" || section.id === selectedSectionId);
   const query = useInfiniteQuery({
-    queryKey: ["chatrooms", section.id],
+    queryKey: queryKeys.chatrooms.section(section.id),
     queryFn: ({ pageParam }) => api<ChatroomPage>(`/chatrooms?${new URLSearchParams({ limit: "30", section_id: section.id, ...(pageParam ? { before: pageParam } : {}) })}`),
     initialPageParam: "",
     getNextPageParam: (page) => page.has_more ? page.items.at(-1)?.id : undefined,

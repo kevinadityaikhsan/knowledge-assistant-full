@@ -8,6 +8,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 
 import { api, chatHeaders, patch } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 import type { ControlState, Visualization } from "@/lib/visualizations";
 
 const scalarState = z.record(z.union([z.string(), z.number().finite(), z.boolean(), z.null()])).superRefine((state, context) => {
@@ -24,7 +25,10 @@ interface Entry {
 }
 interface RuntimeState {
   register: (visual: Visualization) => void;
-  flush: () => Promise<void>;
+  /** Saves pending control changes, of one visualization when `visualId` is given. */
+  flush: (visualId?: string) => Promise<void>;
+  /** Calls `reload` when the activity's saved controls changed elsewhere, so its view shows them. */
+  watch: (activityId: string, reload: () => void) => () => void;
 }
 const StateContext = createContext<RuntimeState | null>(null);
 const RenderContext = createContext<{
@@ -81,7 +85,9 @@ export function useViewState() {
 export function ChatRuntime({ children }: { children: React.ReactNode }) {
   const cache = useQueryClient();
   const entries = useRef(new Map<string, Entry>());
+  const watchers = useRef(new Map<string, Set<() => void>>());
   const value = useMemo(() => {
+    const reload = (id: string) => watchers.current.get(id)?.forEach((callback) => callback());
     const entry = (id: string) => {
       let current = entries.current.get(id);
       if (!current) { current = { state: {}, dirty: false }; entries.current.set(id, current); }
@@ -97,18 +103,21 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         while (current.dirty && current.visual) {
           const state = current.state;
           current.dirty = false;
-          await cache.cancelQueries({ queryKey: ["visualization", current.visual.id] });
+          await cache.cancelQueries({ queryKey: queryKeys.visualizations.detail(current.visual.id) });
           const saved = await patch<Pick<Visualization, "id" | "revision" | "updated_at" | "view">>(`/messages/${current.visual.id}/visualization`, { revision: current.visual.revision, activity_id: id, state });
           for (const sibling of entries.current.values()) if (sibling.visual?.id === saved.id) sibling.visual = { id: saved.id, revision: saved.revision };
-          cache.setQueryData<Visualization>(["visualization", saved.id], (previous) => previous ? { ...previous, ...saved } : previous);
+          cache.setQueryData<Visualization>(queryKeys.visualizations.detail(saved.id), (previous) => previous ? { ...previous, ...saved } : previous);
         }
       })().catch(async (error) => {
         current.dirty = false;
-        if (current.visual) {
-          const saved = await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
-          if (saved) { current.visual = { id: saved.id, revision: saved.revision }; current.state = saved.view.state[id] ?? {}; cache.setQueryData(["visualization", saved.id], saved); }
-        }
-        toast.error("The view settings could not be saved. Reload the view before continuing.");
+        const saved = current.visual && await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
+        if (saved) {
+          current.visual = { id: saved.id, revision: saved.revision };
+          current.state = saved.view.state[id] ?? {};
+          cache.setQueryData(queryKeys.visualizations.detail(saved.id), saved);
+          toast.error("The view settings could not be saved, so the view shows its saved settings again.");
+          reload(id);
+        } else toast.error("The view settings could not be saved. Reload the view before continuing.");
         throw error;
       }).finally(() => { current.saving = undefined; });
       return current.saving;
@@ -118,13 +127,27 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         for (const item of visual.activities) {
           const current = entry(item.id);
           if (current.visual && current.visual.revision > visual.revision) continue;
-          if (!current.dirty && !current.saving) current.state = visual.view.state[item.id] ?? current.state;
+          const settled = !current.dirty && !current.saving;
+          const next = visual.view.state[item.id];
+          // A newer revision saved elsewhere replaces what the view shows.
+          const changed = settled && !!current.visual && visual.revision > current.visual.revision
+            && JSON.stringify(next ?? {}) !== JSON.stringify(current.state);
+          if (settled) current.state = next ?? current.state;
           current.visual = { id: visual.id, revision: visual.revision };
           if (current.dirty) void save(item.id).catch(() => undefined);
+          if (changed) reload(item.id);
         }
       },
-      flush: async () => {
-        for (const [id, current] of entries.current) if (current.dirty || current.saving) await save(id);
+      flush: async (visualId) => {
+        for (const [id, current] of entries.current) {
+          if ((current.dirty || current.saving) && (!visualId || current.visual?.id === visualId)) await save(id);
+        }
+      },
+      watch: (activityId, callback) => {
+        const callbacks = watchers.current.get(activityId) ?? new Set();
+        callbacks.add(callback);
+        watchers.current.set(activityId, callbacks);
+        return () => { callbacks.delete(callback); if (!callbacks.size) watchers.current.delete(activityId); };
       },
     };
     const sandboxFunctions = [

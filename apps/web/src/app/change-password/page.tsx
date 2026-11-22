@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { post } from "@/lib/api";
 import { useAuth, useMe } from "@/lib/auth";
+import { queryKeys } from "@/lib/query-keys";
 
 const MIN_LENGTH = 8;
 
@@ -42,7 +43,7 @@ export default function ChangePasswordPage() {
     setError(null);
     try {
       await post("/me/password", forced ? { new_password: next } : { current_password: current, new_password: next });
-      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me });
       toast.success(forced ? "Your password is set. Welcome!" : "Password changed.");
       router.replace("/chat");
     } catch (caught) {

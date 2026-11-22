@@ -17,6 +17,7 @@ import { patch, post } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { useGroups, useSpaces } from "@/lib/catalogs";
 import type { CatalogEntry } from "@/lib/types";
+import { queryKeys } from "@/lib/query-keys";
 
 function CatalogPanel({ kind, title, description, entries, loading, error, retry }: {
   kind: "spaces" | "groups"; title: string; description: string; entries: CatalogEntry[];
@@ -34,7 +35,7 @@ function CatalogPanel({ kind, title, description, entries, loading, error, retry
         : patch(`/${kind}/${editing.id}`, { name, description: detail });
     },
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: [kind] });
+      await client.invalidateQueries({ queryKey: queryKeys[kind] });
       setEditing(null);
     },
     onError: (failure) => toast.error(failure.message),

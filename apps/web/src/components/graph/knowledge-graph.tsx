@@ -110,7 +110,8 @@ function buildScene(
       label: shorten(node.name, compact && mode !== "overview" ? COMPACT_CHARS : LABEL_CHARS[mode]),
       name: node.name,
       entityType: node.type,
-      degree: node.degree,
+      // Path results carry no fact counts.
+      degree: mode === "path" ? null : node.degree,
       documents: node.document_ids.map((id) => filenames.get(id)).filter(Boolean),
       size,
       color: palette[familyOf(node.type).id],
@@ -136,6 +137,8 @@ function buildScene(
     ({ positions, headers: captions } = lanes(data.nodes, data.edges, focus));
   } else if (mode === "path") {
     ({ positions, captions } = pathColumns(paths));
+    // Entities hidden by the legend take their relation names with them.
+    captions = captions.filter((caption) => !caption.ends || caption.ends.every((id) => graph.hasNode(id)));
   } else {
     // Documents join the overview as hubs tied to the entities they mention.
     for (const doc of data.documents) {
@@ -335,8 +338,28 @@ function LoadGraph({ scene }: { scene: Scene }) {
   return null;
 }
 
+/** Settings that follow the view, applied to the running sigma instance. The container's own
+ * settings stay fixed: changing them starts a new instance and WebGL context. */
+function ViewSettings({ mode, palette, small, compact }: Pick<GraphProps, "mode" | "palette" | "compact"> & { small: boolean }) {
+  const setSettings = useSetSettings();
+  useEffect(() => setSettings(viewSettings(mode, palette, small, compact)), [setSettings, mode, palette, small, compact]);
+  return null;
+}
+
+function viewSettings(mode: GraphMode, palette: GraphPalette, small: boolean, compact: boolean) {
+  return {
+    labelRenderedSizeThreshold: mode !== "overview" ? 0 : small ? 3 : 5,
+    defaultDrawNodeHover: hoverDrawer(palette.label),
+    enableEdgeEvents: mode === "focus",
+    // The lanes' labels point outwards, so they need room at the sides.
+    stagePadding: compact ? 28 : mode === "overview" ? 60 : 150,
+    defaultEdgeColor: palette.edge,
+  };
+}
+
 /** Clicks, hover and highlighting: the active entity and its neighbours stay in colour. */
-function Interaction({ mode, focus, selected, cursor, palette, onOpen, onSelect, onDocument, onHover }: Pick<GraphProps, "mode" | "focus" | "selected" | "palette" | "onOpen" | "onSelect" | "onDocument"> & {
+function Interaction({ scene, mode, focus, selected, cursor, palette, onOpen, onSelect, onDocument, onHover }: Pick<GraphProps, "mode" | "focus" | "selected" | "palette" | "onOpen" | "onSelect" | "onDocument"> & {
+  scene: Scene;
   cursor: string | null;
   onHover: (node: string | null) => void;
 }) {
@@ -381,10 +404,11 @@ function Interaction({ mode, focus, selected, cursor, palette, onOpen, onSelect,
   }, [sigma, mode, focus]);
 
   useEffect(() => {
+    // Reducers read sigma's graph, which LoadGraph refills, so they also hold while a new scene loads.
     const graph = sigma.getGraph();
     // The lanes stay in full colour until something is hovered or picked.
     const active = hovered ?? cursor ?? selected;
-    const near = active && graph.hasNode(active) ? new Set([active, ...graph.neighbors(active)]) : null;
+    const near = active && scene.graph.hasNode(active) ? new Set([active, ...scene.graph.neighbors(active)]) : null;
     const pair = mode === "focus" && selected && focus ? [focus, selected] : null;
     setSettings({
       nodeReducer: (node, data) => {
@@ -400,21 +424,28 @@ function Interaction({ mode, focus, selected, cursor, palette, onOpen, onSelect,
         return { ...data, hidden: true };
       },
     });
-  }, [sigma, setSettings, hovered, cursor, selected, focus, mode, palette]);
+  }, [sigma, setSettings, scene, hovered, cursor, selected, focus, mode, palette]);
 
   return null;
 }
 
-/** Keeps overlay positions in step with the camera: graph coordinates to pixels in the container. */
+/** Keeps overlay positions in step with the camera: graph coordinates to pixels in the container.
+ * A frame that moves nothing renders nothing. */
 function useViewport<T extends Point>(points: T[]): (T & { left: number; top: number })[] {
   const sigma = useSigma();
   const [placed, setPlaced] = useState<(T & { left: number; top: number })[]>([]);
   useEffect(() => {
-    const update = () =>
-      setPlaced(points.map((point) => {
+    let shown: string | null = null;
+    const update = () => {
+      const next = points.map((point) => {
         const { x, y } = sigma.graphToViewport(point);
         return { ...point, left: x, top: y };
-      }));
+      });
+      const key = next.map(({ left, top }) => `${left},${top}`).join(";");
+      if (key === shown) return;
+      shown = key;
+      setPlaced(next);
+    };
     update();
     sigma.on("afterRender", update);
     return () => {
@@ -445,13 +476,13 @@ const CARD_GAP = 14;
 
 /** What an entity or a document is, next to it while the pointer rests on it. The card opens
  * towards the inside of the canvas, so it never reaches past an edge. */
-function HoverCard({ node }: { node: string | null }) {
+function HoverCard({ scene, node }: { scene: Scene; node: string | null }) {
   const sigma = useSigma();
   const points = useMemo(() => {
-    if (!node || !sigma.getGraph().hasNode(node)) return [];
-    const attributes = sigma.getGraph().getNodeAttributes(node);
+    if (!node || !scene.graph.hasNode(node)) return [];
+    const attributes = scene.graph.getNodeAttributes(node);
     return [{ x: attributes.x as number, y: attributes.y as number, attributes }];
-  }, [sigma, node]);
+  }, [scene, node]);
   const [card] = useViewport(points);
   if (!card) return null;
   const { attributes } = card;
@@ -477,7 +508,7 @@ function HoverCard({ node }: { node: string | null }) {
       ) : (
         <>
           <p className="text-muted-foreground">
-            {attributes.entityType} · {attributes.degree} {attributes.degree === 1 ? "fact" : "facts"}
+            {attributes.entityType}{attributes.degree !== null && ` · ${attributes.degree} ${attributes.degree === 1 ? "fact" : "facts"}`}
           </p>
           {attributes.documents.length > 0 && (
             <p className="text-muted-foreground">In {attributes.documents.join(", ")}</p>
@@ -501,7 +532,8 @@ function Controls() {
 
 function describe(graph: Graph, node: string): string {
   const attributes = graph.getNodeAttributes(node);
-  return attributes.hub ? `Document ${attributes.name}` : `${attributes.name}, ${attributes.entityType}, ${attributes.degree} facts`;
+  if (attributes.hub) return `Document ${attributes.name}`;
+  return [attributes.name, attributes.entityType, attributes.degree !== null && `${attributes.degree} facts`].filter(Boolean).join(", ");
 }
 
 export default function KnowledgeGraph(props: GraphProps) {
@@ -514,26 +546,26 @@ export default function KnowledgeGraph(props: GraphProps) {
   );
   const [cursor, setCursor] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  // A new scene keeps the keyboard cursor and the hovered entity only if it still shows them.
+  const [shownScene, setShownScene] = useState(scene);
+  if (scene !== shownScene) {
+    setShownScene(scene);
+    if (cursor && !scene.graph.hasNode(cursor)) setCursor(null);
+    if (hovered && !scene.graph.hasNode(hovered)) setHovered(null);
+  }
   const small = data.nodes.length <= SMALL_GRAPH;
-  const settings = useMemo(
-    () => ({
-      // Labels are drawn by LabelLayer, which leaves out the ones that would overlap.
-      renderLabels: false,
-      labelSize: 12,
-      labelRenderedSizeThreshold: mode !== "overview" ? 0 : small ? 3 : 5,
-      defaultDrawNodeHover: hoverDrawer(palette.label),
-      renderEdgeLabels: false,
-      enableEdgeEvents: mode === "focus",
-      // The lanes' labels point outwards, so they need room at the sides.
-      stagePadding: compact ? 28 : mode === "overview" ? 60 : 150,
-      defaultEdgeColor: palette.edge,
-      zIndex: true,
-      nodeProgramClasses: { pictogram: pictogramProgram() },
-      // The page stays mounted while hidden after navigating away, with no size.
-      allowInvalidContainer: true,
-    }),
-    [mode, palette, small, compact],
-  );
+  // The container's settings stay fixed for the sigma instance; ViewSettings follows the view.
+  const [settings] = useState(() => ({
+    // Labels are drawn by LabelLayer, which leaves out the ones that would overlap.
+    renderLabels: false,
+    labelSize: 12,
+    renderEdgeLabels: false,
+    zIndex: true,
+    nodeProgramClasses: { pictogram: pictogramProgram() },
+    // The page stays mounted while hidden after navigating away, with no size.
+    allowInvalidContainer: true,
+    ...viewSettings(mode, palette, small, compact),
+  }));
 
   function onKeyDown(event: React.KeyboardEvent) {
     const { order, graph } = scene;
@@ -543,7 +575,7 @@ export default function KnowledgeGraph(props: GraphProps) {
       event.preventDefault();
       const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
       setCursor(order[(index + step + order.length) % order.length]);
-    } else if (event.key === "Enter" && cursor) {
+    } else if (event.key === "Enter" && cursor && graph.hasNode(cursor)) {
       event.preventDefault();
       const attributes = graph.getNodeAttributes(cursor);
       if (attributes.hub) props.onDocument(attributes.documentId);
@@ -560,10 +592,11 @@ export default function KnowledgeGraph(props: GraphProps) {
       className="absolute inset-0 overflow-hidden outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
       <SigmaContainer style={{ position: "absolute", inset: 0, background: "transparent" }} settings={settings}>
         <LoadGraph scene={scene} />
+        <ViewSettings mode={mode} palette={palette} small={small} compact={compact} />
         <LabelLayer palette={palette} font={font} avoidNodes={mode !== "overview"} />
-        <Interaction {...props} cursor={cursor} onHover={setHovered} />
+        <Interaction {...props} scene={scene} cursor={cursor} onHover={setHovered} />
         <Captions captions={scene.captions} />
-        <HoverCard node={hovered} />
+        <HoverCard scene={scene} node={hovered} />
         <Controls />
       </SigmaContainer>
       <p aria-live="polite" className="sr-only">{cursor && scene.graph.hasNode(cursor) ? describe(scene.graph, cursor) : ""}</p>

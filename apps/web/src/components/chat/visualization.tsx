@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import type { Message } from "@/lib/types";
 import type { Visualization } from "@/lib/visualizations";
+import { queryKeys } from "@/lib/query-keys";
 
 export function MessageVisualization({ message, onFocus, collapsed, onToggle }: { message: Message; onFocus?: (messageId: string, activityId: string) => void; collapsed?: boolean; onToggle?: () => void }) {
   const controls = useViewState();
@@ -25,7 +26,7 @@ export function MessageVisualization({ message, onFocus, collapsed, onToggle }: 
     return () => observer.disconnect();
   }, []);
   const query = useQuery({
-    queryKey: ["visualization", message.visualization_id],
+    queryKey: queryKeys.visualizations.detail(message.visualization_id ?? ""),
     queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
     enabled: !!message.visualization_id && near && !collapsed,
     staleTime: 30_000,

@@ -19,6 +19,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { useSpaces } from "@/lib/catalogs";
 import type { DocumentStatus, KnowledgeDocument, Page, SpaceId } from "@/lib/types";
+import { queryKeys } from "@/lib/query-keys";
 
 const SECTION_SIZE = 5;
 const YOUR_UPLOADS: DocumentStatus[] = ["pending_review", "queued", "processing", "failed", "rejected"];
@@ -45,7 +46,7 @@ function DocumentSection(props: SectionProps) {
   const { view, title, statuses, mine, space, onOpen, hideWhenEmpty, showStatus, emptyIcon, empty, note } = props;
   const definition = VIEWS[view];
   const query = useQuery({
-    queryKey: ["documents", "section", view, statuses, mine, space],
+    queryKey: queryKeys.documents.list("section", view, statuses, mine, space),
     queryFn: () =>
       api<Page<KnowledgeDocument>>(
         documentsPath({ statuses: statuses ?? definition.statuses, mine: mine ?? definition.mine, space, pageSize: SECTION_SIZE }),
@@ -136,7 +137,7 @@ function ArchiveLink({ view, space, count }: { view: string; space: SpaceId | nu
 
 function ArchiveCard({ space, admin }: { space: SpaceId | null; admin: boolean }) {
   const counts = useQuery({
-    queryKey: ["documents", "archive", space],
+    queryKey: queryKeys.documents.list("archive", space),
     queryFn: async () => {
       const views = ["rejected", "replaced", "deleted"];
       const pages = await Promise.all(

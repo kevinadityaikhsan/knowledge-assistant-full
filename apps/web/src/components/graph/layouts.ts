@@ -12,6 +12,8 @@ type Side = "left" | "right";
 export interface Caption extends Point {
   label: string;
   kind: "header" | "edge";
+  /** The entities an edge caption sits between. */
+  ends?: [string, string];
 }
 
 const ORDER = Object.keys(RELATIONS);
@@ -160,7 +162,10 @@ export function pathColumns(paths: FactPath[]): { positions: Map<string, Point>;
       const [a, b] = [positions.get(path.entities[step].id), positions.get(path.entities[step + 1].id)];
       const key = `${path.entities[step].id}>${path.entities[step + 1].id}`;
       if (a && b && !captions.has(key)) {
-        captions.set(key, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, label: relation(fact.predicate).edge, kind: "edge" });
+        captions.set(key, {
+          x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, label: relation(fact.predicate).edge, kind: "edge",
+          ends: [path.entities[step].id, path.entities[step + 1].id],
+        });
       }
     });
   }

@@ -143,13 +143,13 @@ Execution details: [operation](technical-documentation/main.html#operation).
 
 ## 9. Frontend
 
-Next.js App Router, TanStack Query, shadcn/ui components and shared formatting helpers form the web interface. Page components live under `src/app`; feature components live under `src/components`; transport, authentication and domain types live under `src/lib`.
+Next.js App Router, TanStack Query, shadcn/ui components and shared formatting helpers form the web interface. Page components live under `src/app`; feature components live under `src/components`; transport, authentication, query keys and domain types live under `src/lib`.
 
-Authentication restores the session before protected reads. Query keys encode scope and pagination; mutations invalidate affected documents, graph evidence, citations and account data. Completed answers reconcile recent messages into loaded history. Full conversation refreshes revalidate the loaded range and citation status. Failed initial reads provide retry actions, and failed refreshes retain cached content. Later pages retain a route back when their contents disappear.
+Authentication restores the session before protected reads, and an account with a temporary password reads nothing until it is changed. Requests renew an access token about to expire before sending. Query keys come from `src/lib/query-keys.ts` and start with their resource, so a document change refreshes document lists, the knowledge graph, insights, citations and account data together. Completed answers reconcile recent messages into loaded history. Full conversation refreshes revalidate the loaded range and citation status. Failed initial reads provide retry actions, and failed refreshes retain cached content. A list page past the end moves to the last page. Admin pages show to admins only.
 
 Account contains profile, quotas, usage and password changes. `/memories` manages saved personal memory. The shared desktop/phone account menu provides page navigation, theme selection and logout. Admin Insights filters positive and negative answer feedback by rating time and knowledge space without exposing account identity.
 
-Chat SSE and upload progress remain separate transports with consistent session-error handling. The graph canvas uses sigma.js, while document/insight views use shared containers and controls. Components support keyboard interaction, narrow layouts and light/dark themes.
+Chat SSE and upload progress remain separate transports with consistent session-error handling. A chat sends one question at a time; refused runs show their reason, and an answer still running after its page closed shows as in progress until it is saved. Closing the upload dialog cancels the upload in progress and the files after it. The graph canvas uses one sigma.js instance per page, with view changes applied as settings, while document/insight views use shared containers and controls. Components support keyboard interaction, narrow layouts and light/dark themes.
 
 ## 10. API
 

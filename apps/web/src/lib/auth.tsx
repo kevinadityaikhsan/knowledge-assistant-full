@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { api, endSession, onSessionEnded, post, refreshAccessToken, setAccessToken } from "@/lib/api";
 import type { LoginResponse, Me, User } from "@/lib/types";
+import { queryKeys } from "@/lib/query-keys";
 
 type Status = "loading" | "signed-in" | "signed-out";
 
@@ -80,7 +81,7 @@ export function useAuth(): AuthContextValue {
 export function useMe() {
   const { status } = useAuth();
   return useQuery({
-    queryKey: ["me"],
+    queryKey: queryKeys.me,
     queryFn: () => api<Me>("/me"),
     enabled: status === "signed-in",
   });

@@ -11,6 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
 import type { EntityListItem, SpaceId } from "@/lib/types";
+import { queryKeys } from "@/lib/query-keys";
 
 const MAX_LINKS = 8;
 const ENTITY_HREF = "#entity-";
@@ -60,7 +61,7 @@ function combineMatcher(results: UseQueryResult<EntityTarget[]>[]): EntityMatche
 export function useEntityMatcher(spaceIds: SpaceId[]): EntityMatcher | null {
   return useQueries({
     queries: spaceIds.map((space) => ({
-      queryKey: ["entity-names", space],
+      queryKey: queryKeys.knowledge.entityNames(space),
       queryFn: async () =>
         (await api<EntityListItem[]>(`/spaces/${space}/entities?limit=1000`)).map((entity) => ({ ...entity, space })),
       staleTime: 5 * 60_000,

@@ -4,6 +4,7 @@ import { type InfiniteData, replaceEqualDeep, useMutation, useQuery, useQueryCli
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 import type { MessagePage } from "@/lib/types";
 
 const PAGE_SIZE = 50;
@@ -50,7 +51,7 @@ async function readWindow(roomId: string, stopAt: string | undefined, signal: Ab
 
 export function useMessageHistory(roomId: string) {
   const cache = useQueryClient();
-  const key = useMemo(() => ["messages", roomId], [roomId]);
+  const key = useMemo(() => queryKeys.messages.room(roomId), [roomId]);
   const requests = useRef(new Set<AbortController>());
   const mounted = useRef(true);
   const moreInFlight = useRef<Promise<void> | null>(null);
@@ -110,13 +111,14 @@ export function useMessageHistory(roomId: string) {
       return { data: cache.getQueryData<History>(key) };
     }
   }, [cache, key, mutate]);
-  async function refreshRecent() {
+  const refreshMutate = recent.mutateAsync;
+  const refreshRecent = useCallback(async () => {
     try {
-      recentInFlight.current ??= recent.mutateAsync().finally(() => { recentInFlight.current = null; });
+      recentInFlight.current ??= refreshMutate().finally(() => { recentInFlight.current = null; });
       await recentInFlight.current;
       return { data: cache.getQueryData<History>(key) };
     } catch { return { data: cache.getQueryData<History>(key) }; }
-  }
+  }, [cache, key, refreshMutate]);
   async function refetch() {
     await Promise.allSettled([moreInFlight.current, recentInFlight.current]);
     earlier.reset();

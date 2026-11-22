@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Eye, Maximize2, MessageSquare, Network, RotateCcw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -8,9 +8,10 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDocumentViewer } from "@/components/document-viewer";
-import { ActiveSwitch, invalidateDocuments } from "@/components/documents/document-row";
+import { ActiveSwitch } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
 import { OriginalFile } from "@/components/documents/original-file";
+import { useDocument } from "@/components/documents/queries";
 import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
 import { QueryError } from "@/components/query-error";
 import { Tag } from "@/components/tag";
@@ -20,9 +21,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, api, post, remove } from "@/lib/api";
+import { ApiError, post, remove } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { STATUS_LABELS, formatDate, formatTokens, formatUsd } from "@/lib/format";
+import { invalidateKnowledge } from "@/lib/query-keys";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 
 const WITH_PDF: DocumentStatus[] = ["pending_review", "queued", "processing", "indexed", "inactive", "failed"];
@@ -98,17 +100,20 @@ export function DocumentActivity({ document }: { document: KnowledgeDocument }) 
   );
 }
 
+/** A document action and what to say once it succeeds. The mutation reports the outcome itself, so
+ * the message shows even when the action closes the dialog that started it. */
 function useDocumentAction(onDone?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (action: () => Promise<unknown>) => action(),
-    onSuccess: async () => {
-      await invalidateDocuments(queryClient);
+    mutationFn: ({ action }: { action: () => Promise<unknown>; success?: string }) => action(),
+    onSuccess: async (_, { success }) => {
+      if (success) toast.success(success);
       onDone?.();
+      await invalidateKnowledge(queryClient);
     },
     onError: (error) => {
       toast.error(error.message);
-      if (error instanceof ApiError && error.status === 409) void invalidateDocuments(queryClient);
+      if (error instanceof ApiError && error.status === 409) void invalidateKnowledge(queryClient);
     },
   });
 }
@@ -129,9 +134,7 @@ function ReviewActions({ document }: { document: KnowledgeDocument }) {
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="ghost" onClick={() => setRejecting(false)}>Cancel</Button>
           <Button size="sm" variant="danger" disabled={run.isPending || !note.trim()}
-            onClick={() => run.mutate(() => post(`/documents/${document.id}/reject`, { note }), {
-              onSuccess: () => toast.success(`${document.filename} was rejected.`),
-            })}>
+            onClick={() => run.mutate({ action: () => post(`/documents/${document.id}/reject`, { note }), success: `${document.filename} was rejected.` })}>
             Reject upload
           </Button>
         </div>
@@ -144,10 +147,11 @@ function ReviewActions({ document }: { document: KnowledgeDocument }) {
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="destructive" onClick={() => setRejecting(true)}><X /> Reject…</Button>
         <Button disabled={run.isPending || (replaces && !confirmReplace)}
-          onClick={() => run.mutate(() => post(`/documents/${document.id}/approve`, {
-            replace_confirmed: confirmReplace, replacement_ids: document.would_replace.map((version) => version.id),
-          }), {
-            onSuccess: () => toast.success(`${document.filename} is approved and queued for indexing.`),
+          onClick={() => run.mutate({
+            action: () => post(`/documents/${document.id}/approve`, {
+              replace_confirmed: confirmReplace, replacement_ids: document.would_replace.map((version) => version.id),
+            }),
+            success: `${document.filename} is approved and queued for indexing.`,
           })}>
           <Check /> Approve
         </Button>
@@ -166,7 +170,6 @@ function DeleteAction({ document, onDone, withdraw }: { document: KnowledgeDocum
   const [confirming, setConfirming] = useState(false);
   const run = useDocumentAction(() => {
     setConfirming(false);
-    toast.success(withdraw ? "Upload withdrawn. Its slot is free again." : `${document.filename} was deleted.`);
     onDone();
   });
   return (
@@ -184,7 +187,10 @@ function DeleteAction({ document, onDone, withdraw }: { document: KnowledgeDocum
           : "Its knowledge is removed from the space and the PDF is deleted. The record stays for audit."}
         confirmLabel={withdraw ? "Withdraw" : "Delete"}
         pending={run.isPending}
-        onConfirm={() => run.mutate(() => remove(`/documents/${document.id}`))}
+        onConfirm={() => run.mutate({
+          action: () => remove(`/documents/${document.id}`),
+          success: withdraw ? "Upload withdrawn. Its slot is free again." : `${document.filename} was deleted.`,
+        })}
       />
     </>
   );
@@ -247,7 +253,7 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
           key={`${document.id}:${document.would_replace.map((version) => version.id).join(",")}`} document={document} />}
         {admin && document.status === "failed" && (
           <Button variant="outline" disabled={run.isPending}
-            onClick={() => run.mutate(() => post(`/documents/${document.id}/retry`))}>
+            onClick={() => run.mutate({ action: () => post(`/documents/${document.id}/retry`), success: `${document.filename} is queued again.` })}>
             <RotateCcw /> Retry
           </Button>
         )}
@@ -316,12 +322,7 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
 }
 
 export function DocumentDialog({ documentId, onClose }: { documentId: string | null; onClose: () => void }) {
-  const query = useQuery({
-    queryKey: ["document", documentId],
-    queryFn: () => api<KnowledgeDocument>(`/documents/${documentId}`),
-    enabled: documentId !== null,
-    refetchInterval: (q) => (["queued", "processing"].includes(q.state.data?.status ?? "") ? 2000 : false),
-  });
+  const query = useDocument(documentId);
 
   return (
     <Dialog open={documentId !== null} onOpenChange={(open) => !open && onClose()}>

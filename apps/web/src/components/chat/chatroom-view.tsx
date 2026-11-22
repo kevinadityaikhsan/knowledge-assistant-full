@@ -20,13 +20,36 @@ import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { SpaceChips } from "@/components/chat/space-chips";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, patch } from "@/lib/api";
+import { api, chatHeaders, patch, runFailure } from "@/lib/api";
 import { useSpaceNames } from "@/lib/catalogs";
+import { queryKeys } from "@/lib/query-keys";
 import type { Chatroom, Citation, MessagePage, ReasoningEffort, SpaceId } from "@/lib/types";
 import type { Visualization } from "@/lib/visualizations";
 
 /** Questions typed on the chat start page, sent once their new chat opens. */
 export const firstQuestions = new Map<string, { question: string; visualize: boolean }>();
+
+const BUSY = "An answer is still being written in this chat. It appears here once it is saved.";
+// An answer continues on the server when its page closes. A recent question without an answer is
+// still being answered, so the history is read again until the answer is saved.
+const ANSWER_WINDOW_MS = 240_000;
+const ANSWER_POLL_MS = 3000;
+
+function runError(event: object): string {
+  const { message, code } = event as { message?: unknown; code?: unknown };
+  if (code === "THREAD_ALREADY_RUNNING") return BUSY;
+  return typeof message === "string" ? message : "The answer failed.";
+}
+
+/** Stops the answer being written in a chat, which another page may have started. */
+async function stopAnswer(chatroomId: string): Promise<void> {
+  const response = await fetch("/api/copilotkit", {
+    method: "POST",
+    headers: { ...(await chatHeaders()), "Content-Type": "application/json" },
+    body: JSON.stringify({ method: "agent/stop", params: { agentId: "default", threadId: chatroomId } }),
+  });
+  if (!response.ok) throw new Error("The answer could not be stopped. Try again.");
+}
 
 interface PendingAnswer {
   question: string;
@@ -57,7 +80,7 @@ function ChatSpaces({ chatroom, children }: { chatroom: Chatroom; children?: Rea
   const queryClient = useQueryClient();
   const update = useMutation({
     mutationFn: (changes: { space_ids?: SpaceId[]; document_ids?: string[] }) => patch<Chatroom>(`/chatrooms/${chatroom.id}`, changes),
-    onSuccess: async (room) => { queryClient.setQueryData(["chatroom", room.id], room); await queryClient.invalidateQueries({ queryKey: ["chatrooms"] }); },
+    onSuccess: async (room) => { queryClient.setQueryData(queryKeys.chatrooms.detail(room.id), room); await queryClient.invalidateQueries({ queryKey: queryKeys.chatrooms.lists }); },
     onError: (error) => toast.error(error.message),
   });
   const row = useRef<HTMLDivElement>(null);
@@ -110,6 +133,8 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   const { agent, isReady } = useAgent({ agentId: `room-${chatroom.id}`, runtimeAgentId: "default", threadId: chatroom.id });
   const controls = useViewState();
   const stopRequested = useRef(false);
+  // Set before any await, so a second Enter or click can't start a second answer.
+  const sending = useRef(false);
   const [focus, setFocus] = useState<{ messageId: string; activityId: string } | null>(null);
   const messages = useMessageHistory(chatroom.id);
   const [draft, setDraft] = useState("");
@@ -158,6 +183,15 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     ));
   const visiblePending = confirmed ? null : pending;
   const latest = ordered.findLast((message) => message.role === "assistant")?.id;
+  const last = ordered.at(-1);
+  const [now, setNow] = useState(() => Date.now());
+  const awaiting = !visiblePending && last?.role === "user" && now - Date.parse(last.created_at) < ANSWER_WINDOW_MS;
+  const refreshRecent = messages.refreshRecent;
+  useEffect(() => {
+    if (!awaiting) return;
+    const timer = window.setInterval(() => { setNow(Date.now()); void refreshRecent(); }, ANSWER_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [awaiting, refreshRecent]);
   const entities = useEntityMatcher(chatroom.space_ids);
   const fetchNextPage = messages.fetchNextPage;
 
@@ -168,14 +202,16 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     if (element) { element.scrollIntoView({ block: "start" }); if (jumpTo.focus) element.focus({ preventScroll: true }); }
   }, [jumpTo]);
 
-  const openView = useCallback(async (id: string) => {
+  /** Loads earlier history until the view's message is in it; `active` ends the search early. */
+  const openView = useCallback(async (id: string, active: () => boolean) => {
     if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("This view is no longer available.");
     following.current = false;
     readerMoved.current = true;
-    let data = queryClient.getQueryData<InfiniteData<MessagePage>>(["messages", chatroom.id]);
-    while (data && !data.pages.some((page) => page.items.some((message) => message.id === id)) && data.pages.at(-1)?.has_more) {
+    let data = queryClient.getQueryData<InfiniteData<MessagePage>>(queryKeys.messages.room(chatroom.id));
+    while (active() && data && !data.pages.some((page) => page.items.some((message) => message.id === id)) && data.pages.at(-1)?.has_more) {
       data = (await fetchNextPage({ throwOnError: true })).data;
     }
+    if (!active()) return;
     if (!data?.pages.some((page) => page.items.some((message) => message.id === id))) throw new Error("This view is no longer available.");
     setRevealed((current) => new Set(current).add(id));
     setJumpTo({ id, focus: true });
@@ -187,7 +223,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     openedView.current = requestedView;
     let active = true;
     queueMicrotask(async () => {
-      try { await openView(requestedView); }
+      try { await openView(requestedView, () => active); }
       catch (error) { if (active) toast.error(error instanceof Error ? error.message : "The view could not be opened."); }
       if (active) window.history.replaceState(null, "", `/chat/${chatroom.id}`);
     });
@@ -247,7 +283,16 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
 
   async function send(text: string, effort?: ReasoningEffort, visualizationId?: string | null, visualizationRequested = visualize) {
     const question = text.trim();
-    if (!question || visiblePending || !messages.data || !isReady) return;
+    if (!question || sending.current || visiblePending || awaiting || !messages.data || !isReady) return;
+    sending.current = true;
+    try {
+      await ask(question, effort, visualizationId, visualizationRequested);
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  async function ask(question: string, effort: ReasoningEffort | undefined, visualizationId: string | null | undefined, visualizationRequested: boolean) {
     following.current = true;
     viewAnchor.current = null;
     readerMoved.current = false;
@@ -255,22 +300,32 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     setVisualize(false);
     stopRequested.current = false;
     let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, afterId: ordered.at(-1)?.id ?? null };
+    // The previous turn leaves the runtime before the new answer shows, so it never stands in for it.
+    agent.setMessages([{ id: crypto.randomUUID(), role: "user", content: question }]);
     setPending(answer);
     let accepted = false;
+    let started = false;
+    const target = visualizationId === undefined ? focus?.messageId : visualizationId ?? undefined;
     const subscription = agent.subscribe({
       onEvent: ({ event }) => {
+        started = true;
         if (event.type === "CUSTOM") {
           if (event.name === "accepted") accepted = true;
           if (event.name === "status") { const status = event.value as Parameters<typeof statusText>[0]; answer = { ...answer, status: statusText(status, spaceNames), compacting: status.step === "compacting" }; }
           if (event.name === "citations") answer = { ...answer, citations: (event.value as { citations: Citation[] }).citations };
           if (event.name === "done") answer = { ...answer, messageId: (event.value as { message_id: string }).message_id };
-        } else if (event.type === "RUN_ERROR") answer = { ...answer, error: typeof event.message === "string" ? event.message : "The answer failed." };
+        } else if (event.type === "RUN_ERROR") answer = { ...answer, error: runError(event) };
+        setPending(answer);
+      },
+      // HTTP and connection failures end the run before any event arrives.
+      onRunFailed: ({ error }) => {
+        answer = { ...answer, error: runFailure(error) };
         setPending(answer);
       },
     });
     try {
-      await controls.flush();
-      agent.setMessages([{ id: crypto.randomUUID(), role: "user", content: question }]);
+      // The answer reads a targeted view's saved controls, so its pending changes are saved first.
+      if (target) await controls.flush(target);
       await copilotkit.runAgent({ agent, forwardedProps: { reasoning_effort: effort,
         visualization_requested: visualizationRequested,
         visualization_id: visualizationId === undefined ? focus?.messageId : visualizationId,
@@ -282,15 +337,16 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     } finally {
       subscription.unsubscribe();
     }
+    if (!started && !answer.error && !stopRequested.current) answer = { ...answer, error: "The connection was interrupted. Try again." };
     if (!accepted) { setDraft((current) => current || question); setVisualize(visualizationRequested); }
     if (answer.error) toast.error(answer.error);
     if (answer.messageId && agent.messages.some((item) => item.role === "activity")) {
       const visual = await api<Visualization>(`/messages/${answer.messageId}/visualization`).catch(() => null);
-      if (visual) { controls.register(visual); queryClient.setQueryData(["visualization", visual.id], visual); await controls.flush().catch(() => undefined); }
+      if (visual) { controls.register(visual); queryClient.setQueryData(queryKeys.visualizations.detail(visual.id), visual); await controls.flush(visual.id).catch(() => undefined); }
     }
     answer = { ...answer, error: stopRequested.current ? "The answer was stopped." : answer.error, finished: true };
     setPending(accepted ? answer : null);
-    await Promise.all([["chatrooms"], ["chatroom", chatroom.id], ["me"], ["visualizations", chatroom.id]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    await Promise.all([queryKeys.chatrooms.all, queryKeys.me, queryKeys.visualizations.room(chatroom.id)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     const history = await messages.refreshRecent();
     const savedMessages = history.data?.pages.flatMap((page) => page.items).reverse() ?? [];
     const saved = answer.messageId ? savedMessages.find((message) => message.id === answer.messageId)
@@ -310,6 +366,10 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   function stop() {
     stopRequested.current = true;
     copilotkit.stopAgent({ agent });
+  }
+
+  function stopAwaited() {
+    stopAnswer(chatroom.id).then(() => refreshRecent(), (error: Error) => toast.error(error.message));
   }
 
   useEffect(() => {
@@ -369,6 +429,12 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
                 latest={message.id === latest && !visiblePending} onAsk={(question, effort, visualizationId) => void send(question, effort, visualizationId ?? null)} onFocusView={focusView} />
             ),
           )}
+          {awaiting && (
+            <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+              <span>Still answering your last question. The answer appears here once it is saved.</span>
+            </div>
+          )}
           {visiblePending && (
             <>
               <UserBubble content={visiblePending.question} />
@@ -392,12 +458,12 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
           value={draft}
           onChange={setDraft}
           onSend={() => send(draft)}
-          disabled={visiblePending !== null || !messages.data || !isReady}
-          onStop={visiblePending && !visiblePending.finished ? stop : undefined}
+          disabled={visiblePending !== null || awaiting || !messages.data || !isReady}
+          onStop={visiblePending && !visiblePending.finished ? stop : awaiting ? stopAwaited : undefined}
           placeholder="Ask a follow-up question…"
           footer={
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <ChatSpaces chatroom={chatroom}><VisualizationToggle value={visualize} onChange={setVisualize} disabled={visiblePending !== null || !messages.data || !isReady} /></ChatSpaces>
+              <ChatSpaces chatroom={chatroom}><VisualizationToggle value={visualize} onChange={setVisualize} disabled={visiblePending !== null || awaiting || !messages.data || !isReady} /></ChatSpaces>
               <span className="hidden text-xs text-muted-foreground xl:pointer-fine:inline">Enter to send · Shift+Enter for a new line</span>
             </div>
           }

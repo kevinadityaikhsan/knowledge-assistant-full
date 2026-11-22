@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { useSpaces } from "@/lib/catalogs";
 import type { Chatroom, KnowledgeDocument, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 export type ScopeDocument = Chatroom["documents"][number];
 
@@ -32,7 +33,7 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const active = useQuery({
-    queryKey: ["documents", "chat-scope"],
+    queryKey: queryKeys.documents.list("chat-scope"),
     // shortcut: selection filters 100 active documents; use server search for larger lists.
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], pageSize: 100 })),
     enabled: open,

@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, patch, post, remove } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { DEFAULT_SPACE_ID } from "@/lib/catalogs";
+import { queryKeys } from "@/lib/query-keys";
 import type { Chatroom, ChatSection, KnowledgeDocument, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -48,7 +49,7 @@ function NewChat({ onCreate }: {
   const linkedId = searchParams.get("document");
   const [picked, setPicked] = useState<ScopeDocument[] | null>(null);
   const linked = useQuery({
-    queryKey: ["document", linkedId],
+    queryKey: queryKeys.documents.detail(linkedId ?? ""),
     queryFn: () => api<KnowledgeDocument>(`/documents/${linkedId}`),
     enabled: linkedId !== null && picked === null,
   });
@@ -59,7 +60,7 @@ function NewChat({ onCreate }: {
   const scopeError = linked.error ?? (linked.data && linked.data.status !== "indexed" ? new Error("This document is not active. Choose another document or search the selected spaces.") : null);
   const scope = useQueries({
     queries: documents.map((doc) => ({
-      queryKey: ["document", doc.id],
+      queryKey: queryKeys.documents.detail(doc.id),
       queryFn: () => api<KnowledgeDocument>(`/documents/${doc.id}`),
     })),
     combine: loadedDocuments,
@@ -142,21 +143,17 @@ export function ChatPage() {
   const [editingSection, setEditingSection] = useState<ChatSection | null>(null);
   const [sectionName, setSectionName] = useState("");
   const [deletingSection, setDeletingSection] = useState<ChatSection | null>(null);
-  const sections = useQuery({ queryKey: ["chat-sections"], queryFn: () => api<{ items: ChatSection[] }>("/chat-sections") });
-  const room = useQuery({ queryKey: ["chatroom", selectedId], queryFn: () => api<Chatroom>(`/chatrooms/${selectedId}`), enabled: !!selectedId });
+  const sections = useQuery({ queryKey: queryKeys.chatSections, queryFn: () => api<{ items: ChatSection[] }>("/chat-sections") });
+  const room = useQuery({ queryKey: queryKeys.chatrooms.detail(selectedId ?? ""), queryFn: () => api<Chatroom>(`/chatrooms/${selectedId}`), enabled: !!selectedId });
   const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["chatrooms"] }),
-      queryClient.invalidateQueries({ queryKey: ["me"] }),
-      queryClient.invalidateQueries({ queryKey: ["chatroom", selectedId] }),
-    ]);
+    Promise.all([queryKeys.chatrooms.all, queryKeys.me].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const create = useMutation({
     mutationFn: ({ spaces, documentIds }: { spaces: SpaceId[]; question: string; documentIds: string[]; visualize: boolean }) =>
       post<Chatroom>("/chatrooms", documentIds.length ? { document_ids: documentIds } : { space_ids: spaces }),
     onSuccess: async (chatroom, { question, visualize }) => {
       firstQuestions.set(chatroom.id, { question, visualize });
-      queryClient.setQueryData(["chatroom", chatroom.id], chatroom);
+      queryClient.setQueryData(queryKeys.chatrooms.detail(chatroom.id), chatroom);
       await refresh();
       router.push(`/chat/${chatroom.id}`);
     },
@@ -167,16 +164,18 @@ export function ChatPage() {
     onSuccess: async (_, chatroom) => {
       setDeleting(null);
       setForgetMemories(false);
-      await queryClient.invalidateQueries({ queryKey: ["personal-memories"] });
-      await refresh();
+      // Deleting the open chat leaves it; a deleted chat elsewhere leaves the cache.
       if (chatroom.id === selectedId) router.push("/chat");
+      else queryClient.removeQueries({ queryKey: queryKeys.chatrooms.detail(chatroom.id) });
+      await Promise.all([queryKeys.chatrooms.lists, queryKeys.me, queryKeys.personalMemories.all]
+        .map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
     onError: (error) => toast.error(error.message),
   });
 
   const sectionItems = sections.data?.items ?? [];
   const selected = room.data;
-  const refreshSections = async () => { await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ["chat-sections"] })]); };
+  const refreshSections = async () => { await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: queryKeys.chatSections })]); };
   const sectionChange = useMutation({
     mutationFn: (change: { id?: string; name: string }) => change.id ? patch<ChatSection>(`/chat-sections/${change.id}`, { name: change.name }) : post<ChatSection>("/chat-sections", { name: change.name }),
     onSuccess: async () => { setEditingSection(null); await refreshSections(); },
@@ -189,12 +188,12 @@ export function ChatPage() {
   });
   const move = useMutation({
     mutationFn: ({ chatroom, sectionId }: { chatroom: Chatroom; sectionId: string | null }) => patch<Chatroom>(`/chatrooms/${chatroom.id}`, { section_id: sectionId }),
-    onSuccess: async (chatroom) => { queryClient.setQueryData(["chatroom", chatroom.id], chatroom); await refresh(); },
+    onSuccess: async (chatroom) => { queryClient.setQueryData(queryKeys.chatrooms.detail(chatroom.id), chatroom); await refresh(); },
     onError: async (error) => { toast.error(error.message); await refreshSections(); },
   });
   const reorder = useMutation({
     mutationFn: (ids: string[]) => api<{ items: ChatSection[] }>("/chat-sections/order", { method: "PUT", body: JSON.stringify({ ids }) }),
-    onSuccess: (value) => { queryClient.setQueryData(["chat-sections"], value); },
+    onSuccess: (value) => { queryClient.setQueryData(queryKeys.chatSections, value); },
     onError: async (error) => { toast.error(error.message); await refreshSections(); },
   });
   const actions: ChatActions = {

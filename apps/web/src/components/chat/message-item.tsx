@@ -16,6 +16,7 @@ import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { Visualization } from "@/lib/visualizations";
+import { queryKeys } from "@/lib/query-keys";
 
 const REASONS: { value: FeedbackReason; label: string }[] = [
   { value: "wrong", label: "Wrong or inaccurate" },
@@ -48,7 +49,7 @@ export function AssistantAvatar() {
 function Feedback({ message }: { message: Message }) {
   const queryClient = useQueryClient();
   async function update(feedback: Message["feedback"]) {
-    const queryKey = ["messages", message.chatroom_id];
+    const queryKey = queryKeys.messages.room(message.chatroom_id);
     const fetching = queryClient.getQueryState(queryKey)?.fetchStatus === "fetching";
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData<InfiniteData<MessagePage>>(queryKey,
@@ -213,7 +214,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
   async function copy() {
     try {
       const data = message.visualization_id ? await cache.ensureQueryData({
-        queryKey: ["visualization", message.visualization_id],
+        queryKey: queryKeys.visualizations.detail(message.visualization_id ?? ""),
         queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
       }) : undefined;
       await navigator.clipboard.writeText(plainText(message, data));

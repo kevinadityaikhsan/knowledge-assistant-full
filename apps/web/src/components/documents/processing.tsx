@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { FileIcon, StatusBadge, stageText } from "@/components/documents/status-badge";
 import { SpaceName } from "@/components/catalog-name";
@@ -19,6 +19,7 @@ import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
 import { formatPageCount, formatRelative } from "@/lib/format";
 import type { KnowledgeDocument, Page, SpaceId } from "@/lib/types";
+import { invalidateKnowledge, queryKeys } from "@/lib/query-keys";
 
 function percent(document: KnowledgeDocument): number | null {
   const progress = document.processing.progress;
@@ -57,14 +58,26 @@ function ProcessingItem({ document, onOpen }: { document: KnowledgeDocument; onO
 
 /** A compact line while documents are queued or processing; opens a dialog with each one. */
 export function ProcessingStrip({ space, onOpen }: { space: SpaceId | null; onOpen: (id: string) => void }) {
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const query = useQuery({
-    queryKey: ["documents", "processing", space],
+    queryKey: queryKeys.documents.list("processing", space),
     queryFn: () =>
       api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["processing", "queued"], space, pageSize: 50 })),
     refetchInterval: (q) => (q.state.data?.total ? 3000 : 15000),
   });
+  // A document that leaves the queue changes the lists, counts and graph that show it.
+  const queue = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!query.data) return;
+    const current = new Set(query.data.items.map((document) => document.id));
+    const left = queue.current && [...queue.current].some((id) => !current.has(id));
+    queue.current = current;
+    if (left) void invalidateKnowledge(queryClient);
+  }, [query.data, queryClient]);
   const items = query.data?.items ?? [];
+  // An emptied queue closes its dialog, so the next document doesn't open it again.
+  if (open && items.length === 0) setOpen(false);
   if (items.length === 0) return null;
 
   const current = items.find((document) => document.status === "processing");

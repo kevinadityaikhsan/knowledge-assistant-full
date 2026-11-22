@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronRight, ListFilter, Route } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { documentsPath } from "@/components/documents/views";
 import { FAMILIES, familyOf, useGraphPalette } from "@/components/graph/colors";
@@ -23,8 +23,10 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
 import { useSpaces } from "@/lib/catalogs";
+import { useMediaQuery } from "@/lib/use-media-query";
 import type { EntityRef, FactPath, GraphData, GraphEdge, GraphNode, KnowledgeDocument, Page, PathResult, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const KnowledgeGraph = dynamic(() => import("@/components/graph/knowledge-graph"), { ssr: false });
 const NO_PATHS: FactPath[] = [];
@@ -49,19 +51,6 @@ const COMPACT_VIEWS = [
 type Pane = "map" | "details";
 const TRAIL = 4;
 const EMPTY: GraphData = { nodes: [], edges: [], documents: [] };
-
-/** Narrow screens open on the tables. */
-function useCompact(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(COMPACT);
-      media.addEventListener("change", onChange);
-      return () => media.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(COMPACT).matches,
-    () => false,
-  );
-}
 
 function merge(parts: GraphData[]): GraphData {
   const nodes = new Map<string, GraphNode>();
@@ -148,7 +137,7 @@ function DocumentFilter({ spaceId, value, onChange }: {
   onChange: (documentId: string | null) => void;
 }) {
   const active = useQuery({
-    queryKey: ["documents", "graph-filter", spaceId],
+    queryKey: queryKeys.documents.list("graph-filter", spaceId),
     // shortcut: the picker lists 100 active documents; use server search for larger spaces.
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], space: spaceId, pageSize: 100 })),
   });
@@ -185,13 +174,19 @@ function DocumentFilter({ spaceId, value, onChange }: {
   );
 }
 
+/** One space's graph at a time: its trail, legend and filters start afresh in another space. */
 export function GraphPage() {
+  const { spaceId } = useParams<{ spaceId: SpaceId }>();
+  return <SpaceGraph key={spaceId} spaceId={spaceId} />;
+}
+
+function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
   const spaces = useSpaces();
   const names = Object.fromEntries((spaces.data ?? []).map(({ id, name }) => [id, name]));
-  const { spaceId } = useParams<{ spaceId: SpaceId }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const compact = useCompact();
+  // Narrow screens open on the tables.
+  const compact = useMediaQuery(COMPACT);
   const focus = searchParams.get("entity");
   const selected = searchParams.get("with");
   const highlight = searchParams.get("fact");
@@ -226,12 +221,12 @@ export function GraphPage() {
   );
 
   const overview = useQuery({
-    queryKey: ["space-overview", spaceId],
+    queryKey: queryKeys.knowledge.overview(spaceId),
     queryFn: () => api<SpaceOverview>(`/spaces/${spaceId}/overview`),
     enabled: view === "map",
   });
   const graph = useQuery({
-    queryKey: ["graph", spaceId, focus, depth, documentId],
+    queryKey: queryKeys.knowledge.graph(spaceId, focus, depth, documentId),
     queryFn: () => {
       const params = new URLSearchParams(focus ? { entity: focus, depth } : {});
       if (documentId) params.set("document_id", documentId);
@@ -242,7 +237,7 @@ export function GraphPage() {
   const expansion = useQueries({
     combine: combineExpansions,
     queries: expanded.map((id) => ({
-      queryKey: ["graph", spaceId, id, "1", documentId],
+      queryKey: queryKeys.knowledge.graph(spaceId, id, "1", documentId),
       queryFn: () => {
         const params = new URLSearchParams({ entity: id, depth: "1" });
         if (documentId) params.set("document_id", documentId);
@@ -442,7 +437,8 @@ export function GraphPage() {
               <PathPanel spaceId={spaceId} from={from} to={to} documentId={documentId} onOpen={open} onClear={() => navigate({ from: null, to: null })} />
             ) : focus ? (
               <EntityPanel spaceId={spaceId} entityId={focus} documentId={documentId} selected={selected} highlight={highlight}
-                onOpen={open} onSelect={select} onExpand={expand} onConnect={() => setConnecting(true)} />
+                selectedRef={data.nodes.find((node) => node.id === selected) ?? null}
+                onOpen={open} onSelect={select} onExpand={expand} onFind={find} onConnect={() => setConnecting(true)} />
             ) : (
               <div className="grid gap-4">
                 {overview.error && <QueryError error={overview.error} retry={() => void overview.refetch()} />}

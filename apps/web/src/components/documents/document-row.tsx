@@ -1,6 +1,6 @@
 "use client";
 
-import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, Maximize2, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { post } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { formatPageCount, formatRelative } from "@/lib/format";
+import { invalidateKnowledge } from "@/lib/query-keys";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -40,30 +41,21 @@ function documentEvent(document: KnowledgeDocument): string {
   }
 }
 
-export function invalidateDocuments(queryClient: QueryClient) {
-  return Promise.all(
-    [["documents"], ["document"], ["spaces"], ["graph"], ["facts"], ["entity"], ["paths"],
-      ["space-overview"], ["entity-search"], ["fact-search"], ["entity-names"], ["messages"], ["visualization"], ["me"]].map((queryKey) =>
-      queryClient.invalidateQueries({ queryKey }),
-    ),
-  );
-}
-
 export function ActiveSwitch({ document }: { document: KnowledgeDocument }) {
   const queryClient = useQueryClient();
   const active = document.status === "indexed";
   const toggle = useMutation({
     mutationFn: (on: boolean) => post<KnowledgeDocument>(`/documents/${document.id}/${on ? "activate" : "deactivate"}`),
     onSuccess: async (_, on) => {
-      await invalidateDocuments(queryClient);
       toast.success(
         on ? `${document.filename} is active again.` : `${document.filename} is inactive. Answers no longer use it.`,
         { action: { label: "Undo", onClick: () => toggle.mutate(!on) } },
       );
+      await invalidateKnowledge(queryClient);
     },
     onError: (error) => {
       toast.error(error.message);
-      void invalidateDocuments(queryClient);
+      void invalidateKnowledge(queryClient);
     },
   });
 
@@ -86,8 +78,8 @@ function RetryButton({ document }: { document: KnowledgeDocument }) {
   const retry = useMutation({
     mutationFn: () => post(`/documents/${document.id}/retry`),
     onSuccess: async () => {
-      await invalidateDocuments(queryClient);
       toast.success(`${document.filename} is queued again.`);
+      await invalidateKnowledge(queryClient);
     },
     onError: (error) => toast.error(error.message),
   });

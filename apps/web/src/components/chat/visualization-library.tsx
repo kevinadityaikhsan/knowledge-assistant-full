@@ -12,10 +12,11 @@ import { formatRelative } from "@/lib/format";
 import type { Chatroom } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { VisualizationPage } from "@/lib/visualizations";
+import { queryKeys } from "@/lib/query-keys";
 
 function RoomViews({ roomId, active }: { roomId: string; active: boolean }) {
   const query = useInfiniteQuery({
-    queryKey: ["visualizations", roomId],
+    queryKey: queryKeys.visualizations.room(roomId),
     queryFn: ({ pageParam }) => api<VisualizationPage>(`/chatrooms/${roomId}/visualizations?${new URLSearchParams({ limit: "30", ...(pageParam ? { before: pageParam } : {}) })}`),
     initialPageParam: "",
     getNextPageParam: (page) => page.has_more ? page.items.at(-1)?.id : undefined,

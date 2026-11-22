@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import type { EntityMatch, Fact, Language, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const DEBOUNCE_MS = 250;
 const FACTS_SHOWN = 4;
@@ -51,13 +52,13 @@ export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entit
 
   const ready = query.length >= 2;
   const entities = useQuery({
-    queryKey: ["entity-search", spaceId, query],
+    queryKey: queryKeys.knowledge.entitySearch(spaceId, query),
     queryFn: () => api<EntityMatch[]>(`/spaces/${spaceId}/entities?${new URLSearchParams({ q: query })}`),
     enabled: ready,
     staleTime: 60_000,
   });
   const facts = useQuery({
-    queryKey: ["fact-search", spaceId, query],
+    queryKey: queryKeys.knowledge.factSearch(spaceId, query),
     queryFn: () => api<Fact[]>(`/spaces/${spaceId}/facts?${new URLSearchParams({ q: query, limit: String(FACTS_SHOWN) })}`),
     enabled: ready && onFact !== undefined,
     staleTime: 60_000,
@@ -74,6 +75,7 @@ export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entit
         ]
       : [...named, ...near].map((entity) => ({ kind: "entity" as const, entity }));
   const loading = entities.isLoading || (onFact !== undefined && facts.isLoading);
+  const failed = entities.isError || (onFact !== undefined && facts.isError);
   const showList = open && ready && !loading;
   // A rule separates the facts from the entities around them.
   const breaks = new Set(options.flatMap((option, index) => (index > 0 && option.kind !== options[index - 1].kind ? [index] : [])));
@@ -157,7 +159,16 @@ export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entit
               </li>
             ))}
           </ul>
-          {options.length === 0 && (
+          {failed ? (
+            <p role="alert" className="px-3 py-2.5 text-sm text-muted-foreground">
+              Search is unavailable right now.{" "}
+              <button type="button" onMouseDown={(event) => event.preventDefault()}
+                onClick={() => { void entities.refetch(); if (onFact) void facts.refetch(); }}
+                className="font-medium text-primary hover:underline">
+                Try again
+              </button>
+            </p>
+          ) : options.length === 0 && (
             <p className="px-3 py-2.5 text-sm text-muted-foreground">
               Nothing in the graph matches “{query}”.{" "}
               <Link href={chatAbout(spaceId, query)} onMouseDown={(event) => event.preventDefault()}

@@ -2,11 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Search, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AdminTabs } from "@/components/admin/admin-tabs";
 import { Avatar } from "@/components/brand";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,8 +29,10 @@ import { useMe } from "@/lib/auth";
 import { formatUsd } from "@/lib/format";
 import type { AdminUser, Page, Role, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const ROLES: Record<Role, string> = { user: "User", admin: "Admin" };
+const PAGE_SIZE = 100;
 
 function GroupSelect({ value, onChange, label }: { value: string; onChange: (value: string) => void; label?: string }) {
   const groups = useGroups();
@@ -54,8 +57,20 @@ function RoleSelect({ value, onChange, label }: { value: Role; onChange: (value:
   );
 }
 
+/** Copies the password, or selects it for copying by hand where the clipboard is unavailable. */
+function copy(password: string, field: HTMLInputElement | null) {
+  navigator.clipboard.writeText(password).then(
+    () => toast.success("Copied."),
+    () => {
+      field?.select();
+      toast.error("The password couldn't be copied. It is selected, so copy it from the field.");
+    },
+  );
+}
+
 /** Shows a temporary password once; it can't be retrieved again. */
 function PasswordDialog({ password, onClose }: { password: string | null; onClose: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
   return (
     <Dialog open={password !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -66,9 +81,9 @@ function PasswordDialog({ password, onClose }: { password: string | null; onClos
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          <Input readOnly value={password ?? ""} className="font-mono" />
+          <Input ref={field} readOnly aria-label="Temporary password" value={password ?? ""} className="font-mono" />
           <Button variant="outline" size="icon" aria-label="Copy"
-            onClick={() => navigator.clipboard.writeText(password ?? "").then(() => toast.success("Copied."))}>
+            onClick={() => copy(password ?? "", field.current)}>
             <Copy />
           </Button>
         </div>
@@ -85,7 +100,7 @@ function CreateUserDialog({ onCreated }: { onCreated: (password: string) => void
   const create = useMutation({
     mutationFn: () => post<{ user: User; temporary_password: string }>("/users", form),
     onSuccess: async ({ temporary_password }) => {
-      await queryClient.invalidateQueries({ queryKey: ["users"] });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
       setOpen(false);
       setForm({ email: "", name: "", group_id: "default", role: "user" });
       onCreated(temporary_password);
@@ -143,15 +158,39 @@ function useUserActions({ user, onPassword }: UserProps) {
   const update = useMutation({
     mutationFn: (changes: Partial<Pick<AdminUser, "group_id" | "role" | "is_active">>) =>
       patch(`/users/${user.id}`, changes),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.users.all }),
     onError: (error) => toast.error(error.message),
   });
   const reset = useMutation({
     mutationFn: () => post<{ temporary_password: string }>(`/users/${user.id}/reset-password`),
-    onSuccess: ({ temporary_password }) => onPassword(temporary_password),
+    onSuccess: ({ temporary_password }) => {
+      onPassword(temporary_password);
+      return queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
+    },
     onError: (error) => toast.error(error.message),
   });
   return { update, reset };
+}
+
+/** Resets another account's password after a confirmation; admins change their own on the account page. */
+function ResetPassword({ user, isSelf, reset, className, variant }: Pick<UserProps, "user" | "isSelf"> & Pick<ReturnType<typeof useUserActions>, "reset"> & {
+  className?: string;
+  variant: "ghost" | "outline";
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <Button size="icon" variant={variant} className={className} aria-label={`Reset password for ${user.name}`}
+        title={isSelf ? "Change your own password on your account page" : "Reset password"}
+        disabled={isSelf || reset.isPending} onClick={() => setConfirming(true)}>
+        <KeyRound aria-hidden />
+      </Button>
+      <ConfirmDialog open={confirming} onOpenChange={setConfirming} title={`Reset ${user.name}'s password?`}
+        description="Their sessions end, and they sign in with a temporary password that you share with them."
+        confirmLabel="Reset password" pending={reset.isPending}
+        onConfirm={() => reset.mutate(undefined, { onSettled: () => setConfirming(false) })} />
+    </>
+  );
 }
 
 function UserIdentity({ user }: { user: AdminUser }) {
@@ -197,9 +236,7 @@ function UserRow(props: UserProps) {
         <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
       </TableCell>
       <TableCell>
-        <Button size="icon" variant="ghost" className="size-11" aria-label={`Reset password for ${user.name}`} title="Reset password" disabled={reset.isPending} onClick={() => reset.mutate()}>
-          <KeyRound aria-hidden />
-        </Button>
+        <ResetPassword user={user} isSelf={isSelf} reset={reset} variant="ghost" className="size-11" />
       </TableCell>
     </TableRow>
   );
@@ -229,9 +266,7 @@ function UserCard(props: UserProps) {
           {formatUsd(user.usage_today.cost_usd)} today
           <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
         </span>
-        <Button size="icon" variant="outline" className="size-11" aria-label={`Reset password for ${user.name}`} title="Reset password" disabled={reset.isPending} onClick={() => reset.mutate()}>
-          <KeyRound aria-hidden />
-        </Button>
+        <ResetPassword user={user} isSelf={isSelf} reset={reset} variant="outline" className="size-11" />
       </div>
     </li>
   );
@@ -241,11 +276,14 @@ export function UsersPage() {
   const me = useMe();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [password, setPassword] = useState<string | null>(null);
   const users = useQuery({
-    queryKey: ["users", query],
-    queryFn: () => api<Page<AdminUser>>(`/users?page_size=100${query ? `&q=${encodeURIComponent(query)}` : ""}`),
+    queryKey: queryKeys.users.page(query, page),
+    queryFn: () => api<Page<AdminUser>>(`/users?${new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE), ...(query ? { q: query } : {}) })}`),
+    placeholderData: (previous) => previous,
   });
+  const total = users.data?.total ?? 0;
 
   return (
     <main className="relative min-w-0 flex-1">
@@ -265,7 +303,7 @@ export function UsersPage() {
           </div>
           <CreateUserDialog onCreated={setPassword} />
         </div>
-        <form role="search" className="relative w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); }}>
+        <form role="search" className="relative w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); setPage(1); }}>
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Search name or email" placeholder="Search name or email" value={search}
             onChange={(e) => setSearch(e.target.value)} className="bg-card pl-8" />
@@ -299,6 +337,13 @@ export function UsersPage() {
           </TableBody>
         </Table>
         </div>
+        {total > PAGE_SIZE && (
+          <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
+            <span className="tabular-nums">{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}</span>
+            <Button size="sm" variant="outline" disabled={page <= 1 || users.isFetching} onClick={() => setPage(page - 1)}>Previous</Button>
+            <Button size="sm" variant="outline" disabled={page * PAGE_SIZE >= total || users.isFetching} onClick={() => setPage(page + 1)}>Next</Button>
+          </div>
+        )}
       </div>
       <PasswordDialog password={password} onClose={() => setPassword(null)} />
     </main>

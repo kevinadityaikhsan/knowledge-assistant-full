@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api, patch, post, remove } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 
 interface SavedMemory {
   id: string;
@@ -33,11 +34,11 @@ export function SavedMemoriesPage() {
   const [editor, setEditor] = useState<{ id?: string; text: string } | null>(null);
   const [deleting, setDeleting] = useState<SavedMemory | "all" | null>(null);
   const memories = useQuery({
-    queryKey: ["personal-memories", page],
+    queryKey: queryKeys.personalMemories.page(page),
     queryFn: () => api<MemoryPage>(`/me/memories?page=${page}&page_size=10`),
     staleTime: 0,
   });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["personal-memories"] });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.personalMemories.all });
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => patch("/me/memories/settings", { enabled }),
     onSuccess: refresh,

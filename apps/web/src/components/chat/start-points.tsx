@@ -11,6 +11,7 @@ import { useMe } from "@/lib/auth";
 import { useSpaceNames } from "@/lib/catalogs";
 import type { KnowledgeDocument, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const SHOWN = 2;
 
@@ -45,7 +46,7 @@ export function StartPoints({ spaces, scope, onAsk }: {
   const language = me.data?.chat_language ?? "en";
   const overviews = useQueries({
     queries: spaces.map((space) => ({
-      queryKey: ["space-overview", space],
+      queryKey: queryKeys.knowledge.overview(space),
       queryFn: () => api<SpaceOverview>(`/spaces/${space}/overview`),
       enabled: scope === null,
     })),

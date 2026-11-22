@@ -17,6 +17,21 @@ function colors() {
   return Object.entries(variables).map(([name, source]) => `${name}:${style.getPropertyValue(source).trim()}`).join(";");
 }
 
+type Sandbox = ReturnType<typeof Native.create>;
+
+// A view can unmount while its preview streams, before the renderer destroys the preview, so a
+// sweep destroys sandboxes whose frame has left the page.
+const live = new Set<Sandbox>();
+let sweeper: number | undefined;
+
+function sweep() {
+  for (const sandbox of live) if (!sandbox.iframe.isConnected) sandbox.destroy();
+  if (!live.size) {
+    window.clearInterval(sweeper);
+    sweeper = undefined;
+  }
+}
+
 export default class DocumentSandbox {
   static create(localApi: LocalApi, options: Options = {}) {
     const container = typeof options.frameContainer === "string" ? document.querySelector(options.frameContainer) : options.frameContainer;
@@ -111,7 +126,14 @@ export default class DocumentSandbox {
       })();
     `)).catch(reportError);
     const destroy = sandbox.destroy.bind(sandbox);
-    sandbox.destroy = () => { theme.disconnect(); window.removeEventListener("message", resize, true); destroy(); };
+    sandbox.destroy = () => {
+      if (!live.delete(sandbox)) return;
+      theme.disconnect();
+      window.removeEventListener("message", resize, true);
+      destroy();
+    };
+    live.add(sandbox);
+    sweeper ??= window.setInterval(sweep, 10_000);
     return sandbox;
   }
 }

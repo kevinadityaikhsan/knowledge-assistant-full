@@ -13,11 +13,12 @@ import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { EntityRef, Fact, PathResult, SpaceId } from "@/lib/types";
+import { queryKeys } from "@/lib/query-keys";
 
 /** The chains of facts between two entities, through one document's facts when `documentId` is set. */
 export function usePaths(spaceId: SpaceId, from: string | null, to: string | null, documentId: string | null) {
   return useQuery({
-    queryKey: ["paths", spaceId, from, to, documentId],
+    queryKey: queryKeys.knowledge.paths(spaceId, from, to, documentId),
     queryFn: () => {
       const params = new URLSearchParams({ source: from!, target: to!, ...(documentId ? { document_id: documentId } : {}) });
       return api<PathResult>(`/spaces/${spaceId}/paths?${params}`);

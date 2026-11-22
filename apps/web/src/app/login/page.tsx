@@ -8,33 +8,37 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useMe } from "@/lib/auth";
 
 export default function LoginPage() {
   const { status, login } = useAuth();
+  const me = useMe();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // The account decides where a signed-in session goes: a temporary password is changed first.
   useEffect(() => {
-    if (status === "signed-in") router.replace("/chat");
-  }, [status, router]);
+    if (status === "signed-in" && me.data) router.replace(me.data.user.must_change_password ? "/change-password" : "/chat");
+  }, [status, me.data, router]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     try {
-      const user = await login(email, password);
-      router.replace(user.must_change_password ? "/change-password" : "/chat");
+      await login(email, password);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Login failed.");
-    } finally {
       setSubmitting(false);
     }
   }
+
+  // A signed-in session whose account can't load stays here, with the reason.
+  const failure = error ?? (status === "signed-in" ? me.error?.message ?? null : null);
+  const busy = submitting && !failure;
 
   return (
     <AuthFrame
@@ -53,13 +57,13 @@ export default function LoginPage() {
           <PasswordInput id="password" autoComplete="current-password" required value={password}
             onChange={(e) => setPassword(e.target.value)} />
         </div>
-        {error && (
+        {failure && (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{failure}</AlertDescription>
           </Alert>
         )}
-        <Button type="submit" size="lg" disabled={submitting} className="w-full">
-          {submitting ? "Signing in…" : "Sign in"}
+        <Button type="submit" size="lg" disabled={busy} className="w-full">
+          {busy ? "Signing in…" : "Sign in"}
         </Button>
       </form>
     </AuthFrame>

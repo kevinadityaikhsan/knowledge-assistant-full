@@ -10,10 +10,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import type { Fact, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 export type TableKind = "roles" | "rules";
 
 const ROLE_TYPES = ["role", "department"];
+// The most facts the API returns for one request.
+const FACT_LIMIT = 500;
 const ROLE_RELATIONS = [
   { predicate: "approves", title: "Approves" },
   { predicate: "responsible_for", title: "Responsible for" },
@@ -53,9 +56,14 @@ function RoleItem({ fact, onOpen }: { fact: Fact; onOpen: (id: string) => void }
   );
 }
 
+/** The facts a table lists: the roles table lists facts about roles and departments alone. */
+function shownFacts(kind: TableKind, facts: Fact[], filter: string): Fact[] {
+  return facts.filter((fact) => (kind !== "roles" || ROLE_TYPES.includes(fact.subject.type)) && matches(fact, filter));
+}
+
 function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => void }) {
   const roles = new Map<string, { role: Fact["subject"]; facts: Fact[] }>();
-  for (const fact of facts.filter((item) => ROLE_TYPES.includes(item.subject.type))) {
+  for (const fact of facts) {
     const row = roles.get(fact.subject.id) ?? { role: fact.subject, facts: [] };
     row.facts.push(fact);
     roles.set(fact.subject.id, row);
@@ -162,9 +170,9 @@ function Empty() {
 function useRuleFacts(spaceId: SpaceId, kind: TableKind, documentId: string | null) {
   const predicates = (kind === "roles" ? ROLE_RELATIONS : RULE_SECTIONS).map(({ predicate }) => predicate);
   return useQuery({
-    queryKey: ["facts", spaceId, kind, documentId],
+    queryKey: queryKeys.knowledge.facts(spaceId, kind, documentId),
     queryFn: () => {
-      const params = new URLSearchParams(predicates.map((predicate) => ["predicate", predicate]));
+      const params = new URLSearchParams([...predicates.map((predicate) => ["predicate", predicate]), ["limit", String(FACT_LIMIT)]]);
       if (documentId) params.set("document_id", documentId);
       return api<Fact[]>(`/spaces/${spaceId}/facts?${params}`);
     },
@@ -182,7 +190,7 @@ export function RuleFilter({ spaceId, documentId, kind, value, onChange, classNa
   className?: string;
 }) {
   const query = useRuleFacts(spaceId, kind, documentId);
-  const count = (query.data ?? []).filter((fact) => matches(fact, value)).length;
+  const count = shownFacts(kind, query.data ?? [], value).length;
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
       <div className="relative min-w-0 flex-1">
@@ -206,12 +214,15 @@ export function RuleTables({ spaceId, documentId, kind, filter, onOpen }: {
   onOpen: (entityId: string) => void;
 }) {
   const query = useRuleFacts(spaceId, kind, documentId);
-  const facts = (query.data ?? []).filter((fact) => matches(fact, filter));
+  const facts = shownFacts(kind, query.data ?? [], filter);
 
   return (
     <div className="absolute inset-0 overflow-y-auto">
       <div className="px-4 pb-4 sm:px-6">
         {query.error && <div className="my-4"><QueryError error={query.error} retry={() => void query.refetch()} /></div>}
+        {query.data?.length === FACT_LIMIT && (
+          <p className="pt-4 text-sm text-muted-foreground">These tables show the first {FACT_LIMIT} facts. Choose a document to see the rest.</p>
+        )}
         {query.isLoading ? (
           <div className="grid gap-2 pt-4">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-12" />)}</div>
         ) : !query.data ? null : kind === "roles" ? (

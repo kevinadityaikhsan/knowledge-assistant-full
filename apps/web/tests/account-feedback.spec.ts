@@ -72,7 +72,9 @@ for (const width of [360, 1440]) {
     await expect(reset).toHaveText("");
     await expect(reset.locator("svg")).toBeVisible();
     await reset.click();
-    await expect(page.getByRole("dialog")).toContainText("Temporary password");
-    await expect(page.getByRole("dialog").getByRole("textbox")).toHaveValue("temporary-password");
+    await page.getByRole("dialog", { name: "Reset Person's password?" }).getByRole("button", { name: "Reset password", exact: true }).click();
+    const shown = page.getByRole("dialog", { name: "Temporary password" });
+    await expect(shown).toContainText("It is shown only now");
+    await expect(shown.getByRole("textbox")).toHaveValue("temporary-password");
   });
 }

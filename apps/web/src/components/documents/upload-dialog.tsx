@@ -1,11 +1,10 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CloudUpload, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { invalidateDocuments } from "@/components/documents/document-row";
 import { FileIcon, StatusBadge } from "@/components/documents/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -23,6 +22,7 @@ import { ApiError, api, post, upload } from "@/lib/api";
 import { useSpaces, DEFAULT_SPACE_ID } from "@/lib/catalogs";
 import { useMe } from "@/lib/auth";
 import { ACCEPTED_FILES, formatBytes, formatPageCount } from "@/lib/format";
+import { invalidateKnowledge } from "@/lib/query-keys";
 import type { KnowledgeDocument, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +64,8 @@ export function DropZone({ onFiles, compact = false, className }: {
       onDrop={(event) => {
         event.preventDefault();
         setOver(false);
-        onFiles(Array.from(event.dataTransfer.files));
+        // Dropped text or links carry no files.
+        if (event.dataTransfer.files.length) onFiles(Array.from(event.dataTransfer.files));
       }}
       title={compact ? "PDF, Office files or images, up to 20 MB" : undefined}
       className={cn(
@@ -98,7 +99,7 @@ export function DropZone({ onFiles, compact = false, className }: {
       )}
       <input type="file" multiple accept={ACCEPTED_FILES} className="sr-only"
         onChange={(event) => {
-          onFiles(Array.from(event.target.files ?? []));
+          if (event.target.files?.length) onFiles(Array.from(event.target.files));
           event.target.value = "";
         }} />
     </label>
@@ -111,22 +112,22 @@ function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploadin
   const result = item.result;
   const replaces = result?.would_replace ?? [];
 
-  async function approveAndReplace() {
-    if (!result) return;
-    try {
-      const approved = await post<KnowledgeDocument>(`/documents/${result.id}/approve`, {
-        replace_confirmed: true, replacement_ids: replaces.map((version) => version.id),
-      });
-      await invalidateDocuments(queryClient);
-      toast.success(`${result.filename} is queued. It replaces the older version once indexed.`);
+  const approve = useMutation({
+    mutationFn: (document: KnowledgeDocument) => post<KnowledgeDocument>(`/documents/${document.id}/approve`, {
+      replace_confirmed: true, replacement_ids: document.would_replace.map((version) => version.id),
+    }),
+    onSuccess: async (approved) => {
+      toast.success(`${approved.filename} is queued. It replaces the older version once indexed.`);
       onResult(approved);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Approval failed.");
+      await invalidateKnowledge(queryClient);
+    },
+    onError: (error, document) => {
+      toast.error(error.message);
       if (error instanceof ApiError && error.code === "REPLACE_CONFIRMATION_REQUIRED") {
-        void api<KnowledgeDocument>(`/documents/${result.id}`).then(onResult).catch(() => undefined);
+        void api<KnowledgeDocument>(`/documents/${document.id}`).then(onResult).catch(() => undefined);
       }
-    }
-  }
+    },
+  });
 
   return (
     <li className="flex items-start gap-3 py-2.5">
@@ -151,7 +152,7 @@ function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploadin
             {formatPageCount(result.page_count)}
             {replaces.length > 0 && <span>· replaces the current version when approved</span>}
             {me.data?.user.role === "admin" && result.status === "pending_review" && replaces.length > 0 && (
-              <Button size="xs" variant="soft" onClick={approveAndReplace}>Approve and replace</Button>
+              <Button size="xs" variant="soft" disabled={approve.isPending} onClick={() => approve.mutate(result)}>Approve and replace</Button>
             )}
           </div>
         )}
@@ -174,30 +175,45 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
   const [space, setSpace] = useState<SpaceId>(DEFAULT_SPACE_ID);
   const admin = me.data?.user.role === "admin";
   const quota = me.data?.quota;
-  const slotsLeft = quota?.max_pending_uploads == null ? null : quota.max_pending_uploads - quota.pending_uploads;
+  // A lowered limit can leave more uploads waiting than it allows.
+  const slotsLeft = quota?.max_pending_uploads == null ? null : Math.max(0, quota.max_pending_uploads - quota.pending_uploads);
   const ready = items.filter((item) => item.state === "ready").length;
   const uploading = items.some((item) => item.state === "uploading");
   const started = items.some((item) => item.state === "done" || item.state === "uploading");
+
+  // Set before the first upload starts, so a second click can't send the files twice.
+  const submitting = useRef(false);
+  // Leaving the dialog cancels the upload in progress and the ones after it.
+  const cancel = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    cancel.current = controller;
+    return () => controller.abort();
+  }, []);
 
   function update(index: number, changes: Partial<Item>) {
     setItems((current) => current.map((item, i) => (i === index ? { ...item, ...changes } : item)));
   }
 
   async function submit() {
+    const signal = cancel.current?.signal;
+    if (submitting.current || !signal) return;
+    submitting.current = true;
     for (const [index, item] of items.entries()) {
       if (item.state !== "ready") continue;
+      if (signal.aborted) break;
       update(index, { state: "uploading", progress: 0 });
       const form = new FormData();
       form.append("file", item.file);
       form.append("space_id", space);
       try {
-        const result = await upload<KnowledgeDocument>("/documents", form, (progress) => update(index, { progress }));
+        const result = await upload<KnowledgeDocument>("/documents", form, (progress) => update(index, { progress }), signal);
         update(index, { state: "done", progress: 100, result });
       } catch (error) {
         update(index, { state: "error", error: error instanceof Error ? error.message : "The upload failed." });
       }
     }
-    await invalidateDocuments(queryClient);
+    await invalidateKnowledge(queryClient);
   }
 
   return (

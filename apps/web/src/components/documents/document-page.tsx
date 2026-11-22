@@ -10,6 +10,7 @@ import { DocumentActivity, KnowledgeField, UsageField } from "@/components/docum
 import { ActiveSwitch } from "@/components/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/components/documents/indexing-record";
 import { OriginalFile } from "@/components/documents/original-file";
+import { useDocument } from "@/components/documents/queries";
 import { DocumentFacts, FileIcon } from "@/components/documents/status-badge";
 import { Tag } from "@/components/tag";
 import { EntityChip, PageChip } from "@/components/graph/chips";
@@ -22,6 +23,7 @@ import { useMe } from "@/lib/auth";
 import { STATUS_LABELS, formatDate } from "@/lib/format";
 import type { DocumentChange, DocumentChanges, Fact, GraphData, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const ORDER = Object.keys(RELATIONS);
 // Relations that state rules open by default; values from tables and loose links stay folded.
@@ -113,16 +115,16 @@ export function DocumentPage() {
   const view = useDocumentViewer();
   const admin = me.data?.user.role === "admin";
   const language = me.data?.chat_language ?? "en";
-  const query = useQuery({ queryKey: ["document", id], queryFn: () => api<KnowledgeDocument>(`/documents/${id}`) });
+  const query = useDocument(id);
   const document = query.data;
   const active = document?.status === "indexed";
   const facts = useQuery({
-    queryKey: ["facts", document?.space_id, "document", id],
+    queryKey: queryKeys.knowledge.facts(document?.space_id ?? "", "document", id),
     queryFn: () => api<Fact[]>(`/spaces/${document!.space_id}/facts?document_id=${id}&limit=500`),
     enabled: active,
   });
   const graph = useQuery({
-    queryKey: ["graph", document?.space_id, null, "1", id],
+    queryKey: queryKeys.knowledge.graph(document?.space_id ?? "", null, "1", id),
     queryFn: () => api<GraphData>(`/spaces/${document!.space_id}/graph?document_id=${id}&limit=80`),
     enabled: active,
   });

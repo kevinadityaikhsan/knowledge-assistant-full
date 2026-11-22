@@ -6,7 +6,7 @@ import { Maximize2, Minimize2, Pencil, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useRetainedView } from "@/components/chat/chat-runtime";
+import { useRetainedView, useViewState } from "@/components/chat/chat-runtime";
 import { cn } from "@/lib/utils";
 
 export function hasVisualContent(content: ActivityMessage["content"]): boolean {
@@ -22,7 +22,12 @@ export function NativeVisualization({ activity, onFocus, active = true }: { acti
   const root = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(initialHeight);
   const [flowHeight, setFlowHeight] = useState(360);
+  // Adjusting an expanded view closes it first; the question box takes focus once the page is back.
+  const afterClose = useRef<(() => void) | null>(null);
   const retained = useRetainedView(activity.id, active || expanded);
+  const controls = useViewState();
+  // Settings saved elsewhere start the view again, which reads them on load.
+  useEffect(() => controls.watch(activity.id, () => { setError(false); setVersion((current) => current + 1); }), [controls, activity.id]);
   useEffect(() => {
     const element = root.current;
     if (!element) return;
@@ -48,7 +53,15 @@ export function NativeVisualization({ activity, onFocus, active = true }: { acti
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
     document.addEventListener("keydown", close);
     root.current?.querySelector<HTMLButtonElement>('button[aria-label="Close expanded view"]')?.focus();
-    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", close); for (const [element, inert] of siblings) element.toggleAttribute("inert", inert); focused?.focus(); };
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener("keydown", close);
+      for (const [element, inert] of siblings) element.toggleAttribute("inert", inert);
+      const next = afterClose.current;
+      afterClose.current = null;
+      if (next) next();
+      else focused?.focus();
+    };
   }, [expanded]);
   if (!parsed.success) return <p className="text-sm text-destructive">This interactive view could not be read.</p>;
   const content = { ...parsed.data, initialHeight: height };
@@ -60,7 +73,7 @@ export function NativeVisualization({ activity, onFocus, active = true }: { acti
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">The interactive controls could not finish. Reload the view or ask for an adjustment.</p>}
       <div data-read-anchor role="group" aria-label="Interactive view controls" className="mt-1 flex justify-end gap-0.5 text-muted-foreground">
-        {onFocus && <Button size="xs" variant="ghost" onClick={onFocus}><Pencil /> Adjust</Button>}
+        {onFocus && <Button size="xs" variant="ghost" onClick={() => { if (expanded) { afterClose.current = onFocus; setExpanded(false); } else onFocus(); }}><Pencil /> Adjust</Button>}
         <Button size="icon-xs" variant="ghost" aria-label="Reload interactive view" title="Reload interactive view" onClick={() => { setError(false); setVersion((current) => current + 1); }}><RotateCcw /></Button>
         <Button size="icon-xs" variant="ghost" aria-label={expanded ? "Close expanded view" : "Expand interactive view"} title={expanded ? "Close expanded view" : "Expand interactive view"} onClick={() => { if (!expanded) setFlowHeight(root.current?.offsetHeight ?? height); setExpanded((current) => !current); }}>{expanded ? <Minimize2 /> : <Maximize2 />}</Button>
       </div>

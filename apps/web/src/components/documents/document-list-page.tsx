@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Inbox, Search } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { DocumentDialog } from "@/components/documents/document-dialog";
 import { DocumentRow } from "@/components/documents/document-row";
@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useSpaces } from "@/lib/catalogs";
 import { api } from "@/lib/api";
 import type { KnowledgeDocument, Page, SpaceId } from "@/lib/types";
+import { queryKeys } from "@/lib/query-keys";
 
 const PAGE_SIZE = 20;
 
@@ -34,10 +35,16 @@ export function DocumentListPage() {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const onlyMine = searchParams.get("mine") === "true";
   const [search, setSearch] = useState(q);
+  const [searched, setSearched] = useState(q);
+  // A search the address changes, such as going back, replaces what the box shows.
+  if (q !== searched) {
+    setSearched(q);
+    setSearch(q);
+  }
   const [openId, setOpenId] = useState<string | null>(null);
 
   const documents = useQuery({
-    queryKey: ["documents", "list", view, space, q, page, onlyMine],
+    queryKey: queryKeys.documents.list("page", view, space, q, page, onlyMine),
     queryFn: () =>
       api<Page<KnowledgeDocument>>(
         documentsPath({ statuses: definition.statuses, space, q, page, pageSize: PAGE_SIZE, mine: definition.mine || onlyMine }),
@@ -56,6 +63,17 @@ export function DocumentListPage() {
     if (!("page" in changes)) params.delete("page");
     router.replace(`/documents/${view}${params.size ? `?${params}` : ""}`);
   }
+
+  // A page past the end, after removals or a shorter list, moves to the last page.
+  const lastPage = Math.max(1, Math.ceil((documents.data?.total ?? 0) / PAGE_SIZE));
+  const beyond = !!documents.data && page > lastPage;
+  useEffect(() => {
+    if (!beyond) return;
+    const params = new URLSearchParams(searchParams);
+    if (lastPage > 1) params.set("page", String(lastPage));
+    else params.delete("page");
+    router.replace(`/documents/${view}${params.size ? `?${params}` : ""}`);
+  }, [beyond, lastPage, router, searchParams, view]);
 
   if (!definition) {
     return (

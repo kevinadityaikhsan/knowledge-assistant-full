@@ -21,6 +21,7 @@ import { formatDate, formatRelative, plainWords } from "@/lib/format";
 import type { Conflict, KnowledgeGap, RatedAnswer, SpaceId } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 const TABS = [
   { value: "gaps", label: "Knowledge gaps", short: "Gaps" },
@@ -131,7 +132,7 @@ function Conflicts({ items, status }: { items: Conflict[]; status: "open" | "dis
     mutationFn: ({ id, action }: { id: string; action: "dismiss" | "reopen" }) => post(`/insights/conflicts/${id}/${action}`),
     onSuccess: (_, { action }) => {
       toast.success(action === "dismiss" ? "The conflict is dismissed." : "The conflict is open again.");
-      return queryClient.invalidateQueries({ queryKey: ["insights", "conflicts"] });
+      return queryClient.invalidateQueries({ queryKey: queryKeys.insights.conflicts.all });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -189,7 +190,10 @@ export function InsightsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = TABS.find(({ value }) => value === searchParams.get("tab"))?.value ?? "gaps";
-  const space = (spaces.data ?? []).find(({ id }) => id === searchParams.get("space"))?.id ?? "all";
+  // A space in the address waits for the space list, so its views show that space alone.
+  const requested = searchParams.get("space");
+  const ready = !requested || spaces.isSuccess;
+  const space = requested && spaces.data?.some(({ id }) => id === requested) ? requested : "all";
   const status = searchParams.get("status") === "dismissed" ? "dismissed" : "open";
   const rating = searchParams.get("rating") === "up" ? "up" : "down";
   const filter = space === "all" ? "" : `space_id=${space}`;
@@ -207,19 +211,19 @@ export function InsightsPage() {
   }
 
   const gaps = useQuery({
-    queryKey: ["insights", "gaps", space],
+    queryKey: queryKeys.insights.gaps(space),
     queryFn: () => api<KnowledgeGap[]>(`/insights/gaps?${filter}`),
-    enabled: tab === "gaps",
+    enabled: ready && tab === "gaps",
   });
   const rated = useQuery({
-    queryKey: ["insights", "rated", space, rating],
+    queryKey: queryKeys.insights.rated(space, rating),
     queryFn: () => api<RatedAnswer[]>(`/insights/feedback?rating=${rating}${filter ? `&${filter}` : ""}`),
-    enabled: tab === "rated",
+    enabled: ready && tab === "rated",
   });
   const conflicts = useQuery({
-    queryKey: ["insights", "conflicts", space, status],
+    queryKey: queryKeys.insights.conflicts.list(space, status),
     queryFn: () => api<Conflict[]>(`/insights/conflicts?${filter}${filter ? "&" : ""}status=${status}`),
-    enabled: tab === "conflicts",
+    enabled: ready && tab === "conflicts",
   });
   const current = { gaps, rated, conflicts }[tab];
 
@@ -261,8 +265,9 @@ export function InsightsPage() {
               value={status} onChange={(value) => navigate({ status: value === "open" ? null : value })} />
           )}
         </div>
+        {!ready && spaces.error && <QueryError error={spaces.error} retry={() => void spaces.refetch()} />}
         {current.error && <QueryError error={current.error} retry={() => void current.refetch()} />}
-        {current.isLoading ? (
+        {current.isLoading || (!ready && !spaces.error) ? (
           <div className="grid gap-3">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-24" />)}</div>
         ) : !current.data ? null : tab === "gaps" ? (
           <Gaps items={gaps.data ?? []} space={space} />

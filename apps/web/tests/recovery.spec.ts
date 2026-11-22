@@ -25,15 +25,14 @@ test("full document lists distinguish failure from an empty result and retry", a
   await expect(page.getByRole("button", { name: "Policy.pdf", exact: true })).toBeVisible();
 });
 
-test("an empty later document page keeps its previous-page action", async ({ page }) => {
+test("a document page past the end moves to the last page", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/v1/documents?**", (route) => {
     const current = Number(new URL(route.request().url()).searchParams.get("page"));
     return route.fulfill({ json: { items: current === 2 ? [] : [documentFixture], total: 1, page: current, page_size: 20 } });
   });
   await page.goto("/documents/all?page=2");
-  await expect(page.getByText("No documents on this page.")).toBeVisible();
-  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(page).toHaveURL(/\/documents\/all$/);
   await expect(page.getByRole("button", { name: "Policy.pdf", exact: true })).toBeVisible();
 });
 
