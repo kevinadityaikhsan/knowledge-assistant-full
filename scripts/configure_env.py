@@ -59,9 +59,7 @@ def configure(path: Path, template: Path) -> None:
                 f"{name}={generated(name)}",
                 text,
             )
-    path.write_text(
-        "\n".join([text.rstrip(), *lines]).lstrip("\n") + "\n", encoding="utf-8"
-    )
+    path.write_text("\n".join([text.rstrip(), *lines]).lstrip("\n") + "\n", encoding="utf-8")
     # Credentials stay readable by their owner only.
     path.chmod(0o600)
 

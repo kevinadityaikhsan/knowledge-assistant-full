@@ -12,9 +12,7 @@ def main() -> None:
     with TemporaryDirectory() as directory:
         root = Path(directory)
         path, template = root / ".env", root / ".env.example"
-        template.write_text(
-            "OPENAI_API_KEY=\nJWT_SECRET=\nLITELLM_KEY_API=\nCOOKIE_SECURE=false\n"
-        )
+        template.write_text("OPENAI_API_KEY=\nJWT_SECRET=\nLITELLM_KEY_API=\nCOOKIE_SECURE=false\n")
         path.write_text("OPENAI_API_KEY=existing-key\nJWT_SECRET=  \n# keep comment\n")
         configure(path, template)
         first = path.read_text()
@@ -22,9 +20,7 @@ def main() -> None:
         assert "# keep comment\n" in first
         assert "COOKIE_SECURE=false\n" in first
         secret = next(
-            line.split("=", 1)[1]
-            for line in first.splitlines()
-            if line.startswith("JWT_")
+            line.split("=", 1)[1] for line in first.splitlines() if line.startswith("JWT_")
         )
         assert len(secret) == 48
         key = next(line for line in first.splitlines() if line.startswith("LITELLM_"))

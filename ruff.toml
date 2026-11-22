@@ -1,0 +1,24 @@
+# One Ruff configuration for every Python directory in the repository.
+line-length = 100
+target-version = "py313"
+# Source roots, so imports of each project's own modules sort as first-party.
+src = [
+  "apps/api/src",
+  "apps/embedding",
+  "docs/technical-documentation",
+  "evaluation",
+  "infra/mem0",
+  "infra/mlflow",
+  "infra/nginx",
+  "infra/superset",
+  "scripts",
+]
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C90", "ISC", "TID", "RUF100"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"

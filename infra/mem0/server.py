@@ -7,7 +7,6 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-import main as upstream
 from auth import require_admin
 from bson import ObjectId
 from fastapi import Depends, FastAPI
@@ -15,6 +14,7 @@ from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+import main as upstream
 from knowledge_assistant import tracing
 from knowledge_assistant.clients import mongo
 from knowledge_assistant.personal_memory.internal import owner, router

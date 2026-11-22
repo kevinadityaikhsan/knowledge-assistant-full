@@ -27,15 +27,23 @@ SCHEMA = [
     "CREATE INDEX entity_space IF NOT EXISTS FOR (e:Entity) ON (e.space_id)",
     "CREATE INDEX fact_document IF NOT EXISTS FOR (f:Fact) ON (f.document_id)",
     "CREATE INDEX inactive_fact_document IF NOT EXISTS FOR (f:InactiveFact) ON (f.document_id)",
-    "CYPHER 25 CREATE VECTOR INDEX chunk_embedding IF NOT EXISTS "
-    f"FOR (c:Chunk) ON c.embedding WITH [c.space_id] {VECTOR_OPTIONS}",
-    "CYPHER 25 CREATE VECTOR INDEX entity_embedding IF NOT EXISTS "
-    f"FOR (e:Entity) ON e.embedding WITH [e.space_id] {VECTOR_OPTIONS}",
-    "CYPHER 25 CREATE VECTOR INDEX fact_embedding IF NOT EXISTS "
-    f"FOR (f:Fact) ON f.embedding WITH [f.space_id] {VECTOR_OPTIONS}",
+    (
+        "CYPHER 25 CREATE VECTOR INDEX chunk_embedding IF NOT EXISTS "
+        f"FOR (c:Chunk) ON c.embedding WITH [c.space_id] {VECTOR_OPTIONS}"
+    ),
+    (
+        "CYPHER 25 CREATE VECTOR INDEX entity_embedding IF NOT EXISTS "
+        f"FOR (e:Entity) ON e.embedding WITH [e.space_id] {VECTOR_OPTIONS}"
+    ),
+    (
+        "CYPHER 25 CREATE VECTOR INDEX fact_embedding IF NOT EXISTS "
+        f"FOR (f:Fact) ON f.embedding WITH [f.space_id] {VECTOR_OPTIONS}"
+    ),
     "CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]",
-    "CREATE FULLTEXT INDEX entity_names IF NOT EXISTS "
-    "FOR (e:Entity) ON EACH [e.name, e.alias_text]",
+    (
+        "CREATE FULLTEXT INDEX entity_names IF NOT EXISTS "
+        "FOR (e:Entity) ON EACH [e.name, e.alias_text]"
+    ),
     "CREATE FULLTEXT INDEX fact_text IF NOT EXISTS FOR (f:Fact) ON EACH [f.statement, f.value]",
 ]
 

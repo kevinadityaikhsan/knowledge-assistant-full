@@ -172,7 +172,7 @@ The Postman collection covers application endpoints and the separate Mem0 admini
 
 Each package under `apps/api/src/knowledge_assistant` owns one domain above the shared `clients`, `shared`, `settings` and `metrics`; `knowledge` holds the graph store and the identity rules that indexing, documents and spaces share. Router modules form the HTTP edge and only `main.py` imports them; the packages below the routers import one another without cycles, and no module imports another package's private names. `tests/test_architecture.py` checks these rules.
 
-Python uses type hints, absolute imports and Ruff with a 100-character line limit and maximum complexity ten. Comments explain important behavior or constraints. Code and documentation describe the current system; pending proposals belong in `docs/future-work.md`.
+Python uses type hints, absolute imports and Ruff with a 100-character line limit and maximum complexity ten; the root `ruff.toml` configures every Python directory. Comments explain important behavior or constraints. Code and documentation describe the current system; pending proposals belong in `docs/future-work.md`.
 
 ## 12. Environments
 

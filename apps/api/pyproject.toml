@@ -61,19 +61,6 @@ packages = ["src/knowledge_assistant"]
 [tool.uv]
 default-groups = ["dev", "memory"]
 
-[tool.ruff]
-line-length = 100
-target-version = "py313"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "C90", "TID", "RUF100"]
-
-[tool.ruff.lint.mccabe]
-max-complexity = 10
-
-[tool.ruff.lint.flake8-tidy-imports]
-ban-relative-imports = "all"
-
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]

@@ -88,14 +88,10 @@ def prepare_views(database: str) -> None:
                 # Replaced inside this transaction, so readers never see the view missing and
                 # its columns can change type.
                 cursor.execute(
-                    sql.SQL("DROP VIEW IF EXISTS analytics.{}").format(
-                        sql.Identifier(name)
-                    )
+                    sql.SQL("DROP VIEW IF EXISTS analytics.{}").format(sql.Identifier(name))
                 )
                 cursor.execute(
-                    sql.SQL(
-                        "CREATE VIEW analytics.{} AS SELECT {} FROM public.{}"
-                    ).format(
+                    sql.SQL("CREATE VIEW analytics.{} AS SELECT {} FROM public.{}").format(
                         sql.Identifier(name),
                         sql.SQL(columns),
                         sql.Identifier(table),
@@ -108,13 +104,9 @@ def prepare_views(database: str) -> None:
                     sql.Identifier(database), reader
                 )
             )
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA analytics TO {}").format(reader))
             cursor.execute(
-                sql.SQL("GRANT USAGE ON SCHEMA analytics TO {}").format(reader)
-            )
-            cursor.execute(
-                sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO {}").format(
-                    reader
-                )
+                sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO {}").format(reader)
             )
         connection.commit()
 
@@ -139,12 +131,10 @@ def main() -> None:
         if response.status_code != 200:
             raise RuntimeError("Superset admin authentication failed")
         headers = {"Authorization": f"Bearer {response.json['access_token']}"}
-        headers["X-CSRFToken"] = client.get(
-            "/api/v1/security/csrf_token/", headers=headers
-        ).json["result"]
-        existing = client.get(
-            "/api/v1/database/?q=(page_size:100)", headers=headers
-        ).json["result"]
+        headers["X-CSRFToken"] = client.get("/api/v1/security/csrf_token/", headers=headers).json[
+            "result"
+        ]
+        existing = client.get("/api/v1/database/?q=(page_size:100)", headers=headers).json["result"]
         for database in VIEWS:
             prepare_views(database)
             name = f"{LABELS[database]} (PostgreSQL)"
@@ -165,20 +155,12 @@ def main() -> None:
                 "allow_cvas": False,
                 "allow_file_upload": False,
                 "extra": json.dumps(
-                    {
-                        "engine_params": {
-                            "connect_args": {"options": "-csearch_path=analytics"}
-                        }
-                    }
+                    {"engine_params": {"connect_args": {"options": "-csearch_path=analytics"}}}
                 ),
             }
-            saved = next(
-                (item for item in existing if item["database_name"] == name), None
-            )
+            saved = next((item for item in existing if item["database_name"] == name), None)
             response = (
-                client.put(
-                    f"/api/v1/database/{saved['id']}", json=payload, headers=headers
-                )
+                client.put(f"/api/v1/database/{saved['id']}", json=payload, headers=headers)
                 if saved
                 else client.post("/api/v1/database/", json=payload, headers=headers)
             )

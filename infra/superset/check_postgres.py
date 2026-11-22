@@ -8,9 +8,10 @@ from pathlib import Path
 import psycopg2
 import psycopg2.extensions
 import yaml
-from configure_postgres import READERS, ROLE, TRINO_ROLE, VIEWS
 from psycopg2 import sql
 from sqlalchemy.engine import URL, make_url
+
+from configure_postgres import READERS, ROLE, TRINO_ROLE, VIEWS
 
 # Each tool database belongs to the role of the same name.
 DATABASES = ("litellm", "mlflow", "mem0", "superset")
@@ -20,9 +21,7 @@ PASSWORDS = {
 }
 
 
-def connect(
-    url: URL, database: str, role: str | None = None
-) -> psycopg2.extensions.connection:
+def connect(url: URL, database: str, role: str | None = None) -> psycopg2.extensions.connection:
     return psycopg2.connect(
         host=url.host,
         port=url.port,
@@ -37,13 +36,10 @@ def check_definitions(metadata: URL) -> None:
         connection.set_session(readonly=True)
         with connection.cursor() as cursor:
             cursor.execute("SELECT uuid, sql FROM tables")
-            saved = {
-                str(key).replace("-", ""): query for key, query in cursor.fetchall()
-            }
+            saved = {str(key).replace("-", ""): query for key, query in cursor.fetchall()}
             cursor.execute("SELECT uuid, params FROM slices")
             charts = {
-                str(key).replace("-", ""): json.loads(params)
-                for key, params in cursor.fetchall()
+                str(key).replace("-", ""): json.loads(params) for key, params in cursor.fetchall()
             }
     datasets = list(Path(__file__).with_name("dashboards").glob("datasets/**/*.yaml"))
     assert datasets, "No provisioned dataset definitions found"
@@ -68,9 +64,7 @@ def check_roles(admin: URL) -> None:
             "SELECT rolname FROM pg_roles WHERE rolsuper OR rolcreaterole OR rolcreatedb "
             "OR rolreplication OR rolbypassrls"
         )
-        assert [row[0] for row in cursor.fetchall()] == [admin.username], (
-            "Privileged roles"
-        )
+        assert [row[0] for row in cursor.fetchall()] == [admin.username], "Privileged roles"
         cursor.execute(
             "SELECT datname, pg_get_userbyid(datdba), "
             "has_database_privilege('public', oid, 'CONNECT') "
@@ -79,9 +73,7 @@ def check_roles(admin: URL) -> None:
         )
         owners = {name: (owner, public) for name, owner, public in cursor.fetchall()}
     assert owners == {name: (name, False) for name in DATABASES}, owners
-    print(
-        "Each tool database belongs to its own role and admits no other role by default."
-    )
+    print("Each tool database belongs to its own role and admits no other role by default.")
 
 
 def check_reads(connection: psycopg2.extensions.connection, database: str) -> None:
@@ -89,9 +81,7 @@ def check_reads(connection: psycopg2.extensions.connection, database: str) -> No
     with connection.cursor() as cursor:
         for name in views:
             cursor.execute(
-                sql.SQL("SELECT * FROM analytics.{} LIMIT 1").format(
-                    sql.Identifier(name)
-                )
+                sql.SQL("SELECT * FROM analytics.{} LIMIT 1").format(sql.Identifier(name))
             )
             cursor.fetchall()
         table = "users" if database == "mem0" else next(iter(views.values()))[0]

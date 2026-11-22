@@ -10,7 +10,7 @@ from bson import ObjectId
 from starlette.requests import ClientDisconnect
 
 from knowledge_assistant.chat import lock, stream
-from knowledge_assistant.chatrooms import router, service
+from knowledge_assistant.chatrooms import answers, service
 
 
 class Rooms:
@@ -261,13 +261,13 @@ async def test_an_answer_stream_that_never_starts_frees_its_lock(
     async def release(*args: object) -> None:
         released.append(args)
 
-    monkeypatch.setattr(router, "release_answer_lock", release)
+    monkeypatch.setattr(answers, "release_answer_lock", release)
 
     async def events() -> AsyncIterator[str]:
         yield "event: done\ndata: {}\n\n"
 
     room = ObjectId()
-    response = router.AnswerResponse(events(), room, "owner")
+    response = answers.AnswerResponse(events(), room, "owner")
 
     async def send(message: dict) -> None:
         if not starts:

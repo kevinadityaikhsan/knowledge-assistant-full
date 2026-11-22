@@ -5,7 +5,7 @@ import pytest
 from bson import ObjectId
 from pydantic import ValidationError
 
-from knowledge_assistant.chatrooms import router, sections, service
+from knowledge_assistant.chatrooms import answers, router, sections, service
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 
@@ -191,17 +191,17 @@ async def test_an_unusable_selected_view_is_refused_before_the_stream_starts(
 ) -> None:
     room = {"_id": ObjectId()}
     limited, lock = AsyncMock(), AsyncMock()
-    monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(return_value=room))
+    monkeypatch.setattr(answers, "get_owned_chatroom", AsyncMock(return_value=room))
     monkeypatch.setattr(
-        router.visuals,
+        answers.visuals,
         "context",
         AsyncMock(side_effect=ApiError(409, "SOURCES_CHANGED", "Inactive evidence.")),
     )
-    monkeypatch.setattr(router.rate_limit, "hit", limited)
-    monkeypatch.setattr(router, "acquire_answer_lock", lock)
-    message = router.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
+    monkeypatch.setattr(answers.rate_limit, "hit", limited)
+    monkeypatch.setattr(answers, "acquire_answer_lock", lock)
+    message = answers.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
     with pytest.raises(ApiError) as refused:
-        await router.answer_response(str(room["_id"]), message, owner)
+        await answers.answer_response(str(room["_id"]), message, owner)
     assert refused.value.code == "SOURCES_CHANGED"
     limited.assert_not_awaited()
     lock.assert_not_awaited()

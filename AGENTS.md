@@ -20,7 +20,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | API lint | `cd apps/api && uv run ruff check && uv run ruff format --check` |
 | API unit tests | `cd apps/api && uv run pytest` |
 | End-to-end tests (stack running) | `cd apps/api && uv run pytest -m integration` |
-| Embedding, evaluation and scripts lint | `uvx ruff@0.16.10 check apps/embedding evaluation scripts infra/mem0 infra/mlflow infra/nginx infra/superset infra/open-intelligent-ui && uvx ruff@0.16.10 format --check apps/embedding evaluation scripts infra/mem0 infra/mlflow infra/nginx infra/superset infra/open-intelligent-ui` |
+| Python lint, every directory | `uvx ruff@0.16.10 check . && uvx ruff@0.16.10 format --check .` |
 | Corpus, settings and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
 | Offline evaluation checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py && uv run evaluation/test_kg.py` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort |
@@ -29,7 +29,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 
 ## Conventions
 - **IT IS WHAT IT IS:** Code, comments and documentation describe current behavior, configuration and constraints as a fresh implementation. Keep conversation context, development history, before/after comparisons and justifications for development changes out of repository content. Explain current invariants and operational limits where needed. Before completing each task, review every added or edited line against this rule. Feature plans belong in `docs/future-work.md`.
-- Python: type hints on all functions, absolute imports only, ruff with line length 100 and max complexity 10.
+- Python: type hints on all functions, absolute imports only, ruff with line length 100 and max complexity 10, from the root `ruff.toml`.
 - Comments only where a line or block needs explaining: one sentence, stating what is. A deliberate shortcut is marked `shortcut:` with its limit and what to change when it matters.
 - Tests cover changed logic and its failure boundaries. Tests and checks that call live models spend credits and run only when asked for.
 - API: base path `/api/v1`; errors `{"error": {"code", "message", "details"}}`. An endpoint change updates the Postman collection in the same change.
