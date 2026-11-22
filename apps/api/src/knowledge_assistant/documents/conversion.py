@@ -39,9 +39,13 @@ SPREADSHEETS = {"csv", "xls", "xlsx"}
 
 
 def clean_filename(filename: str) -> str:
+    """The name without folders or control characters, at most 200 characters; a long name keeps
+    its extension."""
     name = PurePath(filename.replace("\\", "/")).name
     name = "".join(c for c in name if unicodedata.category(c)[0] != "C").strip()
-    return name[:200] or "document"
+    path = PurePath(name)
+    suffix = path.suffix if len(path.suffix) <= 10 else ""
+    return (path.stem[: 200 - len(suffix)] + suffix if len(name) > 200 else name) or "document"
 
 
 def filename_key(filename: str) -> str:
@@ -92,6 +96,9 @@ async def to_pdf(filename: str, file_format: str, data: bytes) -> bytes:
 
 def page_count(pdf: bytes) -> int:
     try:
-        return len(PdfReader(io.BytesIO(pdf)).pages)
+        pages = len(PdfReader(io.BytesIO(pdf)).pages)
     except (PdfReadError, ValueError) as exc:
         raise ApiError(422, "CONVERSION_FAILED", "The PDF couldn't be read.") from exc
+    if pages == 0:
+        raise ApiError(422, "EMPTY_DOCUMENT", "The document has no pages.")
+    return pages

@@ -37,7 +37,7 @@ from knowledge_assistant.indexing.knowledge import build_knowledge, context
 from knowledge_assistant.indexing.ocr import split_pages, transcribe
 from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.indexing.summary import describe
-from knowledge_assistant.metrics import INDEXING_STAGE
+from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -64,10 +64,12 @@ async def run_stage[T](
     )
 
     async def progress(step: int) -> None:
+        INDEXING_PROGRESS.set_to_current_time()
         await documents.update_one(
             {"_id": document_id}, {"$inc": {"processing.progress.done": step}}
         )
 
+    INDEXING_PROGRESS.set_to_current_time()
     tracker = UsageTracker()
     stage: dict = {"name": name, "attempt": document["processing"]["attempts"], "started_at": now()}
     clock = time.perf_counter()

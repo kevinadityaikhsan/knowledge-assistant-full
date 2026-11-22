@@ -104,6 +104,29 @@ groups:
               expression: A
               conditions: [{ evaluator: { type: gt, params: [0.1] } }]
 
+      # The worker's Prometheus target exists only while the worker runs, so absence is an outage.
+      - uid: knowledge-worker-down
+        title: Worker down
+        condition: B
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: No indexing worker is answering Prometheus scrapes.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'count(up{job="worker"} == 1) or vector(0)' }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [1] } }]
+
       - uid: knowledge-indexing-stuck
         title: Indexing stuck
         condition: B
@@ -112,22 +135,22 @@ groups:
         execErrState: Error
         labels: { severity: warning }
         annotations:
-          summary: Documents are queued but none finished indexing in 30 minutes.
+          summary: The worker has made no indexing progress in 30 minutes.
         data:
           - refId: A
-            relativeTimeRange: { from: 2400, to: 0 }
+            relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model:
               refId: A
               instant: true
-              expr: max(knowledge_documents_queued) > 0 and on() (sum(increase(knowledge_documents_processed_total[30m])) or vector(0)) == 0
+              expr: time() - max(knowledge_indexing_progress_timestamp_seconds{job="worker"})
           - refId: B
             datasourceUid: __expr__
             model:
               refId: B
               type: threshold
               expression: A
-              conditions: [{ evaluator: { type: gt, params: [0] } }]
+              conditions: [{ evaluator: { type: gt, params: [1800] } }]
 
       - uid: knowledge-spend-spike
         title: Spend spike

@@ -78,7 +78,7 @@ async def embed_groups(groups: list[dict]) -> None:
             item["embedding"] = vector
 
 
-async def _judge(pairs: list[tuple[dict, dict]], tracker: UsageTracker) -> list[bool]:
+async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) -> list[bool]:
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
 
     async def one(batch: tuple[tuple[dict, dict], ...]) -> list[bool]:
@@ -192,7 +192,7 @@ async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> d
     existing = await _known(groups, space_id, parent)
     unsettled = [item for item in groups if _find(parent, item["key"]) not in existing]
     pairs = _document_pairs(groups, parent) + await _space_pairs(unsettled, space_id)
-    verdicts = await _judge(pairs, tracker) if pairs else []
+    verdicts = await judge_merges(pairs, tracker) if pairs else []
     for (a, b), same in zip(pairs, verdicts, strict=True):
         if same:
             _join(parent, existing, a, b)

@@ -160,3 +160,53 @@ async def test_finalizing_skips_a_predecessor_deleted_meanwhile(
     document = {"_id": ObjectId(), "processing": {"started_at": pipeline.now()}}
     await pipeline._finalize(document, [deleted, kept])
     assert retired == [kept["_id"]]
+
+
+class StopLoop(BaseException):
+    """Ends a loop that handles every Exception."""
+
+
+async def test_the_worker_loop_survives_a_failing_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    passes: list[int] = []
+
+    async def maintain() -> None:
+        passes.append(1)
+        if len(passes) == 1:
+            raise ConnectionError("MongoDB is restarting")
+
+    sleeps: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise StopLoop
+
+    monkeypatch.setattr(worker, "setup_logging", lambda: None)
+    monkeypatch.setattr(worker.tracing, "setup", lambda: None)
+    monkeypatch.setattr(worker, "start_http_server", lambda _: None)
+    monkeypatch.setattr(worker, "hourly", AsyncMock())
+    monkeypatch.setattr(worker, "maintain", maintain)
+    monkeypatch.setattr(worker, "index_next", AsyncMock(return_value=False))
+    monkeypatch.setattr(worker, "MAINTENANCE_SECONDS", -1)
+    monkeypatch.setattr(worker.asyncio, "sleep", sleep)
+    with pytest.raises(StopLoop):
+        await worker.run()
+    assert len(passes) == 2
+
+
+async def test_a_failed_heartbeat_write_is_retried_at_the_next_beat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writes: list[int] = []
+
+    async def update_one(*_: object) -> None:
+        writes.append(1)
+        if len(writes) == 1:
+            raise ConnectionError("MongoDB is restarting")
+        raise StopLoop
+
+    monkeypatch.setattr(worker, "documents", SimpleNamespace(update_one=update_one))
+    monkeypatch.setattr(worker, "HEARTBEAT_SECONDS", 0)
+    with pytest.raises(StopLoop):
+        await worker.heartbeat(ObjectId())
+    assert len(writes) == 2

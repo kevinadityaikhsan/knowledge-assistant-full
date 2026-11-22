@@ -382,3 +382,23 @@ def test_numeric_filters_leave_out_blank_cells_and_still_reject_text() -> None:
     sheet.rows[1][1] = native.Cell("B3", "n/a", "n/a")
     with pytest.raises(ValueError, match="ambiguous"):
         calculate(sheet, count)
+
+
+def test_repeated_worksheet_context_bounds_its_merged_spans() -> None:
+    sheet = numbers()
+    sheet.merged = [f"A{row}:C{row}" for row in range(1, 2200)]
+    context = native.sheet_context(sheet)
+    assert len(context) < 6000 and "(2199 spans)" in context
+
+
+@pytest.mark.parametrize("target", ["/xl/tables/../../xl/workbook.xml", "../../xl/workbook.xml"])
+def test_table_targets_that_leave_the_tables_folder_are_refused(target: str) -> None:
+    rels = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="r1" Type="http://x/table" Target="{target}"/></Relationships>'
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as workbook:
+        workbook.writestr("xl/worksheets/_rels/sheet1.xml.rels", rels)
+    with pytest.raises(ApiError, match="invalid table reference"):
+        native.table_definitions(archive.getvalue())

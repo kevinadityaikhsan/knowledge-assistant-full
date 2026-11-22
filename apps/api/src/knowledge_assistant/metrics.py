@@ -30,6 +30,10 @@ LLM_COST = Counter("knowledge_llm_cost_usd_total", "LLM cost in USD", ["purpose"
 LLM_ERRORS = Counter("knowledge_llm_errors_total", "Failed LLM calls", ["purpose", "kind"])
 
 DOCUMENTS_QUEUED = Gauge("knowledge_documents_queued", "Documents waiting for indexing")
+# Set by the worker on every poll and every indexing step; it stops when indexing stalls.
+INDEXING_PROGRESS = Gauge(
+    "knowledge_indexing_progress_timestamp_seconds", "When the worker last made progress"
+)
 DOCUMENTS_PROCESSED = Counter(
     "knowledge_documents_processed_total", "Documents finished by the worker", ["result"]
 )

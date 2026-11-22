@@ -53,13 +53,14 @@ For each numbered statement answer supported when the document says it, with the
 roles and conditions. Answer unsupported when the document contradicts it, doesn't say it, or
 attaches a condition to it that the statement leaves out."""
 
-FACTS = """MATCH (c)-[:STATES]->(f) WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files
+FACTS = """MATCH (c)-[:STATES]->(f)
+WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files AND c.space_id IN $spaces
 MATCH (f)-[:SUBJECT]->(s:Entity)
 OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
 RETURN c.filename AS document, s.name AS subject, f.predicate AS predicate, o.name AS object,
        f.value AS value, f.condition AS condition, f.statement AS statement"""
 MENTIONS = """MATCH (c)-[m:MENTIONS]->(e:Entity)
-WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files
+WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files AND c.space_id IN $spaces
 RETURN c.filename AS document, e.name AS name, m.description AS description"""
 ENTITIES = """MATCH (c)-[m:MENTIONS]->(e:Entity) WHERE c:Chunk OR c:InactiveChunk
 RETURN e.space_id AS space, e.id AS id, e.name AS name, e.type AS type,
@@ -71,7 +72,7 @@ CHUNKS = "MATCH (c:Chunk|InactiveChunk) RETURN elementId(c) AS id, c.text AS tex
 
 
 def read_env() -> dict[str, str]:
-    lines = (ROOT.parent / ".env").read_text(encoding="utf-8").splitlines()
+    lines = (ROOT.parent / ".env").read_text(encoding="utf-8-sig").splitlines()
     return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
@@ -93,15 +94,16 @@ def render_fact(row: dict) -> str:
     return f"{row['statement']} [{row['subject']} → {row['predicate']} → {target}{when}]"
 
 
-def load_graph(session: Session, files: list[str]) -> dict:
-    """The graph's statements per sample document, every entity, and fact counts per space."""
+def load_graph(session: Session, files: list[str], spaces: list[str]) -> dict:
+    """The graph's statements per sample document in the corpus spaces, every entity, and fact
+    counts per space."""
     statements: dict[str, list[str]] = defaultdict(list)
     knowledge: dict[str, list[str]] = defaultdict(list)
-    for row in session.run(FACTS, files=files).data():
+    for row in session.run(FACTS, files=files, spaces=spaces).data():
         rendered = render_fact(row)
         statements[row["document"]].append(rendered)
         knowledge[row["document"]].append(rendered)
-    for row in session.run(MENTIONS, files=files).data():
+    for row in session.run(MENTIONS, files=files, spaces=spaces).data():
         if row["description"]:
             knowledge[row["document"]].append(f"{row['name']}: {row['description']}")
     facts = {row["space"]: row["facts"] for row in session.run(FACT_COUNTS).data()}
@@ -292,7 +294,7 @@ def main() -> None:
     }
     driver = GraphDatabase.driver("bolt://localhost:7687", auth=("neo4j", env["NEO4J_PASSWORD"]))
     with driver.session() as session:
-        graph = load_graph(session, files)
+        graph = load_graph(session, files, sorted(set(spaces.values())))
     driver.close()
 
     client = httpx.Client(

@@ -33,10 +33,8 @@ class LoginBody(BaseModel):
 @router.post("/login")
 async def login(body: LoginBody, request: Request, response: Response) -> dict:
     email = body.email.strip().lower()
-    # Attempts count per client and per account. NGINX overwrites X-Forwarded-For with the
-    # client's address; the API trusts it because only NGINX reaches the API port.
-    client = request.headers.get("x-forwarded-for") or getattr(request.client, "host", "unknown")
-    await rate_limit.hit("login", f"client:{client}", 20, 60)
+    # Attempts count per client and per account.
+    await rate_limit.hit("login", f"client:{rate_limit.client(request)}", 20, 60)
     await rate_limit.hit("login", f"account:{email}", 5, 60)
     user = await users.find_one({"email": email})
     if not await verify_password(body.password, user["password_hash"] if user else None):

@@ -27,7 +27,7 @@ class StructureTests(unittest.TestCase):
             return SimpleNamespace(data=lambda: [])
 
         with self.assertRaisesRegex(RuntimeError, "Graph evidence changed"):
-            kg_eval.load_graph(SimpleNamespace(run=run), [])
+            kg_eval.load_graph(SimpleNamespace(run=run), [], [])
 
     def test_shared_passages_keep_grounding_and_whole_corpus_metrics(self) -> None:
         entities = [
@@ -73,7 +73,7 @@ class StructureTests(unittest.TestCase):
                 return [SimpleNamespace(data=lambda row=row: dict(row)) for row in entities]
             return SimpleNamespace(data=lambda: [])
 
-        graph = kg_eval.load_graph(SimpleNamespace(run=run), ["Sample.pdf"])
+        graph = kg_eval.load_graph(SimpleNamespace(run=run), ["Sample.pdf"], ["finance"])
         self.assertTrue(all("mentions" not in entity for entity in graph["entities"]))
         self.assertEqual([entity["grounded"] for entity in graph["entities"]], [True, True, False])
         result = kg_eval.structure(graph["entities"], {"finance": 2})

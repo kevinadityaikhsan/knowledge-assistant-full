@@ -41,7 +41,7 @@ Services without profiles form the application. The `observability` profile adds
 | Neo4j | Documents, chunks, entity mentions and facts; full-text and vector indexes |
 | RustFS | PDF objects and MLflow artifacts through S3 |
 | Redis | Rate counters, duplicate-question guards and answer leases |
-| Postgres | Separate LiteLLM, MLflow, Superset and Mem0 metadata databases |
+| Postgres | LiteLLM, MLflow, Superset and Mem0 databases, each owned by its tool's role |
 | Qdrant | Owner-scoped saved-memory text, vectors and provenance |
 | Mem0 `memory-data` volume | SQLite memory history and the BM25 encoder cache |
 
@@ -51,7 +51,7 @@ Backups include the databases, object store and both personal-memory volumes. Da
 
 ## 4. Documents
 
-Uploads accept PDF, Word, Excel/CSV, PowerPoint and images, with a 20 MiB input limit and 100 pages after conversion. Gotenberg converts supported non-PDF formats. RustFS stores PDF previews and native CSV/XLS/XLSX originals under the same upload reservation; retirement and reconciliation clean both artifacts. Filename normalization identifies versions within a space.
+Uploads accept PDF, Word, Excel/CSV, PowerPoint and images, with a 20 MiB input limit and 100 pages after conversion. Gotenberg converts supported non-PDF formats. RustFS stores PDF previews and native CSV/XLS/XLSX originals under the same upload reservation; retirement and reconciliation clean both artifacts. Filename normalization identifies versions within a space; stored names keep their extension within 200 characters. A document without pages is refused.
 
 An upload reservation is hidden until storage succeeds. Regular users have five pending-upload slots; admin uploads do not consume slots. Admin uploads queue directly, while ordinary uploads require review. A MongoDB unique index permits one queued or processing version per space/filename.
 
@@ -70,7 +70,7 @@ Graph data is prepared as inactive before publication. Retrieval checks current 
 
 Activation uses monotonic search revisions. Failed graph synchronization leaves a repair marker, and an indexing attempt that fails or returns to review removes its graph data under one. Retirement records the final status before graph/file cleanup; failures remain marked for worker maintenance. Unfinished upload reservations and orphan document artifacts are reconciled after one hour.
 
-The worker retries indexing up to three attempts and recovers claims whose heartbeat expires. Container init forwards stop signals and reaps child processes. It runs as one indexing worker; multiple workers require fenced claim ownership. Rebuilds require an empty indexing queue and prepare replacement knowledge before switching facts in one transaction.
+The worker retries indexing up to three attempts and recovers claims whose heartbeat expires. A failed loop pass or heartbeat write is logged and retried on the next poll or beat. Container init forwards stop signals and reaps child processes. It runs as one indexing worker; multiple workers require fenced claim ownership. Rebuilds require an empty indexing queue and prepare replacement knowledge before switching facts in one transaction.
 
 Execution details: [document lifecycle](technical-documentation/main.html#documents), [indexing](technical-documentation/main.html#indexing), [consistency](technical-documentation/main.html#consistency).
 
@@ -107,7 +107,7 @@ Execution details: [chat](technical-documentation/main.html#chat), [retrieval an
 | OpenAI `gpt-6.1-terra` | Cited answers with routed effort, document visuals, graph extraction, document questions and evaluation judging |
 | EmbeddingGemma 2 | Shared 768-dimensional document/query embeddings on CPU |
 
-Only LiteLLM holds provider credentials. API, worker, evaluation and MLflow use separate budgeted virtual keys. Callbacks record returned token usage, provider cache usage, cost and latency. Owners and admins can see usage fields.
+Only LiteLLM holds provider credentials. API, worker, evaluation and MLflow use separate budgeted virtual keys; `litellm-init` keeps each configured key and updates its budget, and a changed key replaces the one under its alias. Timed-out model calls are not repeated. Callbacks record returned token usage, provider cache usage, cost and latency. Owners and admins can see usage fields.
 
 The embedding service pins the model revision and uses float32 weights and one encoder worker, encoding variable-length texts individually within each request. It admits eight requests that callers still await and refuses more with retry information; a caller that disconnects frees its place at once, and its encode stops before the next text. The API caches 1,024 query vectors and shares concurrent misses; failures remain retryable and cancelled waiters do not cancel shared inference.
 
@@ -119,11 +119,11 @@ API startup requires a signing secret of at least 32 bytes. Access JWTs last 15 
 
 Admin-created accounts must replace their temporary password before ordinary operations. Password changes require the current password except when setting a password from the matching temporary-password session. Conditional writes preserve an overlapping admin reset. Password hashing uses Argon2id on a dedicated executor; unknown accounts undergo dummy verification. Sign-in attempts are limited per client and per account, and password-change attempts per account. At least one active admin account remains: admin demotions and deactivations run one at a time and keep another active admin.
 
-Shared knowledge is readable by every authenticated account. Unshared uploads are visible only to their owner and admins; foreign private records return 404. PDF links are short-lived, purpose-specific JWTs issued after a visibility check, and file serving checks current document state.
+Shared knowledge is readable by every authenticated account. Unshared uploads are visible only to their owner and admins; foreign private records return 404. PDF links are short-lived, purpose-specific JWTs issued after a visibility check, and file serving checks current document state, allows 120 requests per minute per client and returns 410 for a file missing from storage.
 
 NGINX routes pages and API traffic on one origin, streams uploads/answers and permits 21 MiB requests for multipart overhead. Answer Markdown renders no images, and pages load images from their own origin, data and blob URLs only. NGINX access logs omit query strings and signed file tokens. The API emits structured application logs with access logging disabled. Traced graph state carries the user ID without authentication records. Host frontend development uses the Next.js API rewrite.
 
-Redis rate limits and the configured daily user cost budget protect application actions; LiteLLM virtual-key budgets apply independently. Secrets are generated into untracked `.env`; `.env.example` lists configuration fields.
+Redis rate limits and the configured daily user cost budget protect application actions; LiteLLM virtual-key budgets apply independently. Secrets are generated into untracked `.env`; `.env.example` lists configuration fields. Each tool connects to PostgreSQL with the role that owns its database, which admits only that role and the analytics readers granted to it.
 
 Mem0 administration uses an independent account/session secret and an API key. Its internal owner routes require the service key, and admin mutations use the application coordinator. Providers and extraction rules are application-managed. Management services require private or authenticated access when deployed.
 
@@ -131,11 +131,11 @@ Execution details: [identity](technical-documentation/main.html#identity).
 
 ## 8. Observability and analytics
 
-MLflow records application traces, golden-set evaluations and knowledge-graph evaluations in separate experiments. Online judges sample application traces; scheduled issue detection groups findings. The executor supports one active MLflow server with non-overlapping restarts. Version-pinned checkpoint behavior is tested offline; recovery retains the SDK's one-hour lookback.
+MLflow records application traces, golden-set evaluations and knowledge-graph evaluations in separate experiments. Online judges sample application traces; scheduled issue detection groups findings. The executor supports one active MLflow server with non-overlapping restarts. A sampled trace whose spans have not arrived is retried for 15 minutes, then skipped. Version-pinned checkpoint behavior is tested offline; recovery retains the SDK's one-hour lookback.
 
-Prometheus scrapes API, worker, Mem0, embedding and cAdvisor metrics. Grafana provisions dashboards and alerts from `infra/grafana`. Labels use bounded task/service values; user and document IDs belong in protected traces and logs.
+Prometheus scrapes API, worker, Mem0, embedding and cAdvisor metrics. Grafana provisions dashboards and alerts from `infra/grafana`, including alerts for a worker that stops reporting metrics and for 30 minutes without worker loop or indexing-stage progress. Request latency covers API routes except health and metrics, measured to the start of streamed responses. Labels use bounded task/service values; user and document IDs belong in protected traces and logs.
 
-Superset queries projected MongoDB analytics views and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. MongoDB grants Trino access only to the projected views and its schema metadata; source collections are inaccessible, including through native queries. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration. Superset initialization synchronizes provisioned datasets, charts and dashboards by UUID.
+Superset queries projected MongoDB analytics views and the PostgreSQL `analytics.spend` view through Trino. Direct PostgreSQL connections expose spend, MLflow experiment/run metrics and Mem0 request activity through the `analytics` schema. The `superset_ro` role can read these views but cannot read source tables or write data; Trino's PostgreSQL role also reads only analytics views. MongoDB grants Trino access only to the projected views and its schema metadata; source collections are inaccessible, including through native queries. Message text, saved memories, credentials and authentication sessions are excluded from analytics. PostgreSQL binds port 5432 to loopback for local administration. Superset initialization sets the admin password from configuration and synchronizes provisioned datasets, charts and dashboards by UUID.
 
 Readiness checks dependencies without model inference. Worker heartbeats identify abandoned document claims. Bounded ASCII request IDs connect gateway and application logs; invalid incoming values receive generated IDs.
 

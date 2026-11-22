@@ -58,8 +58,10 @@
         ]
       ],
       "visualization_context": {
-        "title": "UMC wafer sales",
-        "summary": "Sales by application, 2017-2019"
+        "visualization": {
+          "title": "UMC wafer sales",
+          "view": {}
+        }
       },
       "expected": {
         "in_scope": true,

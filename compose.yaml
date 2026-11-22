@@ -34,22 +34,24 @@ x-mem0-env: &mem0-env
   MEM0_TELEMETRY: "false"
   MEM0_DIR: /var/lib/knowledge-memory
   POSTGRES_HOST: postgres
-  POSTGRES_USER: knowledge
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  POSTGRES_USER: mem0
+  POSTGRES_PASSWORD: ${POSTGRES_MEM0_PASSWORD}
   APP_DB_NAME: mem0
   DASHBOARD_URL: ${MEM0_DASHBOARD_URL:-http://localhost:3002}
+
+# Mem0 extends the API image with its memory dependencies.
+x-mem0-build: &mem0-build
+  context: infra/mem0
+  additional_contexts:
+    app: service:api
 
 x-superset: &superset
   build: infra/superset
   image: knowledge-assistant/superset:6.1.0
   profiles: [analytics]
-  environment:
+  environment: &superset-env
     SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
-    SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
-    ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL}
-    DATABASE_URL: postgresql+psycopg2://knowledge:${POSTGRES_PASSWORD}@postgres:5432/superset
-    POSTGRES_SUPERSET_PASSWORD: ${POSTGRES_SUPERSET_PASSWORD}
-    POSTGRES_TRINO_PASSWORD: ${POSTGRES_TRINO_PASSWORD}
+    DATABASE_URL: postgresql+psycopg2://superset:${POSTGRES_SUPERSET_PASSWORD}@postgres:5432/superset
     REDIS_URL: redis://redis:6379/1
     SERVER_WORKER_AMOUNT: 1
     ENABLE_PROXY_FIX: "false"
@@ -170,6 +172,7 @@ services:
     restart: unless-stopped
 
   mem0-init:
+    build: *mem0-build
     image: knowledge-assistant/mem0:dev
     command: ["python", "/opt/mem0server/initialize.py"]
     environment: *mem0-env
@@ -177,10 +180,7 @@ services:
       postgres: { condition: service_healthy }
 
   mem0:
-    build:
-      context: infra/mem0
-      additional_contexts:
-        app: service:api
+    build: *mem0-build
     image: knowledge-assistant/mem0:dev
     environment: *mem0-env
     volumes:
@@ -236,7 +236,7 @@ services:
     image: litellm/litellm:v1.108.1
     command: ["--config", "/app/config/config.yaml", "--port", "4000"]
     environment:
-      DATABASE_URL: postgresql://knowledge:${POSTGRES_PASSWORD}@postgres:5432/litellm
+      DATABASE_URL: postgresql://litellm:${POSTGRES_LITELLM_PASSWORD}@postgres:5432/litellm
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       # Model prices come from the pinned image's bundled list.
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
@@ -284,7 +284,8 @@ services:
       - "127.0.0.1:27017:27017"
     healthcheck:
       <<: *healthcheck
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      # Initialization binds to localhost alone, so the container's address answers once it ends.
+      test: ["CMD-SHELL", "mongosh --quiet --host \"$$HOSTNAME\" --eval 'db.adminCommand(\"ping\").ok'"]
     restart: unless-stopped
 
   neo4j:
@@ -334,6 +335,10 @@ services:
     environment:
       POSTGRES_USER: knowledge
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_LITELLM_PASSWORD: ${POSTGRES_LITELLM_PASSWORD}
+      POSTGRES_MLFLOW_PASSWORD: ${POSTGRES_MLFLOW_PASSWORD}
+      POSTGRES_MEM0_PASSWORD: ${POSTGRES_MEM0_PASSWORD}
+      POSTGRES_SUPERSET_PASSWORD: ${POSTGRES_SUPERSET_PASSWORD}
       POSTGRES_TRINO_PASSWORD: ${POSTGRES_TRINO_PASSWORD}
     volumes:
       - postgres-data:/var/lib/postgresql
@@ -342,7 +347,8 @@ services:
       - "127.0.0.1:5432:5432"
     healthcheck:
       <<: *healthcheck
-      test: ["CMD-SHELL", "pg_isready -U knowledge"]
+      # Initialization listens on the socket alone, so TCP readiness means it has finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U knowledge"]
     restart: unless-stopped
 
   redis:
@@ -373,7 +379,7 @@ services:
       MLFLOW_ONLINE_SCORING_MAX_WORKER_THREADS: "2"
       MALLOC_ARENA_MAX: "2"
       OPENBLAS_NUM_THREADS: "1"
-      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://knowledge:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://mlflow:${POSTGRES_MLFLOW_PASSWORD}@postgres:5432/mlflow
       MLFLOW_S3_ENDPOINT_URL: http://rustfs:9000
       AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
@@ -394,6 +400,7 @@ services:
 
   mlflow-init:
     profiles: [observability]
+    build: infra/mlflow
     image: knowledge-assistant/mlflow:3.18.0
     command: ["python", "/monitoring.py"]
     environment:
@@ -481,6 +488,10 @@ services:
       - ./infra/trino/catalog:/etc/trino/catalog:ro
     ports:
       - "127.0.0.1:8080:8080"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      start_period: 120s
     depends_on:
       mongodb: { condition: service_healthy }
       postgres: { condition: service_healthy }
@@ -489,6 +500,14 @@ services:
   superset-init:
     <<: *superset
     command: ["sh", "/app/init.sh"]
+    environment:
+      <<: *superset-env
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+      ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL}
+      # Provisioning creates the analytics views and their reader roles in the tools' databases.
+      POSTGRES_ADMIN_URL: postgresql://knowledge:${POSTGRES_PASSWORD}@postgres:5432/postgres
+      POSTGRES_SUPERSET_READER_PASSWORD: ${POSTGRES_SUPERSET_READER_PASSWORD}
+      POSTGRES_TRINO_PASSWORD: ${POSTGRES_TRINO_PASSWORD}
     volumes:
       - ./infra/superset/init.sh:/app/init.sh:ro
       - ./infra/superset/configure_postgres.py:/app/configure_postgres.py:ro
@@ -507,7 +526,7 @@ services:
       - "127.0.0.1:8088:8088"
     depends_on:
       superset-init: { condition: service_completed_successfully }
-      trino: { condition: service_started }
+      trino: { condition: service_healthy }
     restart: unless-stopped
 
 networks:

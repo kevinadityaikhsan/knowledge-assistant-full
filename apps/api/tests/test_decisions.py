@@ -11,7 +11,7 @@ from langchain_core.runnables import RunnableLambda
 from knowledge_assistant.clients import decisions
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mock_llm import decision_response
-from knowledge_assistant.indexing.resolve import _judge
+from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.usage.tracker import UsageTracker
 
 PAYLOAD = {
@@ -188,7 +188,7 @@ async def test_entity_merge_requires_a_conclusive_probability(
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         monkeypatch.setattr(decisions, "_http_client", lambda _: client)
-        verdicts = await _judge([(first, second)] * len(probabilities), tracker)
+        verdicts = await judge_merges([(first, second)] * len(probabilities), tracker)
     assert verdicts == [True, True, False, False, False]
     assert tracker.input_tokens == 50 and tracker.cost > 0
 
@@ -203,7 +203,7 @@ async def test_entity_merge_provider_failure_is_not_a_negative_verdict(
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
         monkeypatch.setattr(decisions, "_http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError):
-            await _judge([(item, item)], UsageTracker())
+            await judge_merges([(item, item)], UsageTracker())
 
 
 def bad_responses() -> float:
