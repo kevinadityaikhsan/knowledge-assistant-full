@@ -1,4 +1,4 @@
-"""Background answer-coverage assessment for knowledge gaps, billed to the room."""
+"""Background answer-coverage assessment for knowledge gaps, billed to the answer and its chat."""
 
 import logging
 from typing import Literal
@@ -40,9 +40,9 @@ async def check_coverage(
         logger.warning("Checking the coverage of %s failed", message_id, exc_info=True)
         return
     finally:
-        await chatrooms.update_one(
-            {"_id": chatroom_id},
-            {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}},
-        )
+        # Account totals and the daily cap add up answers, so the check counts on its answer too.
+        usage = {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}}
+        await messages.update_one({"_id": message_id}, usage)
+        await chatrooms.update_one({"_id": chatroom_id}, usage)
     coverage = {"level": result.level, "missing": result.missing.strip() or None}
     await messages.update_one({"_id": message_id}, {"$set": {"coverage": coverage}})

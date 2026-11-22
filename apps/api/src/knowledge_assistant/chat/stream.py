@@ -65,6 +65,12 @@ def _in_background(work: object) -> None:
     task.add_done_callback(_background.discard)
 
 
+async def drain_background(timeout: float) -> None:
+    """Waits for follow-up work still running, such as coverage checks, up to `timeout`."""
+    if _background:
+        await asyncio.wait(set(_background), timeout=timeout)
+
+
 async def _title(task: asyncio.Task | None) -> str | None:
     """The new title, or None when none was due or it didn't arrive in time."""
     if task is None:
@@ -386,7 +392,9 @@ async def answer_data(
     run.ui_available = ui_available
     run.run_id = run_id
     run.visualization_requested = visualization_requested
-    variant = guard.variant(effort_override, visualization_requested)
+    scope = [*chatroom["space_ids"], *(d["id"] for d in chatroom.get("documents", []))]
+    view = f"{visualization_target or ''}/{activity_target or ''}"
+    variant = guard.variant(effort_override, visualization_requested, scope, view)
     user_message_id = ""
     title_task: asyncio.Task | None = None
     title: str | None = None

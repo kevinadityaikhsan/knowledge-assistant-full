@@ -121,7 +121,7 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     active_streams = stream.CHAT_STREAMS._value.get()
     title_stopped = asyncio.Event()
     released = []
-    room = {"_id": ObjectId(), "title": "New chat"}
+    room = {"_id": ObjectId(), "title": "New chat", "space_ids": ["finance"]}
     run = StreamRun(save_fails)
 
     async def insert(_: dict) -> SimpleNamespace:

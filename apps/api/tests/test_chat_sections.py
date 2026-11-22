@@ -205,3 +205,27 @@ async def test_an_unusable_selected_view_is_refused_before_the_stream_starts(
     assert refused.value.code == "SOURCES_CHANGED"
     limited.assert_not_awaited()
     lock.assert_not_awaited()
+
+
+async def test_the_answer_reads_its_selected_view_once_it_holds_the_chat(
+    monkeypatch: pytest.MonkeyPatch, owner: dict
+) -> None:
+    room = {"_id": ObjectId()}
+    used = []
+
+    def answer(*args: object) -> object:
+        used.append(args[-1])
+        return iter(())
+
+    monkeypatch.setattr(answers, "get_owned_chatroom", AsyncMock(return_value=room))
+    # The view changed between the early check and the moment the answer took the chat.
+    monkeypatch.setattr(
+        answers.visuals, "context", AsyncMock(side_effect=[{"read": "early"}, {"read": "locked"}])
+    )
+    monkeypatch.setattr(answers.rate_limit, "hit", AsyncMock())
+    monkeypatch.setattr(answers, "check_daily_cap", AsyncMock())
+    monkeypatch.setattr(answers, "acquire_answer_lock", AsyncMock(return_value="owner"))
+    monkeypatch.setattr(answers, "answer_events", answer)
+    message = answers.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
+    await answers.answer_response(str(room["_id"]), message, owner)
+    assert used == [{"read": "locked"}]

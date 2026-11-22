@@ -137,13 +137,7 @@ async def answer_response(
     if replay := await saved_response(chatroom, user, body, run):
         return replay
     # A selected view is checked before the stream starts, so its errors are plain responses.
-    visual = (
-        await visuals.context(chatroom, user, body.visualization_id, body.visualization_activity_id)
-        if body.visualization_id
-        else None
-    )
-    if body.visualization_id and visual is None:
-        raise not_found()
+    await selected_view(chatroom, user, body)
     await rate_limit.hit("chat", str(user["_id"]), 10, 60)
     # shortcut: the cap is checked before each answer, so answers running at once in different
     # chats can pass it together; reserve spend before answering when the cap must be exact.
@@ -155,8 +149,10 @@ async def answer_response(
         )
     try:
         replay = await saved_response(chatroom, user, body, run)
-        # The answer uses the chat's settings as they are once it holds the chat.
-        chatroom = await get_owned_chatroom(chatroom_id, user)
+        if replay is None:
+            # The answer uses the chat and its selected view as they are once it holds the chat.
+            chatroom = await get_owned_chatroom(chatroom_id, user)
+            visual = await selected_view(chatroom, user, body)
     except BaseException:
         await release_answer_lock(chatroom["_id"], lock)
         raise
@@ -194,6 +190,18 @@ async def answer_response(
             run.run_id,
         )
     return AnswerResponse(source, chatroom["_id"], lock)
+
+
+async def selected_view(chatroom: dict, user: dict, body: MessageCreate) -> dict | None:
+    """The context of the view the question adjusts, or None when it selects none."""
+    if not body.visualization_id:
+        return None
+    visual = await visuals.context(
+        chatroom, user, body.visualization_id, body.visualization_activity_id
+    )
+    if visual is None:
+        raise not_found()
+    return visual
 
 
 class AnswerResponse(StreamingResponse):
