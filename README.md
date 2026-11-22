@@ -117,6 +117,8 @@ docker compose exec -T mongodb mongosh --quiet /tmp/check_analytics.js
 
 With observability and analytics running, `docker compose --profile analytics run --rm --no-deps -v "${PWD}/infra/superset:/verify:ro" --entrypoint python superset-init /verify/check_postgres.py` checks provisioned dataset SQL, database ownership, analytics reads, and denied source-table, write, temporary-table and cross-database access.
 
+`docker compose exec -T postgres psql -X -q -U knowledge -d postgres -f - < infra/postgres/check_roles.sql` checks that each tool database belongs to its own role and admits no other role by default.
+
 ## Evaluation
 
 ```sh

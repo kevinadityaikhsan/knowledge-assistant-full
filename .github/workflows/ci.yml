@@ -89,6 +89,14 @@ jobs:
       - run: docker compose cp infra/mongodb/check_analytics.js mongodb:/tmp/check_analytics.js
       - run: docker compose exec -T mongodb mongosh --quiet /tmp/check_analytics.js
 
+  postgres-roles:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python scripts/configure_env.py
+      - run: docker compose up -d --wait postgres
+      - run: docker compose exec -T postgres psql -X -q -U knowledge -d postgres -f - < infra/postgres/check_roles.sql
+
   web:
     runs-on: ubuntu-24.04
     defaults:
