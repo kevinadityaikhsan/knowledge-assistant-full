@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { formatPages } from "@/lib/format";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { queryKeys } from "@/lib/query-keys";
 
 interface ViewerTarget {
   documentId: string;
@@ -39,13 +40,15 @@ function fileLink(documentId: string, page: number) {
 
 /**
  * Opens the PDF in a new tab. The tab opens synchronously on click, so popup blockers allow it,
- * and gets its short-lived URL once the API answers.
+ * and gets its short-lived URL once the API answers. A blocked tab leaves a button that opens the
+ * link from a click of its own.
  */
 async function openInNewTab(documentId: string, page: number) {
   const tab = window.open("about:blank", "_blank");
   try {
     const { url } = await fileLink(documentId, page);
     if (tab) tab.location.href = url;
+    else toast.error("The browser blocked the new tab.", { action: { label: "Open PDF", onClick: () => window.open(url, "_blank") } });
   } catch (error) {
     tab?.close();
     toast.error(error instanceof Error ? error.message : "The document couldn't be opened.");
@@ -58,7 +61,7 @@ function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean })
   const pages = target.page ? formatPages(page, target.pageEnd ?? page) : null;
   // File links expire after five minutes, so every opening fetches a fresh one.
   const link = useQuery({
-    queryKey: ["file-link", target.documentId, page],
+    queryKey: queryKeys.fileLink(target.documentId, page),
     queryFn: () => fileLink(target.documentId, page),
     enabled: !touch,
     staleTime: 0,
@@ -94,7 +97,10 @@ function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean })
         </div>
       ) : link.error ? (
         <Alert variant="destructive">
-          <AlertDescription>{link.error.message}</AlertDescription>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            {link.error.message}
+            <Button size="sm" variant="outline" disabled={link.isFetching} onClick={() => void link.refetch()}>Try again</Button>
+          </AlertDescription>
         </Alert>
       ) : link.data ? (
         <iframe src={link.data.url} title={target.filename} className="min-h-0 w-full flex-1 rounded-md border bg-muted" />

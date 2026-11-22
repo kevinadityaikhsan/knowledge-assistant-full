@@ -161,3 +161,42 @@ for (const width of [390, 768, 1024, 1440]) {
     }
   });
 }
+
+test("a document page follows its processing until it is indexed", async ({ page }) => {
+  const state = await mockApi(page);
+  state.document = { ...documentFixture, status: "processing" };
+  let reads = 0;
+  await page.route("**/api/v1/documents/document", (route) => {
+    reads += 1;
+    if (reads > 1) state.document = { ...documentFixture, status: "indexed" };
+    return route.fallback();
+  });
+  await page.goto("/document/document");
+  await expect.poll(() => reads, { timeout: 10_000 }).toBeGreaterThan(1);
+  await expect(page.getByRole("link", { name: "Ask about this document" }).first()).toBeVisible();
+});
+
+test("the graph keyboard cursor survives its entity leaving a refreshed graph", async ({ page }) => {
+  await mockApi(page);
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  let refreshed = false;
+  await page.route("**/api/v1/spaces/finance/graph?**", (route) => refreshed
+    ? route.fulfill({ json: { nodes: Array.from({ length: 5 }, (_, index) => ({ id: `other-${index}`, name: `Other entity ${index}`,
+      type: "concept", degree: 1, document_ids: ["document"] })), edges: [], documents: [{ id: "document", filename: "Policy.pdf" }] } })
+    : route.fallback());
+  await page.goto("/graph/finance?view=map");
+  const canvas = page.getByRole("application", { name: /Knowledge graph/ });
+  await canvas.focus();
+  await canvas.press("ArrowDown");
+  await expect(page.getByText(/^Long entity name number \d+, concept, \d+ facts$/)).toBeAttached();
+  // The cached graph goes stale after ten seconds; returning to the tab reads it again.
+  refreshed = true;
+  await page.waitForTimeout(10_500);
+  const reread = page.waitForResponse((response) => response.url().includes("/spaces/finance/graph"));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await reread;
+  await expect(page.getByText(/^Long entity name number \d+, concept/)).toHaveCount(0);
+  await canvas.press("Enter");
+  expect(errors).toEqual([]);
+});

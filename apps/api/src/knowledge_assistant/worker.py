@@ -17,19 +17,21 @@ from pymongo import ReturnDocument
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.service import (
+    GRAPH_STATUSES,
     KNOWLEDGE_STATUSES,
     WORKER,
     change_status,
+    clean_graph,
     clean_orphaned_uploads,
     clean_up,
     retire,
     sync_search_state,
 )
-from knowledge_assistant.indexing.graph_store import repair_entities
 from knowledge_assistant.indexing.knowledge import context
 from knowledge_assistant.indexing.pipeline import index_document
 from knowledge_assistant.indexing.suggest import document_facts, write_questions
-from knowledge_assistant.metrics import DOCUMENTS_PROCESSED, DOCUMENTS_QUEUED
+from knowledge_assistant.knowledge.graph_store import repair_entities
+from knowledge_assistant.metrics import DOCUMENTS_PROCESSED, DOCUMENTS_QUEUED, INDEXING_PROGRESS
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.shared.time import now
@@ -60,6 +62,8 @@ async def claim() -> dict | None:
                 "processing.started_at": claimed,
                 "processing.heartbeat_at": claimed,
             },
+            # Each attempt starts by removing what an earlier one left in the graph.
+            "$unset": {"graph_cleanup_pending": ""},
             "$inc": {"processing.attempts": 1},
             "$push": {"status_history": _history("processing")},
         },
@@ -69,14 +73,19 @@ async def claim() -> dict | None:
 
 
 async def heartbeat(document_id: ObjectId) -> None:
-    """Shows that the claim on a document is alive while it is indexed."""
-    # shortcut: heartbeats track liveness; add a progress watchdog for stalled indexing calls.
+    """Shows that the claim on a document is alive while it is indexed; a failed write is retried
+    at the next beat."""
+    # shortcut: a stalled call keeps its claim until the call's timeout, and the progress gauge
+    # makes it visible to alerts; add a watchdog that aborts stalled stages for unattended use.
     while True:
         await asyncio.sleep(HEARTBEAT_SECONDS)
-        await documents.update_one(
-            {"_id": document_id, "status": "processing"},
-            {"$set": {"processing.heartbeat_at": now()}},
-        )
+        try:
+            await documents.update_one(
+                {"_id": document_id, "status": "processing"},
+                {"$set": {"processing.heartbeat_at": now()}},
+            )
+        except Exception:
+            logger.warning("Heartbeat for %s failed", document_id, exc_info=True)
 
 
 async def requeue_abandoned() -> None:
@@ -92,6 +101,7 @@ async def requeue_abandoned() -> None:
     }
     note = "The worker stopped while indexing it."
     for status, attempts in (("failed", {"$gte": MAX_ATTEMPTS}), ("queued", {"$lt": MAX_ATTEMPTS})):
+        final = status == "failed"
         result = await documents.update_many(
             {**stale, "processing.attempts": attempts},
             {
@@ -99,7 +109,8 @@ async def requeue_abandoned() -> None:
                     "status": status,
                     "processing.stage": None,
                     "processing.progress": None,
-                    "processing.error": note if status == "failed" else None,
+                    "processing.error": note if final else None,
+                    **({"graph_cleanup_pending": True} if final else {}),
                 },
                 "$push": {"status_history": _history(status, note)},
             },
@@ -111,12 +122,19 @@ async def requeue_abandoned() -> None:
 
 
 async def finish_cleanup() -> None:
-    """Finishes removing what retired documents left in the graph and in storage."""
+    """Finishes removing what retired documents left in the graph and in storage, and what
+    unfinished indexing attempts left in the graph."""
     async for document in documents.find({"cleanup_pending": True}, {"_id": 1}):
         try:
             await clean_up(document["_id"])
         except Exception:
             logger.exception("Cleaning up %s failed", document["_id"])
+    unfinished = {"graph_cleanup_pending": True, "status": {"$nin": list(GRAPH_STATUSES)}}
+    async for document in documents.find(unfinished, {"_id": 1}):
+        try:
+            await clean_graph(document["_id"])
+        except Exception:
+            logger.exception("Removing the graph data of %s failed", document["_id"])
 
 
 SUPERSEDED = [
@@ -190,6 +208,7 @@ async def suggest_missing() -> None:
 
 
 async def handle_failure(document: dict, error: Exception) -> None:
+    """Requeues a failed attempt, or ends indexing and removes what it left in the graph."""
     message = f"{type(error).__name__}: {error}"[:300]
     if isinstance(error, ApiError) and error.code == "REPLACE_CONFIRMATION_REQUIRED":
         await change_status(
@@ -206,8 +225,10 @@ async def handle_failure(document: dict, error: Exception) -> None:
                 "processing.progress": None,
                 "processing.error": None,
                 "processing.queued_at": None,
+                "graph_cleanup_pending": True,
             },
         )
+        await _clean_graph(document["_id"])
         return
     final = document["processing"]["attempts"] >= MAX_ATTEMPTS
     status = "failed" if final else "queued"
@@ -220,48 +241,75 @@ async def handle_failure(document: dict, error: Exception) -> None:
                 "processing.stage": None,
                 "processing.progress": None,
                 "processing.error": message,
+                **({"graph_cleanup_pending": True} if final else {}),
             },
             "$push": {"status_history": _history(status, message)},
         },
     )
     if final and result.modified_count:
         DOCUMENTS_PROCESSED.labels("failed").inc()
+        await _clean_graph(document["_id"])
+
+
+async def _clean_graph(document_id: ObjectId) -> None:
+    try:
+        await clean_graph(document_id)
+    except Exception:
+        logger.exception("Removing the graph data of %s remains pending", document_id)
+
+
+async def hourly() -> None:
+    """Reconciles stored uploads and writes the questions that optional stages left out."""
+    for work, name in (
+        (clean_orphaned_uploads, "Stored upload reconciliation"),
+        (suggest_missing, "Writing missing questions"),
+    ):
+        try:
+            await work()
+        except Exception:
+            logger.exception("%s failed", name)
+
+
+async def index_next() -> bool:
+    """Indexes the oldest queued document; False when the queue is empty."""
+    DOCUMENTS_QUEUED.set(await documents.count_documents({"status": "queued"}))
+    document = await claim()
+    if document is None:
+        return False
+    logger.info("Indexing %s (attempt %d)", document["_id"], document["processing"]["attempts"])
+    beat = asyncio.create_task(heartbeat(document["_id"]))
+    try:
+        await index_document(document)
+        DOCUMENTS_PROCESSED.labels("indexed").inc()
+    except Exception as error:
+        logger.exception("Indexing %s failed", document["_id"])
+        await handle_failure(document, error)
+    finally:
+        beat.cancel()
+    return True
 
 
 async def run() -> None:
     setup_logging()
     tracing.setup()
     start_http_server(METRICS_PORT)
-    await maintain()
-    maintained = time.monotonic()
-    await suggest_missing()
     logger.info("Worker started")
-    storage_checked = time.monotonic() - 3600
+    maintained = hourly_at = 0.0
     while True:
-        if time.monotonic() - storage_checked > 3600:
-            try:
-                await clean_orphaned_uploads()
-            except Exception:
-                logger.exception("Stored upload reconciliation failed")
-            storage_checked = time.monotonic()
-        if time.monotonic() - maintained > MAINTENANCE_SECONDS:
-            await maintain()
-            maintained = time.monotonic()
-        DOCUMENTS_QUEUED.set(await documents.count_documents({"status": "queued"}))
-        document = await claim()
-        if document is None:
-            await asyncio.sleep(POLL_SECONDS)
-            continue
-        logger.info("Indexing %s (attempt %d)", document["_id"], document["processing"]["attempts"])
-        beat = asyncio.create_task(heartbeat(document["_id"]))
+        INDEXING_PROGRESS.set_to_current_time()
+        # A store that fails briefly costs one poll; the loop and its maintenance carry on.
         try:
-            await index_document(document)
-            DOCUMENTS_PROCESSED.labels("indexed").inc()
-        except Exception as error:
-            logger.exception("Indexing %s failed", document["_id"])
-            await handle_failure(document, error)
-        finally:
-            beat.cancel()
+            if time.monotonic() - hourly_at > 3600:
+                await hourly()
+                hourly_at = time.monotonic()
+            if time.monotonic() - maintained > MAINTENANCE_SECONDS:
+                await maintain()
+                maintained = time.monotonic()
+            if await index_next():
+                continue
+        except Exception:
+            logger.exception("The worker loop failed; it continues after the next poll")
+        await asyncio.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":

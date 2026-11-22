@@ -25,6 +25,8 @@ MAX_CELLS = 250_000
 MAX_SCAN_CELLS = 2_000_000
 MAX_EXPANDED_BYTES = 128 * 1024 * 1024
 MAX_EVIDENCE_CHARS = 8_000_000
+# The repeated worksheet context stays well inside the 24,000-character excerpt limit.
+MAX_MERGED_CHARS = 2000
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 NUMBER_FORMAT = re.compile(r"([^0#]*)([0#,]+)(?:\.(0+))?([^0#]*)")
 
@@ -113,9 +115,9 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                 if not relation.get("Type", "").endswith("/table"):
                     continue
                 target = relation.get("Target", "")
-                path = posixpath.normpath(posixpath.join("xl/worksheets", target))
-                if target.startswith("/"):
-                    path = target.lstrip("/")
+                # An absolute target starts at the package root; a relative one at the sheet.
+                base = "" if target.startswith("/") else "xl/worksheets"
+                path = posixpath.normpath(posixpath.join(base, target.lstrip("/")))
                 if not path.startswith("xl/tables/"):
                     raise invalid("The workbook contains an invalid table reference.")
                 table = fromstring(archive.read(path))
@@ -396,10 +398,13 @@ def sheet_context(sheet: Sheet) -> str:
         else ""
     )
 
+    merged = ", ".join(sheet.merged)
+    if len(merged) > MAX_MERGED_CHARS:
+        merged = merged[:MAX_MERGED_CHARS].rsplit(", ", 1)[0] + f" ({len(sheet.merged)} spans)"
     return (
         f"Worksheet: {sheet.name}; full range: {sheet.cell_range}; hidden: {sheet.hidden}.\n"
         f"Opening rows (repeated context):\n{opening}\n"
-        f"Merged spans: {', '.join(sheet.merged)}\n"
+        f"Merged spans: {merged}\n"
         f"Footnotes (repeated context):\n{footnotes}\nRows:\n"
     )
 

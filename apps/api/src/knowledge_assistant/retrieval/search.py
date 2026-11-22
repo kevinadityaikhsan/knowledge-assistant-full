@@ -2,15 +2,13 @@
 question, and the facts about the entities its keywords name. A chat about chosen documents
 ranks their passages alone, by exact similarity, which is cheap for a handful of documents."""
 
-import re
-
 from bson import ObjectId
 
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import rows
+from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
 CANDIDATES = 20
@@ -29,7 +27,7 @@ RETURN {CHUNK_FIELDS}
 ORDER BY score DESC"""
 
 SCOPED_VECTOR_QUERY = f"""MATCH (c:Chunk)
-WHERE c.document_id IN $document_ids
+WHERE c.document_id IN $document_ids AND c.space_id IN $space_ids
 WITH c, vector.similarity.cosine(c.embedding, $vector) AS score
 RETURN {CHUNK_FIELDS}
 ORDER BY score DESC
@@ -52,7 +50,7 @@ RETURN {CHUNK_FIELDS}
 ORDER BY best DESC"""
 
 SCOPED_FACT_QUERY = f"""MATCH (c:Chunk)-[:STATES]->(f:Fact)
-WHERE c.document_id IN $document_ids
+WHERE c.document_id IN $document_ids AND c.space_id IN $space_ids
 WITH c, max(vector.similarity.cosine(f.embedding, $vector)) AS best
 RETURN {CHUNK_FIELDS}
 ORDER BY best DESC
@@ -70,22 +68,6 @@ RETURN {CHUNK_FIELDS}
 ORDER BY entities DESC
 LIMIT $k"""
 
-LUCENE_SPECIAL = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
-WORD = re.compile(r"\w+")
-
-
-def lucene_escape(text: str) -> str:
-    return LUCENE_SPECIAL.sub(r"\\\1", text)
-
-
-def lucene_words(text: str) -> str:
-    """Every word of `text` as a prefix or a close spelling, all of them required."""
-    terms = []
-    for word in WORD.findall(text.casefold()):
-        escaped = lucene_escape(word)
-        terms.append(f"({escaped}* OR {escaped}~)" if len(word) > 3 else f"{escaped}*")
-    return " AND ".join(terms)
-
 
 async def rankings(
     question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
@@ -101,19 +83,22 @@ async def rankings(
     }
     vector_query = SCOPED_VECTOR_QUERY if document_ids else VECTOR_QUERY
     fact_query = SCOPED_FACT_QUERY if document_ids else FACT_QUERY
-    queries = {
-        "vector": rows(vector_query, vector=vectors[0], **params),
-        "fulltext": rows(FULLTEXT_QUERY, text=lucene_escape(question), **params),
-        "facts": rows(fact_query, vector=vectors[0], **params),
-    }
+    queries = {"vector": rows(vector_query, vector=vectors[0], **params)}
+    if text := lucene_text(question):
+        queries["fulltext"] = rows(FULLTEXT_QUERY, text=text, **params)
+    queries["facts"] = rows(fact_query, vector=vectors[0], **params)
     if keywords:
         queries["graph"] = rows(GRAPH_QUERY, vector=vectors[1], entities=ENTITIES, **params)
     return dict(zip(queries, await gather_calls(queries.values()), strict=True))
 
 
-async def indexed(document_ids: set[str]) -> set[str]:
-    """Those of the documents that are indexed."""
-    query = {"_id": {"$in": [ObjectId(i) for i in document_ids]}, "status": "indexed"}
+async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:
+    """Those of the documents that are indexed in the spaces."""
+    query = {
+        "_id": {"$in": [ObjectId(i) for i in document_ids]},
+        "status": "indexed",
+        "space_id": {"$in": space_ids},
+    }
     return {str(d["_id"]) for d in await documents.find(query, {"_id": 1}).to_list()}
 
 
@@ -124,7 +109,9 @@ async def search(
     hold a document that is not indexed, while it is being published or retired."""
     with tracing.retrieval_trace(question) as span:
         found = list((await rankings(question, keywords, space_ids, document_ids)).values())
-        usable = await indexed({row["document_id"] for ranking in found for row in ranking})
+        usable = await indexed(
+            {row["document_id"] for ranking in found for row in ranking}, space_ids
+        )
         chunks = fuse(
             [[row for row in ranking if row["document_id"] in usable] for ranking in found]
         )

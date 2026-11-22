@@ -3,30 +3,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, field_validator
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import CurrentUser
+from knowledge_assistant.personal_memory.models import MemoryBody, MemorySettings
 from knowledge_assistant.personal_memory.service import enabled, item, personal_memory
 from knowledge_assistant.settings import settings
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.pagination import Page
 
 router = APIRouter(tags=["personal memory"])
-
-
-class MemoryBody(BaseModel):
-    text: str = Field(min_length=1, max_length=500)
-
-    @field_validator("text")
-    @classmethod
-    def nonempty(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("Enter a memory.")
-        return value.strip()
-
-
-class MemorySettings(BaseModel):
-    enabled: bool
 
 
 async def limit_changes(user: CurrentUser) -> None:

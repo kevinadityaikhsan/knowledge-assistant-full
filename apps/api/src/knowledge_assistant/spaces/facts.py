@@ -7,12 +7,17 @@ from fastapi import APIRouter, Depends, Query
 
 from knowledge_assistant.auth.deps import CurrentUser, current_user
 from knowledge_assistant.clients.embedding import embed_query
-from knowledge_assistant.clients.neo4j import rows
-from knowledge_assistant.indexing.extract import Predicate
-from knowledge_assistant.retrieval.search import lucene_words
+from knowledge_assistant.clients.neo4j import lucene_words, rows
+from knowledge_assistant.knowledge.vocabulary import Predicate
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.spaces.catalog import SpaceId, require_space
-from knowledge_assistant.spaces.evidence import entity_metadata, public_facts, published_ids
+from knowledge_assistant.spaces.evidence import (
+    ENDS,
+    FACT_FIELDS,
+    entity_metadata,
+    public_facts,
+    published_ids,
+)
 
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
@@ -21,13 +26,6 @@ MAX_PATHS = 5
 # Six facts: a chain longer than that rarely says anything about how two things relate.
 MAX_HOPS = 12
 
-FACT_FIELDS = """f.id AS id, f.predicate AS predicate, f.value AS value, f.condition AS condition,
-f.statement AS statement, f.quote AS quote, c.document_id AS document_id,
-c.filename AS filename, c.page_start AS page, s {.id, .name, .type} AS subject,
-o {.id, .name, .type} AS object"""
-
-ENDS = """MATCH (f)-[:SUBJECT]->(s:Entity)
-OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)"""
 
 LIST_QUERY = f"""MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f:Fact)
 WHERE (size($predicates) = 0 OR f.predicate IN $predicates)
@@ -42,6 +40,7 @@ TEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('fact_text', $query, {{limit:
 YIELD node AS f, score
 MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f)
 WHERE c.document_id IN $published_ids
+  AND (size($predicates) = 0 OR f.predicate IN $predicates)
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY score DESC
@@ -53,6 +52,7 @@ SEARCH f IN (VECTOR INDEX fact_embedding FOR $vector WHERE f.space_id = $space_i
 SCORE AS score
 MATCH (c:Chunk)-[:STATES]->(f)
 WHERE c.document_id IN $published_ids
+  AND (size($predicates) = 0 OR f.predicate IN $predicates)
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY score DESC"""
@@ -74,24 +74,21 @@ WHERE f.id IN $ids AND c.document_id IN $published_ids
 RETURN {FACT_FIELDS}"""
 
 
-async def search_facts(space_id: str, text: str, limit: int, published: list[str]) -> list[dict]:
-    """Facts whose statement or value holds the words of `text`, then those closest in meaning."""
+async def search_facts(
+    space_id: str, text: str, limit: int, published: list[str], predicates: list[str]
+) -> list[dict]:
+    """Facts whose statement or value holds the words of `text`, then those closest in meaning;
+    with `predicates`, those relations alone."""
     found: dict[str, dict] = {}
+    params = {"space_id": space_id, "published_ids": published, "predicates": predicates}
     if query := lucene_words(text):
         hits = await rows(
-            TEXT_QUERY,
-            query=query,
-            space_id=space_id,
-            published_ids=published,
-            candidates=SEARCH_CANDIDATES,
-            limit=limit,
+            TEXT_QUERY, query=query, candidates=SEARCH_CANDIDATES, limit=limit, **params
         )
         found = {fact["id"]: fact for fact in hits}
     if len(found) < limit:
         vector = await embed_query(text)
-        for fact in await rows(
-            NEAR_QUERY, vector=vector, space_id=space_id, limit=limit, published_ids=published
-        ):
+        for fact in await rows(NEAR_QUERY, vector=vector, limit=limit, **params):
             found.setdefault(fact["id"], fact)
     return await public_facts(list(found.values())[:limit], published)
 
@@ -108,7 +105,7 @@ async def list_facts(
     """Facts by text when `q` is given, otherwise every fact, filtered by relation and document."""
     published = await published_ids(space_id, document_id)
     if q is not None:
-        return await search_facts(space_id, q, min(limit, 20), published)
+        return await search_facts(space_id, q, min(limit, 20), published, predicate or [])
     found = await rows(
         LIST_QUERY,
         space_id=space_id,

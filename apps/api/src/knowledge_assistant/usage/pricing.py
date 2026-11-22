@@ -17,7 +17,7 @@ GPT_6_LUNA = Price(input=0.10, cached_input=0.01, cache_write=0.125, output=0.50
 JEV_1_14 = Price(input=0.042, cached_input=0.042, cache_write=0.042, output=0.00)
 
 # The model behind each alias in infra/litellm/config.yaml; Jev answers the System One tasks
-# (clients/decisions.py).
+# (decisions.py).
 PRICES: dict[str, Price] = {
     "chat": GPT_6_1_TERRA,
     "analyze": GPT_6_LUNA,
@@ -43,7 +43,7 @@ def cost_usd(
 ) -> float:
     """`input_tokens` includes the cache reads and writes, as the provider reports it."""
     price = PRICES[purpose]
-    uncached = input_tokens - cache_read - cache_write
+    uncached = max(0, input_tokens - cache_read - cache_write)
     total = (
         uncached * price.input
         + cache_read * price.cached_input

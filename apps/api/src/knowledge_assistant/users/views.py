@@ -1,18 +1,6 @@
 """User representations returned by the API."""
 
-from knowledge_assistant.shared.time import iso
-
-
-def user_out(user: dict) -> dict:
-    return {
-        "id": str(user["_id"]),
-        "email": user["email"],
-        "name": user["name"],
-        "group_id": user["group_id"],
-        "role": user["role"],
-        "must_change_password": user["must_change_password"],
-        "created_at": iso(user["created_at"]),
-    }
+from knowledge_assistant.auth.views import user_out
 
 
 def user_admin_out(user: dict, usage_today: dict, usage_total: dict) -> dict:

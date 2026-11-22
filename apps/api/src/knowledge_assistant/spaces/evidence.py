@@ -4,13 +4,23 @@ from bson import ObjectId
 
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import rows
-from knowledge_assistant.indexing.graph_store import _entity_row
+from knowledge_assistant.knowledge.graph_store import entity_row
 
 ENTITY_METADATA = """UNWIND $ids AS id
 MATCH (e:Entity {id: id})<-[m:MENTIONS]-(c:Chunk)
 WHERE c.document_id IN $published_ids
 RETURN e.id AS id, collect(m {.name, .surface, .aliases, .type}) AS mentions,
        collect(DISTINCT c.document_id) AS documents"""
+
+
+FACT_FIELDS = """f.id AS id, f.predicate AS predicate, f.value AS value, f.condition AS condition,
+f.statement AS statement, f.quote AS quote, c.document_id AS document_id,
+c.filename AS filename, c.page_start AS page, s {.id, .name, .type} AS subject,
+o {.id, .name, .type} AS object"""
+
+
+ENDS = """MATCH (f)-[:SUBJECT]->(s:Entity)
+OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)"""
 
 
 async def published_ids(space_id: str, document_id: str | None = None) -> list[str]:
@@ -29,7 +39,7 @@ async def entity_metadata(ids: list[str], published: list[str]) -> dict[str, dic
     return {
         entity["id"]: {key: entity[key] for key in ("id", "name", "type", "aliases")}
         for record in records
-        if (entity := _entity_row(record)) is not None
+        if (entity := entity_row(record)) is not None
     }
 
 

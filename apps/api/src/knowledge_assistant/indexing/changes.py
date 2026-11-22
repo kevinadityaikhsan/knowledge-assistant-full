@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.indexing.extract import squash
-from knowledge_assistant.indexing.graph_store import document_chunks
+from knowledge_assistant.knowledge.graph_store import document_chunks
+from knowledge_assistant.knowledge.identity import squash
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -122,8 +122,11 @@ async def compare(
 async def write_changes(
     document: dict, previous: dict, chunks: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores what changed since `previous`; the caller records optional failures."""
+    """Stores what changed since `previous`; the caller records optional failures. A previous
+    version removed meanwhile leaves nothing to compare."""
     old_chunks = await document_chunks(str(previous["_id"]))
+    if not old_chunks:
+        return
     items = await compare(old_chunks, chunks, tracker)
     changes = {
         "previous": {

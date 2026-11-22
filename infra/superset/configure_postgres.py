@@ -1,16 +1,20 @@
-"""Read-only PostgreSQL views and Superset database connections."""
+"""Read-only PostgreSQL analytics views, their readers and Superset's database connections."""
 
 import json
 import os
 from contextlib import closing
 
 import psycopg2
+import psycopg2.extensions
 from psycopg2 import sql
 from sqlalchemy.engine import URL, make_url
 from superset.app import create_app
 
 ROLE = "superset_ro"
+TRINO_ROLE = "trino_ro"
 LABELS = {"litellm": "LiteLLM", "mlflow": "MLflow", "mem0": "Mem0"}
+# Trino reads LiteLLM spend alone.
+READERS = {"litellm": (ROLE, TRINO_ROLE), "mlflow": (ROLE,), "mem0": (ROLE,)}
 VIEWS = {
     "litellm": {
         "spend": (
@@ -31,28 +35,32 @@ VIEWS = {
         "metrics": ("latest_metrics", "run_uuid, key, value, timestamp, step"),
     },
     "mem0": {
+        # Paths name accounts and memories; the view keeps their shape alone.
         "requests": (
             "request_logs",
-            "method, path, status_code, latency_ms, created_at",
+            (
+                "method, regexp_replace(regexp_replace(path, '/users/[^/]+', '/users/{user_id}'), "
+                "'/memories/[0-9a-fA-F-]{36}', '/memories/{memory_id}') AS path, "
+                "status_code, latency_ms, created_at"
+            ),
         ),
     },
 }
 
 
-def prepare_views(database: str, password: str) -> None:
-    admin = make_url(os.environ["DATABASE_URL"])
-    with (
-        closing(
-            psycopg2.connect(
-                host=admin.host,
-                port=admin.port,
-                user=admin.username,
-                password=admin.password,
-                dbname=database,
-            )
-        ) as connection,
-        connection.cursor() as cursor,
-    ):
+def connect(database: str) -> psycopg2.extensions.connection:
+    admin = make_url(os.environ["POSTGRES_ADMIN_URL"])
+    return psycopg2.connect(
+        host=admin.host,
+        port=admin.port,
+        user=admin.username,
+        password=admin.password,
+        dbname=database,
+    )
+
+
+def prepare_reader(password: str) -> None:
+    with closing(connect("postgres")) as connection, connection.cursor() as cursor:
         cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (ROLE,))
         if cursor.fetchone() is None:
             cursor.execute(sql.SQL("CREATE ROLE {} LOGIN").format(sql.Identifier(ROLE)))
@@ -68,50 +76,47 @@ def prepare_views(database: str, password: str) -> None:
                 sql.Identifier(ROLE)
             )
         )
+        connection.commit()
+
+
+def prepare_views(database: str) -> None:
+    with closing(connect(database)) as connection, connection.cursor() as cursor:
         cursor.execute("CREATE SCHEMA IF NOT EXISTS analytics")
         for name, (table, columns) in VIEWS[database].items():
             cursor.execute("SELECT to_regclass(%s)", (f'public."{table}"',))
             if cursor.fetchone()[0] is not None:
+                # Replaced inside this transaction, so readers never see the view missing and
+                # its columns can change type.
                 cursor.execute(
-                    sql.SQL(
-                        "CREATE OR REPLACE VIEW analytics.{} AS SELECT {} FROM public.{}"
-                    ).format(
+                    sql.SQL("DROP VIEW IF EXISTS analytics.{}").format(sql.Identifier(name))
+                )
+                cursor.execute(
+                    sql.SQL("CREATE VIEW analytics.{} AS SELECT {} FROM public.{}").format(
                         sql.Identifier(name),
                         sql.SQL(columns),
                         sql.Identifier(table),
                     )
                 )
-        cursor.execute(
-            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                sql.Identifier(database), sql.Identifier(ROLE)
-            )
-        )
-        cursor.execute(
-            sql.SQL("GRANT USAGE ON SCHEMA analytics TO {}").format(
-                sql.Identifier(ROLE)
-            )
-        )
-        cursor.execute(
-            sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO {}").format(
-                sql.Identifier(ROLE)
-            )
-        )
-        if database == "litellm":
-            cursor.execute("REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM trino_ro")
+        for role in READERS[database]:
+            reader = sql.Identifier(role)
             cursor.execute(
-                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
-                "REVOKE SELECT ON TABLES FROM trino_ro"
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                    sql.Identifier(database), reader
+                )
             )
-            cursor.execute("GRANT USAGE ON SCHEMA analytics TO trino_ro")
-            cursor.execute("GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO trino_ro")
+            cursor.execute(sql.SQL("GRANT USAGE ON SCHEMA analytics TO {}").format(reader))
+            cursor.execute(
+                sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA analytics TO {}").format(reader)
+            )
         connection.commit()
 
 
 def main() -> None:
-    password = os.environ["POSTGRES_SUPERSET_PASSWORD"]
+    password = os.environ["POSTGRES_SUPERSET_READER_PASSWORD"]
     if not password:
-        raise RuntimeError("POSTGRES_SUPERSET_PASSWORD must be set")
-    admin = make_url(os.environ["DATABASE_URL"])
+        raise RuntimeError("POSTGRES_SUPERSET_READER_PASSWORD must be set")
+    admin = make_url(os.environ["POSTGRES_ADMIN_URL"])
+    prepare_reader(password)
     app = create_app()
     with app.test_client() as client:
         response = client.post(
@@ -126,14 +131,12 @@ def main() -> None:
         if response.status_code != 200:
             raise RuntimeError("Superset admin authentication failed")
         headers = {"Authorization": f"Bearer {response.json['access_token']}"}
-        headers["X-CSRFToken"] = client.get(
-            "/api/v1/security/csrf_token/", headers=headers
-        ).json["result"]
-        existing = client.get(
-            "/api/v1/database/?q=(page_size:100)", headers=headers
-        ).json["result"]
+        headers["X-CSRFToken"] = client.get("/api/v1/security/csrf_token/", headers=headers).json[
+            "result"
+        ]
+        existing = client.get("/api/v1/database/?q=(page_size:100)", headers=headers).json["result"]
         for database in VIEWS:
-            prepare_views(database, password)
+            prepare_views(database)
             name = f"{LABELS[database]} (PostgreSQL)"
             uri = URL.create(
                 "postgresql+psycopg2",
@@ -152,26 +155,19 @@ def main() -> None:
                 "allow_cvas": False,
                 "allow_file_upload": False,
                 "extra": json.dumps(
-                    {
-                        "engine_params": {
-                            "connect_args": {"options": "-csearch_path=analytics"}
-                        }
-                    }
+                    {"engine_params": {"connect_args": {"options": "-csearch_path=analytics"}}}
                 ),
             }
-            saved = next(
-                (item for item in existing if item["database_name"] == name), None
-            )
+            saved = next((item for item in existing if item["database_name"] == name), None)
             response = (
-                client.put(
-                    f"/api/v1/database/{saved['id']}", json=payload, headers=headers
-                )
+                client.put(f"/api/v1/database/{saved['id']}", json=payload, headers=headers)
                 if saved
                 else client.post("/api/v1/database/", json=payload, headers=headers)
             )
             if response.status_code not in {200, 201}:
                 raise RuntimeError(
-                    f"Superset connection configuration failed for {database}: {response.status_code}"
+                    f"Superset connection configuration failed for {database}: "
+                    f"{response.status_code}"
                 )
     print("Read-only PostgreSQL analytics connections are configured.")
 

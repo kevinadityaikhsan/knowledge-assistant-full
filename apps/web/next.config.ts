@@ -33,7 +33,8 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{ source: "/:path*", headers: [
-      { key: "Content-Security-Policy", value: "frame-src 'self' blob:" },
+      { key: "Content-Security-Policy", value: "frame-src 'self' blob:; img-src 'self' data: blob:" },
+      { key: "Referrer-Policy", value: "same-origin" },
       { key: "X-DNS-Prefetch-Control", value: "off" },
     ] }];
   },

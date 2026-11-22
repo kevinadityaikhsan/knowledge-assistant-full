@@ -27,7 +27,9 @@ function createMcpServer() {
 const app = new Hono();
 app.use("/mcp", bodyLimit({ maxSize: 1_000_000 }));
 app.get("/health", (c) => c.json({ status: "ok" }));
+// Stateless JSON-RPC over POST; there is no event stream to open with GET.
 app.all("/mcp", async (c) => {
+  if (c.req.method !== "POST") return c.text("Method not allowed", 405, { Allow: "POST" });
   if (c.req.header("origin")) return c.text("Browser connections are not supported", 403);
   if (Number(c.req.header("content-length") ?? 0) > 1_000_000) return c.text("Request too large", 413);
   const server = createMcpServer();
@@ -35,7 +37,12 @@ app.all("/mcp", async (c) => {
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });
   await server.connect(transport);
-  try { return await transport.handleRequest(c.req.raw); }
-  finally { await transport.close(); await server.close(); }
+  // A request that never completes, such as a batch that cancels its own call, ends here.
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<Response>((resolve) => {
+    timer = setTimeout(() => resolve(c.text("The request took too long", 504)), 15_000);
+  });
+  try { return await Promise.race([transport.handleRequest(c.req.raw), timeout]); }
+  finally { clearTimeout(timer); await transport.close(); await server.close(); }
 });
 serve({ fetch: app.fetch, port: 3100 });

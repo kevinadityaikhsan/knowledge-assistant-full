@@ -3,8 +3,10 @@
 set -eu
 
 superset db upgrade
+# An existing admin is kept, with its password set to SUPERSET_ADMIN_PASSWORD for provisioning.
 superset fab create-admin --username admin --password "$SUPERSET_ADMIN_PASSWORD" \
-  --email "$ADMIN_EMAIL" --firstname Admin --lastname User || true
+  --email "$ADMIN_EMAIL" --firstname Admin --lastname User
+superset fab reset-password --username admin --password "$SUPERSET_ADMIN_PASSWORD"
 superset init
 python /app/configure_postgres.py
 

@@ -1,4 +1,4 @@
-import { UsersPage } from "@/components/admin/users-page";
+import { UsersPage } from "@/features/admin/users-page";
 
 export const instant = false;
 

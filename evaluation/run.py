@@ -38,7 +38,7 @@ EFFORTS = ("low", "medium", "high")
 
 
 def read_env() -> dict[str, str]:
-    lines = (ROOT.parent / ".env").read_text(encoding="utf-8").splitlines()
+    lines = (ROOT.parent / ".env").read_text(encoding="utf-8-sig").splitlines()
     return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
@@ -63,6 +63,8 @@ def wait_until_indexed(admin: httpx.Client, document_ids: list[str]) -> None:
                 waiting.discard(document["id"])
             elif document["status"] == "failed":
                 raise RuntimeError(f"{document['filename']}: {document['processing']['error']}")
+            elif document["status"] in ("pending_review", "rejected"):
+                raise RuntimeError(f"{document['filename']} needs review before indexing.")
     if waiting:
         raise TimeoutError(f"Still indexing after 15 minutes: {sorted(waiting)}")
 

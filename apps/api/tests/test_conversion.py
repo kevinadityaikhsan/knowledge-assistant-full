@@ -1,6 +1,11 @@
 import pytest
 
-from knowledge_assistant.documents.conversion import check_format, clean_filename, filename_key
+from knowledge_assistant.documents.conversion import (
+    check_format,
+    clean_filename,
+    filename_key,
+    page_count,
+)
 from knowledge_assistant.shared.errors import ApiError
 
 
@@ -43,3 +48,21 @@ def test_filename_key_ignores_extension_case_and_spacing() -> None:
 )
 def test_clean_filename_keeps_only_the_base_name(raw: str, clean: str) -> None:
     assert clean_filename(raw) == clean
+
+
+def test_a_long_filename_keeps_its_extension() -> None:
+    cleaned = clean_filename("a" * 220 + ".pdf")
+    assert len(cleaned) == 200 and cleaned.endswith(".pdf")
+    assert check_format(cleaned, b"%PDF-1.7 fixture") == "pdf"
+
+
+def test_a_pdf_without_pages_is_refused() -> None:
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+
+    empty = BytesIO()
+    PdfWriter().write(empty)
+    with pytest.raises(ApiError) as refused:
+        page_count(empty.getvalue())
+    assert refused.value.code == "EMPTY_DOCUMENT"

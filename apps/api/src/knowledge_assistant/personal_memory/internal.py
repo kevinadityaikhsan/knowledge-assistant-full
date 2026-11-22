@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.mongo import users
-from knowledge_assistant.personal_memory.router import MemoryBody, MemorySettings
+from knowledge_assistant.personal_memory.models import MemoryBody, MemorySettings
 from knowledge_assistant.personal_memory.runtime import personal_memory
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, not_found
@@ -60,6 +60,9 @@ async def edit(memory_id: str, body: MemoryBody, user: Owner) -> None:
 
 @router.delete("/memories", status_code=204)
 async def forget(user: Owner, memory_id: str | None = None, room_id: str | None = None) -> None:
+    """Forgets one memory, those from one chat, or all of the account's when neither is given."""
+    if room_id is not None and not ObjectId.is_valid(room_id):
+        raise not_found()
     await personal_memory.forget(str(user["_id"]), memory_id, room_id)
 
 

@@ -1,4 +1,4 @@
-import { DocumentPage } from "@/components/documents/document-page";
+import { DocumentPage } from "@/features/documents/document-page";
 
 export const instant = false;
 

@@ -3,8 +3,9 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.passwords import verify_password
 from knowledge_assistant.auth.sessions import (
     COOKIE_NAME,
@@ -14,27 +15,27 @@ from knowledge_assistant.auth.sessions import (
     token_response,
 )
 from knowledge_assistant.auth.tokens import hash_refresh_token, new_refresh_token
+from knowledge_assistant.auth.views import user_out
 from knowledge_assistant.clients.mongo import auth_sessions, users
 from knowledge_assistant.metrics import LOGIN_FAILURES
 from knowledge_assistant.settings import settings
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
-from knowledge_assistant.users.views import user_out
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class LoginBody(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=1024)
 
 
 @router.post("/login")
-async def login(body: LoginBody, response: Response) -> dict:
+async def login(body: LoginBody, request: Request, response: Response) -> dict:
     email = body.email.strip().lower()
-    # Counted per account, since the client address belongs to the proxy.
-    await rate_limit.hit("login", email, 5, 60)
+    # Attempts count per client and per account.
+    await rate_limit.hit("login", f"client:{rate_limit.client(request)}", 20, 60)
+    await rate_limit.hit("login", f"account:{email}", 5, 60)
     user = await users.find_one({"email": email})
     if not await verify_password(body.password, user["password_hash"] if user else None):
         LOGIN_FAILURES.inc()
@@ -70,6 +71,8 @@ async def refresh(request: Request, response: Response) -> dict:
         {
             "$set": {
                 "token_hash": digest,
+                # A logout that sent the previous cookie still ends the rotated session.
+                "previous_hash": session["token_hash"],
                 "expires_at": now() + timedelta(days=settings.refresh_token_days),
             }
         },
@@ -88,8 +91,10 @@ async def refresh(request: Request, response: Response) -> dict:
 async def logout(request: Request) -> Response:
     raw = request.cookies.get(COOKIE_NAME)
     if raw:
+        digest = hash_refresh_token(raw)
         await auth_sessions.update_one(
-            {"token_hash": hash_refresh_token(raw)}, {"$set": {"revoked_at": now()}}
+            {"$or": [{"token_hash": digest}, {"previous_hash": digest}]},
+            {"$set": {"revoked_at": now()}},
         )
     response = Response(status_code=204)
     clear_refresh_cookie(response)

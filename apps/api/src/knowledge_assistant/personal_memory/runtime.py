@@ -1,14 +1,22 @@
-"""Owned saved memories, serialized mutations and recoverable automatic learning."""
+"""Owned saved memories, serialized mutations and recoverable automatic learning.
+
+Reads run on their own threads and never wait for a write. One writer thread serializes the SDK's
+vector-store and SQLite writes, and `serial` admits one mutation at a time.
+"""
 
 import asyncio
 import logging
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import timedelta
+from functools import partial
 from typing import Any
 
 from bson import ObjectId
+from starlette.exceptions import HTTPException
 
 from knowledge_assistant.clients.mongo import chatrooms, messages, users
 from knowledge_assistant.personal_memory.engine import MemoryEngine
@@ -20,55 +28,99 @@ from knowledge_assistant.usage.totals import check_daily_cap
 
 logger = logging.getLogger(__name__)
 
+RECALL_SECONDS = 2
+
 
 def revision(user: dict) -> int:
     return user.get("memory_revision", 0)
 
 
+def unavailable() -> ApiError:
+    return ApiError(503, "MEMORY_UNAVAILABLE", "Saved memory is temporarily unavailable.")
+
+
+def sources(record: dict) -> set[str]:
+    """The chats a saved memory came from."""
+    metadata = record.get("metadata") or {}
+    found = set(metadata.get("source_chatroom_ids") or [])
+    if metadata.get("source_chatroom_id"):
+        found.add(metadata["source_chatroom_id"])
+    return found
+
+
+@dataclass
+class Added:
+    """What one write added, and the earlier memories it merged duplicates into."""
+
+    records: list[dict] = field(default_factory=list)
+    # The metadata each merged memory had before the write.
+    merged: dict[str, dict] = field(default_factory=dict)
+
+
 class PersonalMemory:
     def __init__(self) -> None:
         self.engine: MemoryEngine | None = None
-        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="personal-memory")
+        self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-writer")
+        self.readers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="memory-reader")
         self.serial = asyncio.Lock()
-        self.pending: set[asyncio.Task] = set()
+        self.stopping = asyncio.Event()
         self.worker: asyncio.Task | None = None
 
     async def start(self) -> None:
         logging.getLogger("mem0").setLevel(logging.WARNING)
-        self.engine = await asyncio.get_running_loop().run_in_executor(self.executor, MemoryEngine)
+        self.engine = await asyncio.get_running_loop().run_in_executor(self.writer, MemoryEngine)
         await messages.update_many(
             {"memory_job.status": "running"}, {"$set": {"memory_job.status": "pending"}}
         )
         self.worker = asyncio.create_task(self.drain())
 
     async def stop(self) -> None:
+        """Lets the learning job in progress finish, then closes the engine."""
+        self.stopping.set()
         if self.worker:
-            self.worker.cancel()
-            await asyncio.gather(self.worker, return_exceptions=True)
-        await asyncio.gather(*self.pending, return_exceptions=True)
+            await self.worker
         if self.engine:
-            await self.call(self.engine.close)
-        self.executor.shutdown(wait=True)
+            await self.write(self.engine.close)
+        self.writer.shutdown(wait=True)
+        self.readers.shutdown(wait=True)
 
-    async def call(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
+    async def read(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
         if not self.engine:
-            raise ApiError(503, "MEMORY_UNAVAILABLE", "Saved memory is temporarily unavailable.")
+            raise unavailable()
+        future = asyncio.get_running_loop().run_in_executor(
+            self.readers, partial(operation, *args, **kwargs)
+        )
+        try:
+            return await future
+        except (ApiError, HTTPException):
+            raise
+        except Exception as error:
+            logger.warning("Saved-memory read failed", exc_info=True)
+            raise unavailable() from error
+
+    async def write(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
+        if not self.engine:
+            raise unavailable()
         async with self.serial:
-            future = asyncio.get_running_loop().run_in_executor(
-                self.executor, lambda: operation(*args, **kwargs)
-            )
-            try:
-                return await asyncio.shield(future)
-            except asyncio.CancelledError:
+            return await self._written(operation, *args, **kwargs)
+
+    async def _written(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
+        """Runs a mutation on the writer thread; the caller holds `serial`. A started mutation
+        completes before a cancellation spreads."""
+        future = asyncio.get_running_loop().run_in_executor(
+            self.writer, partial(operation, *args, **kwargs)
+        )
+        try:
+            return await asyncio.shield(future)
+        except asyncio.CancelledError:
+            with suppress(Exception):
                 await asyncio.shield(future)
-                raise
-            except ApiError:
-                raise
-            except Exception as error:
-                logger.warning("Saved-memory operation failed", exc_info=True)
-                raise ApiError(
-                    503, "MEMORY_UNAVAILABLE", "Saved memory is temporarily unavailable."
-                ) from error
+            raise
+        except (ApiError, HTTPException):
+            raise
+        except Exception as error:
+            logger.warning("Saved-memory write failed", exc_info=True)
+            raise unavailable() from error
 
     def records(self, user_id: str) -> list[dict]:
         limit = max(100, settings.max_saved_memories + 10)
@@ -79,7 +131,7 @@ class PersonalMemory:
             limit *= 2
 
     async def listing(self, user_id: str) -> list[dict]:
-        return await self.call(self.records, user_id)
+        return await self.read(self.records, user_id)
 
     def owned(self, user_id: str, memory_id: str) -> dict:
         try:
@@ -92,33 +144,26 @@ class PersonalMemory:
         return record
 
     async def recall(self, user: dict, question: str) -> list[dict]:
-        if not enabled(user) or not self.engine or self.serial.locked():
+        if not enabled(user) or not self.engine:
             return []
-        task = asyncio.create_task(self.call(self.search, str(user["_id"]), question))
-        self.pending.add(task)
-        task.add_done_callback(self._finished)
         try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=2)
+            async with asyncio.timeout(RECALL_SECONDS):
+                return await self.read(self.search, str(user["_id"]), question)
         except Exception:
             logger.warning("Saved-memory recall unavailable", exc_info=True)
             return []
-
-    def _finished(self, task: asyncio.Task) -> None:
-        self.pending.discard(task)
-        if not task.cancelled():
-            task.exception()
 
     def search(self, user_id: str, question: str) -> list[dict]:
         return self.engine.search(question, filters={"user_id": user_id}, top_k=5, threshold=0.15)[
             "results"
         ]
 
-    def add(self, user_id: str, text: str, source: str, room_id: str | None, infer: bool) -> list:
+    def add(self, user_id: str, text: str, source: str, room_id: str | None, infer: bool) -> Added:
         before = self.records(user_id)
         if len(before) >= settings.max_saved_memories:
             raise ApiError(409, "MEMORY_LIMIT_REACHED", "Remove a saved memory to make room.")
-        added = self.engine.remember(text, user_id, source, room_id, infer)
-        self._deduplicate(user_id, before)
+        added = Added(self.engine.remember(text, user_id, source, room_id, infer))
+        added.merged = self._deduplicate(user_id, before)
         records = self.records(user_id)
         old_ids = {record["id"] for record in before}
         new_records = [record for record in records if record["id"] not in old_ids]
@@ -126,19 +171,18 @@ class PersonalMemory:
             self.engine.delete(excess["id"])
         return added
 
-    def _deduplicate(self, user_id: str, before: list[dict]) -> None:
+    def _deduplicate(self, user_id: str, before: list[dict]) -> dict[str, dict]:
+        """Merges memories with the same text into the earlier one, keeping every source; returns
+        the metadata each merged memory had before."""
         known = {record["memory"].strip().casefold(): record for record in before}
+        merged: dict[str, dict] = {}
         for record in self.records(user_id):
             key = record["memory"].strip().casefold()
             previous = known.get(key)
             if previous and previous["id"] != record["id"]:
                 metadata = dict(previous.get("metadata") or {})
-                sources = set(metadata.get("source_chatroom_ids") or [])
-                for entry in (previous, record):
-                    source = (entry.get("metadata") or {}).get("source_chatroom_id")
-                    if source:
-                        sources.add(source)
-                metadata["source_chatroom_ids"] = sorted(sources)
+                merged.setdefault(previous["id"], dict(metadata))
+                metadata["source_chatroom_ids"] = sorted(sources(previous) | sources(record))
                 metadata["source_account"] = metadata.get("source_account", False) or (
                     record.get("metadata") or {}
                 ).get("source_account", False)
@@ -147,46 +191,67 @@ class PersonalMemory:
                 self.engine.delete(record["id"])
             else:
                 known[key] = record
+        return merged
+
+    def _discard(self, added: Added) -> None:
+        """Undoes a write: removes what it added and restores the memories it merged into."""
+        for record in added.records:
+            if self.engine.get(record["id"]):
+                self.engine.delete(record["id"])
+        for memory_id, metadata in added.merged.items():
+            if self.engine.get(memory_id):
+                self.engine.update(memory_id, metadata=metadata)
 
     async def save(self, user: dict, text: str, room_id: str | None = None) -> None:
-        if not enabled(user):
-            raise ApiError(
-                409, "MEMORY_DISABLED", "Enable personal memory on the Saved memories page."
-            )
-        await self.call(self.add, str(user["_id"]), text, uuid.uuid4().hex, room_id, False)
+        if not self.engine:
+            raise unavailable()
+        async with self.serial:
+            # The account is read again once the write is admitted, so a change made while it
+            # waited applies.
+            fresh = await users.find_one({"_id": user["_id"], "is_active": True})
+            if fresh is None:
+                raise not_found()
+            if not enabled(fresh):
+                raise ApiError(
+                    409, "MEMORY_DISABLED", "Enable personal memory on the Saved memories page."
+                )
+            await self._written(self.add, str(user["_id"]), text, uuid.uuid4().hex, room_id, False)
 
     async def edit(self, user_id: str, memory_id: str, text: str) -> None:
         await self.invalidate(user_id)
-        await self.call(self._edit, user_id, memory_id, text)
+        await self.write(self._edit, user_id, memory_id, text)
 
     def _edit(self, user_id: str, memory_id: str, text: str) -> None:
         self.owned(user_id, memory_id)
         self.engine.update(memory_id, text=text)
 
     async def invalidate(self, user_id: str) -> None:
+        """Marks learning jobs started before this change as stale."""
         await users.update_one({"_id": ObjectId(user_id)}, {"$inc": {"memory_revision": 1}})
 
     async def forget(
         self, user_id: str, memory_id: str | None = None, room_id: str | None = None
     ) -> None:
         await self.invalidate(user_id)
-        await self.call(self._forget, user_id, memory_id, room_id)
+        await self.write(self._forget, user_id, memory_id, room_id)
 
     def _forget(self, user_id: str, memory_id: str | None, room_id: str | None) -> None:
-        records = [self.owned(user_id, memory_id)] if memory_id else self.records(user_id)
+        """Forgets one memory, those from one chat, or all of an account's; a memory also saved
+        from elsewhere keeps its other sources."""
+        records = (
+            [self.owned(user_id, memory_id)] if memory_id is not None else self.records(user_id)
+        )
         removed = []
         for record in records:
-            metadata = record.get("metadata") or {}
-            sources = set(metadata.get("source_chatroom_ids") or [])
-            if metadata.get("source_chatroom_id"):
-                sources.add(metadata["source_chatroom_id"])
-            if room_id and room_id not in sources:
+            found = sources(record)
+            if room_id is not None and room_id not in found:
                 continue
-            if room_id and (sources - {room_id} or metadata.get("source_account")):
+            metadata = record.get("metadata") or {}
+            if room_id is not None and (found - {room_id} or metadata.get("source_account")):
                 self.engine.update(
                     record["id"],
                     metadata={
-                        "source_chatroom_ids": sorted(sources - {room_id}),
+                        "source_chatroom_ids": sorted(found - {room_id}),
                         "source_chatroom_id": None,
                     },
                 )
@@ -197,14 +262,15 @@ class PersonalMemory:
             raise ApiError(503, "MEMORY_UNAVAILABLE", "Some saved memories could not be removed.")
 
     async def set_enabled(self, user_id: str, value: bool) -> None:
-        async with self.serial:
-            await users.update_one(
-                {"_id": ObjectId(user_id)},
-                {"$set": {"memory_enabled": value}, "$inc": {"memory_revision": 1}},
-            )
+        """Applies at once: a learning job in progress sees the new revision and discards what it
+        learned."""
+        await users.update_one(
+            {"_id": ObjectId(user_id)},
+            {"$set": {"memory_enabled": value}, "$inc": {"memory_revision": 1}},
+        )
 
     async def drain(self) -> None:
-        while True:
+        while not self.stopping.is_set():
             try:
                 source = await messages.find_one(
                     {
@@ -219,25 +285,35 @@ class PersonalMemory:
                 if source:
                     await self.learn(source)
                 else:
-                    await asyncio.sleep(2)
-            except asyncio.CancelledError:
-                raise
+                    await self._rest(2)
             except Exception:
                 logger.exception("Saved-memory background work failed")
-                await asyncio.sleep(5)
+                await self._rest(5)
+
+    async def _rest(self, seconds: float) -> None:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(self.stopping.wait(), seconds)
+
+    async def _learnable(self, user_id: ObjectId, job: dict) -> dict | None:
+        """The account while it may learn from the job: active, memory on, unchanged since the
+        job was scheduled, and with the source chat not deleted."""
+        user = await users.find_one({"_id": user_id, "is_active": True})
+        if not user or not enabled(user) or revision(user) != job["revision"]:
+            return None
+        live = await chatrooms.find_one({"_id": job["room_id"], "deleted_at": None}, {"_id": 1})
+        return user if live else None
+
+    async def _mark(self, source: dict, status: str) -> None:
+        await messages.update_one({"_id": source["_id"]}, {"$set": {"memory_job.status": status}})
 
     async def learn(self, source: dict) -> None:
         job = source["memory_job"]
         if job["attempts"] >= 2:
-            await messages.update_one(
-                {"_id": source["_id"]}, {"$set": {"memory_job.status": "failed"}}
-            )
+            await self._mark(source, "failed")
             return
-        user = await users.find_one({"_id": source["user_id"], "is_active": True})
-        if not user or not enabled(user) or revision(user) != job["revision"]:
-            await messages.update_one(
-                {"_id": source["_id"]}, {"$set": {"memory_job.status": "skipped"}}
-            )
+        user = await self._learnable(source["user_id"], job)
+        if user is None:
+            await self._mark(source, "skipped")
             return
         try:
             await check_daily_cap(user)
@@ -251,42 +327,37 @@ class PersonalMemory:
             {"_id": source["_id"]},
             {"$set": {"memory_job.status": "running"}, "$inc": {"memory_job.attempts": 1}},
         )
-        tracker = None
-        error = None
-        cancelled = False
+        tracker, error = None, None
         try:
             async with self.serial:
-                fresh = await users.find_one({"_id": user["_id"]})
-                if not fresh or not enabled(fresh) or revision(fresh) != job["revision"]:
-                    await messages.update_one(
-                        {"_id": source["_id"]}, {"$set": {"memory_job.status": "skipped"}}
-                    )
+                if await self._learnable(source["user_id"], job) is None:
+                    await self._mark(source, "skipped")
                     return
                 tracker = self.engine.begin()
-                future = asyncio.get_running_loop().run_in_executor(
-                    self.executor,
-                    lambda: self.add(
-                        str(user["_id"]),
-                        job["question"],
-                        str(source["_id"]),
-                        str(job["room_id"]),
-                        True,
-                    ),
+                added = await self._written(
+                    self.add,
+                    str(user["_id"]),
+                    job["question"],
+                    str(source["_id"]),
+                    str(job["room_id"]),
+                    True,
                 )
-                try:
-                    added = await asyncio.shield(future)
-                except asyncio.CancelledError:
-                    cancelled = True
-                    added = await asyncio.shield(future)
-                fresh = await users.find_one({"_id": user["_id"]})
-                if not fresh or revision(fresh) != job["revision"]:
-                    await asyncio.get_running_loop().run_in_executor(
-                        self.executor, lambda: self._discard(added)
-                    )
-        except Exception as exc:
-            error = exc
+                if await self._learnable(source["user_id"], job) is None:
+                    await self._written(self._discard, added)
+        except asyncio.CancelledError as cancelled:
+            # Inference that ran is charged, and the job stays retryable.
+            if tracker is not None:
+                await asyncio.shield(self._record(source, job, tracker.totals(), cancelled))
+            raise
+        except Exception as failure:
+            error = failure
             logger.warning("Automatic saved-memory write failed", exc_info=True)
-        usage = tracker.totals() if tracker else {}
+        await self._record(source, job, tracker.totals() if tracker else {}, error)
+
+    async def _record(
+        self, source: dict, job: dict, usage: dict, error: BaseException | None
+    ) -> None:
+        """Saves the job's outcome and charges its model usage to the answer and its chat."""
         status = ("pending" if job["attempts"] < 1 else "failed") if error else "done"
         updated = await messages.update_one(
             {"_id": source["_id"], "memory_job.status": "running"},
@@ -304,13 +375,6 @@ class PersonalMemory:
                 {"_id": job["room_id"]},
                 {"$inc": {f"usage.{key}": value for key, value in usage.items()}},
             )
-        if cancelled:
-            raise asyncio.CancelledError
-
-    def _discard(self, records: list[dict]) -> None:
-        for record in records:
-            if self.engine.get(record["id"]):
-                self.engine.delete(record["id"])
 
 
 personal_memory = PersonalMemory()

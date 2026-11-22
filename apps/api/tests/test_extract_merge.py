@@ -4,14 +4,12 @@ from knowledge_assistant.indexing.extract import (
     ExtractedEntity,
     ExtractedFact,
     Extraction,
-    canonical,
     check,
-    entity_id,
     group,
-    identity_key,
 )
-from knowledge_assistant.indexing.graph_store import _entity_row
 from knowledge_assistant.indexing.resolve import _document_pairs, _find, _join
+from knowledge_assistant.knowledge.graph_store import entity_row
+from knowledge_assistant.knowledge.identity import canonical, entity_id, identity_key
 
 CHUNK = {
     "id": "c1",
@@ -164,13 +162,29 @@ def test_an_entity_is_derived_from_its_mentions() -> None:
             {"name": "HR portal", "surface": "the HR portal", "aliases": [], "type": "concept"},
         ],
     }
-    row = _entity_row(record)
+    row = entity_row(record)
 
     assert row["name"] == "HR portal" and row["type"] == "system"
     assert row["aliases"] == ["HR", "portal HR"]
     assert row["keys"] == ["hr", "hr portal", "portal hr"]
     assert row["documents"] == ["d1", "d2"]
-    assert _entity_row({"id": "ent_2", "documents": [], "mentions": []}) is None
+    assert entity_row({"id": "ent_2", "documents": [], "mentions": []}) is None
+
+
+def test_article_and_punctuation_aliases_give_no_identity_key() -> None:
+    manager = ExtractedEntity(
+        name="Manager", surface="Manager", type="role", description="A role.", aliases=["The", "-"]
+    )
+    mentions, _, _ = check(CHUNK, Extraction(entities=[manager], facts=[]), "Handbook")
+    assert mentions[0]["aliases"] == []
+    assert group(mentions)[0]["keys"] == ["manager"]
+    record = {
+        "id": "ent_1",
+        "documents": ["d1"],
+        "mentions": [{"name": "Manager", "surface": "the", "aliases": ["A", "--"], "type": "role"}],
+    }
+    row = entity_row(record)
+    assert row["aliases"] == [] and row["keys"] == ["manager"]
 
 
 def test_empty_names_and_surfaces_do_not_invent_entities() -> None:

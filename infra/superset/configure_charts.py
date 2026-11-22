@@ -21,9 +21,9 @@ def main() -> None:
         if response.status_code != 200:
             raise RuntimeError("Superset admin authentication failed")
         headers = {"Authorization": f"Bearer {response.json['access_token']}"}
-        headers["X-CSRFToken"] = client.get(
-            "/api/v1/security/csrf_token/", headers=headers
-        ).json["result"]
+        headers["X-CSRFToken"] = client.get("/api/v1/security/csrf_token/", headers=headers).json[
+            "result"
+        ]
         with Path("/tmp/charts.zip").open("rb") as bundle:
             response = client.post(
                 "/api/v1/chart/import/",

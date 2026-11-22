@@ -8,6 +8,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from knowledge_assistant import health, tracing
 from knowledge_assistant.auth.router import router as auth_router
+from knowledge_assistant.chatrooms.answers import router as answers_router
 from knowledge_assistant.chatrooms.router import router as chatrooms_router
 from knowledge_assistant.chatrooms.sections import router as sections_router
 from knowledge_assistant.clients import mongo, neo4j, storage
@@ -56,7 +57,10 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if docs else None,
     )
     install_error_handlers(app)
-    Instrumentator(excluded_handlers=["/metrics", "/api/v1/health.*"]).instrument(app).expose(
+    # A streaming answer or file counts until its first byte; the buckets reach ten seconds.
+    Instrumentator(
+        excluded_handlers=["/metrics", "/api/v1/health.*"], should_exclude_streaming_duration=True
+    ).instrument(app, latency_lowr_buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)).expose(
         app, include_in_schema=False
     )
     app.add_middleware(RequestIdMiddleware)
@@ -70,6 +74,7 @@ def create_app() -> FastAPI:
         spaces_router,
         facts_router,
         chatrooms_router,
+        answers_router,
         sections_router,
         documents_router,
         insights_router,

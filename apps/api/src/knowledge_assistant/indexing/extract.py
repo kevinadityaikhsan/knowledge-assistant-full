@@ -7,16 +7,21 @@ identity key.
 """
 
 import asyncio
-import hashlib
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable
-from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.llm import chat_model, gather_calls
+from knowledge_assistant.knowledge.identity import (
+    canonical,
+    identity_key,
+    identity_keys,
+    pick_name,
+    squash,
+)
+from knowledge_assistant.knowledge.vocabulary import EntityType, Predicate
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -58,22 +63,6 @@ every condition the passage attaches to it, such as who, how much, when and by w
 - `quote` is copied character for character from the passage and shows the fact.
 Extract every rule in the passage. Write descriptions and statements in the passage's language."""
 
-EntityType = Literal[
-    "role", "department", "process", "policy", "form", "system", "document", "concept"
-]
-Predicate = Literal[
-    "approves",
-    "requires",
-    "responsible_for",
-    "applies_to",
-    "uses",
-    "part_of",
-    "has_limit",
-    "has_deadline",
-    "has_value",
-    "defined_as",
-    "related_to",
-]
 # Dense tables need a longer extraction timeout than interactive chat.
 EXTRACT_TIMEOUT = 600
 VALUE_PREDICATES = {"has_limit", "has_deadline", "has_value"}
@@ -104,65 +93,12 @@ class Extraction(BaseModel):
     facts: list[ExtractedFact]
 
 
-SYMBOLS = str.maketrans(
-    {
-        "‐": "-",
-        "‑": "-",
-        "‒": "-",
-        "–": "-",
-        "—": "-",
-        "−": "-",
-        "‘": "'",
-        "’": "'",
-        "“": '"',
-        "”": '"',
-    }
-)
-# Table pipes and Markdown emphasis, which the transcribed pages carry and quotes may leave out.
-MARKUP = re.compile(r"[|*#`_>]")
-CODE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d[A-Za-z0-9]*\b")
 NUMBER = re.compile(r"[+-]?\d[\d.,]*")
-ARTICLES = {"the", "a", "an"}
-
-
-def squash(text: str) -> str:
-    """Text for comparison: Unicode-normalized, case-folded, without markup, single-spaced."""
-    text = unicodedata.normalize("NFKC", text).translate(SYMBOLS)
-    return " ".join(MARKUP.sub(" ", text).casefold().split())
-
-
-def canonical(name: str) -> str:
-    """A name without punctuation, articles, or the plural of its last word."""
-    words = [w for w in re.sub(r"[^\w]+", " ", squash(name)).split() if w not in ARTICLES]
-    if (
-        words
-        and len(words[-1]) > 3
-        and words[-1][-1] == "s"
-        and words[-1][-2:] not in {"ss", "us", "is"}
-    ):
-        words[-1] = words[-1][:-1]
-    return " ".join(words)
-
-
-def identity_key(name: str) -> str:
-    """A form or document code when the name carries exactly one, otherwise the canonical name."""
-    codes = {code.upper() for code in CODE.findall(name)}
-    return f"code:{codes.pop()}" if len(codes) == 1 else canonical(name)
-
-
-def entity_id(space_id: str, key: str) -> str:
-    return "ent_" + hashlib.sha1(f"{space_id}:{key}".encode()).hexdigest()[:16]
 
 
 def numeric_tokens(text: str) -> set[str]:
     """Keep decimal and grouping separators; extracted numbers must use the source's format."""
     return {number.rstrip(".,") for number in NUMBER.findall(squash(text))}
-
-
-def pick_name(names: list[str]) -> str:
-    """The most frequent name, the longest on a tie."""
-    counts = Counter(names)
-    return max(counts, key=lambda name: (counts[name], len(name)))
 
 
 async def extract(
@@ -224,8 +160,10 @@ def _mentions(
         )
         for alias in [item.name, item.surface, *item.aliases]:
             alias = alias.strip()
+            if not canonical(alias):
+                continue
             names[canonical(alias)] = key
-            if alias and alias != mention["name"] and alias not in mention["aliases"]:
+            if alias != mention["name"] and alias not in mention["aliases"]:
                 mention["aliases"].append(alias)
     return mentions, names
 
@@ -301,5 +239,5 @@ def group(mentions: list[dict]) -> list[dict]:
         item["type"] = Counter(m["type"] for m in found).most_common(1)[0][0]
         aliases = {a for m in found for a in [m["name"], *m["aliases"]]} - {item["name"]}
         item["aliases"] = sorted(aliases)
-        item["keys"] = sorted({item["key"], *(identity_key(a) for a in aliases)})
+        item["keys"] = sorted({item["key"], *identity_keys(list(aliases))})
     return list(groups.values())

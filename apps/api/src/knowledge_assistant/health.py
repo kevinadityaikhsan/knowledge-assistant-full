@@ -8,11 +8,11 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.clients.decisions import TASKS as DECISION_TASKS
 from knowledge_assistant.clients.llm import ALIASES
 from knowledge_assistant.clients.mongo import db
 from knowledge_assistant.clients.neo4j import driver
 from knowledge_assistant.clients.redis import redis
+from knowledge_assistant.decisions import TASKS as DECISION_TASKS
 from knowledge_assistant.settings import settings
 
 router = APIRouter(tags=["health"])

@@ -5,7 +5,7 @@ import pytest
 from bson import ObjectId
 from pydantic import ValidationError
 
-from knowledge_assistant.chatrooms import router, sections
+from knowledge_assistant.chatrooms import answers, router, sections, service
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 
@@ -27,7 +27,7 @@ async def test_order_is_complete_owned_and_compare_and_swap(
 ) -> None:
     update = AsyncMock(return_value=SimpleNamespace(matched_count=1))
     monkeypatch.setattr(sections, "users", SimpleNamespace(update_one=update))
-    ids = sections.section_ids(owner)[::-1]
+    ids = service.section_ids(owner)[::-1]
     assert (await sections.order_sections(sections.SectionOrder(ids=ids), owner))["items"] == owner[
         "chat_sections"
     ][::-1]
@@ -57,7 +57,7 @@ async def test_deletion_unassigns_only_owned_chats_and_interrupted_cleanup_is_vi
     with pytest.raises(ConnectionError):
         await sections.delete_section(section_id, owner)
     assert cleanup.await_args.args[0] == {"user_id": owner["_id"], "section_id": section_id}
-    assert sections.current_section({"section_id": section_id}, {"chat_sections": []}) is None
+    assert service.current_section({"section_id": section_id}, {"chat_sections": []}) is None
     update.return_value.matched_count = 0
     with pytest.raises(ApiError) as missing:
         await sections.rename_section(section_id, sections.SectionBody(name="New"), owner)
@@ -132,8 +132,76 @@ async def test_recent_page_uses_owned_cursor_and_deterministic_order(
         "has_more": False,
     }
     assert find_one.await_args.args[0]["user_id"] == owner["_id"]
-    assert captured["section_id"] == {"$nin": sections.section_ids(owner)}
+    assert captured["section_id"] == {"$nin": service.section_ids(owner)}
     assert captured["$or"][1] == {"updated_at": stamp, "_id": {"$lt": anchor["_id"]}}
     find_one.return_value = None
     with pytest.raises(ApiError):
         await router.list_chatrooms(owner, 2, "recent", str(ObjectId()))
+
+
+@pytest.mark.parametrize("limited", [True, False])
+async def test_a_document_limited_chat_takes_its_spaces_from_its_documents(
+    monkeypatch: pytest.MonkeyPatch, owner: dict, limited: bool
+) -> None:
+    documents = [{"id": str(ObjectId()), "filename": "Policy.pdf", "space_id": "finance"}]
+    room = {
+        "_id": ObjectId(),
+        "title": "Chat",
+        "space_ids": ["finance"],
+        "documents": documents if limited else [],
+        "usage": {},
+        "created_at": now(),
+        "updated_at": now(),
+        "last_message_at": None,
+    }
+    monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(return_value=room))
+    monkeypatch.setattr(router, "validate_spaces", AsyncMock())
+    update = AsyncMock(return_value=SimpleNamespace(matched_count=1))
+    monkeypatch.setattr(router, "chatrooms", SimpleNamespace(update_one=update))
+    change = router.ChatroomUpdate(space_ids=["hr"])
+    if limited:
+        with pytest.raises(ApiError) as conflict:
+            await router.update_chatroom(str(room["_id"]), change, owner)
+        assert conflict.value.code == "DOCUMENT_SCOPE_ACTIVE"
+        update.assert_not_awaited()
+    else:
+        await router.update_chatroom(str(room["_id"]), change, owner)
+        # A limit set meanwhile makes the write miss instead of mixing spaces and documents.
+        assert update.await_args.args[0]["documents"] == []
+
+
+async def test_only_completed_answers_in_open_chats_can_be_rated(
+    monkeypatch: pytest.MonkeyPatch, owner: dict
+) -> None:
+    answer = {"_id": ObjectId(), "chatroom_id": ObjectId()}
+    find = AsyncMock(return_value=None)
+    monkeypatch.setattr(router, "messages", SimpleNamespace(find_one=find))
+    with pytest.raises(ApiError) as missing:
+        await router.rated_answer(str(answer["_id"]), owner)
+    assert missing.value.status == 404
+    assert find.await_args.args[0]["status"] == "completed"
+    find.return_value = answer
+    monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(side_effect=ApiError(404, "X", "")))
+    with pytest.raises(ApiError):
+        await router.rated_answer(str(answer["_id"]), owner)
+
+
+async def test_an_unusable_selected_view_is_refused_before_the_stream_starts(
+    monkeypatch: pytest.MonkeyPatch, owner: dict
+) -> None:
+    room = {"_id": ObjectId()}
+    limited, lock = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(answers, "get_owned_chatroom", AsyncMock(return_value=room))
+    monkeypatch.setattr(
+        answers.visuals,
+        "context",
+        AsyncMock(side_effect=ApiError(409, "SOURCES_CHANGED", "Inactive evidence.")),
+    )
+    monkeypatch.setattr(answers.rate_limit, "hit", limited)
+    monkeypatch.setattr(answers, "acquire_answer_lock", lock)
+    message = answers.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
+    with pytest.raises(ApiError) as refused:
+        await answers.answer_response(str(room["_id"]), message, owner)
+    assert refused.value.code == "SOURCES_CHANGED"
+    limited.assert_not_awaited()
+    lock.assert_not_awaited()

@@ -9,9 +9,9 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.clients.mongo import conflicts, documents
 from knowledge_assistant.documents.views import document_out, document_ref
-from knowledge_assistant.indexing.graph_store import remove_document, set_searchable
+from knowledge_assistant.knowledge.graph_store import remove_document, set_searchable
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import now
 
@@ -21,6 +21,8 @@ WORKER = {"user_id": None, "name": "worker"}
 PDF_STATUSES = ("pending_review", "queued", "processing", "indexed", "inactive", "failed")
 # Indexed documents, searchable or not; a new version with the same name replaces them.
 KNOWLEDGE_STATUSES = ("indexed", "inactive")
+# Documents whose graph data is in use or being written.
+GRAPH_STATUSES = ("processing", *KNOWLEDGE_STATUSES)
 # Every user sees these; the rest of an upload's life is for its uploader and the admins.
 SHARED_STATUSES = (*KNOWLEDGE_STATUSES, "replaced")
 
@@ -106,6 +108,21 @@ async def confirmed_versions(document: dict) -> list[dict]:
     if any(version["_id"] not in confirmed for version in older):
         raise replacement_confirmation(older)
     return older
+
+
+async def finish_upload(document: dict) -> dict:
+    """Publishes a stored upload's record, unless its reservation expired meanwhile."""
+    stored = await documents.find_one_and_update(
+        {"_id": document["_id"], "status": "uploading"},
+        {
+            "$set": {key: value for key, value in document.items() if key != "_id"},
+            "$unset": {"upload_started_at": ""},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    if stored is None:
+        raise ApiError(409, "INVALID_STATE", "The upload expired. Try uploading the file again.")
+    return stored
 
 
 async def pending_uploads(user_id: ObjectId) -> int:
@@ -244,7 +261,17 @@ async def clean_orphaned_uploads() -> None:
 
 
 async def clean_up(document_id: ObjectId) -> None:
-    """Removes a retired document's graph data and files, which is safe to repeat."""
+    """Removes a retired document's graph data, files and conflicts, which is safe to repeat."""
     await remove_document(str(document_id))
     await storage.delete_artifacts(str(document_id))
-    await documents.update_one({"_id": document_id}, {"$unset": {"cleanup_pending": ""}})
+    await conflicts.delete_many({"document_ids": str(document_id)})
+    await documents.update_one(
+        {"_id": document_id}, {"$unset": {"cleanup_pending": "", "graph_cleanup_pending": ""}}
+    )
+
+
+async def clean_graph(document_id: ObjectId) -> None:
+    """Removes the graph data that an unfinished indexing attempt left; the files stay for a retry.
+    Callers mark the document `graph_cleanup_pending` first, so a failure is retried."""
+    await remove_document(str(document_id))
+    await documents.update_one({"_id": document_id}, {"$unset": {"graph_cleanup_pending": ""}})

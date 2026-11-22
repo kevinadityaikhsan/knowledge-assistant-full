@@ -6,9 +6,9 @@ from bson import ObjectId
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.tokens import password_stamp, read_access_token
 from knowledge_assistant.clients.mongo import users
-from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.errors import ApiError
 
 _bearer = HTTPBearer(auto_error=False)

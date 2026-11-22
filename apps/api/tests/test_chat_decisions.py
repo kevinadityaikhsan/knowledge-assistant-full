@@ -15,8 +15,8 @@ from knowledge_assistant.chat import evidence, generation, stream, tables
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
-from knowledge_assistant.clients.decisions import DecisionResult
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
+from knowledge_assistant.decisions import DecisionResult
 from knowledge_assistant.usage.tracker import UsageTracker
 
 STATE = {
@@ -47,8 +47,8 @@ async def test_visual_data_requests_inspect_content_despite_a_catalog_decision(
         RESPONSES, "analyze", {**RESPONSES["analyze"], "visualization_action": "create"}
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(
             {**STATE, "question": "Any data suitable for a line chart?"}
         )
@@ -73,8 +73,8 @@ async def test_jev_visual_intent_and_manual_request_reach_generation(
         return respond(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(
             {
                 **STATE,
@@ -110,8 +110,8 @@ async def test_visual_catalog_uses_metadata_when_full_analysis_confirms_discover
         {**RESPONSES["analyze"], "intent": "catalog", "visualization_action": "create"},
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke({**STATE, "question": "Compare the files available"})
     assert final["analysis"].intent == "catalog"
     retrieval.assert_not_awaited()
@@ -188,8 +188,8 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
 
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(STATE, config={"callbacks": [tracker]})
     assert final["status"] == "completed" and final["analysis"].language == "id"
     expected = ["decide", "analyze", *(["decide"] if intent == "knowledge" else []), "chat"]
@@ -229,7 +229,7 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
     run = stream.AnswerRun(room, {"_id": ObjectId()}, "A request", None)
     run.visualization_requested = True
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         events = [event async for event in run.graph_events()]
     assert run.status == "refused" and run.guarded is unsafe
     assert run.language == "id" and any("Saya" in json.dumps(event) for event in events)
@@ -269,8 +269,8 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
 
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(STATE, config={"callbacks": [tracker]})
     assert final["status"] == "completed"
     schema = requests[1]["response_format"]["json_schema"]["schema"]
@@ -291,8 +291,8 @@ async def test_exhausted_key_budget_never_falls_back_to_luna(
         return httpx.Response(400, json={"error": error})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError):
             await chat_graph.graph.ainvoke(STATE)
     assert calls == ["decide"] and not retrieval.called
@@ -313,8 +313,8 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
         return respond(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke({**STATE, "effort_override": "high"})
     assert final["reasoning_effort"] == "high"
     assert requests[-1]["reasoning_effort"] == "high"
@@ -342,15 +342,13 @@ async def test_visual_authoring_uses_its_own_evidence_reviewed_effort(
         return respond(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(
             {
                 **STATE,
                 "question": "Explain this process",
-                "frontend_tools": [
-                    {"name": "generateSandboxedUi", "parameters": {"type": "object"}}
-                ],
+                "ui_available": True,
             }
         )
     assert final["analysis"].reasoning_effort == text_effort
@@ -394,11 +392,11 @@ async def test_new_visual_intent_resolves_uncertain_effort_with_its_own_analysis
         return respond(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         state = {
             **STATE,
-            "frontend_tools": [{"name": "generateSandboxedUi", "parameters": {"type": "object"}}],
+            "ui_available": True,
         }
         if problem == "budget":
             with pytest.raises(openai.OpenAIError) as failure:
@@ -437,7 +435,7 @@ async def test_visual_effort_analysis_only_runs_when_its_decision_will_be_used(
             **STATE,
             "analysis": chat_graph.Analysis(**RESPONSES["analyze"]),
             "sources": [] if boundary == "evidence" else [SOURCE],
-            "frontend_tools": [] if boundary == "tools" else [{"name": "generateSandboxedUi"}],
+            "ui_available": boundary != "tools",
             "effort_override": "medium" if boundary == "override" else None,
         }
     )
@@ -466,6 +464,7 @@ async def test_selected_visual_does_not_turn_a_new_question_into_an_edit(
     monkeypatch.setattr(stream.graph, "astream", checked_stream)
     run = stream.AnswerRun(room, user, STATE["question"], None)
     run.visualization_target = context["id"]
+    run.visualization_context = context
     _ = [event async for event in run.graph_events()]
     assert run.visualization_target is None
     assert run.visualization_context is None
@@ -504,8 +503,8 @@ async def test_subject_follow_up_keeps_explicit_visual_focus_through_evidence_re
 
     retrieval.return_value = [{**SOURCE, "text": "x" * 1800 + "Useful life: limited or unlimited."}]
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(
             {
                 **STATE,
@@ -571,8 +570,8 @@ async def test_evidence_review_refines_search_once_and_preserves_scope(
 
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         context = {
             "id": "prior-answer",
             "sources": [SOURCE],
@@ -625,8 +624,8 @@ async def test_retrieval_review_failures_keep_sources_but_stop_on_budget_exhaust
         return httpx.Response(200, json=raw) if review or failing else result
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
-        monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         if problem == "budget":
             with pytest.raises((httpx.HTTPStatusError, openai.OpenAIError)) as failure:
                 await chat_graph.graph.ainvoke(STATE)
@@ -665,3 +664,16 @@ async def test_memory_intent_defaults_to_read_only_and_respects_guard(
         assert final["status"] == "completed"
         assert "Prefers concise answers." in final["answer"]
         listing.assert_awaited_once()
+
+
+async def test_an_edit_without_a_saved_view_creates_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
+    change_choice(raw, "visualization_action", "edit", confidence=0.1)
+    monkeypatch.setattr(
+        evidence.decide, "ainvoke", AsyncMock(return_value=DecisionResult.model_validate(raw))
+    )
+    analysis = chat_graph.Analysis(**{**RESPONSES["analyze"], "visualization_action": "edit"})
+    result = await evidence.review_evidence(
+        {**STATE, "analysis": analysis, "sources": [SOURCE], "visualization_target": None}
+    )
+    assert result["analysis"].visualization_action == "create"

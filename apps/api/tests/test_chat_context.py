@@ -171,7 +171,7 @@ async def test_compaction_streams_progress_and_inherits_answer_usage(
     builder.add_edge("prepare", END)
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        monkeypatch.setattr(llm, "_http_client", lambda _: client)
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
         events = [
             event
             async for event in builder.compile().astream(

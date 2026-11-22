@@ -7,7 +7,6 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-import main as upstream
 from auth import require_admin
 from bson import ObjectId
 from fastapi import Depends, FastAPI
@@ -15,10 +14,11 @@ from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+import main as upstream
 from knowledge_assistant import tracing
 from knowledge_assistant.clients import mongo
 from knowledge_assistant.personal_memory.internal import owner, router
-from knowledge_assistant.personal_memory.router import MemoryBody
+from knowledge_assistant.personal_memory.models import MemoryBody
 from knowledge_assistant.personal_memory.runtime import personal_memory
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, install_error_handlers, not_found
@@ -36,10 +36,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await mongo.client.close()
 
 
-def serialized(endpoint: Callable) -> Callable:
+def reading(endpoint: Callable) -> Callable:
+    """Runs an upstream read on the runtime's reader threads; its HTTP errors pass through."""
+
     @wraps(endpoint)
     async def execute(**kwargs: object) -> object:
-        return await personal_memory.call(endpoint, **kwargs)
+        return await personal_memory.read(endpoint, **kwargs)
 
     return execute
 
@@ -69,7 +71,7 @@ for route in list(app.routes):
         app.router.routes.remove(route)
         app.add_api_route(
             route.path,
-            serialized(route.endpoint),
+            reading(route.endpoint),
             methods=list(route.methods),
             dependencies=[Depends(require_admin)],
             response_model=route.response_model,
@@ -86,7 +88,7 @@ async def providers(_: Admin) -> dict:
 
 
 async def record(memory_id: UUID) -> dict:
-    result = await personal_memory.call(personal_memory.engine.get, str(memory_id))
+    result = await personal_memory.read(personal_memory.engine.get, str(memory_id))
     if result is None:
         raise not_found()
     return result
@@ -141,16 +143,10 @@ async def add_memory(body: upstream.MemoryCreate, _: Admin) -> dict:
 
 @app.delete("/entities/{entity_type}/{entity_id}")
 async def delete_entity(entity_type: str, entity_id: str, _: Admin) -> dict:
-    if entity_type == "user":
-        await forget_owner(entity_id)
-    elif entity_type in ("agent", "run"):
-        found = await personal_memory.call(
-            personal_memory.engine.get_all, filters={f"{entity_type}_id": entity_id}, top_k=1000
-        )
-        for entry in found["results"]:
-            await personal_memory.forget(entry["user_id"], memory_id=entry["id"])
-    else:
+    """Memories belong to accounts alone, so a user entity is the one kind to delete."""
+    if entity_type != "user":
         raise not_found()
+    await forget_owner(entity_id)
     return {"message": "Entity memories deleted"}
 
 

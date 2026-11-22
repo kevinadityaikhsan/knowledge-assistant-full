@@ -136,6 +136,17 @@ class GatewayCheck(unittest.TestCase):
         self.assertEqual(response.status, 413)
         self.assertEqual(json.loads(response.read())["error"]["code"], "FILE_TOO_LARGE")
 
+    def test_an_oversized_chat_request_gets_the_json_error(self) -> None:
+        connection = HTTPConnection("nginx", 8080, timeout=5)
+        self.addCleanup(connection.close)
+        connection.putrequest("POST", "/api/copilotkit")
+        connection.putheader("Content-Length", str(21 * 1024 * 1024 + 1))
+        connection.endheaders()
+        response = connection.getresponse()
+        self.assertEqual(response.status, 413)
+        self.assertEqual(response.getheader("Content-Type"), "application/json")
+        self.assertEqual(json.loads(response.read())["error"]["code"], "BAD_REQUEST")
+
     def test_upstream_error_is_preserved(self) -> None:
         status, _, body = self.request("GET", "/api/v1/error")
         self.assertEqual((status, body["service"]), (401, "api"))

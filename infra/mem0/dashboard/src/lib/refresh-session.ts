@@ -10,13 +10,32 @@ export async function readRefreshToken(request: Request): Promise<string | null>
   } catch { return null; }
 }
 
+function digest(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Makes room for one more rotation; a rotation still in flight is never dropped. */
+function evict() {
+  if (rotations.size < 128) return;
+  for (const [key, entry] of rotations) {
+    if (entry.expires !== Infinity) { rotations.delete(key); return; }
+  }
+}
+
+/** Forgets the rotation a token belongs to, so a logout's token cannot reuse its result. */
+export function forgetSession(token: string) {
+  const entry = rotations.get(digest(token));
+  if (!entry) return;
+  for (const [key, value] of rotations) if (value === entry) rotations.delete(key);
+}
+
 export function rotateSession(token: string, baseUrl: string): Promise<Rotation> {
   const now = Date.now();
   for (const [key, entry] of rotations) if (entry.expires <= now) rotations.delete(key);
-  const key = createHash("sha256").update(token).digest("hex");
+  const key = digest(token);
   const existing = rotations.get(key);
   if (existing) return existing.result;
-  if (rotations.size >= 128) rotations.delete(rotations.keys().next().value!);
+  evict();
   const result: Promise<Rotation> = fetch(`${baseUrl}/auth/refresh`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refresh_token: token }), cache: "no-store",
@@ -32,9 +51,10 @@ export function rotateSession(token: string, baseUrl: string): Promise<Rotation>
   rotations.set(key, entry);
   void result.then((value) => {
     if (value.status !== 200 || !value.refresh_token) { rotations.delete(key); return; }
+    if (rotations.get(key) !== entry) return;
     entry.expires = Date.now() + 5000;
-    if (rotations.size >= 128) rotations.delete(rotations.keys().next().value!);
-    rotations.set(createHash("sha256").update(value.refresh_token).digest("hex"), entry);
+    evict();
+    rotations.set(digest(value.refresh_token), entry);
   });
   return result;
 }

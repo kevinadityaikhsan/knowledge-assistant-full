@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from pydantic import Field
 
 from knowledge_assistant.auth.deps import CurrentUser
+from knowledge_assistant.chatrooms.service import get_owned_chatroom
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
@@ -29,7 +30,7 @@ async def list_visuals(
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     before: str | None = None,
 ) -> dict:
-    room = await service.get_owned_chatroom(chatroom_id, user)
+    room = await get_owned_chatroom(chatroom_id, user)
     query = {
         "chatroom_id": room["_id"],
         "user_id": user["_id"],

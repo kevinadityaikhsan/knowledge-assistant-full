@@ -9,7 +9,7 @@ import { useEffect } from "react";
 
 import { Avatar, Logo } from "@/components/brand";
 import { DocumentViewerProvider } from "@/components/document-viewer";
-import { documentsPath } from "@/components/documents/views";
+import { documentsPath } from "@/lib/documents";
 import { QueryError } from "@/components/query-error";
 import {
   DropdownMenu,
@@ -28,6 +28,7 @@ import { useAuth, useMe } from "@/lib/auth";
 import { DEFAULT_SPACE_ID, useSpaces } from "@/lib/catalogs";
 import type { KnowledgeDocument, Page, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 interface NavItem {
   href: string;
@@ -112,12 +113,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useMe();
   const router = useRouter();
   const pathname = usePathname();
-  const spaces = useSpaces(status === "signed-in");
+  // An account with a temporary password can only change it, so nothing else loads until it has.
+  const ready = status === "signed-in" && !!me.data && !me.data.user.must_change_password;
+  const spaces = useSpaces(ready);
   const admin = me.data?.user.role === "admin";
   const pending = useQuery({
-    queryKey: ["documents", "pending-count"],
+    queryKey: queryKeys.documents.list("pending-count"),
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["pending_review"], pageSize: 1 })),
-    enabled: admin,
+    enabled: ready && admin,
     refetchInterval: 60_000,
   });
 

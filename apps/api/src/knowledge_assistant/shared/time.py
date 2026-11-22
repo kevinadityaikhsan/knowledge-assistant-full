@@ -14,7 +14,8 @@ def now() -> datetime:
 def iso(value: datetime | None) -> str | None:
     if value is None:
         return None
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    # Millisecond width keeps the text order of timestamps equal to their time order.
+    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def jakarta_day_start(at: datetime | None = None) -> datetime:

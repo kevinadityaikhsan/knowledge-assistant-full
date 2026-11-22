@@ -73,7 +73,10 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     monkeypatch.setattr(service, "messages", SimpleNamespace(find_one=find_one))
     monkeypatch.setattr(router, "messages", SimpleNamespace(update_one=update_one))
-    monkeypatch.setattr(service, "get_owned_chatroom", AsyncMock(return_value=room))
+    monkeypatch.setattr(
+        service, "chatrooms", SimpleNamespace(find_one=AsyncMock(return_value=room))
+    )
+    monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(return_value=room))
     monkeypatch.setattr(
         service,
         "active_sources",
@@ -162,16 +165,54 @@ async def test_followup_context_includes_only_the_selected_activity(setup: Simpl
     assert missing.value.status == 404
 
 
-async def test_publication_rechecks_sources_and_keeps_prose(setup: SimpleNamespace) -> None:
+async def test_publication_rechecks_sources_and_keeps_prose(
+    setup: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
     setup.active = False
+    monkeypatch.setattr(
+        stream, "chatrooms", SimpleNamespace(find_one=AsyncMock(return_value=setup.room))
+    )
     run = stream.AnswerRun(setup.room, setup.user, "Compare revenue", None)
     run.status = "completed"
     run.sources = [SOURCE]
     run.visualization = setup.message["visualization"]
     run.token("Revenue is 12 USD [1].")
-    result = await run.visual_fields()
-    assert "visualization_error" in result and run.visualization is None
+    await run.check_visual()
+    assert "visualization_error" in run.visual and run.visualization is None
     assert run.body_parts[0]["text"] == "Revenue is 12 USD [1]."
+    assert [citation["n"] for citation in run.citations()] == [1]
+
+
+async def test_an_answer_in_a_chat_deleted_meanwhile_is_saved_with_its_usage(
+    setup: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deleted = {**setup.room, "deleted_at": now(), "title": "Chat", "title_source": "user"}
+    saved: list[dict] = []
+    increments: list[dict] = []
+
+    async def insert_one(document: dict) -> SimpleNamespace:
+        saved.append(document)
+        return SimpleNamespace(inserted_id=ObjectId())
+
+    async def update_one(_: dict, update: dict) -> None:
+        increments.append(update.get("$inc", {}))
+
+    monkeypatch.setattr(stream, "messages", SimpleNamespace(insert_one=insert_one))
+    monkeypatch.setattr(
+        stream,
+        "chatrooms",
+        SimpleNamespace(find_one=AsyncMock(return_value=deleted), update_one=update_one),
+    )
+    run = stream.AnswerRun(deleted, setup.user, "Compare revenue", None)
+    run.status = "completed"
+    run.sources = [SOURCE]
+    run.visualization = setup.message["visualization"]
+    run.tracker.cost = 0.25
+    run.token("Revenue is 12 USD [1].")
+    await run.check_visual()
+    await run.save(None)
+    assert saved[0]["visualization"]["activities"] and saved[0]["usage"]["cost_usd"] == 0.25
+    assert increments[0]["usage.cost_usd"] == 0.25
 
 
 async def test_visual_index_is_owner_scoped_paginated_metadata(
@@ -227,7 +268,7 @@ async def test_visual_index_rejects_unowned_rooms_and_invalid_pagination(
     setup: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
     if boundary == "room":
-        service.get_owned_chatroom.side_effect = ApiError(404, "NOT_FOUND", "Not found.")
+        router.get_owned_chatroom.side_effect = ApiError(404, "NOT_FOUND", "Not found.")
     monkeypatch.setattr(router, "messages", SimpleNamespace(find_one=AsyncMock(return_value=None)))
     suffix = (
         "?before=invalid" if boundary == "cursor" else "?limit=101" if boundary == "limit" else ""

@@ -39,7 +39,7 @@ Requirements: Docker, Python 3.13, Node.js 24, and [uv](https://docs.astral.sh/u
 
 NGINX serves this origin: pages and `/api/copilotkit` route to Next.js; `/api/v1/` routes to FastAPI. It streams answers and uploads, caps requests at 21 MiB (20 MiB files plus multipart overhead), and logs request IDs, status and timing without query strings or signed file tokens. `docker compose logs nginx` shows gateway traffic; `/_gateway/health` checks NGINX itself.
 
-For a public HTTPS tunnel, point `ngrok http 3000` at NGINX and set `COOKIE_SECURE=true` in `.env`, then run `docker compose up -d api`. Use the HTTPS URL for sign-in; plain local HTTP uses `COOKIE_SECURE=false`. Cloud TLS and domain setup are in [future work](docs/future-work.md#deployment).
+For a public HTTPS tunnel, point it at NGINX on port 3000 and set `COOKIE_SECURE=true` in `.env`, then run `docker compose up -d api`. Use the HTTPS URL for sign-in; plain local HTTP uses `COOKIE_SECURE=false`. Cloud TLS and domain setup are in [future work](docs/future-work.md#deployment).
 
 For frontend work, stop the gateway and web containers and run the dev server:
 
@@ -79,7 +79,7 @@ For API development, `docker compose -f compose.yaml -f compose.dev.yaml up -d` 
 
 Mem0 runs one memory writer and a separate Next.js dashboard. Qdrant serves its own dashboard. Mem0 administration, the Saved memories page and chat controls use the same saved records; the application manages providers and extraction rules. The dashboard's first admin password is seeded once; reset it with `docker compose exec -e EMAIL=<email> -e PASSWORD=<password> mem0 python scripts/reset_admin_password.py`.
 
-Superset's SQL Lab provides **LiteLLM (PostgreSQL)**, **MLflow (PostgreSQL)** and **Mem0 (PostgreSQL)** connections. Select the `analytics` schema to browse spend, experiment/run metrics and request activity. The `superset_ro` role uses `POSTGRES_SUPERSET_PASSWORD` and cannot read source tables or write data.
+Superset's SQL Lab provides **LiteLLM (PostgreSQL)**, **MLflow (PostgreSQL)** and **Mem0 (PostgreSQL)** connections. Select the `analytics` schema to browse spend, experiment/run metrics and request activity. The `superset_ro` role uses `POSTGRES_SUPERSET_READER_PASSWORD` and cannot read source tables or write data.
 
 `MAX_SAVED_MEMORIES` defaults to 100 per user. Forgetting removes saved-memory recall; original chat text and Mem0's internal history remain stored.
 
@@ -115,7 +115,9 @@ docker compose cp infra/mongodb/check_analytics.js mongodb:/tmp/check_analytics.
 docker compose exec -T mongodb mongosh --quiet /tmp/check_analytics.js
 ```
 
-With observability and analytics running, `docker compose --profile analytics run --rm --no-deps -v "${PWD}/infra/superset:/verify:ro" --entrypoint python superset-init /verify/check_postgres.py` checks provisioned dataset SQL, analytics reads and denied source-table/write access.
+With observability and analytics running, `docker compose --profile analytics run --rm --no-deps -v "${PWD}/infra/superset:/verify:ro" --entrypoint python superset-init /verify/check_postgres.py` checks provisioned dataset SQL, database ownership, analytics reads, and denied source-table, write, temporary-table and cross-database access.
+
+`docker compose exec -T postgres psql -X -q -U knowledge -d postgres -f - < infra/postgres/check_roles.sql` checks that each tool database belongs to its own role and admits no other role by default.
 
 ## Evaluation
 

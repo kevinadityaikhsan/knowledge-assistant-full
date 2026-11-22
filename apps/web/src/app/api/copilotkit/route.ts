@@ -4,8 +4,11 @@ import { CopilotRuntime, InMemoryAgentRunner, createCopilotRuntimeHandler } from
 const apiOrigin = process.env.API_ORIGIN ?? "http://localhost:8000";
 const runner = new InMemoryAgentRunner({ maxRunsPerThread: 1 });
 
+// The codes the API uses for the same statuses.
+const CODES: Record<number, string> = { 401: "UNAUTHORIZED", 404: "NOT_FOUND", 422: "VALIDATION_ERROR", 503: "UNAVAILABLE" };
+
 function problem(status: number, message: string) {
-  return Response.json({ error: { code: "BAD_REQUEST", message, details: {} } }, { status });
+  return Response.json({ error: { code: CODES[status] ?? "BAD_REQUEST", message, details: {} } }, { status });
 }
 
 async function readBody(request: Request): Promise<string | null> {

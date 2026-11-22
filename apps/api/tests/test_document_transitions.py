@@ -38,9 +38,8 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     monkeypatch.setattr(router, "indexed_versions", AsyncMock(return_value=[]))
     monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
     monkeypatch.setattr(router, "page_count", lambda _: 1)
-    monkeypatch.setattr(
-        router, "documents", SimpleNamespace(insert_one=insert, find_one_and_update=publish)
-    )
+    monkeypatch.setattr(router, "documents", SimpleNamespace(insert_one=insert))
+    monkeypatch.setattr(service, "documents", SimpleNamespace(find_one_and_update=publish))
     monkeypatch.setattr(router, "document_view", view)
     monkeypatch.setattr(router.storage, "put_pdf", AsyncMock())
     monkeypatch.setattr(router, "require_space", AsyncMock())

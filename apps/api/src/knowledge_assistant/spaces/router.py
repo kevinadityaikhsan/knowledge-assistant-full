@@ -9,18 +9,18 @@ from knowledge_assistant.auth.deps import AdminUser, CurrentUser, current_user
 from knowledge_assistant.chatrooms.service import chat_language
 from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.mongo import documents, spaces
-from knowledge_assistant.clients.neo4j import rows
-from knowledge_assistant.retrieval.search import lucene_words
+from knowledge_assistant.clients.neo4j import lucene_words, rows
 from knowledge_assistant.shared.catalog import CatalogCreate, CatalogUpdate, add_entry, edit_entry
 from knowledge_assistant.shared.errors import not_found
 from knowledge_assistant.spaces.catalog import SpaceId, require_space, space_catalog
 from knowledge_assistant.spaces.evidence import (
+    ENDS,
+    FACT_FIELDS,
     entity_metadata,
     public_entities,
     public_facts,
     published_ids,
 )
-from knowledge_assistant.spaces.facts import ENDS, FACT_FIELDS
 from knowledge_assistant.spaces.questions import about_entity, starters
 
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])

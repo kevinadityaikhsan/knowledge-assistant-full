@@ -8,9 +8,8 @@ from bson.errors import InvalidId
 from fastapi import APIRouter, Query
 
 from knowledge_assistant.auth.deps import AdminUser
-from knowledge_assistant.chatrooms.service import document_statuses
-from knowledge_assistant.chatrooms.views import citation_out
 from knowledge_assistant.clients.mongo import conflicts, documents, messages
+from knowledge_assistant.documents.citations import citation_out, document_statuses
 from knowledge_assistant.shared.errors import not_found
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.spaces.catalog import SpaceId

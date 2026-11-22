@@ -68,8 +68,8 @@ class ChatState(TypedDict, total=False):
     visualization_target: str | None
     visualization_context: dict | None
     visualization: dict | None
-    frontend_tools: list[dict]
-    frontend_context: list[dict]
+    # The client renders interactive answers.
+    ui_available: bool
     tool_call_ids: list[str]
 
 
@@ -129,7 +129,7 @@ async def analyze(state: ChatState) -> dict:
         and analysis.visualization_action == "none"
     ):
         analysis = analysis.model_copy(update={"visualization_action": "create"})
-    result = {"analysis": analysis}
+    result: dict = {"analysis": analysis}
     if analysis.visualization_action != "edit":
         result.update(visualization_target=None, visualization_context=None)
     if (
@@ -138,21 +138,7 @@ async def analyze(state: ChatState) -> dict:
         and analysis.intent == "knowledge"
         and analysis.visualization_action == "edit"
     ):
-        result["visualization_context"] = state.get(
-            "visualization_context"
-        ) or await visuals.context(
-            {
-                "_id": state["chatroom_id"],
-                "space_ids": state["space_ids"],
-                "documents": [{"id": key} for key in state.get("document_ids") or []],
-            },
-            state["user"],
-            state.get("visualization_target"),
-        )
-        if (context := result["visualization_context"]) and context["visualization"].get(
-            "activities"
-        ):
-            result["visualization_target"] = context["id"]
+        result.update(await edited_view(state, analysis))
     if analysis.in_scope and not analysis.unsafe and analysis.memory_action != "none":
         result["memory_result"] = await manage(state, analysis)
         if analysis.memory_action == "clear":
@@ -164,6 +150,29 @@ async def analyze(state: ChatState) -> dict:
                 if record["id"] not in analysis.memory_ids
             ]
     return result
+
+
+async def edited_view(state: ChatState, analysis: Analysis) -> dict:
+    """The saved view an edit changes: the selected one, or the chat's latest. Without one, the
+    answer creates a view."""
+    context = state.get("visualization_context") or await visuals.context(
+        {
+            "_id": state["chatroom_id"],
+            "space_ids": state["space_ids"],
+            "documents": [{"id": key} for key in state.get("document_ids") or []],
+        },
+        state["user"],
+        state.get("visualization_target"),
+    )
+    if context is None:
+        return {
+            "analysis": analysis.model_copy(update={"visualization_action": "create"}),
+            "visualization_target": None,
+            "visualization_context": None,
+        }
+    if context["visualization"].get("activities"):
+        return {"visualization_context": context, "visualization_target": context["id"]}
+    return {"visualization_context": context}
 
 
 async def manage(state: ChatState, analysis: Analysis) -> str:

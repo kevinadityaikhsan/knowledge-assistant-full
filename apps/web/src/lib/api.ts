@@ -35,15 +35,18 @@ export function setAccessToken(token: string | null) {
 
 /** Resolve a current bearer token for the native chat runtime's requests. */
 export async function chatHeaders(): Promise<Record<string, string>> {
-  if (!accessToken || tokenExpiring(accessToken)) await refreshAccessToken();
+  if (!accessToken || expiresSoon(accessToken)) await refreshAccessToken();
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
 }
 
-function tokenExpiring(token: string): boolean {
+/** Whether the token expires within 30 seconds; a token without a readable expiry goes as it is,
+ * and the API decides. */
+function expiresSoon(token: string): boolean {
   try {
-    return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000 < Date.now() + 30_000;
+    const { exp } = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof exp === "number" && exp * 1000 < Date.now() + 30_000;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -68,6 +71,15 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
+/** Ends the session after any refresh in flight, so no rotated cookie outlives the logout. */
+export function endSession(): Promise<void> {
+  return oneTabAtATime(async () => {
+    await refreshing?.catch(() => false);
+    accessToken = null;
+    await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
+  });
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   try {
     const { error } = await response.json();
@@ -81,20 +93,47 @@ function endExpiredSession(error: ApiError): void {
   if (error.status === 401 && !["INVALID_CREDENTIALS", "TOKEN_EXPIRED"].includes(error.code)) sessionEnded?.();
 }
 
+/** The token for a request. One about to expire is renewed first, so requests around its expiry
+ * share one renewal instead of failing together. */
+async function requestToken(): Promise<string | null> {
+  if (accessToken && expiresSoon(accessToken)) await refreshAccessToken();
+  return accessToken;
+}
+
+/** Whether a request rejected for an expired `sent` token can go again: another request may have
+ * renewed the token meanwhile, or a renewal now succeeds. */
+async function renewed(sent: string | null): Promise<boolean> {
+  return (accessToken !== null && accessToken !== sent) || (await refreshAccessToken());
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
+  const sent = await requestToken();
   const headers = new Headers(init.headers);
-  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  if (sent) headers.set("Authorization", `Bearer ${sent}`);
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
 
   const response = await fetch(`/api/v1${path}`, { ...init, headers });
   if (response.ok) return response;
 
   const error = await toApiError(response);
-  if (retry && error.code === "TOKEN_EXPIRED" && (await refreshAccessToken())) {
-    return apiFetch(path, init, false);
-  }
+  if (retry && error.code === "TOKEN_EXPIRED" && (await renewed(sent))) return apiFetch(path, init, false);
   endExpiredSession(error);
   throw error;
+}
+
+/** The message for a chat run that failed before streaming. The chat runtime's HTTP errors carry
+ * their status and error body; one that ends the session signs the app out. */
+export function runFailure(error: unknown): string {
+  const { status, payload } = (error ?? {}) as { status?: unknown; payload?: unknown };
+  if (typeof status !== "number") return "The connection was interrupted. Try again.";
+  const body = (payload ?? {}) as { error?: { code?: unknown; message?: unknown } };
+  const failure = new ApiError(
+    status,
+    typeof body.error?.code === "string" ? body.error.code : "UNEXPECTED",
+    typeof body.error?.message === "string" ? body.error.message : `The chat request failed (${status}).`,
+  );
+  endExpiredSession(failure);
+  return failure.message;
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -114,29 +153,37 @@ export function remove(path: string): Promise<void> {
   return api<void>(path, { method: "DELETE" });
 }
 
-/** Uploads with XMLHttpRequest, which reports upload progress. */
-export function upload<T>(
+/** Uploads with XMLHttpRequest, which reports upload progress; `signal` cancels the upload. */
+export async function upload<T>(
   path: string,
   form: FormData,
   onProgress: (percent: number) => void,
+  signal?: AbortSignal,
   retry = true,
 ): Promise<T> {
+  const sent = await requestToken();
   return new Promise((resolve, reject) => {
+    const cancelled = () => reject(new ApiError(0, "CANCELLED", "The upload was cancelled."));
+    if (signal?.aborted) return cancelled();
     const request = new XMLHttpRequest();
+    const abort = () => request.abort();
+    signal?.addEventListener("abort", abort, { once: true });
     request.open("POST", `/api/v1${path}`);
-    if (accessToken) request.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    if (sent) request.setRequestHeader("Authorization", `Bearer ${sent}`);
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
     request.onerror = () => reject(new ApiError(0, "NETWORK", "The upload was interrupted."));
+    request.onabort = cancelled;
+    request.onloadend = () => signal?.removeEventListener("abort", abort);
     request.onload = async () => {
       // Every way out settles the promise, so a failed refresh can't leave the upload pending.
       try {
         const response = new Response(request.responseText, { status: request.status });
         if (request.status < 300) return resolve(await response.json());
         const error = await toApiError(response);
-        if (retry && error.code === "TOKEN_EXPIRED" && (await refreshAccessToken())) {
-          return resolve(await upload<T>(path, form, onProgress, false));
+        if (retry && error.code === "TOKEN_EXPIRED" && (await renewed(sent))) {
+          return resolve(await upload<T>(path, form, onProgress, signal, false));
         }
         endExpiredSession(error);
         reject(error);

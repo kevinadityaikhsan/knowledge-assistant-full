@@ -1,5 +1,7 @@
 """Neo4j driver and the knowledge graph schema: constraints, vector and full-text indexes."""
 
+import re
+
 from neo4j import AsyncGraphDatabase
 
 from knowledge_assistant.settings import settings
@@ -25,15 +27,23 @@ SCHEMA = [
     "CREATE INDEX entity_space IF NOT EXISTS FOR (e:Entity) ON (e.space_id)",
     "CREATE INDEX fact_document IF NOT EXISTS FOR (f:Fact) ON (f.document_id)",
     "CREATE INDEX inactive_fact_document IF NOT EXISTS FOR (f:InactiveFact) ON (f.document_id)",
-    "CYPHER 25 CREATE VECTOR INDEX chunk_embedding IF NOT EXISTS "
-    f"FOR (c:Chunk) ON c.embedding WITH [c.space_id] {VECTOR_OPTIONS}",
-    "CYPHER 25 CREATE VECTOR INDEX entity_embedding IF NOT EXISTS "
-    f"FOR (e:Entity) ON e.embedding WITH [e.space_id] {VECTOR_OPTIONS}",
-    "CYPHER 25 CREATE VECTOR INDEX fact_embedding IF NOT EXISTS "
-    f"FOR (f:Fact) ON f.embedding WITH [f.space_id] {VECTOR_OPTIONS}",
+    (
+        "CYPHER 25 CREATE VECTOR INDEX chunk_embedding IF NOT EXISTS "
+        f"FOR (c:Chunk) ON c.embedding WITH [c.space_id] {VECTOR_OPTIONS}"
+    ),
+    (
+        "CYPHER 25 CREATE VECTOR INDEX entity_embedding IF NOT EXISTS "
+        f"FOR (e:Entity) ON e.embedding WITH [e.space_id] {VECTOR_OPTIONS}"
+    ),
+    (
+        "CYPHER 25 CREATE VECTOR INDEX fact_embedding IF NOT EXISTS "
+        f"FOR (f:Fact) ON f.embedding WITH [f.space_id] {VECTOR_OPTIONS}"
+    ),
     "CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]",
-    "CREATE FULLTEXT INDEX entity_names IF NOT EXISTS "
-    "FOR (e:Entity) ON EACH [e.name, e.alias_text]",
+    (
+        "CREATE FULLTEXT INDEX entity_names IF NOT EXISTS "
+        "FOR (e:Entity) ON EACH [e.name, e.alias_text]"
+    ),
     "CREATE FULLTEXT INDEX fact_text IF NOT EXISTS FOR (f:Fact) ON EACH [f.statement, f.value]",
 ]
 
@@ -48,3 +58,21 @@ async def ensure_schema() -> None:
     async with driver.session() as session:
         for statement in SCHEMA:
             await session.run(statement)
+
+
+# Lucene queries are built from case-folded words, which hold no syntax characters and are never
+# operators such as AND or NOT.
+WORD = re.compile(r"\w+")
+
+
+def lucene_text(text: str) -> str:
+    """The words of `text` as optional terms; empty when it has none."""
+    return " ".join(WORD.findall(text.casefold()))
+
+
+def lucene_words(text: str) -> str:
+    """Every word of `text` as a prefix or a close spelling, all of them required."""
+    terms = []
+    for word in WORD.findall(text.casefold()):
+        terms.append(f"({word}* OR {word}~)" if len(word) > 3 else f"{word}*")
+    return " AND ".join(terms)

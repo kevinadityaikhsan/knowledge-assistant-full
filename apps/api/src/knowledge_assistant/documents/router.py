@@ -2,19 +2,22 @@
 
 import logging
 import re
+from contextlib import AsyncExitStack
 from datetime import timedelta
 from pathlib import PurePath
 from typing import Annotated, Literal
 from urllib.parse import quote
 
+from botocore.exceptions import ClientError
 from bson import ObjectId
-from fastapi import APIRouter, Depends, Form, Query, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
-from pymongo import ASCENDING, DESCENDING, ReturnDocument
+from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError
 from starlette.types import Receive, Scope, Send
 
+from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
 from knowledge_assistant.clients import storage
@@ -31,6 +34,7 @@ from knowledge_assistant.documents.service import (
     actor,
     change_status,
     document_view,
+    finish_upload,
     get_document,
     get_visible_document,
     indexed_versions,
@@ -45,8 +49,7 @@ from knowledge_assistant.documents.service import (
 )
 from knowledge_assistant.documents.spreadsheets import FORMATS
 from knowledge_assistant.settings import settings
-from knowledge_assistant.shared import rate_limit
-from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.errors import ApiError, error_body
 from knowledge_assistant.shared.pagination import Page
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.spaces.catalog import SpaceId, require_space
@@ -200,7 +203,7 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
 
 async def _publish_upload(document: dict) -> dict:
     try:
-        return await _finish_upload(document)
+        return await finish_upload(document)
     except DuplicateKeyError as error:
         if not version_conflict(error):
             raise
@@ -208,21 +211,7 @@ async def _publish_upload(document: dict) -> dict:
         document["reviewed_by"] = document["reviewed_at"] = None
         document["processing"]["queued_at"] = None
         document["status_history"][0]["status"] = "pending_review"
-        return await _finish_upload(document)
-
-
-async def _finish_upload(document: dict) -> dict:
-    stored = await documents.find_one_and_update(
-        {"_id": document["_id"], "status": "uploading"},
-        {
-            "$set": {key: value for key, value in document.items() if key != "_id"},
-            "$unset": {"upload_started_at": ""},
-        },
-        return_document=ReturnDocument.AFTER,
-    )
-    if stored is None:
-        raise ApiError(409, "INVALID_STATE", "The upload expired. Try uploading the file again.")
-    return stored
+        return await finish_upload(document)
 
 
 def _sort(statuses: list[str]) -> list[tuple[str, int]]:
@@ -408,7 +397,18 @@ class DocumentFileResponse(StreamingResponse):
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async with storage.open_file(self.document_id, original=self.original) as source:
+        """Streams the stored file; one removed since the link was issued is gone (410)."""
+        async with AsyncExitStack() as stack:
+            try:
+                source = await stack.enter_async_context(
+                    storage.open_file(self.document_id, original=self.original)
+                )
+            except ClientError as error:
+                if error.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+                    raise
+                body = error_body("FILE_UNAVAILABLE", "The file is no longer available.")
+                await JSONResponse(body, 410)(scope, receive, send)
+                return
             self.headers["Content-Length"] = str(source["ContentLength"])
             self.body_iterator = storage.file_chunks(source["Body"])
             await super().__call__(scope, receive, send)
@@ -431,7 +431,8 @@ async def original_file(document_id: str, user: CurrentUser) -> Response:
 
 
 @router.get("/files/{token}")
-async def open_file(token: str) -> Response:
+async def open_file(token: str, request: Request) -> Response:
+    await rate_limit.hit("file_link", f"client:{rate_limit.client(request)}", 120, 60)
     document = await get_document(read_file_token(token))
     if document["status"] not in PDF_STATUSES:
         raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")

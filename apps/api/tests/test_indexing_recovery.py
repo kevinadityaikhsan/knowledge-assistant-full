@@ -1,10 +1,15 @@
 import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
 
+from knowledge_assistant import worker
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.indexing import pipeline
+from knowledge_assistant.knowledge import graph_store
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
@@ -46,3 +51,163 @@ async def test_a_failed_stage_records_what_its_finished_calls_spent(
     assert stage["error"] == "RuntimeError: page 10 failed"
     assert (stage["attempt"], stage["cost_usd"]) == (2, 0.1)
     assert updates[-1]["$inc"]["usage.cost_usd"] == 0.1
+
+
+class Documents:
+    """Records the worker's document writes."""
+
+    def __init__(self) -> None:
+        self.updates: list[tuple[dict, dict]] = []
+        self.queries: list[dict] = []
+
+    async def update_one(self, query: dict, update: dict) -> SimpleNamespace:
+        self.updates.append((query, update))
+        return SimpleNamespace(modified_count=1)
+
+    def find(self, query: dict, _: dict) -> "Documents":
+        self.queries.append(query)
+        return self
+
+    def __aiter__(self) -> "Documents":
+        return self
+
+    async def __anext__(self) -> dict:
+        raise StopAsyncIteration
+
+
+@pytest.mark.parametrize("attempts", [1, 3])
+async def test_a_final_failure_removes_the_graph_data_its_attempt_left(
+    monkeypatch: pytest.MonkeyPatch, attempts: int
+) -> None:
+    stored = Documents()
+    clean = AsyncMock()
+    monkeypatch.setattr(worker, "documents", stored)
+    monkeypatch.setattr(worker, "clean_graph", clean)
+    document = {"_id": ObjectId(), "processing": {"attempts": attempts}}
+    await worker.handle_failure(document, RuntimeError("extraction failed"))
+    marked = stored.updates[0][1]["$set"].get("graph_cleanup_pending")
+    if attempts == worker.MAX_ATTEMPTS:
+        assert marked is True
+        clean.assert_awaited_once_with(document["_id"])
+    else:
+        assert marked is None
+        clean.assert_not_awaited()
+
+
+async def test_a_returned_review_removes_the_graph_data_even_when_removal_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transition = AsyncMock()
+    monkeypatch.setattr(worker, "change_status", transition)
+    monkeypatch.setattr(worker, "clean_graph", AsyncMock(side_effect=RuntimeError("Neo down")))
+    error = ApiError(409, "REPLACE_CONFIRMATION_REQUIRED", "Confirm the replacement.")
+    await worker.handle_failure({"_id": ObjectId(), "processing": {"attempts": 1}}, error)
+    assert transition.await_args.kwargs["extra"]["graph_cleanup_pending"] is True
+
+
+async def test_maintenance_never_removes_graph_data_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    stored = Documents()
+    monkeypatch.setattr(worker, "documents", stored)
+    await worker.finish_cleanup()
+    assert stored.queries[1] == {
+        "graph_cleanup_pending": True,
+        "status": {"$nin": ["processing", "indexed", "inactive"]},
+    }
+
+
+async def test_an_entity_refresh_failure_keeps_the_written_knowledge_marked_for_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored = Documents()
+    written: list[object] = []
+
+    class Session:
+        async def __aenter__(self) -> "Session":
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def execute_write(self, work: object) -> None:
+            written.append(work)
+
+    monkeypatch.setattr(graph_store, "documents", stored)
+    monkeypatch.setattr(graph_store, "driver", SimpleNamespace(session=Session))
+    monkeypatch.setattr(
+        graph_store, "refresh_entities", AsyncMock(side_effect=RuntimeError("mentions changed"))
+    )
+    document = {"_id": ObjectId(), "space_id": "finance"}
+    await graph_store.write_knowledge(document, {"entities": [{"id": "ent_a"}], "mentions": []})
+    assert written
+    assert stored.updates == [
+        ({"_id": document["_id"]}, {"$addToSet": {"cleanup_entities": {"$each": ["ent_a"]}}})
+    ]
+
+
+async def test_finalizing_skips_a_predecessor_deleted_meanwhile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deleted, kept = {"_id": ObjectId()}, {"_id": ObjectId()}
+    retired: list[ObjectId] = []
+
+    async def retire(version: dict, *_: object, **__: object) -> None:
+        if version is deleted:
+            raise ApiError(409, "INVALID_STATE", "Not allowed while the document is deleted.")
+        retired.append(version["_id"])
+
+    monkeypatch.setattr(pipeline, "set_searchable", AsyncMock())
+    monkeypatch.setattr(pipeline, "change_status", AsyncMock())
+    monkeypatch.setattr(pipeline, "retire", retire)
+    document = {"_id": ObjectId(), "processing": {"started_at": pipeline.now()}}
+    await pipeline._finalize(document, [deleted, kept])
+    assert retired == [kept["_id"]]
+
+
+class StopLoop(BaseException):
+    """Ends a loop that handles every Exception."""
+
+
+async def test_the_worker_loop_survives_a_failing_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    passes: list[int] = []
+
+    async def maintain() -> None:
+        passes.append(1)
+        if len(passes) == 1:
+            raise ConnectionError("MongoDB is restarting")
+
+    sleeps: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise StopLoop
+
+    monkeypatch.setattr(worker, "setup_logging", lambda: None)
+    monkeypatch.setattr(worker.tracing, "setup", lambda: None)
+    monkeypatch.setattr(worker, "start_http_server", lambda _: None)
+    monkeypatch.setattr(worker, "hourly", AsyncMock())
+    monkeypatch.setattr(worker, "maintain", maintain)
+    monkeypatch.setattr(worker, "index_next", AsyncMock(return_value=False))
+    monkeypatch.setattr(worker, "MAINTENANCE_SECONDS", -1)
+    monkeypatch.setattr(worker.asyncio, "sleep", sleep)
+    with pytest.raises(StopLoop):
+        await worker.run()
+    assert len(passes) == 2
+
+
+async def test_a_failed_heartbeat_write_is_retried_at_the_next_beat(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writes: list[int] = []
+
+    async def update_one(*_: object) -> None:
+        writes.append(1)
+        if len(writes) == 1:
+            raise ConnectionError("MongoDB is restarting")
+        raise StopLoop
+
+    monkeypatch.setattr(worker, "documents", SimpleNamespace(update_one=update_one))
+    monkeypatch.setattr(worker, "HEARTBEAT_SECONDS", 0)
+    with pytest.raises(StopLoop):
+        await worker.heartbeat(ObjectId())
+    assert len(writes) == 2

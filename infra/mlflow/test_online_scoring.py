@@ -1,6 +1,7 @@
 """Offline checkpoint checks against the pinned MLflow loader and processor."""
 
 import re
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -186,10 +187,12 @@ class CheckpointTests(unittest.TestCase):
     def test_empty_window_advances_and_failures_leave_the_checkpoint(self) -> None:
         processor, checkpoints, _ = self.processor(Store(0), {"": ["all"]})
         self.drain(processor, checkpoints)
+        now = int(time.time() * 1000)
         for missing in (False, True):
             with self.subTest(missing=missing):
-                store = Store(1)
-                processor, checkpoints, _ = self.processor(store, {"": ["all"]})
+                # A recent trace whose spans are missing may still receive them.
+                store = Store(1, timestamp=now)
+                processor, checkpoints, _ = self.processor(store, {"": ["all"]}, end=now)
                 target = processor._trace_loader if missing else processor
                 name = "fetch_traces" if missing else "_execute_scoring"
                 options = (
@@ -199,6 +202,18 @@ class CheckpointTests(unittest.TestCase):
                     processor.process_traces()
                 self.assertIsNone(checkpoints.current)
                 self.drain(processor, checkpoints)
+
+    def test_a_trace_still_without_spans_after_the_grace_period_is_skipped(self) -> None:
+        processor, checkpoints, recorded = self.processor(Store(2), {"": ["all"]})
+        loader = processor._trace_loader
+        complete = loader.fetch_traces
+
+        def without_first(ids: list[str]) -> list:
+            return [trace for trace in complete(ids) if trace.info.trace_id != "t000001"]
+
+        with patch.object(loader, "fetch_traces", side_effect=without_first):
+            self.drain(processor, checkpoints)
+        self.assertEqual(recorded, [("t000002", "all")])
 
 
 if __name__ == "__main__":

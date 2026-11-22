@@ -1,4 +1,4 @@
-import { SettingsPage } from "@/components/admin/settings-page";
+import { SettingsPage } from "@/features/admin/settings-page";
 
 export const instant = false;
 

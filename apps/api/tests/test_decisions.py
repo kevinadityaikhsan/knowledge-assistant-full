@@ -8,10 +8,10 @@ import httpx
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from knowledge_assistant.clients import decisions
+from knowledge_assistant import decisions
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mock_llm import decision_response
-from knowledge_assistant.indexing.resolve import _judge
+from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.usage.tracker import UsageTracker
 
 PAYLOAD = {
@@ -60,7 +60,7 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
         return await decisions.decide.ainvoke(PAYLOAD)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
         result = await RunnableLambda(nested).ainvoke({}, config={"callbacks": [tracker]})
     assert result.model == "jev-1.14.0"
     assert result.answers["intent"].choice == "knowledge"
@@ -92,7 +92,7 @@ async def test_litellm_retries_so_errors_raise_after_one_call(
         return httpx.Response(status, json={"error": body})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError) as caught:
             await decisions.decide.ainvoke(PAYLOAD)
     assert len(calls) == 1
@@ -113,7 +113,7 @@ async def test_timeouts_and_cancellation_end_the_call(
         raise failure
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(fail)) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(type(failure)):
             await decisions.decide.ainvoke(PAYLOAD)
     assert len(calls) == 1
@@ -149,7 +149,7 @@ async def test_invalid_answers_are_rejected_but_returned_usage_is_counted(
 
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(ValueError):
             await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
     assert tracker.input_tokens == 50 and tracker.cost > 0
@@ -164,7 +164,7 @@ async def test_invalid_usage_is_not_silently_coerced(
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: httpx.Response(200, json=raw))
     ) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(ValueError):
             await decisions.decide.ainvoke(PAYLOAD)
 
@@ -187,8 +187,8 @@ async def test_entity_merge_requires_a_conclusive_probability(
     second = {"name": "Human Resources", "type": "department", "aliases": []}
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
-        verdicts = await _judge([(first, second)] * len(probabilities), tracker)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
+        verdicts = await judge_merges([(first, second)] * len(probabilities), tracker)
     assert verdicts == [True, True, False, False, False]
     assert tracker.input_tokens == 50 and tracker.cost > 0
 
@@ -201,6 +201,26 @@ async def test_entity_merge_provider_failure_is_not_a_negative_verdict(
 
     item = {"name": "HR", "type": "department", "aliases": []}
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
-        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError):
-            await _judge([(item, item)], UsageTracker())
+            await judge_merges([(item, item)], UsageTracker())
+
+
+def bad_responses() -> float:
+    return decisions.LLM_ERRORS.labels("decide", "bad_response")._value.get()
+
+
+@pytest.mark.parametrize("missing", ["usage", "answers"])
+async def test_malformed_decisions_count_as_failed_calls(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    raw = decision_response(PAYLOAD).json()
+    raw.pop(missing)
+    before = bad_responses()
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=raw))
+    ) as client:
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
+        with pytest.raises((KeyError, ValueError)):
+            await decisions.decide.ainvoke(PAYLOAD)
+    assert bad_responses() == before + 1

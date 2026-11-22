@@ -12,11 +12,11 @@ import re
 from itertools import batched
 from typing import cast
 
-from knowledge_assistant.clients.decisions import NoulAnswer, decide
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.neo4j import driver
-from knowledge_assistant.indexing.extract import entity_id
+from knowledge_assistant.decisions import NoulAnswer, decide
+from knowledge_assistant.knowledge.identity import entity_id
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -78,7 +78,7 @@ async def embed_groups(groups: list[dict]) -> None:
             item["embedding"] = vector
 
 
-async def _judge(pairs: list[tuple[dict, dict]], tracker: UsageTracker) -> list[bool]:
+async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) -> list[bool]:
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
 
     async def one(batch: tuple[tuple[dict, dict], ...]) -> list[bool]:
@@ -192,7 +192,7 @@ async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> d
     existing = await _known(groups, space_id, parent)
     unsettled = [item for item in groups if _find(parent, item["key"]) not in existing]
     pairs = _document_pairs(groups, parent) + await _space_pairs(unsettled, space_id)
-    verdicts = await _judge(pairs, tracker) if pairs else []
+    verdicts = await judge_merges(pairs, tracker) if pairs else []
     for (a, b), same in zip(pairs, verdicts, strict=True):
         if same:
             _join(parent, existing, a, b)

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from botocore.exceptions import ClientError
 from starlette.requests import ClientDisconnect
 
 from knowledge_assistant.clients import storage
@@ -107,3 +108,21 @@ async def test_cancelled_pdf_acquisition_closes_the_late_body(
     release.set()
     assert await asyncio.to_thread(closed.wait, 2)
     assert closes == [True]
+
+
+async def test_a_file_removed_since_its_link_was_issued_is_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing(**_: object) -> None:
+        raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "gone"}}, "GetObject")
+
+    monkeypatch.setattr(storage, "s3", SimpleNamespace(get_object=missing))
+    sent: list[dict] = []
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    response = DocumentFileResponse("document", {})
+    await response({"type": "http", "asgi": {"spec_version": "2.4"}}, AsyncMock(), send)
+    assert sent[0]["status"] == 410
+    assert b"FILE_UNAVAILABLE" in sent[1]["body"]

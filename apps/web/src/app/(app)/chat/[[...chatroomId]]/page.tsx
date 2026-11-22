@@ -1,4 +1,4 @@
-import { ChatPage } from "@/components/chat/chat-page";
+import { ChatPage } from "@/features/chat/chat-page";
 
 export const instant = false;
 

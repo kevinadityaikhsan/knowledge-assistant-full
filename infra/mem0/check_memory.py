@@ -67,7 +67,8 @@ def main() -> None:
         if engine._entity_store:
             engine.vector_store.client.delete_collection(engine._entity_store.collection_name)
         engine.close()
-        memory.executor.shutdown(wait=True)
+        memory.writer.shutdown(wait=True)
+        memory.readers.shutdown(wait=True)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ params:
   subheader_font_size: 0.2
   metric:
     expressionType: SQL
-    sqlExpression: CAST(count_if(language = 'id') AS DOUBLE) / count(*)
+    sqlExpression: CAST(count_if(language = 'id') AS DOUBLE) / nullif(count(*), 0)
     label: Indonesian
   subheader: of all answers
 query_context: null
