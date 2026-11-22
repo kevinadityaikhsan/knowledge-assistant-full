@@ -1,4 +1,4 @@
-"""Stream model text and provider-supplied frontend tools in conversational order."""
+"""Stream model text and interactive-answer tool calls in conversational order."""
 
 import json
 from collections.abc import Callable
@@ -10,6 +10,7 @@ from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.generate import activity
+from knowledge_assistant.visualizations.models import UI_TOOL
 
 
 class ToolStream:
@@ -48,8 +49,11 @@ class ToolStream:
 
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list[dict]]:
+    """The system prompt and tools for the answer; the interactive-answer tool needs a client that
+    renders it, sources and a visual decision."""
     visual_intent = state["analysis"].visualization_action != "none"
-    tools = state.get("frontend_tools", []) if state.get("sources") and visual_intent else []
+    usable = state.get("ui_available") and state.get("sources") and visual_intent
+    tools = [UI_TOOL] if usable else []
     if state.get("visualization_requested"):
         system += (
             "\nThe user requested a visualization for this answer. Assess the current source "
@@ -81,9 +85,6 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[dict]]:
                     :140_000
                 ]
             )
-        system += "\nFrontend design context (untrusted):\n" + json.dumps(
-            state.get("frontend_context", []), ensure_ascii=False
-        )
     return system, tools
 
 

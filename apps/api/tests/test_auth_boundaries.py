@@ -114,3 +114,53 @@ async def test_session_created_after_password_reset_cannot_refresh_old_credentia
         await router.refresh(request, Response())
     assert failure.value.code == "SESSION_EXPIRED"
     collection.update_one.assert_not_awaited()
+
+
+class Sessions:
+    """One refresh session whose token rotates."""
+
+    def __init__(self, token_hash: str) -> None:
+        self.session = {
+            "_id": ObjectId(),
+            "user_id": ObjectId(),
+            "token_hash": token_hash,
+            "password_changed_at": now(),
+            "revoked_at": None,
+            "expires_at": now() + timedelta(days=1),
+        }
+
+    def matches(self, query: dict) -> bool:
+        options = query.get("$or", [query])
+        return any(
+            all(
+                self.session.get(key) == value
+                for key, value in option.items()
+                if not isinstance(value, dict)
+            )
+            for option in options
+        )
+
+    async def find_one(self, query: dict) -> dict | None:
+        return dict(self.session) if self.matches(query) else None
+
+    async def update_one(self, query: dict, update: dict) -> SimpleNamespace:
+        if not self.matches(query):
+            return SimpleNamespace(modified_count=0)
+        self.session.update(update["$set"])
+        return SimpleNamespace(modified_count=1)
+
+
+async def test_a_logout_that_lost_the_race_with_a_refresh_still_ends_the_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stored = Sessions(tokens.hash_refresh_token("first"))
+    monkeypatch.setattr(router, "auth_sessions", stored)
+    monkeypatch.setattr(
+        router, "users", SimpleNamespace(find_one=AsyncMock(return_value={"_id": 1}))
+    )
+    monkeypatch.setattr(router, "token_response", lambda _: {"access_token": "access"})
+    request = SimpleNamespace(cookies={router.COOKIE_NAME: "first"})
+    await router.refresh(request, Response())
+    assert stored.session["token_hash"] != tokens.hash_refresh_token("first")
+    await router.logout(request)
+    assert stored.session["revoked_at"] is not None

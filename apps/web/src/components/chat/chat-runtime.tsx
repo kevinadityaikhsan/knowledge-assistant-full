@@ -15,7 +15,6 @@ const scalarState = z.record(z.union([z.string(), z.number().finite(), z.boolean
 });
 const bridgeArgs = z.object({ activityId: z.string().max(150).optional() });
 const saveArgs = bridgeArgs.extend({ state: scalarState });
-const designSkill = `Create a responsive interactive explanation grounded in the supplied documents. Choose the interface around the reader's task. Use strong visual hierarchy, useful comparisons, labeled controls and compact readable spacing. Use cards, metrics, charts, diagrams or other structures when they clarify the evidence; avoid redundant headings and decorative chrome. Use the host color variables and system fonts. Give users one clear starting point and reveal detail progressively. A diagram fits the available width and grows vertically. Local controls update without model calls. Conversation and source inspection belong to the host.`;
 
 interface Entry {
   state: ControlState;
@@ -142,7 +141,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
           return { saved: !!current.visual };
         } },
     ];
-    return { state, openGenerativeUI: { designSkill, sandboxFunctions } };
+    return { state, openGenerativeUI: { sandboxFunctions } };
   }, [cache]);
   return <StateContext value={value.state}>
     <CopilotKitProvider runtimeUrl="/api/copilotkit" useSingleEndpoint headers={chatHeaders} messageFilter={outgoingMessages} defaultThrottleMs={50}

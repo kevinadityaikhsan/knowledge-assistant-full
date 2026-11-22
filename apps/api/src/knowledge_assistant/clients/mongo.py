@@ -39,6 +39,7 @@ async def ensure_indexes() -> None:
         )
     await users.create_index("email", unique=True)
     await auth_sessions.create_index("token_hash", unique=True)
+    await auth_sessions.create_index("previous_hash")
     await auth_sessions.create_index("expires_at", expireAfterSeconds=0)
     await chatrooms.create_index(
         [

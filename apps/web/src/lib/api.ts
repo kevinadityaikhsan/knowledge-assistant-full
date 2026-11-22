@@ -68,6 +68,15 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
+/** Ends the session after any refresh in flight, so no rotated cookie outlives the logout. */
+export function endSession(): Promise<void> {
+  return oneTabAtATime(async () => {
+    await refreshing?.catch(() => false);
+    accessToken = null;
+    await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
+  });
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   try {
     const { error } = await response.json();

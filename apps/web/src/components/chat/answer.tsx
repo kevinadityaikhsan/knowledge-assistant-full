@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 
 const MARKER = /\[(\d+)\]/g;
 const CITE = "#cite-";
+// Answers never load images: an image address could carry conversation text to another site.
+const NO_IMAGES = ["img"];
 
 const MARKDOWN = cn(
   "text-[15px] leading-relaxed [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2",
@@ -35,6 +37,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations,
   return (
     <div data-read-anchor="text" className={MARKDOWN}>
       <ReactMarkdown
+        disallowedElements={NO_IMAGES}
         remarkPlugins={[remarkGfm]}
         rehypePlugins={rehypePlugins}
         components={{

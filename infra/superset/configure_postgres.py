@@ -31,9 +31,14 @@ VIEWS = {
         "metrics": ("latest_metrics", "run_uuid, key, value, timestamp, step"),
     },
     "mem0": {
+        # Paths name accounts and memories; the view keeps their shape alone.
         "requests": (
             "request_logs",
-            "method, path, status_code, latency_ms, created_at",
+            (
+                "method, regexp_replace(regexp_replace(path, '/users/[^/]+', '/users/{user_id}'), "
+                "'/memories/[0-9a-fA-F-]{36}', '/memories/{memory_id}') AS path, "
+                "status_code, latency_ms, created_at"
+            ),
         ),
     },
 }
@@ -72,9 +77,16 @@ def prepare_views(database: str, password: str) -> None:
         for name, (table, columns) in VIEWS[database].items():
             cursor.execute("SELECT to_regclass(%s)", (f'public."{table}"',))
             if cursor.fetchone()[0] is not None:
+                # Replaced inside this transaction, so readers never see the view missing and
+                # its columns can change type.
+                cursor.execute(
+                    sql.SQL("DROP VIEW IF EXISTS analytics.{}").format(
+                        sql.Identifier(name)
+                    )
+                )
                 cursor.execute(
                     sql.SQL(
-                        "CREATE OR REPLACE VIEW analytics.{} AS SELECT {} FROM public.{}"
+                        "CREATE VIEW analytics.{} AS SELECT {} FROM public.{}"
                     ).format(
                         sql.Identifier(name),
                         sql.SQL(columns),

@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation
 from knowledge_assistant.visualizations import apps
-from knowledge_assistant.visualizations.models import ControlState, UiCode
+from knowledge_assistant.visualizations.models import UI_TOOL, ControlState, UiCode
 
 
 @pytest.mark.parametrize("override", [None, "low"])
@@ -58,7 +58,6 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
 
     monkeypatch.setattr(generation, "chat_model", create_model)
     monkeypatch.setattr(generation, "guidance", AsyncMock(return_value="Design guidance"))
-    tool = {"name": "generateSandboxedUi", "description": "UI", "parameters": {"type": "object"}}
     state = {
         "question": "Visualize revenue",
         "analysis": SimpleNamespace(
@@ -66,14 +65,13 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
         ),
         "effort_override": override,
         "sources": [{"text": "Revenue is 12 USD."}],
-        "frontend_tools": [tool],
-        "frontend_context": [{"description": "Design", "value": "Readable text"}],
+        "ui_available": True,
     }
     events = []
     result = await generation.respond(
         state, "Numbered source [1]: Revenue is 12 USD.", "medium", events.append
     )
-    assert calls[0][0] == [tool] and calls[0][1]["parallel_tool_calls"] is False
+    assert calls[0][0] == [UI_TOOL] and calls[0][1]["parallel_tool_calls"] is False
     assert "tool_choice" not in calls[0][1]
     assert "Numbered source [1]: Revenue is 12 USD." in calls[1][0][1]
     assert "even without an explicit visualization request" in calls[1][0][1]
@@ -116,7 +114,7 @@ async def test_unavailable_design_guidance_keeps_the_grounded_prose_path(
         "question": "Visualize revenue",
         "analysis": SimpleNamespace(question="Revenue", visualization_action="create"),
         "sources": [{"text": "Revenue is 12 USD."}],
-        "frontend_tools": [{"name": "generateSandboxedUi"}],
+        "ui_available": True,
     }
     result = await generation.respond(
         state, "Source [1]: Revenue is 12 USD.", "medium", lambda _: None
@@ -145,7 +143,7 @@ async def test_text_intent_and_missing_evidence_never_bind_ui_tools(
         "question": "Compare revenue",
         "analysis": SimpleNamespace(question="Revenue", visualization_action=visual_intent),
         "sources": sources,
-        "frontend_tools": [{"name": "generateSandboxedUi"}],
+        "ui_available": True,
         "visualization_requested": True,
     }
     result = await generation.respond(state, "Current excerpts", "medium", lambda _: None)
@@ -225,3 +223,16 @@ async def test_failed_design_guidance_is_not_fetched_again_by_every_answer(
     monkeypatch.setattr(apps, "streamable_http_client", unavailable)
     assert await apps.guidance() == "" and await apps.guidance() == ""
     assert attempts == [1]
+
+
+def test_the_interactive_answer_tool_is_the_validated_contract_in_streaming_order() -> None:
+    schema = UI_TOOL["parameters"]
+    assert list(schema["properties"]) == [
+        "initialHeight",
+        "placeholderMessages",
+        "css",
+        "html",
+        "jsFunctions",
+        "jsExpressions",
+    ]
+    assert schema["additionalProperties"] is False and schema["required"] == ["html"]

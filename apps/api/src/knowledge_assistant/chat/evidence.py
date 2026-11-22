@@ -155,7 +155,7 @@ async def review_evidence(state: dict) -> dict:
     if (
         not retry
         and updated.visualization_action != "none"
-        and state.get("frontend_tools")
+        and state.get("ui_available")
         and state.get("sources")
         and not state.get("effort_override")
         and cast(ChoiceAnswer, result.answers["visualization_effort"]).confidence < 0.50

@@ -1,5 +1,7 @@
 """Local configuration preserves credentials and is repeatable."""
 
+import os
+import stat
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -29,6 +31,8 @@ def main() -> None:
         assert key.startswith("LITELLM_KEY_API=sk-") and len(key) == 19 + 48
         configure(path, template)
         assert path.read_text() == first
+        if os.name == "posix":
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
         path.write_text('JWT_SECRET=""\n')
         configure(path, template)
         assert 'JWT_SECRET=""' not in path.read_text()

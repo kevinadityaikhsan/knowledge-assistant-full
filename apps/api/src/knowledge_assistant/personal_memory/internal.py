@@ -60,6 +60,9 @@ async def edit(memory_id: str, body: MemoryBody, user: Owner) -> None:
 
 @router.delete("/memories", status_code=204)
 async def forget(user: Owner, memory_id: str | None = None, room_id: str | None = None) -> None:
+    """Forgets one memory, those from one chat, or all of the account's when neither is given."""
+    if room_id is not None and not ObjectId.is_valid(room_id):
+        raise not_found()
     await personal_memory.forget(str(user["_id"]), memory_id, room_id)
 
 

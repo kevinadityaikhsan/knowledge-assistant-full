@@ -14,8 +14,10 @@ from knowledge_assistant.auth.sessions import revoke_sessions, start_session
 from knowledge_assistant.auth.tokens import password_stamp
 from knowledge_assistant.chatrooms.service import chat_language
 from knowledge_assistant.clients.mongo import chatrooms, groups, users
+from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.documents.service import pending_uploads
 from knowledge_assistant.settings import settings
+from knowledge_assistant.shared import rate_limit
 from knowledge_assistant.shared.catalog import CatalogId, require_entry
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.pagination import Page
@@ -103,6 +105,7 @@ async def change_password(
     body: PasswordChange, user: CurrentUser, request: Request, response: Response
 ) -> None:
     """A session that signed in with a temporary password sets the new one without repeating it."""
+    await rate_limit.hit("login", f"password:{user['_id']}", 5, 60)
     if not _signed_in_with_temporary_password(user, request) and not await verify_password(
         body.current_password or "", user["password_hash"]
     ):
@@ -136,7 +139,8 @@ async def list_users(
         pattern = {"$regex": re.escape(q.strip()), "$options": "i"}
         query = {"$or": [{"name": pattern}, {"email": pattern}]}
     total = await users.count_documents(query)
-    cursor = users.find(query).sort("created_at", -1).skip(page.skip).limit(page.page_size)
+    order = [("created_at", -1), ("_id", -1)]
+    cursor = users.find(query).sort(order).skip(page.skip).limit(page.page_size)
     found = await cursor.to_list()
     ids = [u["_id"] for u in found]
     today = await usage_by_user(ids, jakarta_day_start())
@@ -167,11 +171,14 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
     changes = body.model_dump(exclude_none=True)
     if body.group_id is not None:
         await require_entry(groups, body.group_id)
-    if user["_id"] == admin["_id"] and (
+    removes_admin = user["role"] == "admin" and (
         changes.get("is_active") is False or changes.get("role") == "user"
-    ):
+    )
+    if removes_admin and user["_id"] == admin["_id"]:
         raise ApiError(409, "INVALID_STATE", "You can't disable or demote your own account.")
-    if changes:
+    if removes_admin:
+        await _remove_admin(user, admin, changes)
+    elif changes:
         await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
     if changes.get("is_active") is False:
         await revoke_sessions(user["_id"])
@@ -179,6 +186,19 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
         **user_out({**user, **changes}),
         "is_active": changes.get("is_active", user["is_active"]),
     }
+
+
+async def _remove_admin(user: dict, admin: dict, changes: dict) -> None:
+    """Demotes or disables an admin while another active admin remains. Admin changes take one
+    lock, so two admins demoting each other at once leave one."""
+    async with redis.lock("users:admin-roles", timeout=10, blocking_timeout=10):
+        acting = {"_id": admin["_id"], "role": "admin", "is_active": True}
+        others = {"_id": {"$ne": user["_id"]}, "role": "admin", "is_active": True}
+        if not await users.find_one(acting, {"_id": 1}):
+            raise ApiError(403, "FORBIDDEN", "Only an active admin can change admin accounts.")
+        if not await users.find_one(others, {"_id": 1}):
+            raise ApiError(409, "LAST_ADMIN", "Keep at least one active admin account.")
+        await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
 
 
 @router.post("/users/{user_id}/reset-password")

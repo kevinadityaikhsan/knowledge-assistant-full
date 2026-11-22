@@ -1,10 +1,10 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { api, onSessionEnded, post, refreshAccessToken, setAccessToken } from "@/lib/api";
+import { api, endSession, onSessionEnded, post, refreshAccessToken, setAccessToken } from "@/lib/api";
 import type { LoginResponse, Me, User } from "@/lib/types";
 
 type Status = "loading" | "signed-in" | "signed-out";
@@ -17,9 +17,15 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function sessionCache(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 1 } } });
+}
+
+/** Holds the session and its query cache. Each sign-in and sign-out starts a new cache, so a
+ * request that finishes after a session ends writes into a discarded one. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
-  const queryClient = useQueryClient();
+  const [queryClient, setQueryClient] = useState(sessionCache);
   const signedIn = useRef(false);
 
   useEffect(() => {
@@ -32,6 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (signedIn.current) toast.info("Your session has ended. Please log in again.");
       setAccessToken(null);
       queryClient.clear();
+      setQueryClient(sessionCache());
       setStatus("signed-out");
     });
     return () => onSessionEnded(null);
@@ -47,18 +54,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const response = await post<LoginResponse>("/auth/login", { email, password });
     setAccessToken(response.access_token);
+    setQueryClient(sessionCache());
     setStatus("signed-in");
     return response.user;
   }, []);
 
   const logout = useCallback(async () => {
-    await post("/auth/logout").catch(() => undefined);
-    setAccessToken(null);
+    await endSession();
     queryClient.clear();
+    setQueryClient(sessionCache());
     setStatus("signed-out");
   }, [queryClient]);
 
-  return <AuthContext value={{ status, login, logout }}>{children}</AuthContext>;
+  return <QueryClientProvider client={queryClient}>
+    <AuthContext value={{ status, login, logout }}>{children}</AuthContext>
+  </QueryClientProvider>;
 }
 
 export function useAuth(): AuthContextValue {

@@ -348,9 +348,7 @@ async def test_visual_authoring_uses_its_own_evidence_reviewed_effort(
             {
                 **STATE,
                 "question": "Explain this process",
-                "frontend_tools": [
-                    {"name": "generateSandboxedUi", "parameters": {"type": "object"}}
-                ],
+                "ui_available": True,
             }
         )
     assert final["analysis"].reasoning_effort == text_effort
@@ -398,7 +396,7 @@ async def test_new_visual_intent_resolves_uncertain_effort_with_its_own_analysis
         monkeypatch.setattr("knowledge_assistant.clients.decisions._http_client", lambda _: client)
         state = {
             **STATE,
-            "frontend_tools": [{"name": "generateSandboxedUi", "parameters": {"type": "object"}}],
+            "ui_available": True,
         }
         if problem == "budget":
             with pytest.raises(openai.OpenAIError) as failure:
@@ -437,7 +435,7 @@ async def test_visual_effort_analysis_only_runs_when_its_decision_will_be_used(
             **STATE,
             "analysis": chat_graph.Analysis(**RESPONSES["analyze"]),
             "sources": [] if boundary == "evidence" else [SOURCE],
-            "frontend_tools": [] if boundary == "tools" else [{"name": "generateSandboxedUi"}],
+            "ui_available": boundary != "tools",
             "effort_override": "medium" if boundary == "override" else None,
         }
     )

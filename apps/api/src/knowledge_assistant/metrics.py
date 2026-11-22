@@ -70,12 +70,13 @@ for purpose in (
     LLM_COST.labels(purpose)
     for direction in ("input", "output"):
         LLM_TOKENS.labels(purpose, direction)
-    for kind in ("budget", "rate_limit", "server", "timeout", "other"):
+    for kind in ("budget", "rate_limit", "server", "timeout", "bad_response", "other"):
         LLM_ERRORS.labels(purpose, kind)
 for result in ("indexed", "failed"):
     DOCUMENTS_PROCESSED.labels(result)
 for stage in (
     "ocr",
+    "parse",
     "summarize",
     "chunk",
     "embed",

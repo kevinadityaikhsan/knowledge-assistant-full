@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readRefreshToken, rotateSession } from "../src/lib/refresh-session.ts";
+import { forgetSession, readRefreshToken, rotateSession } from "../src/lib/refresh-session.ts";
 
 test("refresh cookies reject malformed or empty token bodies", async () => {
   for (const body of ["{", "null", "[]", '{"refresh_token":3}', '{"refresh_token":"  "}']) {
@@ -51,4 +51,27 @@ test("failed or malformed rotations can be retried", async () => {
   assert.equal((await rotateSession("retry", "http://mem0")).status, 502);
   assert.equal((await rotateSession("retry", "http://mem0")).status, 200);
   assert.equal(calls, 2);
+});
+
+test("a logged-out token cannot reuse its cached rotation", async () => {
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return Response.json({ access_token: `access-${calls}`, refresh_token: `next-${calls}` });
+  };
+  await rotateSession("logout-a", "http://mem0");
+  forgetSession("next-1");
+  assert.equal((await rotateSession("next-1", "http://mem0")).access_token, "access-2");
+  assert.equal(calls, 2);
+});
+
+test("eviction keeps rotations that are still in flight", async () => {
+  const pending = [];
+  globalThis.fetch = () => new Promise(resolve => { pending.push(resolve); });
+  const first = rotateSession("flight-0", "http://mem0");
+  for (let index = 1; index < 140; index++) void rotateSession(`flight-${index}`, "http://mem0");
+  const again = rotateSession("flight-0", "http://mem0");
+  for (const resolve of pending) resolve(Response.json({ access_token: "a", refresh_token: `n${pending.indexOf(resolve)}` }));
+  await Promise.all([first, again]);
+  assert.equal(pending.length, 140);
 });

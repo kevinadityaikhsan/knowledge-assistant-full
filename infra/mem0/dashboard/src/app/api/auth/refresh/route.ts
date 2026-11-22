@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { readRefreshToken, rotateSession } from "@/lib/refresh-session";
+import { forgetSession, readRefreshToken, rotateSession } from "@/lib/refresh-session";
 import { getServerApiUrl } from "@/lib/server-api-url";
 
 const COOKIE_NAME = "mem0_refresh_token";
@@ -33,6 +33,9 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE() {
-  (await cookies()).delete(COOKIE_NAME);
+  const store = await cookies();
+  const token = store.get(COOKIE_NAME)?.value;
+  if (token) forgetSession(token);
+  store.delete(COOKIE_NAME);
   return NextResponse.json({ ok: true });
 }

@@ -25,6 +25,18 @@ class UiCode(BaseModel):
         return self
 
 
+# The interactive-answer tool the answer model may call; the web app renders its calls.
+UI_TOOL = {
+    "name": "generateSandboxedUi",
+    "description": (
+        "Render the interactive answer in the host's sandboxed view, which has no network "
+        "access. Write the fields in this order: initialHeight, placeholderMessages, css, html, "
+        "jsFunctions, jsExpressions."
+    ),
+    "parameters": UiCode.model_json_schema(by_alias=True),
+}
+
+
 class ControlState(BaseModel):
     model_config = ConfigDict(extra="forbid")
     state: dict[str, str | float | bool | None]

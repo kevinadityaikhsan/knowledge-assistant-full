@@ -50,13 +50,21 @@ async def seed_first_admin() -> None:
     email = settings.first_admin_email.strip().lower()
     if not email or await users.find_one({"email": email}):
         return
-    await create_user(
-        email=email,
-        name=settings.first_admin_name,
-        group_id="default",
-        role="admin",
-        password=settings.first_admin_password,
-        must_change_password=False,
-        created_by=None,
-    )
+    if len(settings.first_admin_password) < 8:
+        raise RuntimeError("FIRST_ADMIN_PASSWORD must contain at least 8 characters")
+    try:
+        await create_user(
+            email=email,
+            name=settings.first_admin_name,
+            group_id="default",
+            role="admin",
+            password=settings.first_admin_password,
+            must_change_password=False,
+            created_by=None,
+        )
+    except ApiError as error:
+        # Another API process seeded the same account at the same time.
+        if error.code != "EMAIL_TAKEN":
+            raise
+        return
     logger.info("Created the first admin %s", email)

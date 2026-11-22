@@ -99,7 +99,11 @@ async def decide(payload: dict) -> DecisionResult:
             raise
         finally:
             LLM_CALL.labels(purpose).observe(time.perf_counter() - started)
-        usage = Usage.model_validate(raw["usage"])
+        try:
+            usage = Usage.model_validate(raw["usage"])
+        except (KeyError, TypeError, ValueError):
+            LLM_ERRORS.labels(purpose, "bad_response").inc()
+            raise
         # Invalid answers still consume provider credits and must count toward spending totals.
         await adispatch_custom_event("system_one_usage", {"purpose": purpose, **usage.model_dump()})
         if span is not None:
@@ -119,6 +123,10 @@ async def decide(payload: dict) -> DecisionResult:
                 }
             )
             span.set_outputs(raw)
-        result = DecisionResult.model_validate(raw)
-        result.check_questions(payload["questions"])
+        try:
+            result = DecisionResult.model_validate(raw)
+            result.check_questions(payload["questions"])
+        except ValueError:
+            LLM_ERRORS.labels(purpose, "bad_response").inc()
+            raise
         return result

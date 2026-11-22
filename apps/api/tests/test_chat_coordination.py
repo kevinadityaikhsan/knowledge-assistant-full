@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
+from starlette.requests import ClientDisconnect
 
 from knowledge_assistant.chat import stream
-from knowledge_assistant.chatrooms import service
+from knowledge_assistant.chatrooms import router, service
 
 
 class Rooms:
@@ -249,3 +250,37 @@ async def test_a_chat_deleted_while_answering_teaches_no_saved_memory(
     await stream._after_answer(run, room, user, str(ObjectId()), "auto:text")
     assert schedule.await_count == int(live)
     record.assert_awaited_once()
+
+
+@pytest.mark.parametrize("starts", [False, True])
+async def test_an_answer_stream_that_never_starts_frees_its_lock(
+    monkeypatch: pytest.MonkeyPatch, starts: bool
+) -> None:
+    released: list[tuple] = []
+
+    async def release(*args: object) -> None:
+        released.append(args)
+
+    monkeypatch.setattr(router, "release_answer_lock", release)
+
+    async def events() -> AsyncIterator[str]:
+        yield "event: done\ndata: {}\n\n"
+
+    room = ObjectId()
+    response = router.AnswerResponse(events(), room, "owner")
+
+    async def send(message: dict) -> None:
+        if not starts:
+            raise OSError("The client left.")
+
+    async def receive() -> dict:
+        return {"type": "http.disconnect"}
+
+    scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+    if starts:
+        await response(scope, receive, send)
+    else:
+        with pytest.raises(ClientDisconnect):
+            await response(scope, receive, send)
+    # A started stream's answer releases the lock itself once it is saved.
+    assert released == ([] if starts else [(room, "owner")])

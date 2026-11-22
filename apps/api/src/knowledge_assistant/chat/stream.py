@@ -141,8 +141,7 @@ class AnswerRun:
         self.first_token_at: float | None = None
         self.parts: list[str] = []
         self.body_parts: list[dict] = []
-        self.frontend_tools: list[dict] = []
-        self.frontend_context: list[dict] = []
+        self.ui_available = False
         self.tool_call_ids: list[str] = []
         self.run_id: str | None = None
         self.user_message_id: str | None = None
@@ -187,8 +186,7 @@ class AnswerRun:
             "user": {"_id": self.user["_id"]},
             "chatroom_id": str(self.chatroom["_id"]),
             "saved_memories": saved,
-            "frontend_tools": self.frontend_tools,
-            "frontend_context": self.frontend_context,
+            "ui_available": self.ui_available,
             "visualization_target": self.visualization_target,
             "visualization_context": self.visualization_context,
         }
@@ -370,8 +368,7 @@ async def answer_data(
     lock: str,
     effort_override: str | None = None,
     visualization_target: str | None = None,
-    frontend_tools: list[dict] | None = None,
-    frontend_context: list[dict] | None = None,
+    ui_available: bool = False,
     run_id: str | None = None,
     activity_target: str | None = None,
     visualization_requested: bool = False,
@@ -389,8 +386,7 @@ async def answer_data(
     run.visualization_target = visualization_target
     run.activity_target = activity_target
     run.visualization_context = visualization_context
-    run.frontend_tools = frontend_tools or []
-    run.frontend_context = frontend_context or []
+    run.ui_available = ui_available
     run.run_id = run_id
     run.visualization_requested = visualization_requested
     variant = guard.variant(effort_override, visualization_requested)

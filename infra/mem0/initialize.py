@@ -36,7 +36,7 @@ def main() -> None:
             session.add(
                 User(
                     name=settings.first_admin_name,
-                    email=settings.first_admin_email,
+                    email=settings.first_admin_email.strip().lower(),
                     password_hash=hash_password(settings.mem0_admin_password),
                     role="admin",
                 )

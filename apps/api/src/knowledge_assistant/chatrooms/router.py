@@ -1,7 +1,8 @@
 """Chatrooms, their messages, and answer feedback."""
 
-import json
 from collections.abc import AsyncIterator
+from contextlib import aclosing
+from functools import partial
 from typing import Annotated, Literal
 
 from ag_ui.core import RunAgentInput
@@ -10,6 +11,7 @@ from bson.errors import InvalidId
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, ValidationError
+from starlette.types import Receive, Scope, Send
 
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.agui import events as agui_events
@@ -38,6 +40,7 @@ from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.spaces.catalog import SpaceId, validate_spaces
 from knowledge_assistant.usage.totals import check_daily_cap
 from knowledge_assistant.visualizations import service as visuals
+from knowledge_assistant.visualizations.models import UI_TOOL
 
 router = APIRouter(tags=["chatrooms"])
 
@@ -313,14 +316,10 @@ async def run_agent(body: RunAgentInput, user: CurrentUser) -> StreamingResponse
         return await acknowledge(body, user)
     if body.messages[-1].role != "user" or not isinstance(body.messages[-1].content, str):
         raise ApiError(422, "BAD_REQUEST", "End the run input with a user text message.")
-    if (
-        len(body.tools or []) > 1
-        or any(tool.name != "generateSandboxedUi" for tool in body.tools or [])
-        or len(json.dumps([tool.model_dump() for tool in body.tools or []])) > 20_000
-        or len(body.context or []) > 10
-        or len(json.dumps([item.model_dump() for item in body.context or []])) > 40_000
-    ):
-        raise ApiError(422, "BAD_REQUEST", "The frontend tools or context are invalid.")
+    # The client's tool list only says whether it renders interactive answers; the server
+    # defines the tool, and the client's context never reaches a prompt.
+    if len(body.tools or []) > 1 or any(tool.name != UI_TOOL["name"] for tool in body.tools or []):
+        raise ApiError(422, "BAD_REQUEST", "The frontend tools are invalid.")
     try:
         props = body.forwarded_props or {}
         if not isinstance(props, dict):
@@ -435,8 +434,7 @@ async def answer_response(
                 lock,
                 body.reasoning_effort,
                 body.visualization_id,
-                [tool.model_dump() for tool in run.tools or []],
-                [item.model_dump() for item in run.context or []],
+                bool(run.tools),
                 run.run_id,
                 body.visualization_activity_id,
                 body.visualization_requested,
@@ -445,11 +443,33 @@ async def answer_response(
             chatroom_id,
             run.run_id,
         )
-    return StreamingResponse(
-        with_heartbeat(source),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    return AnswerResponse(source, chatroom["_id"], lock)
+
+
+class AnswerResponse(StreamingResponse):
+    """An answer stream holding its chat's answer lock. A started stream releases the lock once
+    the answer is saved; a client that leaves before the stream starts releases it here."""
+
+    def __init__(self, source: AsyncIterator[str], chatroom_id: ObjectId, lock: str) -> None:
+        self.started = False
+        self.release = partial(release_answer_lock, chatroom_id, lock)
+
+        async def tracked() -> AsyncIterator[str]:
+            self.started = True
+            async with aclosing(source) as events:
+                async for item in events:
+                    yield item
+
+        super().__init__(
+            with_heartbeat(tracked()), media_type="text/event-stream", headers=SSE_HEADERS
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            if not self.started:
+                await self.release()
 
 
 async def saved_response(

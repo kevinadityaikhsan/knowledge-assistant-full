@@ -39,7 +39,7 @@ Requirements: Docker, Python 3.13, Node.js 24, and [uv](https://docs.astral.sh/u
 
 NGINX serves this origin: pages and `/api/copilotkit` route to Next.js; `/api/v1/` routes to FastAPI. It streams answers and uploads, caps requests at 21 MiB (20 MiB files plus multipart overhead), and logs request IDs, status and timing without query strings or signed file tokens. `docker compose logs nginx` shows gateway traffic; `/_gateway/health` checks NGINX itself.
 
-For a public HTTPS tunnel, point `ngrok http 3000` at NGINX and set `COOKIE_SECURE=true` in `.env`, then run `docker compose up -d api`. Use the HTTPS URL for sign-in; plain local HTTP uses `COOKIE_SECURE=false`. Cloud TLS and domain setup are in [future work](docs/future-work.md#deployment).
+For a public HTTPS tunnel, point it at NGINX on port 3000 and set `COOKIE_SECURE=true` in `.env`, then run `docker compose up -d api`. Use the HTTPS URL for sign-in; plain local HTTP uses `COOKIE_SECURE=false`. Cloud TLS and domain setup are in [future work](docs/future-work.md#deployment).
 
 For frontend work, stop the gateway and web containers and run the dev server:
 

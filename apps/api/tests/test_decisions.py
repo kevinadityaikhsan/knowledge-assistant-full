@@ -204,3 +204,23 @@ async def test_entity_merge_provider_failure_is_not_a_negative_verdict(
         monkeypatch.setattr(decisions, "_http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError):
             await _judge([(item, item)], UsageTracker())
+
+
+def bad_responses() -> float:
+    return decisions.LLM_ERRORS.labels("decide", "bad_response")._value.get()
+
+
+@pytest.mark.parametrize("missing", ["usage", "answers"])
+async def test_malformed_decisions_count_as_failed_calls(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    raw = decision_response(PAYLOAD).json()
+    raw.pop(missing)
+    before = bad_responses()
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=raw))
+    ) as client:
+        monkeypatch.setattr(decisions, "_http_client", lambda _: client)
+        with pytest.raises((KeyError, ValueError)):
+            await decisions.decide.ainvoke(PAYLOAD)
+    assert bad_responses() == before + 1

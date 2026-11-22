@@ -98,7 +98,7 @@ class PersonalMemory:
         params = {
             key: value
             for key, value in {"memory_id": memory_id, "room_id": room_id}.items()
-            if value
+            if value is not None
         }
         await self.request("DELETE", user_id, "/memories", params=params)
 

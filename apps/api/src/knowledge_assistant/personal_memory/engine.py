@@ -61,6 +61,17 @@ class MemoryModel:
         return response.text
 
 
+class History(SQLiteManager):
+    """Memory change history. Extraction reads one message at a time, so earlier messages are
+    neither kept nor reused as context."""
+
+    def save_messages(self, messages: list[dict], session_scope: str) -> None:
+        return None
+
+    def get_last_messages(self, session_scope: str, limit: int = 10) -> list[dict]:
+        return []
+
+
 class MemoryEngine(Memory):
     """Mem0's engine with application-owned providers and persistent internal history."""
 
@@ -100,12 +111,15 @@ class MemoryEngine(Memory):
         self.vector_store._bm25_encoder = SparseTextEmbedding(
             model_name="Qdrant/bm25", cache_dir=f"{settings.memory_directory}/bm25"
         )
-        self.db = SQLiteManager(self.config.history_db_path)
+        self.db = History(self.config.history_db_path)
         self.collection_name = settings.memory_collection
         self.api_version = self.config.version
         self.custom_instructions = INSTRUCTIONS
         self.reranker = None
+        # The entity store exists from the start, so a deletion after a restart also removes the
+        # memory from it; it shares the lexical encoder and its cache.
         self._entity_store = None
+        self.entity_store._bm25_encoder = self.vector_store._bm25_encoder
 
     def begin(self) -> UsageTracker:
         self.llm.tracker = UsageTracker()
@@ -114,11 +128,11 @@ class MemoryEngine(Memory):
     def remember(
         self, text: str, user_id: str, source: str, room_id: str | None, infer: bool
     ) -> list[dict]:
+        # Memories are scoped to the account alone, so extraction sees its saved memories.
         with tracing.memory_trace(user_id, source):
             result = self.add(
                 [{"role": "user", "content": text}],
                 user_id=user_id,
-                run_id=source,
                 metadata={
                     "source_chatroom_id": room_id,
                     "source_message_id": source,

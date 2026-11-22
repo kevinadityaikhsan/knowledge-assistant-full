@@ -68,8 +68,8 @@ class ChatState(TypedDict, total=False):
     visualization_target: str | None
     visualization_context: dict | None
     visualization: dict | None
-    frontend_tools: list[dict]
-    frontend_context: list[dict]
+    # The client renders interactive answers.
+    ui_available: bool
     tool_call_ids: list[str]
 
 

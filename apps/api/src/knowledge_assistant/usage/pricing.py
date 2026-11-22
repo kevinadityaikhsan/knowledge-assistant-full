@@ -43,7 +43,7 @@ def cost_usd(
 ) -> float:
     """`input_tokens` includes the cache reads and writes, as the provider reports it."""
     price = PRICES[purpose]
-    uncached = input_tokens - cache_read - cache_write
+    uncached = max(0, input_tokens - cache_read - cache_write)
     total = (
         uncached * price.input
         + cache_read * price.cached_input

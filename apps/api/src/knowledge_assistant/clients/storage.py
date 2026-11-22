@@ -19,7 +19,13 @@ s3 = boto3.client(
     aws_access_key_id=settings.s3_access_key,
     aws_secret_access_key=settings.s3_secret_key,
     region_name="us-east-1",
-    config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    config=Config(
+        signature_version="s3v4",
+        s3={"addressing_style": "path"},
+        connect_timeout=5,
+        read_timeout=60,
+        retries={"mode": "standard", "max_attempts": 3},
+    ),
 )
 DOCUMENT_KEY = re.compile(r"documents/([0-9a-f]{24})\.(?:pdf|source)")
 
