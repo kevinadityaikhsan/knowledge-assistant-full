@@ -5178,7 +5178,7 @@
                 }
               ]
             },
-            "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+            "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
           },
           "response": [
             {
@@ -5211,7 +5211,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Created",
               "code": 201,
@@ -5259,7 +5259,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Created",
               "code": 201,
@@ -5307,7 +5307,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Content Too Large",
               "code": 413,
@@ -5355,7 +5355,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Unsupported Media Type",
               "code": 415,
@@ -5403,7 +5403,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5451,7 +5451,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5499,7 +5499,7 @@
                     }
                   ]
                 },
-                "description": "Validates the file size and format, converts it to PDF, checks the page count (maximum 100), and stores the PDF used for transcription and viewing.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
               },
               "status": "Conflict",
               "code": 409,
@@ -5516,6 +5516,54 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"UPLOAD_SLOTS_FULL\",\n    \"message\": \"5 of your uploads are waiting for review. Withdraw one or wait for an admin.\",\n    \"details\": {\n      \"max_pending_uploads\": 5\n    }\n  }\n}"
+            },
+            {
+              "name": "No pages",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/documents",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "documents"
+                  ]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "file",
+                      "type": "file",
+                      "src": [],
+                      "description": "PDF, DOC, DOCX, XLS, XLSX, CSV, PPT, PPTX, PNG, JPG/JPEG; max 20 MB"
+                    },
+                    {
+                      "key": "space_id",
+                      "value": "{{space_id}}",
+                      "type": "text"
+                    }
+                  ]
+                },
+                "description": "Validates the file size and format, converts it to PDF, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"EMPTY_DOCUMENT\",\n    \"message\": \"The document has no pages.\",\n    \"details\": null\n  }\n}"
             }
           ],
           "event": [
@@ -7792,7 +7840,7 @@
                 "{{file_token}}"
               ]
             },
-            "description": "No Bearer header: the token in the path is the permission (5 minutes, one document). Streams the PDF inline.\n\nThe PDF streams in 1 MiB chunks with Content-Length and inline disposition. The storage body closes on completion, failure or cancellation."
+            "description": "No Bearer header: the token in the path is the permission (5 minutes, one document). Streams the PDF inline.\n\nThe PDF streams in 1 MiB chunks with Content-Length and inline disposition. The storage body closes on completion, failure or cancellation. Each client opens at most 120 files a minute; more return 429 with `Retry-After`. A file missing from storage returns 410 `FILE_UNAVAILABLE`."
           },
           "response": [
             {
@@ -7901,6 +7949,76 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"DOCUMENT_DELETED\",\n    \"message\": \"This document was deleted.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "File missing",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/files/{{file_token}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "files",
+                    "{{file_token}}"
+                  ]
+                },
+                "description": "No Bearer header: the token in the path is the permission (5 minutes, one document). Streams the PDF inline."
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"FILE_UNAVAILABLE\",\n    \"message\": \"The file is no longer available.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "Rate limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/files/{{file_token}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "files",
+                    "{{file_token}}"
+                  ]
+                },
+                "description": "No Bearer header: the token in the path is the permission (5 minutes, one document). Streams the PDF inline."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                },
+                {
+                  "key": "X-Request-ID",
+                  "value": "req_01J9ZK4X7C2M5Q"
+                },
+                {
+                  "key": "Retry-After",
+                  "value": "42"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"RATE_LIMITED\",\n    \"message\": \"Too many requests. Try again in 42 seconds.\",\n    \"details\": null\n  }\n}"
             }
           ]
         }
