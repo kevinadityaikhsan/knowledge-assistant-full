@@ -21,6 +21,7 @@ from knowledge_assistant.documents.service import (
     KNOWLEDGE_STATUSES,
     WORKER,
     change_status,
+    clean_graph,
     confirmed_versions,
     retire,
 )
@@ -32,11 +33,7 @@ from knowledge_assistant.indexing.knowledge import build_knowledge, context
 from knowledge_assistant.indexing.ocr import split_pages, transcribe
 from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.indexing.summary import describe
-from knowledge_assistant.knowledge.graph_store import (
-    remove_document,
-    set_searchable,
-    write_document,
-)
+from knowledge_assistant.knowledge.graph_store import set_searchable, write_document
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
@@ -180,8 +177,8 @@ async def index_document(document: dict) -> None:
     await confirmed_versions(document)
     document_id = str(document["_id"])
     with tracing.document_trace(document_id):
-        # A previous attempt may have left partial graph data behind.
-        await remove_document(document_id)
+        # A previous attempt may have left partial graph data and conflicts behind.
+        await clean_graph(document["_id"])
         texts, native_chunks = await _read_document(document)
 
         async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:

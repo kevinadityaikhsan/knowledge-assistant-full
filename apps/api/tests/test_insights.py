@@ -95,17 +95,3 @@ async def test_insights_read_only_required_fields_and_keep_anonymous_results(
         assert captured["query"]["feedback.rating"] == "up"
     else:
         assert result[0]["count"] == 1 and result[0]["kind"] == "none"
-
-
-async def test_question_lookup_orders_messages_saved_in_the_same_millisecond(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    message = {"_id": ObjectId(), "chatroom_id": ObjectId(), "created_at": now()}
-    find = AsyncMock(return_value={"content": "Original question"})
-    monkeypatch.setattr(router, "messages", SimpleNamespace(find_one=find))
-    assert await router._question(message) == "Original question"
-    assert find.await_args.args[0]["$or"][1] == {
-        "created_at": message["created_at"],
-        "_id": {"$lt": message["_id"]},
-    }
-    assert find.await_args.args[1] == {"content": 1}

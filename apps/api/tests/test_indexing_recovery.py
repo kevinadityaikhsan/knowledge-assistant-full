@@ -75,18 +75,26 @@ class Documents:
         raise StopAsyncIteration
 
 
-@pytest.mark.parametrize("attempts", [1, 3])
+@pytest.mark.parametrize(
+    ("attempts", "error"),
+    [
+        (1, RuntimeError("extraction failed")),
+        (3, RuntimeError("extraction failed")),
+        # An invalid file fails the same way again, so its first failure is final.
+        (1, ApiError(422, "SPREADSHEET_INVALID", "The workbook is invalid.")),
+    ],
+)
 async def test_a_final_failure_removes_the_graph_data_its_attempt_left(
-    monkeypatch: pytest.MonkeyPatch, attempts: int
+    monkeypatch: pytest.MonkeyPatch, attempts: int, error: Exception
 ) -> None:
     stored = Documents()
     clean = AsyncMock()
     monkeypatch.setattr(worker, "documents", stored)
     monkeypatch.setattr(worker, "clean_graph", clean)
     document = {"_id": ObjectId(), "processing": {"attempts": attempts}}
-    await worker.handle_failure(document, RuntimeError("extraction failed"))
+    await worker.handle_failure(document, error)
     marked = stored.updates[0][1]["$set"].get("graph_cleanup_pending")
-    if attempts == worker.MAX_ATTEMPTS:
+    if attempts == worker.MAX_ATTEMPTS or isinstance(error, ApiError):
         assert marked is True
         clean.assert_awaited_once_with(document["_id"])
     else:

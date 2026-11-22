@@ -230,7 +230,10 @@ async def handle_failure(document: dict, error: Exception) -> None:
         )
         await _clean_graph(document["_id"])
         return
-    final = document["processing"]["attempts"] >= MAX_ATTEMPTS
+    # A client error, such as an invalid workbook, fails the same way on every attempt.
+    final = document["processing"]["attempts"] >= MAX_ATTEMPTS or (
+        isinstance(error, ApiError) and error.status < 500
+    )
     status = "failed" if final else "queued"
     # A document that reached another status meanwhile, such as indexed, keeps it.
     result = await documents.update_one(

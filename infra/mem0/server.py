@@ -88,7 +88,8 @@ async def providers(_: Admin) -> dict:
 
 
 async def record(memory_id: UUID) -> dict:
-    result = await personal_memory.read(personal_memory.engine.get, str(memory_id))
+    # The engine is looked up once the read runs, so a server still starting answers 503.
+    result = await personal_memory.read(lambda: personal_memory.engine.get(str(memory_id)))
     if result is None:
         raise not_found()
     return result

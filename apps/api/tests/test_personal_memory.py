@@ -183,6 +183,29 @@ async def test_a_discarded_write_restores_the_memories_it_merged_into(
     assert len(memory.engine.records) == 1
 
 
+async def test_a_discarded_merge_adds_no_source_to_a_memory_that_had_one(
+    memory: service.PersonalMemory,
+) -> None:
+    memory.add("alice", "Concise answers", "a", "room_a", False)
+    earlier = next(iter(memory.engine.records.values()))
+    added = memory.add("alice", "Concise answers", "b", "room_b", False)
+    assert service.sources(earlier) == {"room_a", "room_b"}
+    memory._discard(added)
+    assert service.sources(earlier) == {"room_a"}
+
+
+async def test_stopping_closes_the_engine_once_and_refuses_later_requests(
+    memory: service.PersonalMemory,
+) -> None:
+    closed = []
+    memory.engine.close = lambda: closed.append(True)
+    await memory.stop()
+    assert closed == [True]
+    with pytest.raises(ApiError) as refused:
+        await memory.read(lambda: None)
+    assert refused.value.code == "MEMORY_UNAVAILABLE"
+
+
 def mock_jobs(monkeypatch: pytest.MonkeyPatch, user: dict) -> tuple[dict, list[dict]]:
     updates = []
 

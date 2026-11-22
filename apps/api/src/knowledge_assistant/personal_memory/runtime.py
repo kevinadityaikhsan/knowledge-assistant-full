@@ -75,14 +75,17 @@ class PersonalMemory:
         self.worker = asyncio.create_task(self.drain())
 
     async def stop(self) -> None:
-        """Lets the learning job in progress finish, then closes the engine."""
+        """Lets the learning job and the writes in progress finish, then closes the engine once
+        the reads in progress are done; requests from then on find saved memory unavailable."""
         self.stopping.set()
         if self.worker:
             await self.worker
-        if self.engine:
-            await self.write(self.engine.close)
+        async with self.serial:
+            engine, self.engine = self.engine, None
+            await asyncio.to_thread(self.readers.shutdown, wait=True)
+            if engine:
+                await self._written(engine.close)
         self.writer.shutdown(wait=True)
-        self.readers.shutdown(wait=True)
 
     async def read(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
         if not self.engine:
@@ -181,7 +184,9 @@ class PersonalMemory:
             previous = known.get(key)
             if previous and previous["id"] != record["id"]:
                 metadata = dict(previous.get("metadata") or {})
-                merged.setdefault(previous["id"], dict(metadata))
+                # mem0 merges metadata on update, so the restore names each key this write sets.
+                before = {"source_chatroom_ids": None, "source_account": None, **metadata}
+                merged.setdefault(previous["id"], before)
                 metadata["source_chatroom_ids"] = sorted(sources(previous) | sources(record))
                 metadata["source_account"] = metadata.get("source_account", False) or (
                     record.get("metadata") or {}
