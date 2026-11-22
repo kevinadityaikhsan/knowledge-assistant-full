@@ -5,6 +5,7 @@ from contextlib import aclosing
 from functools import partial
 from typing import Literal
 
+import anyio
 from ag_ui.core import RunAgentInput
 from bson import ObjectId
 from fastapi import APIRouter
@@ -209,14 +210,17 @@ class AnswerResponse(StreamingResponse):
                 async for item in events:
                     yield item
 
-        super().__init__(
-            with_heartbeat(tracked()), media_type="text/event-stream", headers=SSE_HEADERS
-        )
+        self.stream = with_heartbeat(tracked())
+        super().__init__(self.stream, media_type="text/event-stream", headers=SSE_HEADERS)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await super().__call__(scope, receive, send)
         finally:
+            # A client that leaves while a chunk is sent leaves the stream suspended; closing it
+            # saves the answer and releases the lock now.
+            with anyio.CancelScope(shield=True):
+                await self.stream.aclose()
             if not self.started:
                 await self.release()
 

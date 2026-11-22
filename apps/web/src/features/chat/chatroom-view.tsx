@@ -89,13 +89,16 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   const latest = ordered.findLast((message) => message.role === "assistant")?.id;
   const last = ordered.at(-1);
   const [now, setNow] = useState(() => Date.now());
-  const awaiting = !visiblePending && last?.role === "user" && now - Date.parse(last.created_at) < ANSWER_WINDOW_MS;
+  const unanswered = last?.role === "user" && now - Date.parse(last.created_at) < ANSWER_WINDOW_MS;
+  const awaiting = !visiblePending && unanswered;
+  // A run that ends without its saved answer, such as a stopped one, is saved after its stream ends.
+  const polling = unanswered && (!visiblePending || visiblePending.finished);
   const refreshRecent = messages.refreshRecent;
   useEffect(() => {
-    if (!awaiting) return;
+    if (!polling) return;
     const timer = window.setInterval(() => { setNow(Date.now()); void refreshRecent(); }, ANSWER_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [awaiting, refreshRecent]);
+  }, [polling, refreshRecent]);
   const entities = useEntityMatcher(chatroom.space_ids);
   const fetchNextPage = messages.fetchNextPage;
 

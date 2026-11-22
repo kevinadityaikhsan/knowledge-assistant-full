@@ -5,6 +5,7 @@ from contextlib import aclosing
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import anyio
 import pytest
 from bson import ObjectId
 from starlette.requests import ClientDisconnect
@@ -284,3 +285,47 @@ async def test_an_answer_stream_that_never_starts_frees_its_lock(
             await response(scope, receive, send)
     # A started stream's answer releases the lock itself once it is saved.
     assert released == ([] if starts else [(room, "owner")])
+
+
+@pytest.mark.parametrize("leaves", ["while waiting", "while sending"])
+async def test_a_client_that_leaves_mid_answer_still_saves_it_and_frees_the_chat(
+    monkeypatch: pytest.MonkeyPatch, leaves: str
+) -> None:
+    done: list[str] = []
+    left = asyncio.Event()
+
+    async def release(*_: object) -> None:
+        done.append("released")
+
+    async def answer() -> AsyncIterator[str]:
+        keeper = asyncio.create_task(asyncio.sleep(3600))
+        try:
+            yield "event: token\ndata: {}\n\n"
+            await lock.while_locked(asyncio.sleep(3600), keeper)
+        finally:
+            # Like answer_data: saving takes several loop turns and is shielded from the client.
+            with anyio.CancelScope(shield=True):
+                try:
+                    for _ in range(5):
+                        await asyncio.sleep(0)
+                    done.append("saved")
+                finally:
+                    keeper.cancel()
+                    await asyncio.gather(keeper, return_exceptions=True)
+                    await release()
+
+    async def send(message: dict) -> None:
+        if message.get("body"):
+            left.set()
+            if leaves == "while sending":
+                await asyncio.Event().wait()
+
+    async def receive() -> dict:
+        await left.wait()
+        return {"type": "http.disconnect"}
+
+    monkeypatch.setattr(answers, "release_answer_lock", release)
+    response = answers.AnswerResponse(answer(), ObjectId(), "owner")
+    # Uvicorn reports ASGI 2.3, so Starlette cancels the stream once the client leaves.
+    await response({"type": "http", "asgi": {"spec_version": "2.3"}}, receive, send)
+    assert done == ["saved", "released"]

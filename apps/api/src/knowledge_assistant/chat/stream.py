@@ -93,8 +93,11 @@ async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
             except StopAsyncIteration:
                 return
             finally:
-                pending.cancel()
-                await asyncio.gather(pending, return_exceptions=True)
+                # A client that leaves cancels this wait on every loop turn; the shield keeps those
+                # cancellations from reaching the answer while it saves.
+                with anyio.CancelScope(shield=True):
+                    pending.cancel()
+                    await asyncio.gather(pending, return_exceptions=True)
 
 
 async def _locked_events(
