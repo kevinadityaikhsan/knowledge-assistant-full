@@ -64,12 +64,12 @@ export function AccountPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
-            progress={(today.cost_usd / today.limit_usd) * 100}
+            progress={today.limit_usd > 0 ? (today.cost_usd / today.limit_usd) * 100 : 100}
             hint={`Your daily limit resets ${formatDate(today.resets_at)}.`} />
           <StatCard title="Chats" value={String(quota.active_chatrooms)} hint="Saved conversations in your chat list." />
           {quota.max_pending_uploads !== null && (
             <StatCard title="Upload slots in review" value={String(quota.pending_uploads)} of={`of ${quota.max_pending_uploads}`}
-              progress={(quota.pending_uploads / quota.max_pending_uploads) * 100}
+              progress={quota.max_pending_uploads > 0 ? (quota.pending_uploads / quota.max_pending_uploads) * 100 : 100}
               hint="A slot frees up once an admin reviews the upload, or you withdraw it." />
           )}
           <StatCard title="Total LLM cost" value={formatUsd(total.cost_usd)}

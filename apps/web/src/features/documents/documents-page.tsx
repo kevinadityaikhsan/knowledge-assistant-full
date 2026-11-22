@@ -209,14 +209,14 @@ export function DocumentsPage() {
             <SpacesCard space={space} onSpace={setSpace} />
           </aside>
           <div className="grid min-w-0 gap-5 lg:col-start-1 lg:row-start-1 lg:row-span-2">
-            <ProcessingStrip space={space} onOpen={setOpenId} />
+            <ProcessingStrip key={space ?? "all"} space={space} onOpen={setOpenId} />
             {admin ? (
               <DocumentSection view="review" space={space} onOpen={setOpenId} emptyIcon />
             ) : (
               <DocumentSection view="mine" title="Your uploads" statuses={YOUR_UPLOADS} space={space} onOpen={setOpenId}
                 showStatus emptyIcon empty="Nothing in progress. Files you upload show here until answers can use them."
                 note={quota?.max_pending_uploads != null
-                  ? `${quota.max_pending_uploads - quota.pending_uploads} of ${quota.max_pending_uploads} review slots free`
+                  ? `${Math.max(0, quota.max_pending_uploads - quota.pending_uploads)} of ${quota.max_pending_uploads} review slots free`
                   : undefined} />
             )}
             {admin && <DocumentSection view="failed" space={space} onOpen={setOpenId} hideWhenEmpty />}

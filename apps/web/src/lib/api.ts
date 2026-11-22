@@ -71,10 +71,12 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
-/** Ends the session after any refresh in flight, so no rotated cookie outlives the logout. */
+/** Ends the session after a refresh already in flight, so no rotated cookie outlives the logout. A
+ * refresh asked for later waits behind the logout, which therefore never waits for it. */
 export function endSession(): Promise<void> {
+  const inFlight = refreshing;
   return oneTabAtATime(async () => {
-    await refreshing?.catch(() => false);
+    await inFlight?.catch(() => false);
     accessToken = null;
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
   });

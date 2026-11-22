@@ -57,3 +57,40 @@ test("password resets ask first, refresh the account and never reset your own", 
   await page.getByRole("button", { name: "Done" }).click();
   await expect(table.getByText("Temporary password", { exact: true })).toBeVisible();
 });
+
+test("logging out while another tab renews the session still logs out", async ({ page }) => {
+  await mockApi(page);
+  const logouts: string[] = [];
+  await page.route("**/api/v1/auth/logout", (route) => {
+    logouts.push(route.request().method());
+    return route.fulfill({ status: 204 });
+  });
+  const waiting = () => page.evaluate(async () => (await navigator.locks.query()).pending?.length ?? 0);
+  await page.goto("/chat");
+  const account = page.getByRole("button", { name: "Account menu for Admin", exact: true });
+  await expect(account).toBeVisible();
+  // Another tab holds the session lock while it renews its session.
+  await page.evaluate(() => new Promise<void>((held) => {
+    void navigator.locks.request("knowledge-refresh", () => new Promise<void>((release) => {
+      Object.assign(window, { releaseLock: release });
+      held();
+    }));
+  }));
+  await account.click();
+  await page.getByRole("menuitem", { name: "Log out", exact: true }).click();
+  await expect.poll(waiting).toBe(1);
+  // A page whose token comes back expired asks to renew the session behind the logout.
+  await page.route("**/api/v1/documents?**", (route) => route.fulfill({ status: 401, json: { error: {
+    code: "TOKEN_EXPIRED", message: "The session token expired.", details: null } } }));
+  await page.getByRole("link", { name: "Documents" }).first().click();
+  await expect.poll(waiting).toBe(2);
+  await page.evaluate(() => (window as unknown as { releaseLock: () => void }).releaseLock());
+  await expect(page).toHaveURL(/\/login/);
+  expect(logouts).toEqual(["POST"]);
+});
+
+test("pages may be framed only by this app", async ({ page }) => {
+  await mockApi(page);
+  const response = await page.goto("/login");
+  expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'self'");
+});

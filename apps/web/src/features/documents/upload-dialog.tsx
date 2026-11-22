@@ -199,19 +199,24 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
     const signal = cancel.current?.signal;
     if (submitting.current || !signal) return;
     submitting.current = true;
-    for (const [index, item] of items.entries()) {
-      if (item.state !== "ready") continue;
-      if (signal.aborted) break;
-      update(index, { state: "uploading", progress: 0 });
-      const form = new FormData();
-      form.append("file", item.file);
-      form.append("space_id", space);
-      try {
-        const result = await upload<KnowledgeDocument>("/documents", form, (progress) => update(index, { progress }), signal);
-        update(index, { state: "done", progress: 100, result });
-      } catch (error) {
-        update(index, { state: "error", error: error instanceof Error ? error.message : "The upload failed." });
+    try {
+      for (const [index, item] of items.entries()) {
+        if (item.state !== "ready") continue;
+        if (signal.aborted) break;
+        update(index, { state: "uploading", progress: 0 });
+        const form = new FormData();
+        form.append("file", item.file);
+        form.append("space_id", space);
+        try {
+          const result = await upload<KnowledgeDocument>("/documents", form, (progress) => update(index, { progress }), signal);
+          update(index, { state: "done", progress: 100, result });
+        } catch (error) {
+          update(index, { state: "error", error: error instanceof Error ? error.message : "The upload failed." });
+        }
       }
+    } finally {
+      // A batch whose every file failed leaves the dialog open for another try.
+      submitting.current = false;
     }
     await invalidateKnowledge(queryClient);
   }
