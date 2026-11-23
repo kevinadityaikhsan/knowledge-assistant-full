@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from knowledge_assistant.chat import analysis, graph
+from knowledge_assistant.chat import analysis, generation, graph
 from knowledge_assistant.indexing import extract
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -117,3 +117,18 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
         "section": "untrusted-section",
         "passage": "untrusted-passage",
     }
+
+
+@pytest.mark.parametrize("can_edit", [False, True])
+def test_a_prose_answer_sees_the_selected_views_settings_without_its_source(
+    can_edit: bool,
+) -> None:
+    visual = {"view": {"state": {"a": {"period": "2024"}}}, "activities": [{"id": "a"}]}
+    state = {
+        "question": "Explain the selected period",
+        "analysis": SimpleNamespace(question="Explain the selected period"),
+        "visualization_context": {"visualization": visual},
+    }
+    task = generation._answer_context(state, None, can_edit)
+    assert task["selected_visual"]["controls"] == visual["view"]
+    assert ("source" in task["selected_visual"]) is can_edit

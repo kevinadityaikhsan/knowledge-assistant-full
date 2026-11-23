@@ -78,13 +78,14 @@ def _answer_context(state: dict, context: dict | None, include_visual: bool) -> 
         "question": state["question"],
         "resolved_question": state["analysis"].question,
     }
-    if include_visual and (previous := state.get("visualization_context")):
-        task["selected_visual"] = {
-            "controls": previous["visualization"].get("view", {}),
-            "source": json.dumps(
+    if previous := state.get("visualization_context"):
+        # Every answer sees the selected view's settings; only an answer that can edit the view
+        # gets its source.
+        task["selected_visual"] = {"controls": previous["visualization"].get("view", {})}
+        if include_visual:
+            task["selected_visual"]["source"] = json.dumps(
                 previous["visualization"].get("activities", []), ensure_ascii=False
-            )[:140_000],
-        }
+            )[:140_000]
     return task
 
 
