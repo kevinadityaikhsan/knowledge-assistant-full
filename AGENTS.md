@@ -37,3 +37,9 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 - Usage and cost fields are returned to their owner and to admins.
 - Secrets live in `.env`, which stays out of version control; `.env.example` lists every variable.
 - Docs describe the current state. `docs/architecture.md`, and the engineering guide's chapters when an execution path changes, change together with the code; rebuild `main.html` after editing a chapter.
+
+## Prompt quality
+- Review every prompt change against [the prompt quality standard](docs/prompt-quality.md) before completion, including schema descriptions, decision criteria, tool descriptions and imported guidance.
+- Inspect the complete assembled request and its consuming code. Keep instructions separate from untrusted task data and describe only capabilities the runtime exposes.
+- Verify representative success, missing-evidence, ambiguity and adversarial cases through the normal entry points. Use offline checks for request construction and authorized live evaluations for model behavior. Report the boundary of each result.
+- Re-review after fixes for conflicting instructions, duplicated rules, task-specific examples that bias unrelated tasks and conversation-history leakage. Record pending behavioral evaluations in `docs/future-work.md`.
