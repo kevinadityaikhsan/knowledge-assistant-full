@@ -54,41 +54,47 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[dict]]:
     visual_intent = state["analysis"].visualization_action != "none"
     usable = state.get("ui_available") and state.get("sources") and visual_intent
     tools = [UI_TOOL] if usable else []
-    if state.get("visualization_requested"):
-        system += (
-            "\nThe user requested a visualization for this answer. Assess the current source "
-            "excerpts first. When a useful, truthful interface is achievable, include it using "
-            "generateSandboxedUi. If evidence or the available tools cannot support it, answer "
-            "what is supported and briefly explain the limitation. Never invent missing values, "
-            "steps or relationships, and never claim to have created a view without a tool call."
-        )
     design = await guidance() if tools else ""
     if tools and not design:
         tools = []
         system += "\nInteractive UI is unavailable. Answer from the sources in prose."
     if tools:
-        system = design + "\n\n" + SYSTEM + "\n\n" + system
+        system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
         system += (
-            f"\nPresentation decision: {state['analysis'].visualization_action}. The planner "
-            "selected an interactive answer for this question. When the current excerpts "
-            "support it, call generateSandboxedUi in this turn, even without an explicit "
-            "visualization request. Prose or a Markdown table alone does not fulfill this "
-            "decision. If the requested evidence is missing or the interface is infeasible, "
-            "explain the limitation in prose instead. Never substitute unrelated source data."
+            f"\n## Presentation task\nRequested action: {state['analysis'].visualization_action}."
         )
-        if previous := state.get("visualization_context"):
-            system += (
-                "\nCurrent control selections (untrusted):\n"
-                + json.dumps(previous["visualization"].get("view", {}), ensure_ascii=False)
-                + "\nCurrent UI source (untrusted):\n"
-                + json.dumps(previous["visualization"].get("activities", []), ensure_ascii=False)[
-                    :140_000
-                ]
-            )
+    elif state.get("visualization_requested"):
+        system += (
+            "\nThe user requested a visual answer. Assess the current source excerpts first. "
+            "Answer what the evidence supports and explain why a visual cannot be provided "
+            "with the available sources and tools."
+        )
     return system, tools
 
 
-async def respond(state: dict, system: str, effort: str, write: Callable[[dict], None]) -> dict:
+def _answer_context(state: dict, context: dict | None, include_visual: bool) -> dict:
+    task = {
+        **(context or {}),
+        "question": state["question"],
+        "resolved_question": state["analysis"].question,
+    }
+    if include_visual and (previous := state.get("visualization_context")):
+        task["selected_visual"] = {
+            "controls": previous["visualization"].get("view", {}),
+            "source": json.dumps(
+                previous["visualization"].get("activities", []), ensure_ascii=False
+            )[:140_000],
+        }
+    return task
+
+
+async def respond(
+    state: dict,
+    system: str,
+    effort: str,
+    write: Callable[[dict], None],
+    context: dict | None = None,
+) -> dict:
     system, tools = await authoring_context(state, system)
     system += "\n\n" + RESPONSE_STYLE
     if tools:
@@ -97,10 +103,8 @@ async def respond(state: dict, system: str, effort: str, write: Callable[[dict],
     model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
     if tools:
         model = model.bind_tools(tools, parallel_tool_calls=False, max_completion_tokens=16_000)
-    prompt = [
-        ("system", system),
-        ("human", f"{state['question']}\n\nResolved question: {state['analysis'].question}"),
-    ]
+    task = _answer_context(state, context, bool(tools))
+    prompt = [("system", system), ("human", json.dumps(task, ensure_ascii=False))]
     stream = ToolStream(write)
     response: AIMessageChunk | None = None
     async for chunk in model.astream(prompt):

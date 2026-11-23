@@ -280,7 +280,10 @@ def scorers(routed: bool) -> list:
         Correctness(model=JUDGE),
         Guidelines(
             name="same_language",
-            guidelines="The response is written in the same language as the question.",
+            guidelines=(
+                "The response follows an explicit language request in the question, "
+                "otherwise uses the question's language."
+            ),
             model=JUDGE,
         ),
     ]

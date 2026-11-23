@@ -45,7 +45,7 @@ SCORERS = {
     "retrieval_groundedness": (RetrievalGroundedness, f"{ANSWERED} AND tags.intent = 'knowledge'"),
 }
 PRIORITIES = (
-    "Answers to employees' questions about company policies, from the cited passages of "
+    "Answers to users' document questions, from the cited passages of "
     "indexed documents. Look first for claims the passages don't support, wrong or missing "
     "citations, in-scope questions that were refused or left without an answer, and slow answers."
 )

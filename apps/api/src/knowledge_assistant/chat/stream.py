@@ -478,7 +478,12 @@ async def _after_answer(
         logger.exception("Recording the answer's follow-up work failed")
     if run.status == "completed" and not run.memory_only:
         question = run.standalone or run.question
-        checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
+        checked = check_coverage(
+            chatroom["_id"],
+            ObjectId(message_id),
+            question,
+            answer_for_review(run.answer, run.visualization),
+        )
         _in_background(checked)
 
 

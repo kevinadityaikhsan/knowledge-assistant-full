@@ -15,7 +15,7 @@ from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import not_found
 
 MARKERS = re.compile(r"\s*\[\d+\]")
-SUMMARIZE_SYSTEM = """Maintain working memory for one employee's conversation with a document
+SUMMARIZE_SYSTEM = """Maintain working memory for one user's conversation with a document
 assistant. Update the supplied summary with the exchanges. Preserve the user's circumstances,
 preferences, exact names, dates, amounts and units; decisions and their reasons; requested visual
 granularity and corrections; unresolved questions, constraints and next actions. Distinguish
