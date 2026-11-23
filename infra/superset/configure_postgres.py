@@ -39,10 +39,11 @@ VIEWS = {
         "requests": (
             "request_logs",
             (
-                "method, regexp_replace(regexp_replace(regexp_replace(path, "
+                "method, regexp_replace(regexp_replace(regexp_replace(regexp_replace(path, "
                 "'/users/[^/]+', '/users/{user_id}'), "
-                "'/memories/[0-9a-fA-F-]{36}', '/memories/{memory_id}'), "
-                r"'/entities/([^/]+)/[^/]+', '/entities/\1/{entity_id}') AS path, "
+                "'/memories/([0-9a-fA-F]{32}|[0-9a-fA-F-]{36})', '/memories/{memory_id}'), "
+                r"'/entities/([^/]+)/[^/]+', '/entities/\1/{entity_id}'), "
+                "'/api-keys/[^/]+', '/api-keys/{key_id}') AS path, "
                 "status_code, latency_ms, created_at"
             ),
         ),

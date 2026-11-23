@@ -423,3 +423,19 @@ def test_a_table_part_claimed_twice_is_refused() -> None:
         workbook.writestr("xl/tables/table1.xml", table)
     with pytest.raises(ApiError, match="invalid table reference"):
         native.table_definitions(archive.getvalue())
+
+
+def test_named_tables_beyond_their_share_of_the_catalog_are_refused() -> None:
+    columns = "".join(f'<tableColumn id="{n}" name="Column {n:05d}"/>' for n in range(1500))
+    table = f'<table xmlns="{native.NS[1:-1]}" displayName="Wide" ref="A1:B2">{columns}</table>'
+    rels = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="r1" Type="http://x/table" Target="../tables/table1.xml"/>'
+        "</Relationships>"
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as workbook:
+        workbook.writestr("xl/worksheets/_rels/sheet1.xml.rels", rels)
+        workbook.writestr("xl/tables/table1.xml", table)
+    with pytest.raises(ApiError, match="named tables"):
+        native.table_definitions(archive.getvalue())

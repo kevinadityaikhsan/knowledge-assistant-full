@@ -29,6 +29,8 @@ MAX_EVIDENCE_CHARS = 8_000_000
 MAX_MERGED_CHARS = 2000
 # Excel's own limit for a number format code.
 MAX_FORMAT_CHARS = 255
+# A workbook's named tables share the space's table catalog, which holds 200,000 characters.
+MAX_TABLE_CHARS = 20_000
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 NUMBER_FORMAT = re.compile(r"([^0#]*)([0#,]+)(?:\.(0+))?([^0#]*)")
 
@@ -140,6 +142,8 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                     }
                 )
             result["xl/worksheets/" + name.rsplit("/", 1)[1][:-5]] = tables
+    if len(json.dumps(result, ensure_ascii=False)) > MAX_TABLE_CHARS:
+        raise invalid("The workbook's named tables exceed 20,000 characters of names and ranges.")
     return result
 
 
