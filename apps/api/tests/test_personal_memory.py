@@ -206,6 +206,20 @@ async def test_stopping_closes_the_engine_once_and_refuses_later_requests(
     assert refused.value.code == "MEMORY_UNAVAILABLE"
 
 
+async def test_a_write_queued_while_stopping_is_refused_not_failed(
+    memory: runtime.MemoryRuntime,
+) -> None:
+    memory.engine.close = lambda: None
+    async with memory.serial:
+        queued = asyncio.create_task(memory.write(lambda: None))
+        await asyncio.sleep(0)
+        memory.stopping.set()
+    with pytest.raises(ApiError) as refused:
+        await queued
+    assert refused.value.code == "MEMORY_UNAVAILABLE"
+    await memory.stop()
+
+
 def mock_jobs(monkeypatch: pytest.MonkeyPatch, user: dict) -> tuple[dict, list[dict]]:
     updates = []
 

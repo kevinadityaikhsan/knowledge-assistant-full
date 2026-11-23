@@ -81,15 +81,19 @@ class MemoryRuntime:
         if self.worker:
             await self.worker
         async with self.serial:
-            engine, self.engine = self.engine, None
             await asyncio.to_thread(self.readers.shutdown, wait=True)
+            engine, self.engine = self.engine, None
             if engine:
                 await self._written(engine.close)
         self.writer.shutdown(wait=True)
 
-    async def read(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
-        if not self.engine:
+    def admit(self) -> None:
+        """Refuses new work while the engine is starting or once the runtime is stopping."""
+        if not self.engine or self.stopping.is_set():
             raise unavailable()
+
+    async def read(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
+        self.admit()
         future = asyncio.get_running_loop().run_in_executor(
             self.readers, partial(operation, *args, **kwargs)
         )
@@ -102,9 +106,10 @@ class MemoryRuntime:
             raise unavailable() from error
 
     async def write(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
-        if not self.engine:
-            raise unavailable()
+        self.admit()
         async with self.serial:
+            # A write that waited for `serial` while the runtime stopped is refused too.
+            self.admit()
             return await self._written(operation, *args, **kwargs)
 
     async def _written(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
@@ -208,9 +213,9 @@ class MemoryRuntime:
                 self.engine.update(memory_id, metadata=metadata)
 
     async def save(self, user: dict, text: str, room_id: str | None = None) -> None:
-        if not self.engine:
-            raise unavailable()
+        self.admit()
         async with self.serial:
+            self.admit()
             # The account is read again once the write is admitted, so a change made while it
             # waited applies.
             fresh = await users.find_one({"_id": user["_id"], "is_active": True})
