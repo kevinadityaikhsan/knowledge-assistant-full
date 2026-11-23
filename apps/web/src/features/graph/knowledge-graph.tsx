@@ -146,12 +146,13 @@ export default function KnowledgeGraph(props: GraphProps) {
   );
   const [cursor, setCursor] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  // A new scene keeps the keyboard cursor and the hovered entity only if it still shows them.
+  // A new scene keeps the keyboard cursor only if it still shows it; loading a scene ends sigma's
+  // hover without a leave event, so the hovered entity clears.
   const [shownScene, setShownScene] = useState(scene);
   if (scene !== shownScene) {
     setShownScene(scene);
     if (cursor && !scene.graph.hasNode(cursor)) setCursor(null);
-    if (hovered && !scene.graph.hasNode(hovered)) setHovered(null);
+    setHovered(null);
   }
   const small = data.nodes.length <= SMALL_GRAPH;
   // The container's settings stay fixed for the sigma instance; ViewSettings follows the view.

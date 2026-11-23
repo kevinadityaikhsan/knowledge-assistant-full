@@ -17,6 +17,8 @@ export interface PendingAnswer {
   error: string | null;
   messageId: string | null;
   finished: boolean;
+  // When the run ended; its saved answer is awaited for ANSWER_WINDOW_MS from then.
+  finishedAt: number | null;
   afterId: string | null;
 }
 

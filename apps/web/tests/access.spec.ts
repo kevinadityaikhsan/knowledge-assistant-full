@@ -94,3 +94,32 @@ test("pages may be framed only by this app", async ({ page }) => {
   const response = await page.goto("/login");
   expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'self'");
 });
+
+test("a logout whose request fails leaves no session for a renewal queued behind it", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/v1/auth/logout", (route) => route.abort());
+  const waiting = () => page.evaluate(async () => (await navigator.locks.query()).pending?.length ?? 0);
+  await page.goto("/chat");
+  const account = page.getByRole("button", { name: "Account menu for Admin", exact: true });
+  await expect(account).toBeVisible();
+  await page.evaluate(() => new Promise<void>((held) => {
+    void navigator.locks.request("knowledge-refresh", () => new Promise<void>((release) => {
+      Object.assign(window, { releaseLock: release });
+      held();
+    }));
+  }));
+  await account.click();
+  await page.getByRole("menuitem", { name: "Log out", exact: true }).click();
+  await expect.poll(waiting).toBe(1);
+  await page.route("**/api/v1/documents?**", (route) => route.fulfill({ status: 401, json: { error: {
+    code: "TOKEN_EXPIRED", message: "The session token expired.", details: null } } }));
+  await page.getByRole("link", { name: "Documents" }).first().click();
+  await expect.poll(waiting).toBe(2);
+  const renewals: string[] = [];
+  page.on("request", (request) => { if (request.url().endsWith("/api/v1/auth/refresh")) renewals.push(request.method()); });
+  await page.evaluate(() => (window as unknown as { releaseLock: () => void }).releaseLock());
+  await expect(page).toHaveURL(/\/login/);
+  await expect.poll(waiting).toBe(0);
+  // The renewal queued behind the failed logout sends nothing, so the still-valid cookie revives no session.
+  expect(renewals).toEqual([]);
+});

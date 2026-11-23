@@ -83,20 +83,23 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     .map((message) => ({ id: message.id, parent_id: message.visualization_parent_id ?? null }))
     .reverse()).map(([view]) => view.id)), [ordered]);
   const [jumpTo, setJumpTo] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const anchor = pending?.afterId ? ordered.findIndex((message) => message.id === pending.afterId) : -1;
   const confirmed = pending?.finished && (pending.messageId
     ? ordered.some((message) => message.id === pending.messageId)
     : (pending.afterId === null || anchor >= 0) && ordered.some((message, index) => index > anchor + 1 && message.role === "assistant"
       && ordered[index - 1]?.role === "user" && ordered[index - 1].content === pending.question
     ));
-  const visiblePending = confirmed ? null : pending;
+  // A run whose saved answer never arrives stops holding the chat once the answer window passes.
+  const stale = pending?.finished && pending.finishedAt !== null && now - pending.finishedAt >= ANSWER_WINDOW_MS;
+  const visiblePending = confirmed || stale ? null : pending;
+  const questionSaved = !!pending && ordered.some((message, index) => index > anchor && message.role === "user" && message.content === pending.question);
   const latest = ordered.findLast((message) => message.role === "assistant")?.id;
   const last = ordered.at(-1);
-  const [now, setNow] = useState(() => Date.now());
   const unanswered = last?.role === "user" && now - Date.parse(last.created_at) < ANSWER_WINDOW_MS;
   const awaiting = !visiblePending && unanswered;
   // A run that ends without its saved answer, such as a stopped one, is saved after its stream ends.
-  const polling = unanswered && (!visiblePending || visiblePending.finished);
+  const polling = (!visiblePending && unanswered) || !!visiblePending?.finished;
   const refreshRecent = messages.refreshRecent;
   useEffect(() => {
     if (!polling) return;
@@ -173,7 +176,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     setDraft("");
     setVisualize(false);
     stopRequested.current = false;
-    let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, afterId: ordered.at(-1)?.id ?? null };
+    let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, finishedAt: null, afterId: ordered.at(-1)?.id ?? null };
     // The previous turn leaves the runtime before the new answer shows, so it never stands in for it.
     agent.setMessages([{ id: crypto.randomUUID(), role: "user", content: question }]);
     setPending(answer);
@@ -218,7 +221,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
       const visual = await api<Visualization>(`/messages/${answer.messageId}/visualization`).catch(() => null);
       if (visual) { controls.register(visual); queryClient.setQueryData(queryKeys.visualizations.detail(visual.id), visual); await controls.flush(visual.id).catch(() => undefined); }
     }
-    answer = { ...answer, error: stopRequested.current ? "The answer was stopped." : answer.error, finished: true };
+    answer = { ...answer, error: stopRequested.current ? "The answer was stopped." : answer.error, finished: true, finishedAt: Date.now() };
     setPending(accepted ? answer : null);
     await Promise.all([queryKeys.chatrooms.all, queryKeys.me, queryKeys.visualizations.room(chatroom.id)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     const history = await messages.refreshRecent();
@@ -312,7 +315,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
           )}
           {visiblePending && (
             <>
-              <UserBubble content={visiblePending.question} />
+              {!questionSaved && <UserBubble content={visiblePending.question} />}
               <PendingMessage pending={visiblePending} messages={agent.messages} />
               {visiblePending.finished && !messages.error && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -113,7 +113,8 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         current.dirty = false;
         const saved = current.visual && await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
         if (saved) {
-          current.visual = { id: saved.id, revision: saved.revision };
+          // Every activity of the view saves against the revision just read.
+          for (const entry of entries.current.values()) if (entry.visual?.id === saved.id) entry.visual = { id: saved.id, revision: saved.revision };
           current.state = saved.view.state[id] ?? {};
           cache.setQueryData(queryKeys.visualizations.detail(saved.id), saved);
           toast.error("The view settings could not be saved, so the view shows its saved settings again.");
