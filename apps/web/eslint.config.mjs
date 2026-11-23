@@ -6,17 +6,20 @@ import nextTs from "eslint-config-next/typescript";
 // feature graph stays acyclic. Shared code in src/components and src/lib imports no feature.
 const FEATURES = ["auth", "account", "memories", "graph", "documents", "chat", "admin"];
 
-const featureBoundaries = FEATURES.flatMap((feature, rank) => {
+// Code in another folder comes through @/, so the boundaries below see every import.
+const RELATIVE = { group: ["../*"], message: "Import code from another folder through @/." };
+
+const featureBoundaries = FEATURES.map((feature, rank) => {
   const later = FEATURES.slice(rank + 1);
-  return later.length ? [{
+  return {
     files: [`src/features/${feature}/**`],
     rules: {
-      "no-restricted-imports": ["error", { patterns: [{
+      "no-restricted-imports": ["error", { patterns: [RELATIVE, ...(later.length ? [{
         group: later.map((name) => `@/features/${name}/**`),
         message: `${feature} may import only the features before it: ${FEATURES.slice(0, rank).join(", ") || "none"}.`,
-      }] }],
+      }] : [])] }],
     },
-  }] : [];
+  };
 });
 
 const eslintConfig = defineConfig([
@@ -27,7 +30,7 @@ const eslintConfig = defineConfig([
   {
     files: ["src/components/**", "src/lib/**"],
     rules: {
-      "no-restricted-imports": ["error", { patterns: [{ group: ["@/features/**"], message: "Shared code imports no feature." }] }],
+      "no-restricted-imports": ["error", { patterns: [RELATIVE, { group: ["@/features/**"], message: "Shared code imports no feature." }] }],
     },
   },
   globalIgnores([
