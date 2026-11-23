@@ -246,7 +246,7 @@ test("partial stream text waits for a new saved answer when done is absent", asy
   let saved = false;
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => route.fulfill({ json: {
     items: saved ? [
-      { id: "answer", role: "assistant", content: "Partial text", status: "failed", created_at: date, citations: [], suggestions: [] },
+      { id: "answer", role: "assistant", content: "Partial text", status: "failed", user_message_id: "question", created_at: date, citations: [], suggestions: [] },
       { id: "question", role: "user", content: "Question", created_at: date },
     ] : [], has_more: false,
   } }));
@@ -306,10 +306,10 @@ test("older paginated answers cannot confirm an interrupted current answer", asy
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     const items = before ? [
-      { ...anchor, id: "old-answer", content: "Old saved answer" },
+      { ...anchor, id: "old-answer", content: "Old saved answer", user_message_id: "old-question" },
       { id: "old-question", role: "user", content: "Question", created_at: date },
     ] : saved ? [
-      { ...anchor, id: "current-answer", content: "Partial text", status: "failed" },
+      { ...anchor, id: "current-answer", content: "Partial text", status: "failed", user_message_id: "question" },
       { id: "current-question", role: "user", content: "Question", created_at: date }, anchor,
     ] : [anchor];
     return route.fulfill({ json: { items, has_more: !before } });

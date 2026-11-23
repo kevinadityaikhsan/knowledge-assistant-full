@@ -263,6 +263,10 @@ class AnswerRun:
             "visualization_parent_activity_id": self.activity_target
             if self.visualization_target
             else None,
+            # An edit joins its parent's family; a new view starts its own, named after itself.
+            "visualization_root_id": self.visualization_context["root_id"]
+            if self.visualization_target and self.visualization_context
+            else None,
         }
 
     def citations(self) -> list[dict]:
@@ -290,11 +294,17 @@ class AnswerRun:
             for part in self.body_parts
             if part["type"] == "text" or self.visual.get("visualization")
         ]
-        result = await messages.insert_one(
+        message_id = ObjectId()
+        if self.visual.get("visualization") and not self.visual.get("visualization_root_id"):
+            self.visual["visualization_root_id"] = str(message_id)
+        await messages.insert_one(
             {
+                "_id": message_id,
                 **self.visual,
                 "parts": parts,
                 "run_id": self.run_id,
+                # The question this answers, which the client confirms the saved answer by.
+                "user_message_id": self.user_message_id,
                 "request": self.request,
                 "tool_call_ids": self.tool_call_ids,
                 "chatroom_id": self.chatroom["_id"],
@@ -346,7 +356,7 @@ class AnswerRun:
                     )
                 except Exception:
                     logger.warning("Saving the chat title failed", exc_info=True)
-        return str(result.inserted_id)
+        return str(message_id)
 
 
 async def answer_data(

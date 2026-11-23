@@ -69,7 +69,7 @@ test("a question still answered after its page closed shows progress until the a
 test("an answer saved after its run was cut off shows once it is saved", async ({ page }) => {
   const asked = { id: "question", chatroom_id: "room", role: "user", content: "Who approves travel?", created_at: new Date().toISOString() };
   const answer = { id: "answer", chatroom_id: "room", role: "assistant", content: "The finance lead approves travel.",
-    status: "failed", created_at: new Date().toISOString() };
+    status: "failed", user_message_id: "question", created_at: new Date().toISOString() };
   let history: unknown[] = [];
   await conversation(page, (route) => {
     // The API saves the question when the run starts and the answer after the reads that follow
@@ -89,7 +89,7 @@ test("an answer saved after its run was cut off shows once it is saved", async (
 test("a history read that fails after a run ends is retried until the saved answer shows", async ({ page }) => {
   const asked = { id: "question", chatroom_id: "room", role: "user", content: "Who approves travel?", created_at: new Date().toISOString() };
   const answer = { id: "answer", chatroom_id: "room", role: "assistant", content: "The finance lead approves travel.",
-    status: "failed", created_at: new Date().toISOString() };
+    status: "failed", user_message_id: "question", created_at: new Date().toISOString() };
   let ran = false;
   let failures = 0;
   await mockApi(page);

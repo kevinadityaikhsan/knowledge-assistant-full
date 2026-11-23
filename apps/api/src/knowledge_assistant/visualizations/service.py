@@ -89,6 +89,7 @@ async def context(
         }
     return {
         "id": str(message["_id"]),
+        "root_id": message["visualization_root_id"],
         "visualization": visual,
         "sources": sources,
     }

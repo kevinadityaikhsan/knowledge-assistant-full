@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from knowledge_assistant.auth.deps import current_user
 from knowledge_assistant.chat import stream
 from knowledge_assistant.shared.errors import ApiError, install_error_handlers
-from knowledge_assistant.shared.time import now
+from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.visualizations import router, service
 from knowledge_assistant.visualizations.generate import activity
 from knowledge_assistant.visualizations.models import ControlState, UiCode
@@ -49,11 +49,14 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         },
         [SOURCE],
     )
+    message_id = ObjectId()
     message = {
-        "_id": ObjectId(),
+        "_id": message_id,
         "user_id": user["_id"],
         "chatroom_id": room["_id"],
         "role": "assistant",
+        "status": "completed",
+        "visualization_root_id": str(message_id),
         "visualization": visual,
         "visualization_sources": [SOURCE],
     }
@@ -217,17 +220,71 @@ async def test_an_answer_in_a_chat_deleted_meanwhile_is_saved_with_its_usage(
     assert increments[0]["usage.cost_usd"] == 0.25
 
 
-async def test_visual_index_is_owner_scoped_paginated_metadata(
+async def test_visual_index_lists_one_entry_per_family_and_pages_by_its_latest_version(
     setup: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     recorded = {}
     stamp = now()
-    older = {**setup.message, "created_at": stamp, "visualization_parent_id": None}
-    newer = {**older, "_id": ObjectId(), "visualization_parent_id": str(older["_id"])}
+    latest = {
+        "_id": ObjectId(),
+        "visualization": {"title": "Edited revenue"},
+        "visualization_root_id": str(setup.message["_id"]),
+        "created_at": stamp,
+    }
+
+    class Cursor:
+        async def to_list(self) -> list[dict]:
+            family = {"_id": latest["visualization_root_id"], "latest": latest, "versions": 3}
+            return [family, {**family, "_id": "other"}]
+
+    async def aggregate(pipeline: list) -> Cursor:
+        recorded["pipeline"] = pipeline
+        return Cursor()
+
+    monkeypatch.setattr(
+        router,
+        "messages",
+        SimpleNamespace(aggregate=aggregate, find_one=AsyncMock(return_value=latest)),
+    )
+    async with setup.client as client:
+        response = await client.get(
+            f"/api/v1/chatrooms/{setup.room['_id']}/visualizations?limit=1&before={latest['_id']}"
+        )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["has_more"] is True
+    assert body["items"] == [
+        {
+            "id": str(latest["_id"]),
+            "root_id": latest["visualization_root_id"],
+            "title": "Edited revenue",
+            "created_at": iso(stamp),
+            "versions": 3,
+        }
+    ]
+    match, group, later = (recorded["pipeline"][i] for i in (0, 3, 4))
+    assert match["$match"]["user_id"] == setup.user["_id"]
+    assert match["$match"]["chatroom_id"] == setup.room["_id"]
+    assert group["$group"]["_id"] == "$visualization_root_id"
+    assert later["$match"]["$or"][1] == {
+        "latest.created_at": stamp,
+        "latest._id": {"$lt": latest["_id"]},
+    }
+
+
+async def test_versions_list_the_whole_family_of_a_view(
+    setup: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorded = {}
+    edit = {
+        "_id": ObjectId(),
+        "visualization": {"title": "Edited revenue"},
+        "visualization_parent_id": str(setup.message["_id"]),
+        "created_at": now(),
+    }
 
     class Cursor:
         def sort(self, fields: list) -> "Cursor":
-            recorded["sort"] = fields
             return self
 
         def limit(self, count: int) -> "Cursor":
@@ -235,34 +292,26 @@ async def test_visual_index_is_owner_scoped_paginated_metadata(
             return self
 
         async def to_list(self) -> list[dict]:
-            return [newer, older]
+            return [edit, {**setup.message, "created_at": now()}]
 
     def find(query: dict, projection: dict) -> Cursor:
-        recorded.update(query=query, projection=projection)
+        recorded["query"] = query
         return Cursor()
 
-    monkeypatch.setattr(
-        router, "messages", SimpleNamespace(find=find, find_one=AsyncMock(return_value=newer))
-    )
+    monkeypatch.setattr(router, "messages", SimpleNamespace(find=find))
     async with setup.client as client:
         response = await client.get(
-            f"/api/v1/chatrooms/{setup.room['_id']}/visualizations?limit=1&before={newer['_id']}"
+            f"/api/v1/messages/{setup.message['_id']}/visualization/versions"
         )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["has_more"] is True and len(body["items"]) == 1
-    assert body["items"][0]["parent_id"] == str(older["_id"])
-    assert set(body["items"][0]) == {"id", "title", "parent_id", "created_at"}
+        missing = await client.get(f"/api/v1/messages/{ObjectId()}/visualization/versions")
+    assert response.status_code == 200 and missing.status_code == 404
+    assert [item["id"] for item in response.json()["items"]] == [
+        str(edit["_id"]),
+        str(setup.message["_id"]),
+    ]
+    assert recorded["query"]["visualization_root_id"] == str(setup.message["_id"])
     assert recorded["query"]["user_id"] == setup.user["_id"]
-    assert recorded["query"]["chatroom_id"] == setup.room["_id"]
-    assert recorded["query"]["$or"][1] == {"created_at": stamp, "_id": {"$lt": newer["_id"]}}
-    assert recorded["projection"] == {
-        "visualization.title": 1,
-        "visualization_parent_id": 1,
-        "created_at": 1,
-    }
-    assert recorded["sort"] == [("created_at", -1), ("_id", -1)]
-    assert recorded["limit"] == 2
+    assert recorded["limit"] == router.MAX_VERSIONS + 1
 
 
 @pytest.mark.parametrize("boundary", ["room", "cursor", "limit"])
@@ -285,3 +334,24 @@ def test_control_keys_with_nul_and_markup_of_only_whitespace_are_refused() -> No
         ControlState(state={"bad\x00key": 1})
     with pytest.raises(ValidationError):
         UiCode(html="   \n ")
+
+
+@pytest.mark.parametrize("edit", [False, True])
+async def test_a_saved_answer_names_its_question_and_its_view_family(
+    monkeypatch: pytest.MonkeyPatch, edit: bool
+) -> None:
+    room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "Show revenue", None)
+    run.status, run.user_message_id = "completed", "question-id"
+    # An edit carries its parent's family root; a new view has none until it is saved.
+    run.visual = {
+        "visualization": {"activities": []},
+        "visualization_root_id": "root" if edit else None,
+    }
+    insert = AsyncMock()
+    monkeypatch.setattr(stream, "messages", SimpleNamespace(insert_one=insert))
+    monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(update_one=AsyncMock()))
+    message_id = await run.save(None)
+    saved = insert.await_args.args[0]
+    assert saved["user_message_id"] == "question-id"
+    assert saved["visualization_root_id"] == ("root" if edit else message_id)

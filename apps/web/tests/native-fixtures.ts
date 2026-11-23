@@ -19,6 +19,6 @@ export function visualization(): Visualization {
     citations: [{ n: 1, document_id: "document", filename: "Report.pdf", page_start: 1, page_end: 1, snippet: "Revenue 2023: 1200 USD; 2024: 1400 USD.", document_status: "indexed" }] };
 }
 export function answer(): Message {
-  return { id: answerId, chatroom_id: roomId, role: "assistant", content: "Revenue increased between the reported periods. [1]", created_at: date, status: "completed", visualization_id: answerId, citations: visualization().citations,
+  return { id: answerId, chatroom_id: roomId, role: "assistant", content: "Revenue increased between the reported periods. [1]", created_at: date, status: "completed", visualization_id: answerId, visualization_root_id: answerId, user_message_id: "question", citations: visualization().citations,
     parts: [{ type: "text", id: "text", text: "Revenue increased between the reported periods. [1]" }, { type: "activity", id: activity.id }], usage: { cost_usd: 0.02, input_tokens: 100, output_tokens: 100 }, reasoning_effort: "medium" };
 }

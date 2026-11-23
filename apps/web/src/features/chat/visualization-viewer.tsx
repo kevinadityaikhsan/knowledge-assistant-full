@@ -12,20 +12,7 @@ import { NativeVisualization } from "@/features/chat/native-visualization";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
-import { visualizationFamilies, type Visualization, type VisualizationPage, type VisualizationVersion } from "@/lib/visualizations";
-
-async function loadVersions(roomId: string, signal: AbortSignal): Promise<VisualizationVersion[]> {
-  const items: VisualizationVersion[] = [];
-  let before = "";
-  while (true) {
-    const page = await api<VisualizationPage>(`/chatrooms/${roomId}/visualizations?${new URLSearchParams({ limit: "100", ...(before ? { before } : {}) })}`, { signal });
-    items.push(...page.items);
-    if (!page.has_more) return items;
-    const cursor = page.items.at(-1)?.id;
-    if (!cursor || cursor === before) throw new Error("Version history could not be loaded.");
-    before = cursor;
-  }
-}
+import type { Visualization, VisualizationVersionPage } from "@/lib/visualizations";
 
 export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   roomId: string; initialId: string; onClose: () => void;
@@ -35,12 +22,12 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   const [activityId, setActivityId] = useState("");
   const controls = useViewState();
   const history = useQuery({
-    queryKey: [...queryKeys.visualizations.room(roomId), "versions"],
-    queryFn: ({ signal }) => loadVersions(roomId, signal),
-    // A view saved since the list was read must be in it, so each opening reads it again.
+    queryKey: queryKeys.visualizations.versions(roomId, initialId),
+    queryFn: ({ signal }) => api<VisualizationVersionPage>(`/messages/${initialId}/visualization/versions`, { signal }),
+    // A version saved since the family was read must be in it, so each opening reads it again.
     refetchOnMount: "always",
   });
-  const family = visualizationFamilies(history.data ?? []).find((group) => group.some((item) => item.id === initialId));
+  const family = history.data?.items;
   const detail = useQuery({
     queryKey: queryKeys.visualizations.detail(id),
     queryFn: ({ signal }) => api<Visualization>(`/messages/${id}/visualization`, { signal }),
@@ -84,7 +71,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           {(history.isPending || (family && detail.isPending)) && <Skeleton className="h-64 w-full" />}
           {history.error && <QueryError error={history.error} retry={() => void history.refetch()} />}
           {detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
-          {history.isSuccess && !history.isFetching && !family && <p role="status">This visualization is unavailable in this chat.</p>}
+          {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
           {active && <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
             onFocus={current ? () => onAdjust(id, active.id) : undefined} />}

@@ -41,7 +41,9 @@ def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
             "feedback": message["feedback"],
             "suggestions": message.get("suggestions", []),
             "parts": message.get("parts", []),
+            "user_message_id": message.get("user_message_id"),
             "visualization_parent_id": message.get("visualization_parent_id"),
+            "visualization_root_id": message.get("visualization_root_id"),
             "visualization_id": str(message["_id"])
             if message.get("visualization", {}).get("activities")
             else None,

@@ -19,7 +19,8 @@ export interface PendingAnswer {
   finished: boolean;
   // When the run ended; its saved answer is awaited for ANSWER_WINDOW_MS from then.
   finishedAt: number | null;
-  afterId: string | null;
+  /** The saved question, from the run's accepted event; its saved answer names it. */
+  userMessageId: string | null;
 }
 
 export function statusText(event: { step: string; space_ids?: string[]; effort?: ReasoningEffort }, names: Record<string, string>): string {

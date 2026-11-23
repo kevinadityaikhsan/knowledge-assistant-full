@@ -126,6 +126,10 @@ export interface Message {
   visualization_error?: string | null;
   parts?: ({ type: "text"; id: string; text: string } | { type: "activity"; id: string })[];
   visualization_parent_id?: string | null;
+  /** The first view of the family this view belongs to. */
+  visualization_root_id?: string | null;
+  /** The question this answer answers. */
+  user_message_id?: string | null;
 }
 
 export type FeedbackReason = "wrong" | "incomplete" | "outdated" | "off_topic";

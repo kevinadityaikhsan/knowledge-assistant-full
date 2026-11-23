@@ -8358,17 +8358,17 @@
                 {
                   "key": "limit",
                   "value": "30",
-                  "description": "1 to 100 metadata entries, newest first."
+                  "description": "1 to 100 view families, newest version first."
                 },
                 {
                   "key": "before",
                   "value": "{{message_id}}",
                   "disabled": true,
-                  "description": "An earlier page starts before this owned visualization message."
+                  "description": "An earlier page starts after the family whose latest version this is."
                 }
               ]
             },
-            "description": "Pages completed native visualization metadata in an owned, active chat. Returns id, title, parent_id and created_at without executable UI, evidence or cost. limit defaults to 30; before uses message IDs with creation-time and ID ordering. An invalid, foreign or nonvisual cursor returns 404."
+            "description": "Pages the view families of an owned, active chat, newest version first. Each entry is a family: the id, title and created_at of its latest completed version, its root_id and its number of versions, without executable UI, evidence or cost. limit (1 to 100) defaults to 30; before is the latest-version id of the last family on the previous page. An invalid, foreign or nonvisual cursor returns 404."
           },
           "response": [
             {
@@ -8390,17 +8390,17 @@
                     {
                       "key": "limit",
                       "value": "30",
-                      "description": "1 to 100 metadata entries, newest first."
+                      "description": "1 to 100 view families, newest version first."
                     },
                     {
                       "key": "before",
                       "value": "{{message_id}}",
                       "disabled": true,
-                      "description": "An earlier page starts before this owned visualization message."
+                      "description": "An earlier page starts after the family whose latest version this is."
                     }
                   ]
                 },
-                "description": "Pages completed native visualization metadata in an owned, active chat. Returns id, title, parent_id and created_at without executable UI, evidence or cost. limit defaults to 30; before uses message IDs with creation-time and ID ordering. An invalid, foreign or nonvisual cursor returns 404."
+                "description": "Pages the view families of an owned, active chat, newest version first. Each entry is a family: the id, title and created_at of its latest completed version, its root_id and its number of versions, without executable UI, evidence or cost. limit (1 to 100) defaults to 30; before is the latest-version id of the last family on the previous page. An invalid, foreign or nonvisual cursor returns 404."
               },
               "status": "OK",
               "code": 200,
@@ -8412,7 +8412,91 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n      \"title\": \"Revenue comparison\",\n      \"parent_id\": null,\n      \"created_at\": \"2026-11-13T00:00:00Z\"\n    }\n  ],\n  \"has_more\": false\n}"
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a3c9c2b1a4d3e5f60734\",\n      \"root_id\": \"6706a3c9c2b1a4d3e5f60733\",\n      \"title\": \"Revenue comparison by year\",\n      \"created_at\": \"2026-11-13T00:05:00Z\",\n      \"versions\": 2\n    }\n  ],\n  \"has_more\": false\n}"
+            }
+          ]
+        },
+        {
+          "name": "List view versions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/messages/{{message_id}}/visualization/versions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages",
+                "{{message_id}}",
+                "visualization",
+                "versions"
+              ]
+            },
+            "description": "Lists every completed version in the family of an owned view, newest first, up to 200: id, title, parent_id and created_at. has_more is true when the family has more. A missing, foreign or nonvisual message returns 404."
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/messages/{{message_id}}/visualization/versions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "messages",
+                    "{{message_id}}",
+                    "visualization",
+                    "versions"
+                  ]
+                },
+                "description": "Lists every completed version in the family of an owned view, newest first, up to 200: id, title, parent_id and created_at. has_more is true when the family has more. A missing, foreign or nonvisual message returns 404."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"6706a3c9c2b1a4d3e5f60734\",\n      \"title\": \"Revenue comparison by year\",\n      \"parent_id\": \"6706a3c9c2b1a4d3e5f60733\",\n      \"created_at\": \"2026-11-13T00:05:00Z\"\n    },\n    {\n      \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n      \"title\": \"Revenue comparison\",\n      \"parent_id\": null,\n      \"created_at\": \"2026-11-13T00:00:00Z\"\n    }\n  ],\n  \"has_more\": false\n}"
+            },
+            {
+              "name": "Not found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/messages/{{message_id}}/visualization/versions",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "messages",
+                    "{{message_id}}",
+                    "visualization",
+                    "versions"
+                  ]
+                },
+                "description": "Lists every completed version in the family of an owned view, newest first, up to 200: id, title, parent_id and created_at. has_more is true when the family has more. A missing, foreign or nonvisual message returns 404."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Not found.\",\n    \"details\": null\n  }\n}"
             }
           ]
         },

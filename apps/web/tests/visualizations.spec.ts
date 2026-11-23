@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
-import { visualizationFamilies } from "../src/lib/visualizations";
 import { mockApi, mockRooms } from "./fixtures";
 import { activity, answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
@@ -13,6 +12,9 @@ async function savedView(page: Page) {
   await mockRooms(page, [room]);
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [answer()], has_more: false } }));
   await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, root_id: answerId, title: visual.title, created_at: visual.updated_at, versions: 1 }], has_more: false,
+  } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: {
     items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false,
   } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
@@ -28,18 +30,6 @@ async function savedView(page: Page) {
   });
   return { visual, patches: () => patches };
 }
-
-test("branches of an edit share a version history while separate views stay independent", () => {
-  const items = [
-    { id: "branch", parent_id: "first" },
-    { id: "separate", parent_id: null },
-    { id: "second", parent_id: "first" },
-    { id: "first", parent_id: null },
-  ];
-  expect(visualizationFamilies(items).map((group) => group.map((item) => item.id))).toEqual([
-    ["branch", "second", "first"], ["separate"],
-  ]);
-});
 
 test("the Download menu saves a readable PNG image", async ({ page }, info) => {
   await savedView(page);
@@ -197,6 +187,9 @@ test("visual index opens saved views without loading older transcript pages", as
     return route.fulfill({ json: { items: before ? [answer()] : [recent], has_more: !before } });
   });
   await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, root_id: answerId, title: "Saved revenue view", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
+  } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: {
     items: [{ id: answerId, title: "Saved revenue view", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
   } }));
   await page.goto(`/chat/${roomId}`);
@@ -222,12 +215,16 @@ for (const width of [390, 1440]) {
     current.id = currentId;
     current.title = "Updated revenue comparison";
     current.activities[0].id = "call-current-activity";
-    const latest = { ...answer(), id: currentId, content: "Updated comparison.", visualization_id: currentId, visualization_parent_id: answerId,
+    const latest = { ...answer(), id: currentId, content: "Updated comparison.", visualization_id: currentId, visualization_parent_id: answerId, visualization_root_id: answerId,
       parts: [{ type: "activity", id: current.activities[0].id }] };
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [latest, answer()], has_more: false } }));
     await page.route(`**/api/v1/messages/${currentId}/visualization`, (route) => route.fulfill({ json: current }));
+    // The listing shows one entry per family; the family's versions come from its own endpoint.
     await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: { items: [
-      { id: independentId, title: "Separate operating costs view", parent_id: null, created_at: current.updated_at },
+      { id: independentId, root_id: independentId, title: "Separate operating costs view", created_at: current.updated_at, versions: 1 },
+      { id: currentId, root_id: answerId, title: current.title, created_at: current.updated_at, versions: 2 },
+    ], has_more: false } }));
+    await page.route(`**/api/v1/messages/${currentId}/visualization/versions`, (route) => route.fulfill({ json: { items: [
       { id: currentId, title: current.title, parent_id: answerId, created_at: current.updated_at },
       { id: answerId, title: "Earlier revenue view", parent_id: null, created_at: saved.visual.updated_at },
     ], has_more: false } }));
@@ -429,7 +426,7 @@ test("sandbox denies egress and prototype RPC paths", async ({ page }) => {
 test("adjusting from the full-screen viewer focuses the question once the viewer closes", async ({ page }) => {
   const saved = await savedView(page);
   await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
-    items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
+    items: [{ id: answerId, root_id: answerId, title: "Revenue", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
   } }));
   await page.goto(`/chat/${roomId}`);
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
@@ -445,7 +442,7 @@ test("adjusting from the full-screen viewer focuses the question once the viewer
 test("selections made in the full-screen viewer show in the chat's view once it closes", async ({ page }) => {
   const saved = await savedView(page);
   await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
-    items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
+    items: [{ id: answerId, root_id: answerId, title: "Revenue", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
   } }));
   await page.goto(`/chat/${roomId}`);
   const inline = page.frameLocator("iframe").first();

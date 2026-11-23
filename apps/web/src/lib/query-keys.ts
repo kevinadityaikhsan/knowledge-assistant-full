@@ -19,6 +19,8 @@ export const queryKeys = {
   visualizations: {
     all: ["visualizations"],
     room: (roomId: string) => ["visualizations", "room", roomId],
+    // Under the room, so a change to the room's views refreshes its version lists too.
+    versions: (roomId: string, id: string) => ["visualizations", "room", roomId, "versions", id],
     detail: (id: string) => ["visualizations", "detail", id],
   },
   documents: {

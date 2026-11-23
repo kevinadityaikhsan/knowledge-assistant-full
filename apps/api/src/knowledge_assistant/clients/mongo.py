@@ -73,6 +73,11 @@ async def ensure_indexes() -> None:
         partialFilterExpression={"visualization.activities": {"$exists": True}},
     )
     await messages.create_index(
+        [("visualization_root_id", ASCENDING), ("created_at", DESCENDING), ("_id", DESCENDING)],
+        name="message_visualization_family",
+        partialFilterExpression={"visualization.activities": {"$exists": True}},
+    )
+    await messages.create_index(
         [("feedback.rating", ASCENDING), ("feedback.at", DESCENDING)],
         partialFilterExpression={"role": "assistant", "feedback.rating": {"$exists": True}},
     )

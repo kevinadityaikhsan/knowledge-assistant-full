@@ -28,7 +28,7 @@ test("full-height visualization sidebar mirrors chat order and loads expanded ro
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({ json: visualization() }));
   await page.route("**/api/v1/chatrooms/*/visualizations?**", (route) => {
     reads++;
-    const items = route.request().url().includes(other.id) ? [] : [{ id: answerId, title: "A detailed comparison of financial categories and their changes across both reporting periods", parent_id: null, created_at: room.created_at }];
+    const items = route.request().url().includes(other.id) ? [] : [{ id: answerId, root_id: answerId, title: "A detailed comparison of financial categories and their changes across both reporting periods", created_at: room.created_at, versions: 1 }];
     return route.fulfill({ json: { items, has_more: false } });
   });
   await page.goto(`/chat/${roomId}`);
@@ -68,7 +68,8 @@ test("a view in another chat opens its conversation without exposing other room 
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
   await page.route(`**/api/v1/chatrooms/${other.id}/messages?**`, (route) => route.fulfill({ json: { items: [{ ...answer(), chatroom_id: other.id }], has_more: false } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({ json: visualization() }));
-  await page.route(`**/api/v1/chatrooms/${other.id}/visualizations?**`, (route) => route.fulfill({ json: { items: [{ id: answerId, title: "Revenue comparison", parent_id: null, created_at: room.created_at }], has_more: false } }));
+  await page.route(`**/api/v1/chatrooms/${other.id}/visualizations?**`, (route) => route.fulfill({ json: { items: [{ id: answerId, root_id: answerId, title: "Revenue comparison", created_at: room.created_at, versions: 1 }], has_more: false } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: { items: [{ id: answerId, title: "Revenue comparison", parent_id: null, created_at: room.created_at }], has_more: false } }));
   await page.goto(`/chat/${roomId}`);
   await page.getByRole("button", { name: "Visualizations", exact: true }).hover();
   const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
