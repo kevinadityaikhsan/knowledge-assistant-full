@@ -27,6 +27,12 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | Web dev server | `docker compose stop nginx web`, then `cd apps/web && npm run dev` |
 | Web lint, types, production build and browser tests | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test` |
 
+## Principles
+- **Root causes:** Fix a defect where its cause lives, together with every path that shares that cause, not where the symptom appeared. Each fix comes with a test that fails without it.
+- **Robust by construction:** Prefer designs whose correctness doesn't depend on timing, on repeated attempts, or on matching text to recover an identity. The server states identities and the client never infers them. A shared rule has one definition. Work that must finish runs where cancellation can't cut it short. Computation runs in code, not in a model's reasoning.
+- **Evidence first:** Check a finding from a review, report or audit against the code, a reproduction or the running stack before changing anything, and choose the fix the evidence supports, whatever the finding proposed.
+- **Fresh start:** The repository reads as if it were built fresh: no migration, upgrade or compatibility code for earlier development states. A one-off change to existing data is done by hand and described as an operation.
+
 ## Conventions
 - **IT IS WHAT IT IS:** Code, comments and documentation describe current behavior, configuration and constraints as a fresh implementation. Keep conversation context, development history, before/after comparisons and justifications for development changes out of repository content. Explain current invariants and operational limits where needed. Before completing each task, review every added or edited line against this rule. Feature plans belong in `docs/future-work.md`.
 - Python: type hints on all functions, absolute imports only, ruff with line length 100 and max complexity 10, from the root `ruff.toml`.
