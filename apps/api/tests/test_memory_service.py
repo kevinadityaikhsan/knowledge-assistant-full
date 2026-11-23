@@ -83,7 +83,7 @@ async def test_internal_routes_require_service_key_and_reload_owner(
     listing = AsyncMock(return_value=[])
     monkeypatch.setattr(internal.settings, "mem0_api_key", "internal-secret")
     monkeypatch.setattr(internal, "users", SimpleNamespace(find_one=find))
-    monkeypatch.setattr(internal.personal_memory, "listing", listing)
+    monkeypatch.setattr(internal.memory_runtime, "listing", listing)
     app = FastAPI()
     install_error_handlers(app)
     app.include_router(internal.router)

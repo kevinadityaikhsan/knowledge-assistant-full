@@ -1,4 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
+import { visualizationFamilies } from "../src/lib/visualizations";
 import { mockApi, mockRooms } from "./fixtures";
 import { activity, answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
@@ -8,6 +12,9 @@ async function savedView(page: Page) {
   let patches = 0;
   await mockRooms(page, [room]);
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [answer()], has_more: false } }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false,
+  } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
     if (route.request().method() === "PATCH") {
       const body = route.request().postDataJSON();
@@ -21,6 +28,142 @@ async function savedView(page: Page) {
   });
   return { visual, patches: () => patches };
 }
+
+test("branches of an edit share a version history while separate views stay independent", () => {
+  const items = [
+    { id: "branch", parent_id: "first" },
+    { id: "separate", parent_id: null },
+    { id: "second", parent_id: "first" },
+    { id: "first", parent_id: null },
+  ];
+  expect(visualizationFamilies(items).map((group) => group.map((item) => item.id))).toEqual([
+    ["branch", "second", "first"], ["separate"],
+  ]);
+});
+
+test("the Download menu saves a readable PNG image", async ({ page }, info) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Download", exact: true }).hover();
+  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc"]);
+  await page.getByRole("menuitem", { name: "img", exact: true }).hover();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "img", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.png");
+  const path = info.outputPath(file.suggestedFilename());
+  await file.saveAs(path);
+  const image = await sharp(await readFile(path)).metadata();
+  expect(image.format).toBe("png");
+  expect(image.width).toBeGreaterThan(100);
+  expect(image.height).toBeGreaterThan(100);
+  const pixels = await sharp(await readFile(path)).stats();
+  expect(pixels.channels.some((channel) => channel.stdev > 5)).toBe(true);
+});
+
+test("the Download menu closes after hover leaves and remains keyboard accessible", async ({ page }) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  const trigger = page.getByRole("button", { name: "Download", exact: true });
+  await trigger.hover();
+  await expect(page.getByRole("menu")).toBeVisible();
+  const bounds = await page.getByRole("menu").boundingBox();
+  expect(bounds!.width).toBeLessThan(85);
+  expect(bounds!.height).toBeLessThan(120);
+  const composer = await page.getByRole("textbox", { name: "Your question" }).boundingBox();
+  await page.mouse.move(composer!.x + 20, composer!.y + 20, { steps: 6 });
+  await expect(page.getByRole("menu")).toBeHidden();
+  await trigger.focus();
+  await trigger.press("ArrowDown");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+});
+
+test("the Download menu offers three formats and saves a Word document", async ({ page }, info) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc"]);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "doc", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.docx");
+  const path = info.outputPath("Revenue.docx");
+  await file.saveAs(path);
+  const archive = await readFile(path);
+  expect(archive.subarray(0, 2).toString()).toBe("PK");
+  expect(archive.includes(Buffer.from("word/document.xml"))).toBe(true);
+  expect(archive.includes(Buffer.from("word/media/"))).toBe(true);
+});
+
+test("an oversized export shows an error and allows another attempt", async ({ page }) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  const frame = page.frameLocator("iframe");
+  await expect(frame.locator("output")).toHaveText("1200 USD");
+  await frame.locator("body").evaluate((node) => { node.style.paddingBottom = "13000px"; });
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await page.getByRole("menuitem", { name: "pdf", exact: true }).click();
+  await expect(page.getByText("This visualization could not be downloaded. Try reloading the view.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download", exact: true })).toBeEnabled();
+  await frame.locator("body").evaluate((node) => { node.style.paddingBottom = ""; });
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "img", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.png");
+});
+
+test("the host downloads a PDF from the current panel without an answer run", async ({ page }, info) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  const frame = page.frameLocator("iframe");
+  await expect(frame.locator("output")).toHaveText("1200 USD");
+  await frame.locator("select").selectOption("2024");
+  await expect(frame.locator("output")).toHaveText("1400 USD");
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /copilotkit|\/messages/.test(request.url())) requests.push(request.url());
+  });
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download", { timeout: 20_000 }),
+    page.getByRole("menuitem", { name: "pdf", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.pdf");
+  const path = info.outputPath("Revenue.pdf");
+  await file.saveAs(path);
+  const pdf = await PDFDocument.load(await readFile(path));
+  expect(pdf.getTitle()).toBe("Revenue");
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getHeight()).toBeGreaterThan(100);
+  expect(requests).toEqual([]);
+});
+
+test("a long panel downloads intact on one continuous PDF page", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  const { visual } = await savedView(page);
+  visual.activities[0].content.css += "body{padding-bottom:900px}";
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "pdf", exact: true }).click(),
+  ]);
+  const path = info.outputPath("Revenue.pdf");
+  await file.saveAs(path);
+  const pdf = await PDFDocument.load(await readFile(path));
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getHeight()).toBeGreaterThan(pdf.getPage(0).getWidth() * 2);
+});
 
 test("resize notifications preserve a working view while script errors remain visible", async ({ page }) => {
   await savedView(page);
@@ -43,7 +186,7 @@ test("resize notifications preserve a working view while script errors remain vi
   await expect(alert).toBeVisible();
 });
 
-test("visual index loads an earlier history page through keyboard navigation", async ({ page }) => {
+test("visual index opens saved views without loading older transcript pages", async ({ page }) => {
   const saved = await savedView(page);
   const recentId = "333333333333333333333333";
   const recent = { ...answer(), id: recentId, content: "A recent plain answer.", parts: [], visualization_id: null };
@@ -65,15 +208,16 @@ test("visual index loads an earlier history page through keyboard navigation", a
   await entry.focus();
   await page.keyboard.press("Enter");
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await expect(page.locator(`#message-${answerId}`)).toBeFocused();
-  expect(earlierPages).toBe(1);
+  await expect(page.getByRole("dialog", { name: "Saved revenue view" })).toBeVisible();
+  expect(earlierPages).toBe(0);
 });
 
 for (const width of [390, 1440]) {
-  test(`edited views collapse and the visual index reopens history at ${width}px`, async ({ page }) => {
+  test(`earlier versions open in the viewer while chat keeps the current view at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     const saved = await savedView(page);
     const currentId = "333333333333333333333333";
+    const independentId = "444444444444444444444444";
     const current = structuredClone(saved.visual);
     current.id = currentId;
     current.title = "Updated revenue comparison";
@@ -83,6 +227,7 @@ for (const width of [390, 1440]) {
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [latest, answer()], has_more: false } }));
     await page.route(`**/api/v1/messages/${currentId}/visualization`, (route) => route.fulfill({ json: current }));
     await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: { items: [
+      { id: independentId, title: "Separate operating costs view", parent_id: null, created_at: current.updated_at },
       { id: currentId, title: current.title, parent_id: answerId, created_at: current.updated_at },
       { id: answerId, title: "Earlier revenue view", parent_id: null, created_at: saved.visual.updated_at },
     ], has_more: false } }));
@@ -94,12 +239,17 @@ for (const width of [390, 1440]) {
     await expect(page.getByText("Earlier revenue view", { exact: true })).toHaveCount(0);
     if (width > 768) await trigger.hover(); else { await trigger.focus(); await trigger.press("Enter"); }
     await page.getByRole("complementary", { name: "Visualizations", exact: true }).getByRole("button", { name: room.title, exact: true }).click();
-    await expect(page.getByText("Earlier revenue view", { exact: true })).toBeVisible();
+    await expect(page.getByText("Earlier revenue view", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Separate operating costs view/ })).toBeVisible();
     expect(await page.getByRole("textbox", { name: "Your question" }).boundingBox()).toEqual(position);
-    await page.getByRole("link", { name: /Earlier revenue view/ }).click();
-    await expect(page.getByRole("button", { name: "Hide earlier visualization" })).toBeVisible();
-    await expect(page.locator("iframe")).toHaveCount(2);
-    await page.getByRole("button", { name: "Hide earlier visualization" }).click();
+    await page.getByRole("link", { name: /Updated revenue comparison/ }).click();
+    const viewer = page.getByRole("dialog", { name: "Earlier revenue view" });
+    await expect(viewer.getByRole("combobox", { name: "Visualization version" })).toHaveValue(currentId);
+    await expect(viewer.getByRole("option")).toHaveCount(2);
+    await viewer.getByRole("combobox", { name: "Visualization version" }).selectOption(answerId);
+    await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+    await expect(viewer.getByRole("button", { name: "Adjust" })).toHaveCount(0);
+    await viewer.getByRole("button", { name: "Close expanded view" }).click();
     await expect(page.locator("iframe")).toHaveCount(1);
     if (width > 768) {
       await expect(page.getByRole("complementary", { name: "Chat list" })).toBeVisible();
@@ -152,8 +302,9 @@ for (const width of [390, 1440]) {
     const node = await page.locator("iframe").elementHandle();
     await page.getByRole("button", { name: "Expand interactive view" }).click();
     expect(await node!.evaluate((element) => element.isConnected)).toBe(true);
-    await expect(frame.getByLabel("Period")).toHaveValue("2024");
-    await frame.getByLabel("Period").press("Escape");
+    const expanded = page.getByRole("dialog").frameLocator("iframe");
+    await expect(expanded.getByLabel("Period")).toHaveValue("2024");
+    await expanded.getByLabel("Period").press("Escape");
     await expect(page.getByRole("button", { name: "Expand interactive view" })).toBeVisible();
     await page.getByRole("button", { name: "Reload interactive view" }).click();
     await expect(frame.getByLabel("Period")).toHaveValue("2024");

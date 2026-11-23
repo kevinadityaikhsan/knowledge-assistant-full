@@ -18,11 +18,18 @@ def modules() -> dict[str, ast.Module]:
 
 
 def imports(tree: ast.Module) -> list[tuple[str, list[str]]]:
-    return [
-        (node.module, [alias.name for alias in node.names])
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(ROOT)
-    ]
+    """Each import of the package as (module, names); `import a.b.c` reads as `from a.b import
+    c`."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(ROOT):
+            found.append((node.module, [alias.name for alias in node.names]))
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith(f"{ROOT}."):
+                    parent, _, leaf = alias.name.rpartition(".")
+                    found.append((parent, [leaf]))
+    return found
 
 
 def is_router(tree: ast.Module) -> bool:
@@ -30,7 +37,8 @@ def is_router(tree: ast.Module) -> bool:
     return any(
         isinstance(node, ast.Assign | ast.AnnAssign)
         and isinstance(node.value, ast.Call)
-        and getattr(node.value.func, "id", None) == "APIRouter"
+        and "APIRouter"
+        in (getattr(node.value.func, "id", None), getattr(node.value.func, "attr", None))
         for node in tree.body
     )
 
@@ -106,3 +114,9 @@ def test_no_module_imports_another_packages_private_names() -> None:
         if item.startswith("_") and package(module) != package(name)
     ]
     assert offenders == []
+
+
+def test_the_checks_read_every_import_form() -> None:
+    tree = ast.parse("import knowledge_assistant.chat.router\nrouter = fastapi.APIRouter()")
+    assert imports(tree) == [("knowledge_assistant.chat", ["router"])]
+    assert is_router(tree)

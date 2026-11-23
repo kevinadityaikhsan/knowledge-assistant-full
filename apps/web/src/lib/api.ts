@@ -16,6 +16,8 @@ export class ApiError extends Error {
 
 let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
+// After a logout, only a login starts a session again, even when the logout request failed.
+let loggedOut = false;
 let sessionEnded: (() => void) | null = null;
 
 /** Register the sign-out handler for expired, revoked, or disabled sessions. */
@@ -31,6 +33,7 @@ async function oneTabAtATime<T>(work: () => Promise<T>): Promise<T> {
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
+  if (token) loggedOut = false;
 }
 
 /** Resolve a current bearer token for the native chat runtime's requests. */
@@ -54,10 +57,11 @@ function expiresSoon(token: string): boolean {
  * ends the session; another failure keeps it for the next try. */
 export function refreshAccessToken(): Promise<boolean> {
   refreshing ??= oneTabAtATime(async () => {
+    if (loggedOut) return false;
     const before = accessToken;
     const response = await fetch("/api/v1/auth/refresh", { method: "POST" });
-    // A login that finished during this request keeps its token.
-    if (accessToken !== before) return accessToken !== null;
+    // A logout or login that finished during this request decides the session.
+    if (loggedOut || accessToken !== before) return accessToken !== null;
     if (response.ok) {
       accessToken = (await response.json()).access_token;
     } else if (response.status === 401) {
@@ -71,10 +75,13 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
-/** Ends the session after any refresh in flight, so no rotated cookie outlives the logout. */
+/** Ends the session after a refresh already in flight, so no rotated cookie outlives the logout. A
+ * refresh asked for later waits behind the logout, which therefore never waits for it. */
 export function endSession(): Promise<void> {
+  loggedOut = true;
+  const inFlight = refreshing;
   return oneTabAtATime(async () => {
-    await refreshing?.catch(() => false);
+    await inFlight?.catch(() => false);
     accessToken = null;
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => undefined);
   });

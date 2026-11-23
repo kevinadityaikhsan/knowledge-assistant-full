@@ -50,9 +50,11 @@ async def test_ocr_serializes_a_sliding_window_and_preserves_order_and_failure(
     fast, slow, later, started = (asyncio.Event() for _ in range(4))
     active = maximum = 0
 
-    async def invoke(numbers: list[int], **kwargs: object) -> SimpleNamespace:
+    async def invoke(numbers: list[ocr.SystemMessage | int], **kwargs: object) -> SimpleNamespace:
         nonlocal active, maximum
-        number = numbers[0]
+        assert isinstance(numbers[0], ocr.SystemMessage)
+        number = numbers[-1]
+        assert isinstance(number, int)
         active += 1
         maximum = max(maximum, active)
         if active == 2:

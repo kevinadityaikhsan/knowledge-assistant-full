@@ -98,7 +98,8 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
       if (current.saving) return current.saving;
       if (!current.visual || !current.dirty) return;
       const sibling = [...entries.current.values()].find((other) => other !== current && other.visual?.id === current.visual?.id && other.saving);
-      if (sibling?.saving) { await sibling.saving; return save(id); }
+      // A sibling's failed save has already restored its settings; this one still saves its own.
+      if (sibling?.saving) { await sibling.saving.catch(() => undefined); return save(id); }
       current.saving = (async () => {
         while (current.dirty && current.visual) {
           const state = current.state;
@@ -112,7 +113,8 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         current.dirty = false;
         const saved = current.visual && await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
         if (saved) {
-          current.visual = { id: saved.id, revision: saved.revision };
+          // Every activity of the view saves against the revision just read.
+          for (const entry of entries.current.values()) if (entry.visual?.id === saved.id) entry.visual = { id: saved.id, revision: saved.revision };
           current.state = saved.view.state[id] ?? {};
           cache.setQueryData(queryKeys.visualizations.detail(saved.id), saved);
           toast.error("The view settings could not be saved, so the view shows its saved settings again.");
@@ -132,7 +134,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
           // A newer revision saved elsewhere replaces what the view shows.
           const changed = settled && !!current.visual && visual.revision > current.visual.revision
             && JSON.stringify(next ?? {}) !== JSON.stringify(current.state);
-          if (settled) current.state = next ?? current.state;
+          if (settled) current.state = next ?? {};
           current.visual = { id: visual.id, revision: visual.revision };
           if (current.dirty) void save(item.id).catch(() => undefined);
           if (changed) reload(item.id);

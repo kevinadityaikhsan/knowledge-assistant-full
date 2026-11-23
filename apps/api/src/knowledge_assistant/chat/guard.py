@@ -29,9 +29,13 @@ def format_problem(text: str) -> str | None:
     return None
 
 
-def variant(effort_override: str | None, visualization_requested: bool) -> str:
-    """The request options; a question asked again with another effort or view counts apart."""
-    return f"{effort_override or 'auto'}:{'view' if visualization_requested else 'text'}"
+def variant(
+    effort_override: str | None, visualization_requested: bool, scope: list[str], view: str
+) -> str:
+    """The request options, the chat's scope and the selected view; a question asked again with
+    any of them changed counts apart."""
+    output = "view" if visualization_requested else "text"
+    return f"{effort_override or 'auto'}:{output}:{view}:{','.join(sorted(scope))}"
 
 
 def _key(chatroom_id: ObjectId, text: str, variant: str) -> str:

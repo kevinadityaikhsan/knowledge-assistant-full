@@ -271,7 +271,9 @@ async def clean_up(document_id: ObjectId) -> None:
 
 
 async def clean_graph(document_id: ObjectId) -> None:
-    """Removes the graph data that an unfinished indexing attempt left; the files stay for a retry.
-    Callers mark the document `graph_cleanup_pending` first, so a failure is retried."""
+    """Removes the graph data and conflicts that an unfinished indexing attempt left; the files
+    stay for a retry. Callers mark the document `graph_cleanup_pending` first, so a failure is
+    retried."""
     await remove_document(str(document_id))
+    await conflicts.delete_many({"document_ids": str(document_id)})
     await documents.update_one({"_id": document_id}, {"$unset": {"graph_cleanup_pending": ""}})

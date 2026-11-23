@@ -66,6 +66,53 @@ test("a question still answered after its page closed shows progress until the a
   await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
 });
 
+test("an answer saved after its run was cut off shows once it is saved", async ({ page }) => {
+  const asked = { id: "question", chatroom_id: "room", role: "user", content: "Who approves travel?", created_at: new Date().toISOString() };
+  const answer = { id: "answer", chatroom_id: "room", role: "assistant", content: "The finance lead approves travel.",
+    status: "failed", created_at: new Date().toISOString() };
+  let history: unknown[] = [];
+  await conversation(page, (route) => {
+    // The API saves the question when the run starts and the answer after the reads that follow
+    // the run's end.
+    history = [asked];
+    setTimeout(() => { history = [answer, asked]; }, 4000);
+    return route.fulfill({ contentType: "text/event-stream", body: aguiStream("The finance lead", false) });
+  }, () => history);
+  await page.goto("/chat/room");
+  await ask(page, "Who approves travel?");
+  await expect(page.getByText("Waiting for saved history.")).toBeVisible();
+  await expect(page.getByText("The finance lead approves travel.", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Waiting for saved history.")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeEnabled();
+});
+
+test("a history read that fails after a run ends is retried until the saved answer shows", async ({ page }) => {
+  const asked = { id: "question", chatroom_id: "room", role: "user", content: "Who approves travel?", created_at: new Date().toISOString() };
+  const answer = { id: "answer", chatroom_id: "room", role: "assistant", content: "The finance lead approves travel.",
+    status: "failed", created_at: new Date().toISOString() };
+  let ran = false;
+  let failures = 0;
+  await mockApi(page);
+  await mockRooms(page, [room]);
+  await page.route("**/api/v1/chatrooms/room/messages?**", (route) => {
+    if (!ran) return route.fulfill({ json: { items: [], has_more: false } });
+    // The connection drops for the reads right after the run, then the saved answer is there.
+    if (failures++ < 2) return route.fulfill({ status: 503, json: { error: { code: "UNAVAILABLE", message: "Unavailable.", details: null } } });
+    return route.fulfill({ json: { items: [answer, asked], has_more: false } });
+  });
+  await page.route("**/api/copilotkit", (route) => {
+    if (route.request().postDataJSON()?.method === "info") return route.fallback();
+    ran = true;
+    return route.fulfill({ contentType: "text/event-stream", body: aguiStream("The finance lead", false) });
+  });
+  await page.goto("/chat/room");
+  await ask(page, "Who approves travel?");
+  await expect(page.getByText("The finance lead approves travel.", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeEnabled();
+  // The saved question shows once.
+  await expect(page.getByText("Who approves travel?", { exact: true })).toHaveCount(1);
+});
+
 test("pressing Enter twice starts one answer", async ({ page }) => {
   let runs = 0;
   await conversation(page, (route) => {

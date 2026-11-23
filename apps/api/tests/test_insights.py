@@ -31,17 +31,11 @@ async def test_coverage_records_returned_usage_even_when_validation_fails(
     monkeypatch.setattr(coverage, "messages", SimpleNamespace(update_one=message_update))
     room, message = ObjectId(), ObjectId()
     await coverage.check_coverage(room, message, "Question", "Answer")
-    assert room_update.await_args.args == (
-        {"_id": room},
-        {
-            "$inc": {
-                "usage.input_tokens": 0,
-                "usage.output_tokens": 0,
-                "usage.cost_usd": 0.01,
-            }
-        },
-    )
-    assert message_update.await_count == (0 if failed else 1)
+    usage = {"$inc": {"usage.input_tokens": 0, "usage.output_tokens": 0, "usage.cost_usd": 0.01}}
+    # The answer carries the cost too, so account totals and the daily cap include it.
+    assert room_update.await_args.args == ({"_id": room}, usage)
+    assert message_update.await_args_list[0].args == ({"_id": message}, usage)
+    assert message_update.await_count == (1 if failed else 2)
 
 
 @pytest.mark.parametrize("feedback", [False, True])
@@ -101,17 +95,3 @@ async def test_insights_read_only_required_fields_and_keep_anonymous_results(
         assert captured["query"]["feedback.rating"] == "up"
     else:
         assert result[0]["count"] == 1 and result[0]["kind"] == "none"
-
-
-async def test_question_lookup_orders_messages_saved_in_the_same_millisecond(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    message = {"_id": ObjectId(), "chatroom_id": ObjectId(), "created_at": now()}
-    find = AsyncMock(return_value={"content": "Original question"})
-    monkeypatch.setattr(router, "messages", SimpleNamespace(find_one=find))
-    assert await router._question(message) == "Original question"
-    assert find.await_args.args[0]["$or"][1] == {
-        "created_at": message["created_at"],
-        "_id": {"$lt": message["_id"]},
-    }
-    assert find.await_args.args[1] == {"content": 1}

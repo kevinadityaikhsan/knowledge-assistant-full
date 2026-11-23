@@ -64,15 +64,16 @@ function viewSettings(mode: GraphMode, palette: GraphPalette, small: boolean, co
 }
 
 /** Clicks, hover and highlighting: the active entity and its neighbours stay in colour. */
-function Interaction({ scene, mode, focus, selected, cursor, palette, onOpen, onSelect, onDocument, onHover }: Pick<GraphProps, "mode" | "focus" | "selected" | "palette" | "onOpen" | "onSelect" | "onDocument"> & {
+function Interaction({ scene, mode, focus, selected, cursor, hovered, palette, onOpen, onSelect, onDocument, onHover }: Pick<GraphProps, "mode" | "focus" | "selected" | "palette" | "onOpen" | "onSelect" | "onDocument"> & {
   scene: Scene;
   cursor: string | null;
+  // The graph owns the hovered entity, so a new scene clears it here too.
+  hovered: string | null;
   onHover: (node: string | null) => void;
 }) {
   const sigma = useSigma();
   const registerEvents = useRegisterEvents();
   const setSettings = useSetSettings();
-  const [hovered, setHovered] = useState<string | null>(null);
 
   useEffect(() => {
     const graph = sigma.getGraph();
@@ -93,14 +94,8 @@ function Interaction({ scene, mode, focus, selected, cursor, palette, onOpen, on
         if (ends.includes(focus)) onSelect(ends.find((end) => end !== focus) ?? null);
       },
       clickStage: () => mode === "focus" && onSelect(null),
-      enterNode: ({ node }) => {
-        setHovered(node);
-        onHover(node);
-      },
-      leaveNode: () => {
-        setHovered(null);
-        onHover(null);
-      },
+      enterNode: ({ node }) => onHover(node),
+      leaveNode: () => onHover(null),
     });
   }, [sigma, registerEvents, mode, focus, selected, onOpen, onSelect, onDocument, onHover]);
 
@@ -151,12 +146,13 @@ export default function KnowledgeGraph(props: GraphProps) {
   );
   const [cursor, setCursor] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  // A new scene keeps the keyboard cursor and the hovered entity only if it still shows them.
+  // A new scene keeps the keyboard cursor only if it still shows it; loading a scene ends sigma's
+  // hover without a leave event, so the hovered entity clears.
   const [shownScene, setShownScene] = useState(scene);
   if (scene !== shownScene) {
     setShownScene(scene);
     if (cursor && !scene.graph.hasNode(cursor)) setCursor(null);
-    if (hovered && !scene.graph.hasNode(hovered)) setHovered(null);
+    setHovered(null);
   }
   const small = data.nodes.length <= SMALL_GRAPH;
   // The container's settings stay fixed for the sigma instance; ViewSettings follows the view.
@@ -199,7 +195,7 @@ export default function KnowledgeGraph(props: GraphProps) {
         <LoadGraph scene={scene} />
         <ViewSettings mode={mode} palette={palette} small={small} compact={compact} />
         <LabelLayer palette={palette} font={font} avoidNodes={mode !== "overview"} />
-        <Interaction {...props} scene={scene} cursor={cursor} onHover={setHovered} />
+        <Interaction {...props} scene={scene} cursor={cursor} hovered={hovered} onHover={setHovered} />
         <Captions captions={scene.captions} />
         <HoverCard scene={scene} node={hovered} />
         <Controls />

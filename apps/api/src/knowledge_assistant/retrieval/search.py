@@ -68,6 +68,20 @@ RETURN {CHUNK_FIELDS}
 ORDER BY entities DESC
 LIMIT $k"""
 
+# A chat limited to a few documents ranks the entities those documents state facts about, so
+# entities of other documents can't take every place.
+SCOPED_GRAPH_QUERY = f"""MATCH (s:Chunk)-[:STATES]->(:Fact)-[:SUBJECT|OBJECT]->(e:Entity)
+WHERE s.document_id IN $document_ids AND s.space_id IN $space_ids AND e.embedding IS NOT NULL
+WITH DISTINCT e
+ORDER BY vector.similarity.cosine(e.embedding, $vector) DESC
+LIMIT $entities
+MATCH (c:Chunk)-[:STATES]->(:Fact)-[:SUBJECT|OBJECT]->(e)
+WHERE c.document_id IN $document_ids
+WITH c, count(DISTINCT e) AS entities
+RETURN {CHUNK_FIELDS}
+ORDER BY entities DESC
+LIMIT $k"""
+
 
 async def rankings(
     question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
@@ -83,12 +97,13 @@ async def rankings(
     }
     vector_query = SCOPED_VECTOR_QUERY if document_ids else VECTOR_QUERY
     fact_query = SCOPED_FACT_QUERY if document_ids else FACT_QUERY
+    graph_query = SCOPED_GRAPH_QUERY if document_ids else GRAPH_QUERY
     queries = {"vector": rows(vector_query, vector=vectors[0], **params)}
     if text := lucene_text(question):
         queries["fulltext"] = rows(FULLTEXT_QUERY, text=text, **params)
     queries["facts"] = rows(fact_query, vector=vectors[0], **params)
     if keywords:
-        queries["graph"] = rows(GRAPH_QUERY, vector=vectors[1], entities=ENTITIES, **params)
+        queries["graph"] = rows(graph_query, vector=vectors[1], entities=ENTITIES, **params)
     return dict(zip(queries, await gather_calls(queries.values()), strict=True))
 
 

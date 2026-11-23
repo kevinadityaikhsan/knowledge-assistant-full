@@ -5,6 +5,7 @@ from contextlib import aclosing
 from functools import partial
 from typing import Literal
 
+import anyio
 from ag_ui.core import RunAgentInput
 from bson import ObjectId
 from fastapi import APIRouter
@@ -16,7 +17,8 @@ from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.agui import events as agui_events
 from knowledge_assistant.chat.lock import acquire_answer_lock, release_answer_lock
-from knowledge_assistant.chat.stream import SSE_HEADERS, answer_data, answer_events, with_heartbeat
+from knowledge_assistant.chat.sse import SSE_HEADERS, with_heartbeat
+from knowledge_assistant.chat.stream import answer_data, answer_events
 from knowledge_assistant.chatrooms.service import get_owned_chatroom
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found
@@ -136,13 +138,7 @@ async def answer_response(
     if replay := await saved_response(chatroom, user, body, run):
         return replay
     # A selected view is checked before the stream starts, so its errors are plain responses.
-    visual = (
-        await visuals.context(chatroom, user, body.visualization_id, body.visualization_activity_id)
-        if body.visualization_id
-        else None
-    )
-    if body.visualization_id and visual is None:
-        raise not_found()
+    await selected_view(chatroom, user, body)
     await rate_limit.hit("chat", str(user["_id"]), 10, 60)
     # shortcut: the cap is checked before each answer, so answers running at once in different
     # chats can pass it together; reserve spend before answering when the cap must be exact.
@@ -153,14 +149,18 @@ async def answer_response(
             409, "MESSAGE_IN_PROGRESS", "An answer is still being written in this chatroom."
         )
     try:
-        replay = await saved_response(chatroom, user, body, run)
-        # The answer uses the chat's settings as they are once it holds the chat.
+        # The answer, or the replay of a saved one, uses the chat as it is once it holds the chat.
         chatroom = await get_owned_chatroom(chatroom_id, user)
+        replay = await saved_response(chatroom, user, body, run)
+        if replay is None:
+            visual = await selected_view(chatroom, user, body)
     except BaseException:
-        await release_answer_lock(chatroom["_id"], lock)
+        with anyio.CancelScope(shield=True):
+            await release_answer_lock(chatroom["_id"], lock)
         raise
     if replay:
-        await release_answer_lock(chatroom["_id"], lock)
+        with anyio.CancelScope(shield=True):
+            await release_answer_lock(chatroom["_id"], lock)
         return replay
     if run is None:
         source = answer_events(
@@ -195,6 +195,18 @@ async def answer_response(
     return AnswerResponse(source, chatroom["_id"], lock)
 
 
+async def selected_view(chatroom: dict, user: dict, body: MessageCreate) -> dict | None:
+    """The context of the view the question adjusts, or None when it selects none."""
+    if not body.visualization_id:
+        return None
+    visual = await visuals.context(
+        chatroom, user, body.visualization_id, body.visualization_activity_id
+    )
+    if visual is None:
+        raise not_found()
+    return visual
+
+
 class AnswerResponse(StreamingResponse):
     """An answer stream holding its chat's answer lock. A started stream releases the lock once
     the answer is saved; a client that leaves before the stream starts releases it here."""
@@ -217,8 +229,12 @@ class AnswerResponse(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
-            if not self.started:
-                await self.release()
+            # A client that leaves while a chunk is sent leaves the stream suspended; closing it
+            # saves the answer and releases the lock now.
+            with anyio.CancelScope(shield=True):
+                await self.body_iterator.aclose()
+                if not self.started:
+                    await self.release()
 
 
 async def saved_response(

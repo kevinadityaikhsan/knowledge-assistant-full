@@ -84,6 +84,13 @@ def check_reads(connection: psycopg2.extensions.connection, database: str) -> No
                 sql.SQL("SELECT * FROM analytics.{} LIMIT 1").format(sql.Identifier(name))
             )
             cursor.fetchall()
+        if database == "mem0":
+            # Request paths show no account, memory or entity identifier.
+            cursor.execute(
+                "SELECT count(*) FROM analytics.requests "
+                "WHERE path ~* '[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-'"
+            )
+            assert cursor.fetchone()[0] == 0, "A Mem0 request path shows an identifier"
         table = "users" if database == "mem0" else next(iter(views.values()))[0]
         for query in [
             sql.SQL("SELECT * FROM public.{} LIMIT 0").format(sql.Identifier(table)),

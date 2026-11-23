@@ -6,7 +6,7 @@
   </header>
   <h3>Publication is an ordered operation</h3>
   <p>Indexing writes chunks and facts under <code>InactiveChunk</code>/<code>InactiveFact</code> labels. Finalization makes the graph evidence searchable, changes MongoDB from processing to indexed, and then retires confirmed predecessors. Public reads require MongoDB indexed eligibility as well as active evidence, so graph data from an unpublished or retired record cannot independently qualify.</p>
-  <p>If the process stops after publication but before predecessor retirement, maintenance identifies the confirmed older versions and completes retirement. An unconfirmed predecessor is retained. Each indexing attempt starts by removing graph data an earlier attempt left. An attempt that ends as <code>failed</code> or returns to review removes its graph data at once; <code>graph_cleanup_pending</code> keeps a failed removal for maintenance. Entities that a write touches stay marked for metadata repair until their names, aliases and embeddings are derived from the new mentions, so a failed refresh never discards the indexing work.</p>
+  <p>If the process stops after publication but before predecessor retirement, maintenance identifies the confirmed older versions and completes retirement. An unconfirmed predecessor is retained. Each indexing attempt starts by removing graph data and conflicts an earlier attempt left. An attempt that ends as <code>failed</code> or returns to review removes its graph data and conflicts at once; <code>graph_cleanup_pending</code> keeps a failed removal for maintenance. Entities that a write touches stay marked for metadata repair until their names, aliases and embeddings are derived from the new mentions, so a failed refresh never discards the indexing work.</p>
   <h3>Activation and deactivation use revisions</h3>
   <pre><code>MongoDB:
   save target status
@@ -27,7 +27,7 @@ MongoDB:
   <table>
     <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>
     <tbody>
-      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain.</td></tr>
+      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain, except a client error, which fails at once.</td></tr>
       <tr><td>Predecessor changed</td><td>Worker returns the proposal to review before unconfirmed replacement.</td></tr>
       <tr><td>Graph state update fails</td><td>Desired MongoDB status/revision stay saved; maintenance retries synchronization.</td></tr>
       <tr><td>Cleanup or metadata repair fails</td><td>Pending work and affected entity IDs remain available for retry.</td></tr>

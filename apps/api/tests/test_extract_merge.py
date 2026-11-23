@@ -7,7 +7,7 @@ from knowledge_assistant.indexing.extract import (
     check,
     group,
 )
-from knowledge_assistant.indexing.resolve import _document_pairs, _find, _join
+from knowledge_assistant.indexing.resolve import _document_pairs, _find, _join, _meet
 from knowledge_assistant.knowledge.graph_store import entity_row
 from knowledge_assistant.knowledge.identity import canonical, entity_id, identity_key
 
@@ -81,6 +81,9 @@ def test_identity_keys_ignore_case_dashes_articles_and_plurals() -> None:
     assert canonical("Laporan Rugi-Laba") == canonical("laporan rugi – laba")
     assert canonical("Process") == "process" and canonical("Kas") == "kas"
     assert identity_key("Expense Claim Form (EC-01)") == identity_key("ec-01") == "code:EC-01"
+    # PDF text often carries typographic or full-width dashes inside codes.
+    for dash in "‐‑–−－":
+        assert identity_key(f"Expense Claim Form (EC{dash}01)") == "code:EC-01"
     assert identity_key("form PC-01") != identity_key("form PC-02")
     assert entity_id("finance", "petty cash") != entity_id("hr", "petty cash")
 
@@ -236,3 +239,12 @@ def test_numeric_validation_preserves_source_separators(
     _, facts, rejected = check(chunk, extraction, "Handbook")
     assert bool(facts) == kept
     assert rejected["number_not_in_quote"] == (0 if kept else 1)
+
+
+def test_groups_that_share_any_identity_key_meet() -> None:
+    claim = {"key": "claim form", "keys": ["claim form", "code:EC-01"]}
+    expense = {"key": "expense form", "keys": ["code:EC-01", "expense form"]}
+    manager = {"key": "manager", "keys": ["manager"]}
+    parent = _meet([claim, expense, manager])
+    assert _find(parent, "claim form") == _find(parent, "expense form")
+    assert _find(parent, "manager") == "manager"

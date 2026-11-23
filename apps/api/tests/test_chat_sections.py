@@ -5,7 +5,8 @@ import pytest
 from bson import ObjectId
 from pydantic import ValidationError
 
-from knowledge_assistant.chatrooms import answers, router, sections, service
+from knowledge_assistant.chat import router as chat_router
+from knowledge_assistant.chatrooms import router, sections, service
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 
@@ -191,17 +192,43 @@ async def test_an_unusable_selected_view_is_refused_before_the_stream_starts(
 ) -> None:
     room = {"_id": ObjectId()}
     limited, lock = AsyncMock(), AsyncMock()
-    monkeypatch.setattr(answers, "get_owned_chatroom", AsyncMock(return_value=room))
+    monkeypatch.setattr(chat_router, "get_owned_chatroom", AsyncMock(return_value=room))
     monkeypatch.setattr(
-        answers.visuals,
+        chat_router.visuals,
         "context",
         AsyncMock(side_effect=ApiError(409, "SOURCES_CHANGED", "Inactive evidence.")),
     )
-    monkeypatch.setattr(answers.rate_limit, "hit", limited)
-    monkeypatch.setattr(answers, "acquire_answer_lock", lock)
-    message = answers.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
+    monkeypatch.setattr(chat_router.rate_limit, "hit", limited)
+    monkeypatch.setattr(chat_router, "acquire_answer_lock", lock)
+    message = chat_router.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
     with pytest.raises(ApiError) as refused:
-        await answers.answer_response(str(room["_id"]), message, owner)
+        await chat_router.answer_response(str(room["_id"]), message, owner)
     assert refused.value.code == "SOURCES_CHANGED"
     limited.assert_not_awaited()
     lock.assert_not_awaited()
+
+
+async def test_the_answer_reads_its_selected_view_once_it_holds_the_chat(
+    monkeypatch: pytest.MonkeyPatch, owner: dict
+) -> None:
+    room = {"_id": ObjectId()}
+    used = []
+
+    def answer(*args: object) -> object:
+        used.append(args[-1])
+        return iter(())
+
+    monkeypatch.setattr(chat_router, "get_owned_chatroom", AsyncMock(return_value=room))
+    # The view changed between the early check and the moment the answer took the chat.
+    monkeypatch.setattr(
+        chat_router.visuals,
+        "context",
+        AsyncMock(side_effect=[{"read": "early"}, {"read": "locked"}]),
+    )
+    monkeypatch.setattr(chat_router.rate_limit, "hit", AsyncMock())
+    monkeypatch.setattr(chat_router, "check_daily_cap", AsyncMock())
+    monkeypatch.setattr(chat_router, "acquire_answer_lock", AsyncMock(return_value="owner"))
+    monkeypatch.setattr(chat_router, "answer_events", answer)
+    message = chat_router.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
+    await chat_router.answer_response(str(room["_id"]), message, owner)
+    assert used == [{"read": "locked"}]

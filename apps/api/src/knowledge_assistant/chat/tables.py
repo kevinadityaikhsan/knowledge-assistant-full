@@ -21,7 +21,7 @@ from knowledge_assistant.shared.errors import ApiError
 
 
 class Filter(BaseModel):
-    column: str = Field(pattern=r"^[A-Z]{1,3}$")
+    column: str = Field(pattern=r"^[A-Z]{1,3}$", description="Excel column letter, such as A.")
     operator: Literal["eq", "neq", "contains", "not_empty", "gt", "lt"]
     value: str = Field(max_length=200)
 
@@ -49,16 +49,23 @@ class Operation(BaseModel):
     columns: list[Column] = Field(
         min_length=1,
         max_length=8,
-        description="First column is the numeric measure; others identify rows.",
+        description="Excel column letters. The first is the numeric measure; others identify rows.",
     )
     cells: list[Address] = Field(
         max_length=20,
         description="Exact cells; difference/ratio/percent_change use [new, old].",
     )
-    filters: list[Filter] = Field(max_length=5)
+    filters: list[Filter] = Field(
+        max_length=5,
+        description=(
+            "All filters must match (AND). Empty when the range or exact cells select the rows."
+        ),
+    )
     precision: Literal["raw", "displayed"]
     descending: bool
-    limit: int = Field(ge=1, le=200)
+    limit: int = Field(
+        ge=1, le=200, description="Displayed-row limit; calculations use all selected rows."
+    )
 
 
 class Plan(BaseModel):

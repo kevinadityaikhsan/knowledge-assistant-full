@@ -18,13 +18,7 @@ from knowledge_assistant.spaces.questions import normalise
 router = APIRouter(prefix="/insights", tags=["insights"])
 
 SCANNED = 500
-QUESTION_FIELDS = {
-    "standalone": 1,
-    "question": 1,
-    "chatroom_id": 1,
-    "created_at": 1,
-    "space_ids": 1,
-}
+QUESTION_FIELDS = {"standalone": 1, "question": 1, "created_at": 1, "space_ids": 1}
 # Gaps the documents could fill come first; questions outside the spaces last.
 KIND_ORDER = {"none": 0, "partial": 1, "outside": 2}
 Days = Annotated[int, Query(ge=1, le=365)]
@@ -37,23 +31,9 @@ def _since(days: int, space_id: str | None, timestamp: str = "created_at") -> di
     return match
 
 
-async def _question(message: dict) -> str:
-    """Use the saved question, or find the preceding user message when it is absent."""
-    if message.get("standalone") or message.get("question"):
-        return message.get("standalone") or message["question"]
-    asked = await messages.find_one(
-        {
-            "chatroom_id": message["chatroom_id"],
-            "role": "user",
-            "$or": [
-                {"created_at": {"$lt": message["created_at"]}},
-                {"created_at": message["created_at"], "_id": {"$lt": message["_id"]}},
-            ],
-        },
-        {"content": 1},
-        sort=[("created_at", -1), ("_id", -1)],
-    )
-    return asked["content"] if asked else ""
+def _question(message: dict) -> str:
+    """The question an answer saved, as the analysis rewrote it to stand on its own if it did."""
+    return message.get("standalone") or message.get("question") or ""
 
 
 def _gap_kind(message: dict) -> str:
@@ -80,7 +60,7 @@ async def knowledge_gaps(
     )
     groups: dict[str, dict] = {}
     for message in found:
-        question = await _question(message)
+        question = _question(message)
         if not normalise(question):
             continue
         group = groups.setdefault(
@@ -129,7 +109,7 @@ async def rated_answers(
     return [
         {
             "message_id": str(message["_id"]),
-            "question": await _question(message),
+            "question": _question(message),
             "answer": message["content"],
             "citations": [
                 citation_out(c, statuses.get(c["document_id"], "deleted"))

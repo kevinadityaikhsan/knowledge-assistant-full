@@ -51,7 +51,12 @@ async def test_only_answered_requests_count_towards_the_repeat_limit(
 ) -> None:
     monkeypatch.setattr(guard, "redis", Counters())
     room, question = ObjectId(), "What is the claim deadline?"
-    normal, harder = guard.variant(None, False), guard.variant("high", False)
+    normal = guard.variant(None, False, ["finance"], "")
+    others = [
+        guard.variant("high", False, ["finance"], ""),
+        guard.variant(None, False, ["finance", "hr"], ""),
+        guard.variant(None, False, ["finance"], f"{ObjectId()}/"),
+    ]
     # Failed attempts are never recorded, so a retry after them is answered.
     for _ in range(3):
         assert await guard.repeat_problem(room, question, normal) is None
@@ -59,4 +64,6 @@ async def test_only_answered_requests_count_towards_the_repeat_limit(
         assert await guard.repeat_problem(room, question, normal) is None
         await guard.record_answer(room, question, normal)
     assert await guard.repeat_problem(room, "what is the  claim deadline?", normal)
-    assert await guard.repeat_problem(room, question, harder) is None
+    # Another effort, a changed scope or another selected view makes it a new request.
+    for other in others:
+        assert await guard.repeat_problem(room, question, other) is None

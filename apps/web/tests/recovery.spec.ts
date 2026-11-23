@@ -331,3 +331,25 @@ test("older paginated answers cannot confirm an interrupted current answer", asy
   await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
   await expect(page.getByText("Partial text", { exact: true })).toHaveCount(1);
 });
+
+test("a batch whose every upload failed can be tried again", async ({ page }) => {
+  await mockApi(page);
+  const uploaded: string[] = [];
+  await page.route("**/api/v1/documents", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const filename = route.request().postDataBuffer()!.toString().match(/filename="([^"]+)"/)![1];
+    uploaded.push(filename);
+    return uploaded.length === 1
+      ? route.fulfill({ status: 409, json: { error: { code: "DUPLICATE_DOCUMENT", message: "This file is already in the space.", details: null } } })
+      : route.fulfill({ status: 201, json: { ...documentFixture, id: filename, filename } });
+  });
+  await page.goto("/documents");
+  const file = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF fixture") });
+  await page.locator('input[type="file"]').first().setInputFiles(file("A.pdf"));
+  const dialog = page.getByRole("dialog", { name: "Upload documents" });
+  await dialog.getByRole("button", { name: "Upload file", exact: true }).click();
+  await expect(dialog.getByText("This file is already in the space.")).toBeVisible();
+  await dialog.locator('input[type="file"]').setInputFiles(file("B.pdf"));
+  await dialog.getByRole("button", { name: "Upload file", exact: true }).click();
+  await expect.poll(() => uploaded).toEqual(["A.pdf", "B.pdf"]);
+});

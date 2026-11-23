@@ -88,7 +88,11 @@ class SearchQuery(BaseModel):
 
 
 class VisualEffort(BaseModel):
-    visualization_effort: Effort = Field(description=str(VISUALIZATION_EFFORT_CRITERIA))
+    visualization_effort: Effort = Field(
+        description="\n".join(
+            f"{level}: {meaning}" for level, meaning in VISUALIZATION_EFFORT_CRITERIA.items()
+        )
+    )
 
 
 async def visual_effort(context: dict) -> Effort:

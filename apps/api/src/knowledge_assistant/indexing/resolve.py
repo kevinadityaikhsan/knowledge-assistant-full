@@ -181,14 +181,23 @@ def _join(parent: dict[str, str], existing: dict[str, str], a: dict, b: dict) ->
             existing.setdefault(root, existing[other])
 
 
+def _meet(groups: list[dict]) -> dict[str, str]:
+    """Union-find parents in which groups that share any identity key are one entity."""
+    parent = {item["key"]: item["key"] for item in groups}
+    owner = dict(parent)
+    for item in groups:
+        for key in item["keys"]:
+            first = _find(parent, owner.setdefault(key, item["key"]))
+            mine = _find(parent, item["key"])
+            if first != mine:
+                parent[first] = mine
+    return parent
+
+
 async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> dict[str, str]:
     """Maps each group's key to the id of the entity it joins. Groups need embeddings."""
     by_key = {item["key"]: item for item in groups}
-    parent = {key: key for key in by_key}
-    for item in groups:
-        for key in item["keys"]:
-            if key in by_key and _find(parent, key) != _find(parent, item["key"]):
-                parent[_find(parent, key)] = _find(parent, item["key"])
+    parent = _meet(groups)
     existing = await _known(groups, space_id, parent)
     unsettled = [item for item in groups if _find(parent, item["key"]) not in existing]
     pairs = _document_pairs(groups, parent) + await _space_pairs(unsettled, space_id)

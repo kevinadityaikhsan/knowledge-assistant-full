@@ -31,7 +31,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Agent prompt quality
 
-- Audit analysis, retrieval, memory and evaluation prompts against representative user tasks. Check task resolution, evidence boundaries, instruction priority, uncertainty and concise output; measure accuracy and latency before adopting changes.
+- Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
 
 ## Structured business visualization
 

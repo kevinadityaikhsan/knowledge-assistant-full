@@ -69,16 +69,20 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
     }
     events = []
     result = await generation.respond(
-        state, "Numbered source [1]: Revenue is 12 USD.", "medium", events.append
+        state,
+        "Answer from the supplied evidence.",
+        "medium",
+        events.append,
+        {"numbered_sources": "Numbered source [1]: Revenue is 12 USD."},
     )
     assert calls[0][0] == [UI_TOOL] and calls[0][1]["parallel_tool_calls"] is False
     assert "tool_choice" not in calls[0][1]
-    assert "Numbered source [1]: Revenue is 12 USD." in calls[1][0][1]
-    assert "even without an explicit visualization request" in calls[1][0][1]
-    assert "explain the limitation in prose instead" in calls[1][0][1]
-    assert "requested categories" in calls[1][0][1]
-    assert "requested periods together" in calls[1][0][1]
-    assert "previous code and grouping are not acceptance criteria" in calls[1][0][1]
+    system, task = calls[1]
+    assert system[0] == "system" and task[0] == "human"
+    assert "Revenue is 12 USD" not in system[1]
+    assert json.loads(task[1])["numbered_sources"] == "Numbered source [1]: Revenue is 12 USD."
+    assert system[1].count("## Presentation task") == 1
+    assert "## Runtime and output" in system[1]
     assert model.call_args.kwargs["reasoning_effort"] == (override or "high")
     assert result["reasoning_effort"] == (override or "high")
     assert [item["event"] for item in events] == ["status", "token", *["protocol"] * 5]

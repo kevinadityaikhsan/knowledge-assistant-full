@@ -13,14 +13,14 @@ os.environ["MEMORY_COLLECTION"] = f"check_{uuid.uuid4().hex}"
 os.environ["LLM_MODE"] = "mock"
 
 from knowledge_assistant.personal_memory.engine import MemoryEngine
-from knowledge_assistant.personal_memory.runtime import PersonalMemory, personal_memory
+from knowledge_assistant.personal_memory.runtime import MemoryRuntime, memory_runtime
 from knowledge_assistant.shared.errors import ApiError
 from server import delete_entity, delete_user_memories
 
 
 async def check_admin_deletion() -> None:
     owner_id = "000000000000000000000001"
-    with patch.object(personal_memory, "forget", new_callable=AsyncMock) as forget:
+    with patch.object(memory_runtime, "forget", new_callable=AsyncMock) as forget:
         await delete_user_memories(owner_id, None)
         await delete_entity("user", owner_id, None)
         assert forget.await_count == 2
@@ -36,7 +36,7 @@ async def check_admin_deletion() -> None:
 def main() -> None:
     asyncio.run(check_admin_deletion())
     engine = MemoryEngine()
-    memory = PersonalMemory()
+    memory = MemoryRuntime()
     memory.engine = engine
     try:
         tracker = engine.begin()

@@ -6,11 +6,10 @@ alongside it. Saved-memory learning and coverage classification run after the an
 
 import asyncio
 import contextvars
-import json
 import logging
 import time
 from collections.abc import AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from uuid import uuid4
 
 import anyio
@@ -23,6 +22,7 @@ from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
 from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
 from knowledge_assistant.chat.lock import while_locked as _while_locked
+from knowledge_assistant.chat.sse import next_event, sse
 from knowledge_assistant.chat.titles import DEFAULT_TITLE, TITLE_CHARS, retitle
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mongo import chatrooms, messages
@@ -38,12 +38,6 @@ from knowledge_assistant.visualizations.generate import answer_for_review, evide
 logger = logging.getLogger(__name__)
 
 TITLE_WAIT_SECONDS = 5
-HEARTBEAT_SECONDS = 15
-SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
-
-
-def sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 def failure(error: Exception) -> dict:
@@ -59,10 +53,29 @@ def failure(error: Exception) -> dict:
 _background: set[asyncio.Task] = set()
 
 
+def _finished(task: asyncio.Task) -> None:
+    _background.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        logger.error("Follow-up work after an answer failed", exc_info=task.exception())
+
+
 def _in_background(work: object) -> None:
     task = asyncio.ensure_future(work)
     _background.add(task)
-    task.add_done_callback(_background.discard)
+    task.add_done_callback(_finished)
+
+
+async def drain_background(timeout: float) -> None:
+    """Waits up to `timeout` for follow-up work, such as coverage checks, including work it
+    starts meanwhile; whatever is left then is cancelled."""
+    with suppress(TimeoutError):
+        async with asyncio.timeout(timeout):
+            while _background:
+                await asyncio.wait(set(_background))
+    left = set(_background)
+    for task in left:
+        task.cancel()
+    await asyncio.gather(*left, return_exceptions=True)
 
 
 async def _title(task: asyncio.Task | None) -> str | None:
@@ -76,27 +89,6 @@ async def _title(task: asyncio.Task | None) -> str | None:
         return None
 
 
-async def _next[T](events: AsyncIterator[T]) -> T:
-    return await anext(events)
-
-
-async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
-    """SSE comments keep idle connections open while the answer waits for upstream work."""
-    context = contextvars.copy_context()
-    async with aclosing(events):
-        while True:
-            pending = asyncio.create_task(_next(events), context=context)
-            try:
-                while not (await asyncio.wait((pending,), timeout=HEARTBEAT_SECONDS))[0]:
-                    yield ": keepalive\n\n"
-                yield pending.result()
-            except StopAsyncIteration:
-                return
-            finally:
-                pending.cancel()
-                await asyncio.gather(pending, return_exceptions=True)
-
-
 async def _locked_events(
     events: AsyncIterator[dict], keeper: asyncio.Task[None]
 ) -> AsyncIterator[dict]:
@@ -106,7 +98,7 @@ async def _locked_events(
     async with aclosing(events):
         while True:
             try:
-                yield await _while_locked(_next(events), keeper, context)
+                yield await _while_locked(next_event(events), keeper, context)
             except StopAsyncIteration:
                 return
 
@@ -383,7 +375,9 @@ async def answer_data(
     run.ui_available = ui_available
     run.run_id = run_id
     run.visualization_requested = visualization_requested
-    variant = guard.variant(effort_override, visualization_requested)
+    scope = [*chatroom["space_ids"], *(d["id"] for d in chatroom.get("documents", []))]
+    view = f"{visualization_target or ''}/{activity_target or ''}"
+    variant = guard.variant(effort_override, visualization_requested, scope, view)
     user_message_id = ""
     title_task: asyncio.Task | None = None
     title: str | None = None
@@ -478,7 +472,12 @@ async def _after_answer(
         logger.exception("Recording the answer's follow-up work failed")
     if run.status == "completed" and not run.memory_only:
         question = run.standalone or run.question
-        checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
+        checked = check_coverage(
+            chatroom["_id"],
+            ObjectId(message_id),
+            question,
+            answer_for_review(run.answer, run.visualization),
+        )
         _in_background(checked)
 
 

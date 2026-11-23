@@ -26,7 +26,8 @@ from knowledge_assistant.spaces.questions import about_entity, starters
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
 NEIGHBOURS = 40
-SEARCH_CANDIDATES = 50
+# Matches the indexes return before the space and document filters apply.
+SEARCH_CANDIDATES = 200
 SEARCH_LIMIT = 20
 SHARED = 8
 # Facts that make a useful "did you know": who decides, what is required, by when and how much.
@@ -87,9 +88,14 @@ LIMIT $limit"""
 
 NEAR_QUERY = """CYPHER 25
 MATCH (e:Entity)
-SEARCH e IN (VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $limit)
+SEARCH e IN (
+  VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $candidates
+)
+SCORE AS score
 WHERE EXISTS { MATCH (c:Chunk)-[:MENTIONS]->(e) WHERE c.document_id IN $published_ids }
-RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases"""
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases
+ORDER BY score DESC
+LIMIT $limit"""
 
 LIST_QUERY = """MATCH (e:Entity {space_id: $space_id})
 WHERE EXISTS { MATCH (c:Chunk)-[:MENTIONS]->(e) WHERE c.document_id IN $published_ids }
@@ -286,7 +292,13 @@ async def search_entities(
         )
         matches = {row["id"]: {**row, "match": "name"} for row in hits}
     if len(matches) < limit:
-        near = await rows(NEAR_QUERY, vector=await embed_query(q), limit=limit, **params)
+        near = await rows(
+            NEAR_QUERY,
+            vector=await embed_query(q),
+            candidates=SEARCH_CANDIDATES,
+            limit=limit,
+            **params,
+        )
         for row in near:
             matches.setdefault(row["id"], {**row, "match": "meaning"})
     return await public_entities(list(matches.values())[:limit], published)

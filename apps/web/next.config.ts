@@ -33,7 +33,8 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [{ source: "/:path*", headers: [
-      { key: "Content-Security-Policy", value: "frame-src 'self' blob:; img-src 'self' data: blob:" },
+      // Only this app may frame its pages, which keeps other sites from overlaying them.
+      { key: "Content-Security-Policy", value: "frame-src 'self' blob:; img-src 'self' data: blob:; frame-ancestors 'self'" },
       { key: "Referrer-Policy", value: "same-origin" },
       { key: "X-DNS-Prefetch-Control", value: "off" },
     ] }];

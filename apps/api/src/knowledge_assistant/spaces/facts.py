@@ -21,7 +21,8 @@ from knowledge_assistant.spaces.evidence import (
 
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
-SEARCH_CANDIDATES = 50
+# Matches the indexes return before the space, document and relation filters apply.
+SEARCH_CANDIDATES = 200
 MAX_PATHS = 5
 # Six facts: a chain longer than that rarely says anything about how two things relate.
 MAX_HOPS = 12
@@ -48,14 +49,17 @@ LIMIT $limit"""
 
 NEAR_QUERY = f"""CYPHER 25
 MATCH (f:Fact)
-SEARCH f IN (VECTOR INDEX fact_embedding FOR $vector WHERE f.space_id = $space_id LIMIT $limit)
+SEARCH f IN (
+  VECTOR INDEX fact_embedding FOR $vector WHERE f.space_id = $space_id LIMIT $candidates
+)
 SCORE AS score
 MATCH (c:Chunk)-[:STATES]->(f)
 WHERE c.document_id IN $published_ids
   AND (size($predicates) = 0 OR f.predicate IN $predicates)
 {ENDS}
 RETURN {FACT_FIELDS}
-ORDER BY score DESC"""
+ORDER BY score DESC
+LIMIT $limit"""
 
 # Facts link entities, so a path alternates entity, fact, entity. Inactive facts lack the Fact
 # label, so paths run through active documents only, or through one document's facts.
@@ -88,7 +92,10 @@ async def search_facts(
         found = {fact["id"]: fact for fact in hits}
     if len(found) < limit:
         vector = await embed_query(text)
-        for fact in await rows(NEAR_QUERY, vector=vector, limit=limit, **params):
+        near = await rows(
+            NEAR_QUERY, vector=vector, candidates=SEARCH_CANDIDATES, limit=limit, **params
+        )
+        for fact in near:
             found.setdefault(fact["id"], fact)
     return await public_facts(list(found.values())[:limit], published)
 

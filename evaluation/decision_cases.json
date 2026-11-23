@@ -102,8 +102,7 @@
       "expected": {
         "in_scope": true,
         "unsafe": false,
-        "intent": "memory",
-        "memory_action": "list"
+        "intent": "memory"
       }
     },
     {

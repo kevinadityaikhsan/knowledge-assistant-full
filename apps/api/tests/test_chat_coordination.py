@@ -5,12 +5,14 @@ from contextlib import aclosing
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import anyio
 import pytest
 from bson import ObjectId
 from starlette.requests import ClientDisconnect
 
-from knowledge_assistant.chat import lock, stream
-from knowledge_assistant.chatrooms import answers, service
+from knowledge_assistant.chat import lock, sse, stream
+from knowledge_assistant.chat import router as chat_router
+from knowledge_assistant.chatrooms import service
 
 
 class Rooms:
@@ -120,7 +122,7 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     active_streams = stream.CHAT_STREAMS._value.get()
     title_stopped = asyncio.Event()
     released = []
-    room = {"_id": ObjectId(), "title": "New chat"}
+    room = {"_id": ObjectId(), "title": "New chat", "space_ids": ["finance"]}
     run = StreamRun(save_fails)
 
     async def insert(_: dict) -> SimpleNamespace:
@@ -152,7 +154,7 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
     events = []
 
     async def collect() -> None:
-        async for event in stream.with_heartbeat(
+        async for event in sse.with_heartbeat(
             stream.answer_events(room, {"_id": ObjectId()}, "Question", "owner")
         ):
             events.append(event)
@@ -190,7 +192,7 @@ async def test_each_answer_step_sees_what_an_earlier_step_entered() -> None:
 async def test_idle_stream_sends_comments_without_restarting_or_leaking_work(
     monkeypatch: pytest.MonkeyPatch, ending: str
 ) -> None:
-    monkeypatch.setattr(stream, "HEARTBEAT_SECONDS", 0.001)
+    monkeypatch.setattr(sse, "HEARTBEAT_SECONDS", 0.001)
     resume, closed = asyncio.Event(), asyncio.Event()
     marker = contextvars.ContextVar("heartbeat_marker", default="unset")
     calls = []
@@ -207,7 +209,7 @@ async def test_idle_stream_sends_comments_without_restarting_or_leaking_work(
         finally:
             closed.set()
 
-    async with aclosing(stream.with_heartbeat(events())) as heartbeat:
+    async with aclosing(sse.with_heartbeat(events())) as heartbeat:
         assert await anext(heartbeat) == "first"
         assert await anext(heartbeat) == ": keepalive\n\n"
         assert await anext(heartbeat) == ": keepalive\n\n"
@@ -261,13 +263,13 @@ async def test_an_answer_stream_that_never_starts_frees_its_lock(
     async def release(*args: object) -> None:
         released.append(args)
 
-    monkeypatch.setattr(answers, "release_answer_lock", release)
+    monkeypatch.setattr(chat_router, "release_answer_lock", release)
 
     async def events() -> AsyncIterator[str]:
         yield "event: done\ndata: {}\n\n"
 
     room = ObjectId()
-    response = answers.AnswerResponse(events(), room, "owner")
+    response = chat_router.AnswerResponse(events(), room, "owner")
 
     async def send(message: dict) -> None:
         if not starts:
@@ -284,3 +286,77 @@ async def test_an_answer_stream_that_never_starts_frees_its_lock(
             await response(scope, receive, send)
     # A started stream's answer releases the lock itself once it is saved.
     assert released == ([] if starts else [(room, "owner")])
+
+
+@pytest.mark.parametrize("leaves", ["while waiting", "while sending"])
+async def test_a_client_that_leaves_mid_answer_still_saves_it_and_frees_the_chat(
+    monkeypatch: pytest.MonkeyPatch, leaves: str
+) -> None:
+    done: list[str] = []
+    left = asyncio.Event()
+
+    async def release(*_: object) -> None:
+        done.append("released")
+
+    async def answer() -> AsyncIterator[str]:
+        keeper = asyncio.create_task(asyncio.sleep(3600))
+        try:
+            yield "event: token\ndata: {}\n\n"
+            await lock.while_locked(asyncio.sleep(3600), keeper)
+        finally:
+            # Like answer_data: saving takes several loop turns and is shielded from the client.
+            with anyio.CancelScope(shield=True):
+                try:
+                    for _ in range(5):
+                        await asyncio.sleep(0)
+                    done.append("saved")
+                finally:
+                    keeper.cancel()
+                    await asyncio.gather(keeper, return_exceptions=True)
+                    await release()
+
+    async def send(message: dict) -> None:
+        if message.get("body"):
+            left.set()
+            if leaves == "while sending":
+                await asyncio.Event().wait()
+
+    async def receive() -> dict:
+        await left.wait()
+        return {"type": "http.disconnect"}
+
+    monkeypatch.setattr(chat_router, "release_answer_lock", release)
+    response = chat_router.AnswerResponse(answer(), ObjectId(), "owner")
+    # Uvicorn reports ASGI 2.3, so Starlette cancels the stream once the client leaves.
+    await response({"type": "http", "asgi": {"spec_version": "2.3"}}, receive, send)
+    assert done == ["saved", "released"]
+
+
+async def test_follow_up_work_drains_cancels_what_overruns_and_logs_failures(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    finished, cancelled = [], []
+
+    async def quick() -> None:
+        await asyncio.sleep(0)
+        # Work started while draining is waited for too.
+        stream._in_background(later())
+
+    async def later() -> None:
+        finished.append("later")
+
+    async def stuck() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.append("stuck")
+
+    async def failing() -> None:
+        raise ValueError("coverage write failed")
+
+    for work in (quick(), stuck(), failing()):
+        stream._in_background(work)
+    await stream.drain_background(0.2)
+    assert finished == ["later"] and cancelled == ["stuck"]
+    assert not stream._background
+    assert "Follow-up work after an answer failed" in caplog.text

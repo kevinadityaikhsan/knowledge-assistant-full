@@ -1,10 +1,12 @@
 #!/bin/sh
 # Creates each virtual key with its daily budget and keeps existing keys at that budget. A key
-# rotated in .env replaces the key its alias held. A missing or malformed key stops startup.
+# rotated in .env replaces the key its alias held. A missing or malformed key, or a lookup that
+# fails, stops startup.
 set -eu
 
 admin() {
-  curl -sS --fail-with-body -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" "$@"
+  curl -sS --connect-timeout 5 --max-time 30 --fail-with-body \
+    -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" "$@"
 }
 
 post() {
@@ -20,11 +22,19 @@ key() {
   esac
   # LiteLLM looks a key up by its SHA-256, which keeps the key itself out of request logs.
   hash=$(printf %s "$2" | sha256sum | cut -d " " -f 1)
-  if admin -o /dev/null "http://litellm:4000/key/info?key=${hash}" 2>/dev/null; then
-    post /key/update "{\"key\": \"${hash}\", \"max_budget\": $3}" > /dev/null
-    echo "kept key $1"
-    return
-  fi
+  # Only a key LiteLLM reports missing is created again; any other reply stops startup, so a
+  # passing failure can't replace a key and reset its spend.
+  status=$(admin -o /dev/null -w "%{http_code}" "http://litellm:4000/key/info?key=${hash}" \
+    2>/dev/null || true)
+  case "${status}" in
+    200)
+      post /key/update "{\"key\": \"${hash}\", \"max_budget\": $3}" > /dev/null
+      echo "kept key $1"
+      return
+      ;;
+    404) ;;
+    *) echo "Could not look up the $1 key (HTTP ${status:-000})." >&2; exit 1 ;;
+  esac
   post /key/delete "{\"key_aliases\": [\"$1\"]}" > /dev/null 2>&1 || true
   if answer=$(post /key/generate \
     "{\"key\": \"$2\", \"key_alias\": \"$1\", \"max_budget\": $3, \"budget_duration\": \"1d\"}"); then
