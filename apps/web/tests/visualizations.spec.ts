@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { visualizationFamilies } from "../src/lib/visualizations";
 import { mockApi, mockRooms } from "./fixtures";
 import { activity, answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
@@ -8,6 +9,9 @@ async function savedView(page: Page) {
   let patches = 0;
   await mockRooms(page, [room]);
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [answer()], has_more: false } }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false,
+  } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
     if (route.request().method() === "PATCH") {
       const body = route.request().postDataJSON();
@@ -21,6 +25,18 @@ async function savedView(page: Page) {
   });
   return { visual, patches: () => patches };
 }
+
+test("branches of an edit share a version history while separate views stay independent", () => {
+  const items = [
+    { id: "branch", parent_id: "first" },
+    { id: "separate", parent_id: null },
+    { id: "second", parent_id: "first" },
+    { id: "first", parent_id: null },
+  ];
+  expect(visualizationFamilies(items).map((group) => group.map((item) => item.id))).toEqual([
+    ["branch", "second", "first"], ["separate"],
+  ]);
+});
 
 test("resize notifications preserve a working view while script errors remain visible", async ({ page }) => {
   await savedView(page);
@@ -43,7 +59,7 @@ test("resize notifications preserve a working view while script errors remain vi
   await expect(alert).toBeVisible();
 });
 
-test("visual index loads an earlier history page through keyboard navigation", async ({ page }) => {
+test("visual index opens saved views without loading older transcript pages", async ({ page }) => {
   const saved = await savedView(page);
   const recentId = "333333333333333333333333";
   const recent = { ...answer(), id: recentId, content: "A recent plain answer.", parts: [], visualization_id: null };
@@ -65,15 +81,16 @@ test("visual index loads an earlier history page through keyboard navigation", a
   await entry.focus();
   await page.keyboard.press("Enter");
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await expect(page.locator(`#message-${answerId}`)).toBeFocused();
-  expect(earlierPages).toBe(1);
+  await expect(page.getByRole("dialog", { name: "Saved revenue view" })).toBeVisible();
+  expect(earlierPages).toBe(0);
 });
 
 for (const width of [390, 1440]) {
-  test(`edited views collapse and the visual index reopens history at ${width}px`, async ({ page }) => {
+  test(`earlier versions open in the viewer while chat keeps the current view at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     const saved = await savedView(page);
     const currentId = "333333333333333333333333";
+    const independentId = "444444444444444444444444";
     const current = structuredClone(saved.visual);
     current.id = currentId;
     current.title = "Updated revenue comparison";
@@ -83,6 +100,7 @@ for (const width of [390, 1440]) {
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [latest, answer()], has_more: false } }));
     await page.route(`**/api/v1/messages/${currentId}/visualization`, (route) => route.fulfill({ json: current }));
     await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: { items: [
+      { id: independentId, title: "Separate operating costs view", parent_id: null, created_at: current.updated_at },
       { id: currentId, title: current.title, parent_id: answerId, created_at: current.updated_at },
       { id: answerId, title: "Earlier revenue view", parent_id: null, created_at: saved.visual.updated_at },
     ], has_more: false } }));
@@ -94,12 +112,17 @@ for (const width of [390, 1440]) {
     await expect(page.getByText("Earlier revenue view", { exact: true })).toHaveCount(0);
     if (width > 768) await trigger.hover(); else { await trigger.focus(); await trigger.press("Enter"); }
     await page.getByRole("complementary", { name: "Visualizations", exact: true }).getByRole("button", { name: room.title, exact: true }).click();
-    await expect(page.getByText("Earlier revenue view", { exact: true })).toBeVisible();
+    await expect(page.getByText("Earlier revenue view", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Separate operating costs view/ })).toBeVisible();
     expect(await page.getByRole("textbox", { name: "Your question" }).boundingBox()).toEqual(position);
-    await page.getByRole("link", { name: /Earlier revenue view/ }).click();
-    await expect(page.getByRole("button", { name: "Hide earlier visualization" })).toBeVisible();
-    await expect(page.locator("iframe")).toHaveCount(2);
-    await page.getByRole("button", { name: "Hide earlier visualization" }).click();
+    await page.getByRole("link", { name: /Updated revenue comparison/ }).click();
+    const viewer = page.getByRole("dialog", { name: "Earlier revenue view" });
+    await expect(viewer.getByRole("combobox", { name: "Visualization version" })).toHaveValue(currentId);
+    await expect(viewer.getByRole("option")).toHaveCount(2);
+    await viewer.getByRole("combobox", { name: "Visualization version" }).selectOption(answerId);
+    await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+    await expect(viewer.getByRole("button", { name: "Adjust" })).toHaveCount(0);
+    await viewer.getByRole("button", { name: "Close expanded view" }).click();
     await expect(page.locator("iframe")).toHaveCount(1);
     if (width > 768) {
       await expect(page.getByRole("complementary", { name: "Chat list" })).toBeVisible();
@@ -152,8 +175,9 @@ for (const width of [390, 1440]) {
     const node = await page.locator("iframe").elementHandle();
     await page.getByRole("button", { name: "Expand interactive view" }).click();
     expect(await node!.evaluate((element) => element.isConnected)).toBe(true);
-    await expect(frame.getByLabel("Period")).toHaveValue("2024");
-    await frame.getByLabel("Period").press("Escape");
+    const expanded = page.getByRole("dialog").frameLocator("iframe");
+    await expect(expanded.getByLabel("Period")).toHaveValue("2024");
+    await expanded.getByLabel("Period").press("Escape");
     await expect(page.getByRole("button", { name: "Expand interactive view" })).toBeVisible();
     await page.getByRole("button", { name: "Reload interactive view" }).click();
     await expect(frame.getByLabel("Period")).toHaveValue("2024");

@@ -118,13 +118,15 @@ async def respond(state: dict, system: str, effort: str, write: Callable[[dict],
     activities = [activity(call) for call in response.tool_calls]
     for call in response.tool_calls:
         stream.emit({"type": "TOOL_CALL_END", "toolCallId": call["id"]})
+    previous = state.get("visualization_context") or {}
+    title = previous.get("visualization", {}).get("title") or state["analysis"].question[:160]
     return {
         "answer": response.text,
         "status": "completed",
         "reasoning_effort": effort,
         "tool_call_ids": [call["id"] for call in response.tool_calls],
         "visualization": {
-            "title": state["analysis"].question[:160],
+            "title": title,
             "activities": activities,
             "view": {"state": {}},
         }

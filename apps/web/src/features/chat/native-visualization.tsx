@@ -3,7 +3,7 @@
 import type { ActivityMessage } from "@ag-ui/core";
 import { OpenGenerativeUIActivityRenderer, OpenGenerativeUIContentSchema } from "@copilotkit/react-core/v2";
 import { Maximize2, Minimize2, Pencil, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useRetainedView, useViewState } from "@/features/chat/chat-runtime";
@@ -13,7 +13,9 @@ export function hasVisualContent(content: ActivityMessage["content"]): boolean {
   return !!content.cssComplete && Array.isArray(content.html) && content.html.some((item) => typeof item === "string" && item.trim());
 }
 
-export function NativeVisualization({ activity, onFocus, active = true }: { activity: ActivityMessage; onFocus?: () => void; active?: boolean }) {
+export function NativeVisualization({ activity, onFocus, onExpand, title, active = true }: {
+  activity: ActivityMessage; onFocus?: () => void; onExpand?: () => void; title?: string; active?: boolean;
+}) {
   const parsed = OpenGenerativeUIContentSchema.safeParse(activity.content);
   const initialHeight = Math.max(120, Math.min(12_000, parsed.success ? parsed.data.initialHeight ?? 360 : 360));
   const [expanded, setExpanded] = useState(false);
@@ -24,7 +26,8 @@ export function NativeVisualization({ activity, onFocus, active = true }: { acti
   const [flowHeight, setFlowHeight] = useState(360);
   // Adjusting an expanded view closes it first; the question box takes focus once the page is back.
   const afterClose = useRef<(() => void) | null>(null);
-  const retained = useRetainedView(activity.id, active || expanded);
+  const cacheId = useId();
+  const retained = useRetainedView(cacheId, active || expanded);
   const controls = useViewState();
   // Settings saved elsewhere start the view again, which reads them on load.
   useEffect(() => controls.watch(activity.id, () => { setError(false); setVersion((current) => current + 1); }), [controls, activity.id]);
@@ -75,7 +78,7 @@ export function NativeVisualization({ activity, onFocus, active = true }: { acti
       <div data-read-anchor role="group" aria-label="Interactive view controls" className="mt-1 flex justify-end gap-0.5 text-muted-foreground">
         {onFocus && <Button size="xs" variant="ghost" onClick={() => { if (expanded) { afterClose.current = onFocus; setExpanded(false); } else onFocus(); }}><Pencil /> Adjust</Button>}
         <Button size="icon-xs" variant="ghost" aria-label="Reload interactive view" title="Reload interactive view" onClick={() => { setError(false); setVersion((current) => current + 1); }}><RotateCcw /></Button>
-        <Button size="icon-xs" variant="ghost" aria-label={expanded ? "Close expanded view" : "Expand interactive view"} title={expanded ? "Close expanded view" : "Expand interactive view"} onClick={() => { if (!expanded) setFlowHeight(root.current?.offsetHeight ?? height); setExpanded((current) => !current); }}>{expanded ? <Minimize2 /> : <Maximize2 />}</Button>
+        {(!title || onExpand) && <Button size="icon-xs" variant="ghost" aria-label={expanded ? "Close expanded view" : "Expand interactive view"} title={expanded ? "Close expanded view" : "Expand interactive view"} onClick={() => { if (onExpand) { onExpand(); return; } if (!expanded) setFlowHeight(root.current?.offsetHeight ?? height); setExpanded((current) => !current); }}>{expanded ? <Minimize2 /> : <Maximize2 />}</Button>}
       </div>
     </div>
   </div></div>;

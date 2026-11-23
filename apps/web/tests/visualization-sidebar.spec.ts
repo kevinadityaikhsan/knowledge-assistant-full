@@ -74,11 +74,13 @@ test("a view in another chat opens its conversation without exposing other room 
   const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
   await sidebar.getByRole("button", { name: other.title, exact: true }).click();
   await sidebar.getByRole("link", { name: /Revenue comparison/ }).click();
+  await expect(page).toHaveURL(`/chat/${other.id}?view=${answerId}`);
+  const viewer = page.getByRole("dialog", { name: "Revenue comparison" });
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await expect(sidebar).toBeHidden();
+  await viewer.getByRole("button", { name: "Close expanded view" }).click();
   await expect(page).toHaveURL(`/chat/${other.id}`);
   await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Conversation", exact: true }).locator(`#message-${answerId}`)).toBeFocused();
-  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await expect(sidebar).toBeHidden();
 });
 
 test.describe("touch sidebar", () => {
