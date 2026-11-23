@@ -149,16 +149,18 @@ async def answer_response(
             409, "MESSAGE_IN_PROGRESS", "An answer is still being written in this chatroom."
         )
     try:
+        # The answer, or the replay of a saved one, uses the chat as it is once it holds the chat.
+        chatroom = await get_owned_chatroom(chatroom_id, user)
         replay = await saved_response(chatroom, user, body, run)
         if replay is None:
-            # The answer uses the chat and its selected view as they are once it holds the chat.
-            chatroom = await get_owned_chatroom(chatroom_id, user)
             visual = await selected_view(chatroom, user, body)
     except BaseException:
-        await release_answer_lock(chatroom["_id"], lock)
+        with anyio.CancelScope(shield=True):
+            await release_answer_lock(chatroom["_id"], lock)
         raise
     if replay:
-        await release_answer_lock(chatroom["_id"], lock)
+        with anyio.CancelScope(shield=True):
+            await release_answer_lock(chatroom["_id"], lock)
         return replay
     if run is None:
         source = answer_events(
@@ -219,8 +221,9 @@ class AnswerResponse(StreamingResponse):
                 async for item in events:
                     yield item
 
-        self.stream = with_heartbeat(tracked())
-        super().__init__(self.stream, media_type="text/event-stream", headers=SSE_HEADERS)
+        super().__init__(
+            with_heartbeat(tracked()), media_type="text/event-stream", headers=SSE_HEADERS
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
@@ -229,9 +232,9 @@ class AnswerResponse(StreamingResponse):
             # A client that leaves while a chunk is sent leaves the stream suspended; closing it
             # saves the answer and releases the lock now.
             with anyio.CancelScope(shield=True):
-                await self.stream.aclose()
-            if not self.started:
-                await self.release()
+                await self.body_iterator.aclose()
+                if not self.started:
+                    await self.release()
 
 
 async def saved_response(

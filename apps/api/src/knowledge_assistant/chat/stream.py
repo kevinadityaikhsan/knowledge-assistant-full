@@ -9,7 +9,7 @@ import contextvars
 import logging
 import time
 from collections.abc import AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from uuid import uuid4
 
 import anyio
@@ -53,16 +53,29 @@ def failure(error: Exception) -> dict:
 _background: set[asyncio.Task] = set()
 
 
+def _finished(task: asyncio.Task) -> None:
+    _background.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        logger.error("Follow-up work after an answer failed", exc_info=task.exception())
+
+
 def _in_background(work: object) -> None:
     task = asyncio.ensure_future(work)
     _background.add(task)
-    task.add_done_callback(_background.discard)
+    task.add_done_callback(_finished)
 
 
 async def drain_background(timeout: float) -> None:
-    """Waits for follow-up work still running, such as coverage checks, up to `timeout`."""
-    if _background:
-        await asyncio.wait(set(_background), timeout=timeout)
+    """Waits up to `timeout` for follow-up work, such as coverage checks, including work it
+    starts meanwhile; whatever is left then is cancelled."""
+    with suppress(TimeoutError):
+        async with asyncio.timeout(timeout):
+            while _background:
+                await asyncio.wait(set(_background))
+    left = set(_background)
+    for task in left:
+        task.cancel()
+    await asyncio.gather(*left, return_exceptions=True)
 
 
 async def _title(task: asyncio.Task | None) -> str | None:

@@ -330,3 +330,33 @@ async def test_a_client_that_leaves_mid_answer_still_saves_it_and_frees_the_chat
     # Uvicorn reports ASGI 2.3, so Starlette cancels the stream once the client leaves.
     await response({"type": "http", "asgi": {"spec_version": "2.3"}}, receive, send)
     assert done == ["saved", "released"]
+
+
+async def test_follow_up_work_drains_cancels_what_overruns_and_logs_failures(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    finished, cancelled = [], []
+
+    async def quick() -> None:
+        await asyncio.sleep(0)
+        # Work started while draining is waited for too.
+        stream._in_background(later())
+
+    async def later() -> None:
+        finished.append("later")
+
+    async def stuck() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.append("stuck")
+
+    async def failing() -> None:
+        raise ValueError("coverage write failed")
+
+    for work in (quick(), stuck(), failing()):
+        stream._in_background(work)
+    await stream.drain_background(0.2)
+    assert finished == ["later"] and cancelled == ["stuck"]
+    assert not stream._background
+    assert "Follow-up work after an answer failed" in caplog.text

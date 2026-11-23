@@ -5,7 +5,6 @@ import asyncio
 import contextvars
 import json
 from collections.abc import AsyncIterator
-from contextlib import aclosing
 
 import anyio
 
@@ -25,7 +24,7 @@ async def next_event[T](events: AsyncIterator[T]) -> T:
 async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
     """SSE comments keep idle connections open while the answer waits for upstream work."""
     context = contextvars.copy_context()
-    async with aclosing(events):
+    try:
         while True:
             pending = asyncio.create_task(next_event(events), context=context)
             try:
@@ -40,3 +39,7 @@ async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
                 with anyio.CancelScope(shield=True):
                     pending.cancel()
                     await asyncio.gather(pending, return_exceptions=True)
+    finally:
+        # Closing the answer runs its cleanup, which the same cancellations would cut short.
+        with anyio.CancelScope(shield=True):
+            await events.aclose()
