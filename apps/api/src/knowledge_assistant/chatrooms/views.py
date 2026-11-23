@@ -18,6 +18,30 @@ def chatroom_out(chatroom: dict) -> dict:
     }
 
 
+# The stored fields message_out() reads; history reads exactly these, so the two stay one list.
+MESSAGE_FIELDS = (
+    "chatroom_id",
+    "role",
+    "content",
+    "created_at",
+    "status",
+    "space_ids",
+    "language",
+    "citations",
+    "usage",
+    "latency",
+    "reasoning_effort",
+    "feedback",
+    "suggestions",
+    "parts",
+    "user_message_id",
+    "visualization_parent_id",
+    "visualization_root_id",
+    "visualization_error",
+    "visualization.activities.id",
+)
+
+
 def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
     out = {
         "id": str(message["_id"]),

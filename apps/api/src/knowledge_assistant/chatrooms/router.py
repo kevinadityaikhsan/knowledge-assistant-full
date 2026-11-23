@@ -17,7 +17,7 @@ from knowledge_assistant.chatrooms.service import (
     has_section,
     section_ids,
 )
-from knowledge_assistant.chatrooms.views import chatroom_out, message_out
+from knowledge_assistant.chatrooms.views import MESSAGE_FIELDS, chatroom_out, message_out
 from knowledge_assistant.clients.mongo import chatrooms, documents, messages
 from knowledge_assistant.documents.citations import document_statuses
 from knowledge_assistant.metrics import CHAT_FEEDBACK
@@ -226,31 +226,7 @@ async def list_messages(
         ]
     newest_first = [("created_at", -1), ("_id", -1)]
     found = (
-        await messages.find(
-            query,
-            {
-                key: 1
-                for key in (
-                    "chatroom_id",
-                    "role",
-                    "content",
-                    "created_at",
-                    "status",
-                    "space_ids",
-                    "language",
-                    "citations",
-                    "usage",
-                    "latency",
-                    "reasoning_effort",
-                    "feedback",
-                    "suggestions",
-                    "parts",
-                    "visualization_parent_id",
-                    "visualization_error",
-                    "visualization.activities.id",
-                )
-            },
-        )
+        await messages.find(query, {key: 1 for key in MESSAGE_FIELDS})
         .sort(newest_first)
         .limit(limit + 1)
         .to_list()
