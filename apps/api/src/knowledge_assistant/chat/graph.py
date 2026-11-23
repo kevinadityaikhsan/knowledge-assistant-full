@@ -27,13 +27,13 @@ from knowledge_assistant.chat.prompts import (
     REFUSALS,
     format_sources,
 )
-from knowledge_assistant.chat.tables import enrich
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.retrieval.catalog import catalog_sources, space_counts
 from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
+from knowledge_assistant.tables.agent import enrich
 from knowledge_assistant.visualizations import service as visuals
 
 logger = logging.getLogger(__name__)

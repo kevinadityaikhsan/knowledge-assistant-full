@@ -12,12 +12,13 @@ import pytest
 from bson import ObjectId
 from langchain_core.callbacks import BaseCallbackHandler
 
-from knowledge_assistant.chat import evidence, generation, stream, tables
+from knowledge_assistant.chat import evidence, generation, stream
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.decisions import DecisionResult
+from knowledge_assistant.tables import agent as table_agent
 from knowledge_assistant.usage.tracker import UsageTracker
 
 STATE = {
@@ -145,7 +146,7 @@ def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99)
 @pytest.fixture(autouse=True)
 def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        tables,
+        table_agent,
         "documents",
         SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
     )

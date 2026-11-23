@@ -16,6 +16,7 @@ export const STATUS_LABELS: Record<DocumentStatus, string> = {
 export const STAGE_LABELS: Record<string, string> = {
   ocr: "Reading the pages",
   parse: "Reading spreadsheet cells",
+  tables: "Organizing its tables",
   summarize: "Describing it",
   chunk: "Splitting into passages",
   embed: "Embedding passages",

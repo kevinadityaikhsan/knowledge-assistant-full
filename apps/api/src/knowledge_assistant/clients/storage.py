@@ -27,7 +27,7 @@ s3 = boto3.client(
         retries={"mode": "standard", "max_attempts": 3},
     ),
 )
-DOCUMENT_KEY = re.compile(r"documents/([0-9a-f]{24})\.(?:pdf|source)")
+DOCUMENT_KEY = re.compile(r"documents/([0-9a-f]{24})\.(?:pdf|source|tables)")
 
 
 def pdf_key(document_id: str) -> str:
@@ -59,6 +59,24 @@ async def put_source(document_id: str, data: bytes) -> None:
         Body=data,
         ContentType="application/octet-stream",
     )
+
+
+async def put_tables(document_id: str, data: bytes) -> None:
+    """A spreadsheet's normalized tables, as one DuckDB database file."""
+    await asyncio.to_thread(
+        s3.put_object,
+        Bucket=settings.s3_bucket,
+        Key=f"documents/{document_id}.tables",
+        Body=data,
+        ContentType="application/octet-stream",
+    )
+
+
+async def get_tables(document_id: str) -> bytes:
+    response = await asyncio.to_thread(
+        s3.get_object, Bucket=settings.s3_bucket, Key=f"documents/{document_id}.tables"
+    )
+    return await asyncio.to_thread(response["Body"].read)
 
 
 async def get_source(document_id: str) -> bytes:
@@ -99,7 +117,7 @@ async def file_chunks(body: StreamingBody) -> AsyncIterator[bytes]:
 
 
 async def delete_artifacts(document_id: str) -> None:
-    for suffix in ("pdf", "source"):
+    for suffix in ("pdf", "source", "tables"):
         await asyncio.to_thread(
             s3.delete_object, Bucket=settings.s3_bucket, Key=f"documents/{document_id}.{suffix}"
         )

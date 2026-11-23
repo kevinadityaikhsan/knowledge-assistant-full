@@ -8,13 +8,10 @@ from xml.etree import ElementTree
 
 import openpyxl
 import pytest
-from botocore.exceptions import ClientError
 from bson import ObjectId
 from openpyxl.worksheet.formula import ArrayFormula
 
-from knowledge_assistant.chat import tables
 from knowledge_assistant.chat.citations import build_citations
-from knowledge_assistant.chat.tables import Filter, Operation, calculate
 from knowledge_assistant.documents import spreadsheets as native
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.indexing import extract, pipeline
@@ -92,27 +89,6 @@ def test_unsupported_formats_retain_raw_values_and_format(code: str) -> None:
     assert native.display(12345, code) == f"12345 [format: {code}]"
 
 
-def test_duplicate_cells_and_exact_cell_reads_are_rejected() -> None:
-    with pytest.raises(ValueError, match="unique"):
-        calculate(numbers(), operation(cells=["B2", "B2"]))
-    with pytest.raises(ValueError, match="range and columns"):
-        calculate(numbers(), operation(operation="count", cells=["B2"]))
-
-
-@pytest.mark.parametrize("text", ["(1,234.56)", "($500)", "123.45-", "Q-1", "2 million"])
-def test_ambiguous_signs_identifiers_and_units_are_not_numeric(text: str) -> None:
-    with pytest.raises(ValueError, match="ambiguous"):
-        tables._number(native.Cell("B2", text, text), "raw")
-
-
-def test_numeric_currency_signs_and_percentage_precision() -> None:
-    for text in ["-$100.00", "$-100.00", "-£100.00"]:
-        assert tables._number(native.Cell("B2", text, text), "raw") == -100
-    cell = native.Cell("B2", "12.5%", "12.5%")
-    assert str(tables._number(cell, "raw")) == "0.125"
-    assert str(tables._number(cell, "displayed")) == "12.5"
-
-
 def test_optional_ooxml_addresses_use_row_and_column_order() -> None:
     original = io.BytesIO(workbook())
     output = io.BytesIO()
@@ -141,6 +117,7 @@ async def test_native_summary_samples_worksheets_instead_of_every_row_chunk(
     monkeypatch.setattr(native, "chunks", lambda *args: prepared)
     monkeypatch.setattr(pipeline.storage, "get_source", AsyncMock(return_value=b"source"))
     monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=AsyncMock()))
+    monkeypatch.setattr(pipeline, "index_tables", AsyncMock(return_value=0))
     texts, chunks = await pipeline._read_document(
         {
             "_id": ObjectId(),
@@ -169,18 +146,6 @@ def test_real_workbook_values_ranges_and_citation_metadata() -> None:
     assert all(c["page_start"] == c["page_end"] for c in chunks)
     assert any('AD14="1,596"' in c["text"] for c in chunks if c["worksheet"] == "Table 9")
     assert any('I17="4.7"' in c["text"] for c in chunks if c["worksheet"] == "Table 1.1")
-    comparison = calculate(
-        next(s for s in sheets if s.name == "Table 1.1"),
-        operation(
-            worksheet="Table 1.1",
-            cell_range="I28:I50",
-            columns=["I"],
-            cells=["I50", "I28"],
-            operation="difference",
-            precision="displayed",
-        ),
-    )
-    assert comparison["result"] == {"value": "6.1", "approximate": False}
     source_chunk = {
         **chunks[-1],
         "document_id": "a" * 24,
@@ -218,66 +183,6 @@ def test_nonstandard_zip_compression_is_rejected_before_workbook_loading() -> No
         native.read(data.getvalue(), "xlsx")
 
 
-def operation(**changes: object) -> Operation:
-    return Operation.model_validate(
-        {
-            "document_id": "a" * 24,
-            "worksheet": "Numbers",
-            "cell_range": "A2:B31",
-            "operation": "sum",
-            "columns": ["B", "A"],
-            "cells": [],
-            "filters": [],
-            "precision": "raw",
-            "descending": True,
-            "limit": 3,
-            **changes,
-        }
-    )
-
-
-def numbers() -> native.Sheet:
-    return native.Sheet(
-        "Numbers",
-        1,
-        rows=[
-            [native.Cell(f"A{i + 1}", f"Row {i}", f"Row {i}"), native.Cell(f"B{i + 1}", i, str(i))]
-            for i in range(1, 31)
-        ],
-    )
-
-
-def test_calculations_cover_complete_ranges_and_rank_before_limiting_output() -> None:
-    sheet = numbers()
-    assert calculate(sheet, operation())["result"] == {"value": "465", "approximate": False}
-    result = calculate(sheet, operation(operation="rank"))
-    assert result["matched_rows"] == 30 and not result["complete_output"]
-    assert [row["B"]["raw"] for row in result["rows"]] == ["30", "29", "28"]
-    result = calculate(sheet, operation(filters=[Filter(column="B", operator="gt", value="28")]))
-    assert result["result"]["value"] == "59"
-
-
-def test_precision_errors_missing_cells_and_scope_are_explicit() -> None:
-    sheet = numbers()
-    sheet.rows[0][1] = native.Cell("B2", 1.235, "1.24")
-    raw = calculate(sheet, operation(cells=["B2", "B3"], operation="difference"))
-    shown = calculate(
-        sheet, operation(cells=["B2", "B3"], operation="difference", precision="displayed")
-    )
-    assert raw["result"]["value"] == "-0.765" and shown["result"]["value"] == "-0.76"
-    with pytest.raises(ValueError, match="outside"):
-        calculate(sheet, operation(cell_range="A1:B50"))
-    sheet.rows[1].pop()
-    with pytest.raises(ValueError, match="missing"):
-        calculate(sheet, operation())
-    sheet.rows[1].append(native.Cell("B3", "#N/A", "[#N/A]", error="#N/A"))
-    with pytest.raises(ValueError, match="error"):
-        calculate(sheet, operation())
-    sheet.rows[1][1] = native.Cell("B3", "1,5", "1,5")
-    with pytest.raises(ValueError, match="ambiguous"):
-        calculate(sheet, operation())
-
-
 async def test_native_chunks_do_not_invoke_per_cell_extraction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -293,99 +198,15 @@ async def test_native_chunks_do_not_invoke_per_cell_extraction(
     progress.assert_awaited_once_with(1)
 
 
-async def test_table_plans_cannot_read_an_unselected_document(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    selected = {"_id": ObjectId("a" * 24), "filename": "Selected.xlsx", "source_format": "xlsx"}
-    lookup = SimpleNamespace(to_list=AsyncMock(return_value=[selected]))
-    monkeypatch.setattr(tables, "documents", SimpleNamespace(find=lambda *a, **k: lookup))
-    model = SimpleNamespace(
-        ainvoke=AsyncMock(
-            return_value=tables.Discovery(
-                inspections=[
-                    tables.Inspection(
-                        document_id="b" * 24, worksheet="Numbers", cell_range="A2:B31"
-                    )
-                ]
-            )
-        )
-    )
-    model.with_structured_output = lambda *a, **k: model
-    monkeypatch.setattr(tables, "chat_model", lambda *a: model)
-    original = AsyncMock()
-    monkeypatch.setattr(tables.storage, "get_source", original)
-    sources = [{"document_id": "a" * 24, "worksheet": "Numbers", "text": "A2=1"}]
-    with pytest.raises(ApiError, match="outside"):
-        await tables.enrich(
-            {"space_ids": ["default"], "analysis": SimpleNamespace(question="Total?")}, sources
-        )
-    original.assert_not_awaited()
-
-
-@pytest.mark.parametrize("unavailable", [False, True])
-async def test_table_results_retain_excerpts_and_handle_source_removal(
-    monkeypatch: pytest.MonkeyPatch,
-    unavailable: bool,
-) -> None:
-    selected = {"_id": ObjectId("a" * 24), "filename": "Selected.xlsx", "source_format": "xlsx"}
-    lookup = SimpleNamespace(to_list=AsyncMock(return_value=[selected]))
-    monkeypatch.setattr(tables, "documents", SimpleNamespace(find=lambda *a, **k: lookup))
-    model = SimpleNamespace(
-        ainvoke=AsyncMock(
-            side_effect=[
-                tables.Discovery(
-                    inspections=[
-                        tables.Inspection(
-                            document_id="a" * 24, worksheet="Numbers", cell_range="A2:B31"
-                        )
-                    ]
-                ),
-                tables.Plan(operations=[operation()]),
-            ]
-        )
-    )
-    model.with_structured_output = lambda *a, **k: model
-    monkeypatch.setattr(tables, "chat_model", lambda *a: model)
-    failure = ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject") if unavailable else None
-    monkeypatch.setattr(
-        tables.storage, "get_source", AsyncMock(return_value=b"source", side_effect=failure)
-    )
-    monkeypatch.setattr(native, "read", lambda *a: [numbers()])
-    sources = [{"document_id": "a" * 24, "worksheet": "Numbers", "text": "Other relevant rows"}]
-    result, error = await tables.enrich(
-        {"space_ids": ["default"], "analysis": SimpleNamespace(question="Total?")}, sources
-    )
-    assert sources[0] in result
-    if unavailable:
-        assert error and len(result) == 1
-    else:
-        assert error is None and '"value": "465"' in result[0]["text"]
-
-
-def test_repeated_worksheet_context_compacts_without_dropping_rows_or_sources() -> None:
-    context = "Worksheet: Values\nOpening rows:\nA1=Name\nRows:\n"
-    sources = [
-        {"document_id": "a", "worksheet": "Values", "text": context + f"A{i}={i}"}
-        for i in range(2, 5)
-    ]
-    result = native.compact_sources(sources)
-    assert len(result) == 3 and result[0]["text"] == sources[0]["text"]
-    assert [s["text"] for s in result[1:]] == ["A3=3", "A4=4"]
-    assert native.compact_sources(result) == result
-
-
-def test_numeric_filters_leave_out_blank_cells_and_still_reject_text() -> None:
-    sheet = numbers()
-    sheet.rows[0][1] = native.Cell("B2", None, "")
-    count = operation(operation="count", filters=[Filter(column="B", operator="lt", value="3")])
-    assert calculate(sheet, count)["result"]["value"] == "1"
-    sheet.rows[1][1] = native.Cell("B3", "n/a", "n/a")
-    with pytest.raises(ValueError, match="ambiguous"):
-        calculate(sheet, count)
-
-
 def test_repeated_worksheet_context_bounds_its_merged_spans() -> None:
-    sheet = numbers()
+    sheet = native.Sheet(
+        "Numbers",
+        1,
+        rows=[
+            [native.Cell(f"A{i + 1}", f"Row {i}", f"Row {i}"), native.Cell(f"B{i + 1}", i, str(i))]
+            for i in range(1, 31)
+        ],
+    )
     sheet.merged = [f"A{row}:C{row}" for row in range(1, 2200)]
     context = native.sheet_context(sheet)
     assert len(context) < 6000 and "(2199 spans)" in context

@@ -424,33 +424,6 @@ def sheet_context(sheet: Sheet) -> str:
     )
 
 
-def catalog_entry(sheet: Sheet) -> dict:
-    return {
-        "name": sheet.name,
-        "page": sheet.page,
-        "cell_range": sheet.cell_range,
-        "opening": "\n".join(row_text(r) for r in sheet.rows[:12])[:4000],
-        "tables": sheet.tables,
-        "layout": "named_tables" if sheet.tables else "inspect_regions",
-    }
-
-
-def compact_sources(sources: list[dict]) -> list[dict]:
-    """Includes identical worksheet context once while retaining every source row and marker."""
-    seen = set()
-    result = []
-    for source in sources:
-        text = source["text"]
-        if source.get("worksheet") and "\nRows:\n" in text:
-            context, _, body = text.partition("\nRows:\n")
-            key = (source["document_id"], source["worksheet"], context)
-            if key in seen:
-                text = body
-            seen.add(key)
-        result.append({**source, "text": text})
-    return result
-
-
 def chunks(sheets: list[Sheet]) -> list[dict]:
     result = []
     total = 0

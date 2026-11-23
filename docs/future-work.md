@@ -36,19 +36,14 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Spreadsheet analysis tools
 
-- Normalize each logical table when its document is indexed: a typed Parquet table stored with the document's artifacts, holding raw and displayed values and a row-to-cell map, with header rows, totals and units confirmed once per table. Each table gets a schema card (columns, types, sample values, row count) that search can find.
-- Give the answer agent a bounded tool loop:
-  - `find_tables` searches the schema cards.
-  - `describe_table` shows a table's columns, types and samples.
-  - `run_sql` runs read-only DuckDB with only the in-scope tables attached, no file or network access, and memory, time and row limits.
-  - Query errors return to the agent for a bounded retry, and results carry their source rows, so citations point at cells. The tool loop takes the place of the fixed operation plan, the catalog discovery call and the workbook parsing on each question.
+- Split worksheets that hold several tables, and read named Excel table definitions, into one stored table each.
 - Add `run_python` for analysis SQL can't express, such as statistics, forecasting and reshaping. It runs in a separate sandbox service:
-  - no network, and only the in-scope files mounted read-only for each run
+  - no network, and only the in-scope tables files mounted read-only for each run
   - no capabilities and a non-root user
   - CPU, memory, process, time and output limits, preferably under a gVisor runtime
   - a pool of sandboxes for concurrency.
   Documents are admin-reviewed, so the isolation guards against mistakes in model-written code.
-- Measure the tools against the current workflow on held-out spreadsheet questions (grouped aggregation, joins, period comparisons, worksheets with several tables) before switching. The switch re-indexes existing spreadsheets once.
+- Measure the table queries on held-out spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
 
 ## Structured business visualization
 

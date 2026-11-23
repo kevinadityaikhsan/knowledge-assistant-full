@@ -37,6 +37,7 @@ from knowledge_assistant.knowledge.graph_store import set_searchable, write_docu
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.tables.index import index_tables
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
@@ -152,6 +153,8 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
 
             return await run_stage(document, "ocr", document["page_count"], ocr), None
 
+    sheets: list[spreadsheets.Sheet] = []
+
     async def parse(_: UsageTracker, __: Progress) -> list[dict]:
         if not document.get("original_available"):
             raise spreadsheets.invalid("The original spreadsheet is required for indexing.")
@@ -160,13 +163,15 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         )
         if len(parsed) != document["page_count"]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
-        await documents.update_one(
-            {"_id": document["_id"]},
-            {"$set": {"worksheets": [spreadsheets.catalog_entry(s) for s in parsed]}},
-        )
+        sheets.extend(parsed)
         return await asyncio.to_thread(spreadsheets.chunks, parsed)
 
     prepared = await run_stage(document, "parse", None, parse)
+
+    async def tables(tracker: UsageTracker, _: Progress) -> int:
+        return await index_tables(document, sheets, tracker)
+
+    await run_stage(document, "tables", None, tables)
     openings: dict[str, str] = {}
     for chunk in prepared:
         openings.setdefault(chunk["worksheet"], chunk["text"])

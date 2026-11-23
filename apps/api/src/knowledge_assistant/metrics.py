@@ -81,6 +81,7 @@ for result in ("indexed", "failed"):
 for stage in (
     "ocr",
     "parse",
+    "tables",
     "summarize",
     "chunk",
     "embed",
