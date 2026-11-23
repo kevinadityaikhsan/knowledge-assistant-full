@@ -1,5 +1,7 @@
 """A short description of each document, for the document catalog and the document details."""
 
+import json
+
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -21,7 +23,15 @@ def excerpt(page_texts: list[str]) -> str:
 
 async def describe(filename: str, page_texts: list[str], tracker: UsageTracker) -> str:
     message = await chat_model("summarize").ainvoke(
-        [("system", DESCRIBE_SYSTEM), ("human", f"File name: {filename}\n\n{excerpt(page_texts)}")],
+        [
+            ("system", DESCRIBE_SYSTEM),
+            (
+                "human",
+                json.dumps(
+                    {"filename": filename, "excerpt": excerpt(page_texts)}, ensure_ascii=False
+                ),
+            ),
+        ],
         config={"callbacks": [tracker]},
     )
     return " ".join(message.text.split())

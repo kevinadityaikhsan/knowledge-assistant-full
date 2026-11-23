@@ -197,7 +197,7 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     expected = ["decide", "analyze", *(["decide"] if intent == "knowledge" else []), "chat"]
     assert [r["model"] for r in requests] == expected
     context = requests[0]["state"]
-    assert context["memory"] == STATE["memory"]
+    assert context["room_summary"] == STATE["memory"]
     assert context["selected_documents"] == STATE["document_names"]
     assert context["enabled_spaces"] == "Finance"
     assert context["history"][0][1] == STATE["history"][0][1]

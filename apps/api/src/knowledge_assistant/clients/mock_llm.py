@@ -59,7 +59,7 @@ RESPONSES: dict[str, str | dict] = {
     "coverage": {"level": "full", "missing": ""},
     "summarize": "This synthetic document describes reimbursement claims and their deadline.",
     "title": "Reimbursement claims",
-    "memory": {"memory": [{"text": "The user prefers concise answers."}]},
+    "memory": {"memory": [{"id": "0", "text": "The user prefers concise answers."}]},
 }
 
 

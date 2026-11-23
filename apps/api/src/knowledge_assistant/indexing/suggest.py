@@ -1,6 +1,7 @@
 """The questions a document answers, in English and Indonesian, written once per document from its
 facts: starting points on the chat page, and suggestions after an answer that cites the document."""
 
+import json
 from typing import Literal
 
 from bson import ObjectId
@@ -92,10 +93,18 @@ async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
     if not chosen:
         return {"language": None, "questions": []}
     count = min(MAX_QUESTIONS, max(2, len(chosen) // 3))
-    listing = "\n".join(f"{n}. {fact['statement']}" for n, fact in enumerate(chosen, 1))
+    listing = json.dumps(
+        {
+            "title": title,
+            "facts": [
+                {"number": n, "statement": fact["statement"]} for n, fact in enumerate(chosen, 1)
+            ],
+        },
+        ensure_ascii=False,
+    )
     model = chat_model("suggest").with_structured_output(Suggestions, method="json_schema")
     result: Suggestions = await model.ainvoke(
-        [("system", SUGGEST_SYSTEM.format(count=count)), ("human", f"Title: {title}\n\n{listing}")],
+        [("system", SUGGEST_SYSTEM.format(count=count)), ("human", listing)],
         config={"callbacks": [tracker]},
     )
     return {"language": result.language, "questions": checked(result, chosen)}

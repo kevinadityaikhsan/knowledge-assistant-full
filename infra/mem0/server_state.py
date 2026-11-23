@@ -1,6 +1,6 @@
 """Mem0 dashboard configuration and its application-owned memory engine."""
 
-from knowledge_assistant.personal_memory.engine import INSTRUCTIONS, MemoryEngine
+from knowledge_assistant.personal_memory.engine import EXTRACTION_SYSTEM, MemoryEngine
 from knowledge_assistant.personal_memory.runtime import memory_runtime
 from knowledge_assistant.settings import settings
 
@@ -24,7 +24,7 @@ def get_current_config() -> dict:
             "provider": "qdrant",
             "config": {"collection_name": settings.memory_collection},
         },
-        "custom_instructions": INSTRUCTIONS,
+        "custom_instructions": EXTRACTION_SYSTEM,
     }
 
 

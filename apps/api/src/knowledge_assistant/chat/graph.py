@@ -15,7 +15,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question
+from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question, saved_memories
 from knowledge_assistant.chat.evidence import refine_search, review_evidence
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
@@ -299,12 +299,16 @@ async def generate(state: ChatState) -> dict:
     if any(source.get("worksheet") for source in state["sources"]):
         system += (
             "\nNative spreadsheet rows carry exact cell addresses. Opening rows and footnotes "
-            "repeat as context; never count them as additional observations. Excerpts are "
-            "not a complete dataset. Use verified native-source operations for calculations "
-            "and dataset-wide rankings. If no verified operation supports the requested "
-            "calculation, explain that it cannot be verified from the excerpts. Preserve "
+            "repeat as context; never count them as additional observations. Row excerpts are "
+            "not a complete dataset. Use the sources holding verified SQL results for "
+            "calculations and dataset-wide rankings. If none supports the requested "
+            "calculation, explain that it cannot be verified from the sources. Preserve "
             "displayed versus raw precision, units, source-year conflicts, errors and blanks."
-            " A table_error leaves the affected calculation unsupported."
+        )
+    if state.get("table_error"):
+        system += (
+            "\ntable_error states why the spreadsheet tables could not be queried; the "
+            "calculations they would support remain unverified."
         )
     context = {
         "enabled_spaces": _space_names(state["space_ids"], state.get("space_names", {})),
@@ -315,7 +319,7 @@ async def generate(state: ChatState) -> dict:
         "table_error": state.get("table_error"),
         "room_summary": state.get("memory", ""),
         "history": state["history"],
-        "saved_memories": [record["memory"][:500] for record in state.get("saved_memories", [])],
+        "saved_memories": [record["memory"] for record in saved_memories(state)],
     }
     return await respond(state, system, effort, get_stream_writer(), context)
 

@@ -32,7 +32,7 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Agent prompt quality
 
 - Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
-- Give each model decision one definition: its schema, its criteria, and its inputs as named JSON fields. The Jev questions, the fallback analysis and the evidence review share that definition. Mem0 extraction takes its rules in the system message. Tests assert the assembled request each entry point sends, including the Jev and fallback analysis paths, generation, evidence review, coverage, compaction, entity merging, change and conflict review, memory extraction and issue detection.
+- Assert the assembled requests of evidence review, search refinement, visual effort and issue detection in the prompt contract tests.
 
 ## Spreadsheet analysis tools
 

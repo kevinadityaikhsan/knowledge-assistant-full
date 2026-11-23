@@ -163,8 +163,8 @@ def judge(client: httpx.Client, system: str, prompt: str, field: str, verdicts: 
     return {item[field]: item["verdict"] for item in content["verdicts"]}
 
 
-def numbered(items: list[str]) -> str:
-    return "\n".join(f"{n}. {item}" for n, item in enumerate(items, start=1))
+def numbered(field: str, items: list[str]) -> list[dict]:
+    return [{field: n, "text": item} for n, item in enumerate(items, start=1)]
 
 
 def recall(client: httpx.Client, gold: list[dict], graph: dict) -> dict[str, int]:
@@ -173,8 +173,13 @@ def recall(client: httpx.Client, gold: list[dict], graph: dict) -> dict[str, int
     for fact in gold:
         by_document[fact["document"]].append(fact["fact"])
     for document, facts in by_document.items():
-        lines = "\n".join(f"- {s}" for s in graph["knowledge"].get(document, [])) or "(none)"
-        prompt = f"Gold facts:\n{numbered(facts)}\n\nGraph statements:\n{lines}"
+        prompt = json.dumps(
+            {
+                "gold_facts": numbered("fact", facts),
+                "graph_statements": graph["knowledge"].get(document, []),
+            },
+            ensure_ascii=False,
+        )
         verdicts = judge(client, RECALL_SYSTEM, prompt, "fact", list(counts))
         for n in range(1, len(facts) + 1):
             counts[verdicts.get(n, "absent")] += 1
@@ -182,7 +187,9 @@ def recall(client: httpx.Client, gold: list[dict], graph: dict) -> dict[str, int
 
 
 def check_statements(client: httpx.Client, text: str, statements: list[str]) -> dict[int, str]:
-    prompt = f"Document:\n{text}\n\nStatements:\n{numbered(statements)}"
+    prompt = json.dumps(
+        {"document": text, "statements": numbered("statement", statements)}, ensure_ascii=False
+    )
     return judge(client, PRECISION_SYSTEM, prompt, "statement", ["supported", "unsupported"])
 
 

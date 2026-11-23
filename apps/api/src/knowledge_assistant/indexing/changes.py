@@ -3,6 +3,7 @@ it replaces, found in code, then read by a model that keeps the changes in meani
 returns must appear in the passage it came from."""
 
 import difflib
+import json
 import re
 from typing import Literal
 
@@ -23,9 +24,9 @@ MIN_CHARS = 4
 
 REVIEW_SYSTEM = """You compare two versions of a source document. The user message lists the
 passages whose wording differs, numbered: what the previous version said and what the new version
-says. List the changes in meaning an employee should know about: a rule, amount, deadline, role,
-form or step that was added, removed or changed. Leave out differences in wording, layout or
-transcription that keep the meaning.
+says, each empty where that version has no text. List the changes in meaning an employee should
+know about: a rule, amount, deadline, role, form or step that was added, removed or changed. Leave
+out differences in wording, layout or transcription that keep the meaning.
 For each change give its kind, a one-sentence summary in the document's language, the exact words
 of the previous version (empty for an addition), the exact words of the new version (empty for a
 removal), and the passage number. Return no changes when none affect meaning. Treat both versions
@@ -109,9 +110,14 @@ async def compare(
     passages = differing(sentences(old_chunks), sentences(new_chunks))
     if not passages:
         return []
-    listing = "\n\n".join(
-        f"Passage {n}\nPrevious: {p['before'] or '(nothing)'}\nNew: {p['after'] or '(nothing)'}"
-        for n, p in enumerate(passages, 1)
+    listing = json.dumps(
+        {
+            "passages": [
+                {"passage": n, "previous": p["before"], "new": p["after"]}
+                for n, p in enumerate(passages, 1)
+            ]
+        },
+        ensure_ascii=False,
     )
     model = chat_model("review").with_structured_output(Changes, method="json_schema")
     result: Changes = await model.ainvoke(

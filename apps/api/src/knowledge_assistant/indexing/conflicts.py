@@ -8,6 +8,7 @@ Indexing checks a new document against the others; this module's command checks 
 import argparse
 import asyncio
 import hashlib
+import json
 import logging
 from datetime import datetime
 from itertools import batched
@@ -124,11 +125,25 @@ def pair_key(pair: dict) -> str:
 
 
 def listing(pairs: list[dict]) -> str:
-    return "\n\n".join(
-        f"Pair {n} · {pair['entity']['name']}\n"
-        f"A ({pair['first_source']['filename']}): {pair['first']['statement']}\n"
-        f"B ({pair['second_source']['filename']}): {pair['second']['statement']}"
-        for n, pair in enumerate(pairs, 1)
+    return json.dumps(
+        {
+            "pairs": [
+                {
+                    "pair": n,
+                    "entity": pair["entity"]["name"],
+                    "a": {
+                        "filename": pair["first_source"]["filename"],
+                        "statement": pair["first"]["statement"],
+                    },
+                    "b": {
+                        "filename": pair["second_source"]["filename"],
+                        "statement": pair["second"]["statement"],
+                    },
+                }
+                for n, pair in enumerate(pairs, 1)
+            ]
+        },
+        ensure_ascii=False,
     )
 
 

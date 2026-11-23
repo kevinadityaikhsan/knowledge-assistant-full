@@ -127,7 +127,7 @@ NGINX routes pages and API traffic on one origin, streams uploads/answers and pe
 
 Redis rate limits and the configured daily user cost budget protect application actions; LiteLLM virtual-key budgets apply independently. Secrets are generated into untracked `.env`; `.env.example` lists configuration fields. Each tool connects to PostgreSQL with the role that owns its database, which admits only that role and the analytics readers granted to it.
 
-Mem0 administration uses an independent account/session secret and an API key. Its internal owner routes require the service key, and admin mutations use the application coordinator. Providers and extraction rules are application-managed. Management services require private or authenticated access when deployed.
+Mem0 administration uses an independent account/session secret and an API key. Its internal owner routes require the service key, and admin mutations use the application coordinator. Providers and extraction rules are application-managed: the extraction request carries the application's rules in its system message in place of Mem0's. Management services require private or authenticated access when deployed.
 
 Execution details: [identity](technical-documentation/main.html#identity).
 

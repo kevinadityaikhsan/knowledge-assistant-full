@@ -1,5 +1,6 @@
 """Background answer-coverage assessment for knowledge gaps, billed to the answer and its chat."""
 
+import json
 import logging
 from typing import Literal
 
@@ -12,7 +13,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 logger = logging.getLogger(__name__)
 
-COVERAGE_SYSTEM = """Assess coverage from the question and supplied answer, including any
+COVERAGE_SYSTEM = """Assess coverage from the input's question and answer, including any
 interactive answer source. Judge the content shown, without assuming facts from unseen documents.
 Classify how much of the question the answer covers:
 - full: the answer covers every part of the question;
@@ -37,7 +38,10 @@ async def check_coverage(
     try:
         model = chat_model("coverage").with_structured_output(Coverage, method="json_schema")
         result: Coverage = await model.ainvoke(
-            [("system", COVERAGE_SYSTEM), ("human", f"Question: {question}\n\nAnswer: {answer}")],
+            [
+                ("system", COVERAGE_SYSTEM),
+                ("human", json.dumps({"question": question, "answer": answer}, ensure_ascii=False)),
+            ],
             config={"callbacks": [tracker]},
         )
     except Exception:
