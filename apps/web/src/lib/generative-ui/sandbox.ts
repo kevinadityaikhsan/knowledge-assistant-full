@@ -24,6 +24,46 @@ type Sandbox = ReturnType<typeof Native.create>;
 const live = new Set<Sandbox>();
 let sweeper: number | undefined;
 
+export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): Promise<string> {
+  const sandbox = [...live].find((view) => panel.contains(view.iframe));
+  if (!sandbox) throw new Error("The visualization is still loading.");
+  const asset = new URL("/visualization-assets/html-to-image.js", window.location.origin).href;
+  const requestId = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const source = sandbox.iframe.contentWindow;
+    function finish(result?: unknown) {
+      window.removeEventListener("message", receive);
+      window.clearTimeout(timer);
+      if (typeof result === "string" && result.startsWith(`data:image/${format};base64,`) && result.length <= 24_000_000) resolve(result);
+      else reject(new Error("This visualization could not be downloaded. Try reloading the view."));
+    }
+    function receive(event: MessageEvent) {
+      if (event.source === source && event.origin === "null" && event.data?.visualizationCapture === requestId) finish(event.data.image);
+    }
+    const timer = window.setTimeout(finish, 10_000);
+    window.addEventListener("message", receive);
+    void sandbox.run(`(async () => {
+      if (!window.htmlToImage) await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = ${JSON.stringify(asset)};
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      });
+      await document.fonts.ready;
+      const { scrollWidth: width, scrollHeight: height } = document.body;
+      if (!width || !height || width > 4000 || height > 12000) throw new Error('Unsupported export size');
+      const backgroundColor = getComputedStyle(document.documentElement).getPropertyValue('--bg-primary').trim();
+      const image = await window.htmlToImage.${format === "png" ? "toPng" : "toJpeg"}(document.body, {
+        width, height, backgroundColor, quality: 0.94,
+        fontEmbedCSS: '', pixelRatio: Math.min(2, Math.sqrt(12000000 / (width * height))),
+      });
+      parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)}, image }, ${JSON.stringify(location.origin)});
+    })().catch(() => parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)} }, ${JSON.stringify(location.origin)}))`)
+      .catch(() => finish());
+  });
+}
+
 function sweep() {
   for (const sandbox of live) if (!sandbox.iframe.isConnected) sandbox.destroy();
   if (!live.size) {
@@ -56,9 +96,9 @@ export default class DocumentSandbox {
       }
     };
     api.__interact = () => container.dispatchEvent(new Event("visualization-interaction", { bubbles: true }));
-    api.__escape = () => container.closest<HTMLElement>("[data-activity-id]")?.dispatchEvent(new Event("visualization-escape"));
+    api.__escape = () => container.dispatchEvent(new Event("visualization-escape", { bubbles: true }));
     const origin = window.location.origin;
-    const policy = `default-src 'none'; script-src 'unsafe-inline' ${origin}/visualization-assets/chart.umd.js ${origin}/visualization-assets/d3.min.js ${origin}/visualization-assets/dagre.min.js; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
+    const policy = `default-src 'none'; script-src 'unsafe-inline' ${origin}/visualization-assets/chart.umd.js ${origin}/visualization-assets/d3.min.js ${origin}/visualization-assets/dagre.min.js ${origin}/visualization-assets/html-to-image.js; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
     const scheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
     const head = `<meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><style id="host-theme">:root{color-scheme:${scheme};${colors()}}html,body{margin:0;min-height:0!important;height:auto!important;overflow:hidden!important;overflow-wrap:anywhere;font:14px/1.55 system-ui,sans-serif;color:var(--color-text-primary);background:transparent}*{box-sizing:border-box}svg,canvas{max-width:100%}button,input,select,textarea{font:inherit;color:inherit;min-width:0;max-width:100%}button,select{background:var(--color-background-secondary)}:focus-visible{outline:2px solid var(--color-text-info);outline-offset:2px}</style>`;
     const content = (options.frameContent ?? "").replace(/<!doctype[^>]*>/gi, "").replace(/<\/?head\b[^>]*>/gi, "").replace(/(["'])\/visualization-assets\//g, `$1${origin}/visualization-assets/`);

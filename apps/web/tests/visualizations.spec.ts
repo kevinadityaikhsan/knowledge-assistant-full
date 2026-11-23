@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
 import { visualizationFamilies } from "../src/lib/visualizations";
 import { mockApi, mockRooms } from "./fixtures";
 import { activity, answer, answerId, room, roomId, visualization } from "./native-fixtures";
@@ -36,6 +39,130 @@ test("branches of an edit share a version history while separate views stay inde
   expect(visualizationFamilies(items).map((group) => group.map((item) => item.id))).toEqual([
     ["branch", "second", "first"], ["separate"],
   ]);
+});
+
+test("the Download menu saves a readable PNG image", async ({ page }, info) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Download", exact: true }).hover();
+  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc"]);
+  await page.getByRole("menuitem", { name: "img", exact: true }).hover();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "img", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.png");
+  const path = info.outputPath(file.suggestedFilename());
+  await file.saveAs(path);
+  const image = await sharp(await readFile(path)).metadata();
+  expect(image.format).toBe("png");
+  expect(image.width).toBeGreaterThan(100);
+  expect(image.height).toBeGreaterThan(100);
+  const pixels = await sharp(await readFile(path)).stats();
+  expect(pixels.channels.some((channel) => channel.stdev > 5)).toBe(true);
+});
+
+test("the Download menu closes after hover leaves and remains keyboard accessible", async ({ page }) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  const trigger = page.getByRole("button", { name: "Download", exact: true });
+  await trigger.hover();
+  await expect(page.getByRole("menu")).toBeVisible();
+  const bounds = await page.getByRole("menu").boundingBox();
+  expect(bounds!.width).toBeLessThan(85);
+  expect(bounds!.height).toBeLessThan(120);
+  const composer = await page.getByRole("textbox", { name: "Your question" }).boundingBox();
+  await page.mouse.move(composer!.x + 20, composer!.y + 20, { steps: 6 });
+  await expect(page.getByRole("menu")).toBeHidden();
+  await trigger.focus();
+  await trigger.press("ArrowDown");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+});
+
+test("the Download menu offers three formats and saves a Word document", async ({ page }, info) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc"]);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "doc", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.docx");
+  const path = info.outputPath("Revenue.docx");
+  await file.saveAs(path);
+  const archive = await readFile(path);
+  expect(archive.subarray(0, 2).toString()).toBe("PK");
+  expect(archive.includes(Buffer.from("word/document.xml"))).toBe(true);
+  expect(archive.includes(Buffer.from("word/media/"))).toBe(true);
+});
+
+test("an oversized export shows an error and allows another attempt", async ({ page }) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  const frame = page.frameLocator("iframe");
+  await expect(frame.locator("output")).toHaveText("1200 USD");
+  await frame.locator("body").evaluate((node) => { node.style.paddingBottom = "13000px"; });
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await page.getByRole("menuitem", { name: "pdf", exact: true }).click();
+  await expect(page.getByText("This visualization could not be downloaded. Try reloading the view.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download", exact: true })).toBeEnabled();
+  await frame.locator("body").evaluate((node) => { node.style.paddingBottom = ""; });
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "img", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.png");
+});
+
+test("the host downloads a PDF from the current panel without an answer run", async ({ page }, info) => {
+  await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  const frame = page.frameLocator("iframe");
+  await expect(frame.locator("output")).toHaveText("1200 USD");
+  await frame.locator("select").selectOption("2024");
+  await expect(frame.locator("output")).toHaveText("1400 USD");
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /copilotkit|\/messages/.test(request.url())) requests.push(request.url());
+  });
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download", { timeout: 20_000 }),
+    page.getByRole("menuitem", { name: "pdf", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Revenue.pdf");
+  const path = info.outputPath("Revenue.pdf");
+  await file.saveAs(path);
+  const pdf = await PDFDocument.load(await readFile(path));
+  expect(pdf.getTitle()).toBe("Revenue");
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getHeight()).toBeGreaterThan(100);
+  expect(requests).toEqual([]);
+});
+
+test("a long panel downloads intact on one continuous PDF page", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  const { visual } = await savedView(page);
+  visual.activities[0].content.css += "body{padding-bottom:900px}";
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "pdf", exact: true }).click(),
+  ]);
+  const path = info.outputPath("Revenue.pdf");
+  await file.saveAs(path);
+  const pdf = await PDFDocument.load(await readFile(path));
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getHeight()).toBeGreaterThan(pdf.getPage(0).getWidth() * 2);
 });
 
 test("resize notifications preserve a working view while script errors remain visible", async ({ page }) => {
