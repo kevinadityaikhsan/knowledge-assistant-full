@@ -25,6 +25,8 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
   const [version, setVersion] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+  // Set before the first await, so a second activation can't start a second capture.
+  const capturing = useRef(false);
   const [height, setHeight] = useState(initialHeight);
   const [flowHeight, setFlowHeight] = useState(360);
   // Adjusting an expanded view closes it first; the question box takes focus once the page is back.
@@ -73,7 +75,8 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
   const content = { ...parsed.data, initialHeight: height };
   const hasMarkup = hasVisualContent(content);
   async function download(format: "pdf" | "png" | "docx") {
-    if (!root.current || downloading || !title) return;
+    if (!root.current || capturing.current || !title) return;
+    capturing.current = true;
     setDownloading(true);
     try {
       const panel = root.current;
@@ -82,6 +85,7 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "The visualization could not be downloaded.");
     } finally {
+      capturing.current = false;
       setDownloading(false);
     }
   }

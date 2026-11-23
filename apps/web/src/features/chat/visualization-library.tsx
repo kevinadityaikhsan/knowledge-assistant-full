@@ -30,7 +30,7 @@ function RoomViews({ roomId, active }: { roomId: string; active: boolean }) {
     {!query.isLoading && !query.error && items.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No visualizations in this chat.</p>}
     <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
       {current.map((item) => <li key={item.id} className="min-w-0">
-        <Link href={`/chat/${roomId}?view=${item.id}`} scroll={false} prefetch={false} className="flex min-w-0 gap-2 rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <Link href={`/chat/${roomId}?view=${encodeURIComponent(item.id)}`} scroll={false} prefetch={false} className="flex min-w-0 gap-2 rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
           <ChartNoAxesCombined aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
           <span className="grid min-w-0 flex-1 gap-1"><span className="line-clamp-2 leading-snug">{item.title}</span><span className="text-xs text-muted-foreground">{formatRelative(item.created_at)}</span></span>
         </Link>

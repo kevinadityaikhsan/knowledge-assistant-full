@@ -22,7 +22,7 @@ export async function downloadPanel(panel: HTMLElement, title: string, format: "
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  const filename = title.replace(/[^\p{L}\p{N} -]+/gu, " ").trim().slice(0, 80) || "Visualization";
+  const filename = title.replace(/[^\p{L}\p{N} -]+/gu, " ").slice(0, 80).trim() || "Visualization";
   link.download = `${filename}.${format}`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);

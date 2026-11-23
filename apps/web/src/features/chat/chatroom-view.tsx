@@ -33,8 +33,17 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   const spaceNames = useSpaceNames();
   const queryClient = useQueryClient();
   const requestedView = useSearchParams().get("view");
-  const openView = (id: string) => window.history.pushState(null, "", `/chat/${chatroom.id}?view=${encodeURIComponent(id)}`);
-  const closeView = () => window.history.replaceState(null, "", `/chat/${chatroom.id}`);
+  // A view opened from this page adds one history entry, which closing it goes back over.
+  const pushedView = useRef(false);
+  const openView = (id: string) => {
+    pushedView.current = true;
+    window.history.pushState(null, "", `/chat/${chatroom.id}?view=${encodeURIComponent(id)}`);
+  };
+  const closeView = () => {
+    if (pushedView.current) { pushedView.current = false; window.history.back(); }
+    else window.history.replaceState(null, "", `/chat/${chatroom.id}`);
+  };
+
   const { copilotkit } = useCopilotKit();
   const { agent, isReady } = useAgent({ agentId: `room-${chatroom.id}`, runtimeAgentId: "default", threadId: chatroom.id });
   const controls = useViewState();

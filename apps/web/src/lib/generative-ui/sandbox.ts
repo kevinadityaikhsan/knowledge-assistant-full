@@ -23,15 +23,24 @@ type Sandbox = ReturnType<typeof Native.create>;
 // sweep destroys sandboxes whose frame has left the page.
 const live = new Set<Sandbox>();
 let sweeper: number | undefined;
+// Captures in progress per sandbox; destroying the sandbox ends them at once.
+const captures = new WeakMap<Sandbox, Set<() => void>>();
 
 export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): Promise<string> {
   const sandbox = [...live].find((view) => panel.contains(view.iframe));
   if (!sandbox) throw new Error("The visualization is still loading.");
   const asset = new URL("/visualization-assets/html-to-image.js", window.location.origin).href;
-  const requestId = crypto.randomUUID();
+  // Origins served without HTTPS have no randomUUID; the ID only pairs a reply with its request.
+  const requestId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+  await sandbox.promise;
   return new Promise((resolve, reject) => {
     const source = sandbox.iframe.contentWindow;
+    if (!source || !live.has(sandbox)) return reject(new Error("The visualization is still loading."));
+    const pending = captures.get(sandbox) ?? new Set();
+    captures.set(sandbox, pending);
+    pending.add(finish);
     function finish(result?: unknown) {
+      pending.delete(finish);
       window.removeEventListener("message", receive);
       window.clearTimeout(timer);
       if (typeof result === "string" && result.startsWith(`data:image/${format};base64,`) && result.length <= 24_000_000) resolve(result);
@@ -43,13 +52,13 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
     const timer = window.setTimeout(finish, 10_000);
     window.addEventListener("message", receive);
     void sandbox.run(`(async () => {
-      if (!window.htmlToImage) await new Promise((resolve, reject) => {
+      if (!window.htmlToImage) await (window.__captureLibrary ??= new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.src = ${JSON.stringify(asset)};
         script.onload = resolve;
         script.onerror = reject;
         document.head.append(script);
-      });
+      }));
       await document.fonts.ready;
       const { scrollWidth: width, scrollHeight: height } = document.body;
       if (!width || !height || width > 4000 || height > 12000) throw new Error('Unsupported export size');
@@ -168,6 +177,7 @@ export default class DocumentSandbox {
     const destroy = sandbox.destroy.bind(sandbox);
     sandbox.destroy = () => {
       if (!live.delete(sandbox)) return;
+      for (const end of captures.get(sandbox) ?? []) end();
       theme.disconnect();
       window.removeEventListener("message", resize, true);
       destroy();

@@ -60,10 +60,12 @@ export function refreshAccessToken(): Promise<boolean> {
     if (loggedOut) return false;
     const before = accessToken;
     const response = await fetch("/api/v1/auth/refresh", { method: "POST" });
-    // A logout or login that finished during this request decides the session.
-    if (loggedOut || accessToken !== before) return accessToken !== null;
-    if (response.ok) {
-      accessToken = (await response.json()).access_token;
+    const token: string | null = response.ok ? (await response.json()).access_token : null;
+    // A logout or login that finished while this request ran decides the session.
+    if (loggedOut) return false;
+    if (accessToken !== before) return accessToken !== null;
+    if (token) {
+      accessToken = token;
     } else if (response.status === 401) {
       accessToken = null;
       sessionEnded?.();

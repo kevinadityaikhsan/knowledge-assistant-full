@@ -29,6 +29,8 @@ interface RuntimeState {
   flush: (visualId?: string) => Promise<void>;
   /** Calls `reload` when the activity's saved controls changed elsewhere, so its view shows them. */
   watch: (activityId: string, reload: () => void) => () => void;
+  /** Starts the activity's mounted views again, so each shows the controls it holds now. */
+  show: (activityId: string) => void;
 }
 const StateContext = createContext<RuntimeState | null>(null);
 const RenderContext = createContext<{
@@ -113,8 +115,17 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         current.dirty = false;
         const saved = current.visual && await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
         if (saved) {
-          // Every activity of the view saves against the revision just read.
-          for (const entry of entries.current.values()) if (entry.visual?.id === saved.id) entry.visual = { id: saved.id, revision: saved.revision };
+          // Every activity of the view saves against the revision just read, and a settled one
+          // shows its saved settings.
+          for (const [otherId, other] of entries.current) {
+            if (other.visual?.id !== saved.id) continue;
+            other.visual = { id: saved.id, revision: saved.revision };
+            const next = saved.view.state[otherId] ?? {};
+            if (otherId !== id && !other.dirty && !other.saving && JSON.stringify(next) !== JSON.stringify(other.state)) {
+              other.state = next;
+              reload(otherId);
+            }
+          }
           current.state = saved.view.state[id] ?? {};
           cache.setQueryData(queryKeys.visualizations.detail(saved.id), saved);
           toast.error("The view settings could not be saved, so the view shows its saved settings again.");
@@ -145,6 +156,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
           if ((current.dirty || current.saving) && (!visualId || current.visual?.id === visualId)) await save(id);
         }
       },
+      show: (activityId) => reload(activityId),
       watch: (activityId, callback) => {
         const callbacks = watchers.current.get(activityId) ?? new Set();
         callbacks.add(callback);

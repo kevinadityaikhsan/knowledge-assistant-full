@@ -425,3 +425,37 @@ test("sandbox denies egress and prototype RPC paths", async ({ page }) => {
   await blockedNavigation;
   expect(external).toBe(0);
 });
+
+test("adjusting from the full-screen viewer focuses the question once the viewer closes", async ({ page }) => {
+  const saved = await savedView(page);
+  await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
+  } }));
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Expand interactive view" }).click();
+  const viewer = page.getByRole("dialog", { name: "Revenue" });
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await viewer.getByRole("button", { name: "Adjust", exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+});
+
+test("selections made in the full-screen viewer show in the chat's view once it closes", async ({ page }) => {
+  const saved = await savedView(page);
+  await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
+  } }));
+  await page.goto(`/chat/${roomId}`);
+  const inline = page.frameLocator("iframe").first();
+  await expect(inline.locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Expand interactive view" }).click();
+  const viewer = page.getByRole("dialog", { name: "Revenue" });
+  await viewer.frameLocator("iframe").getByLabel("Period").selectOption("2024");
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1400 USD");
+  await expect.poll(saved.patches).toBe(1);
+  await viewer.getByRole("button", { name: "Close expanded view" }).click();
+  await expect(viewer).toHaveCount(0);
+  await expect(page.frameLocator("iframe").first().locator("output")).toHaveText("1400 USD");
+});

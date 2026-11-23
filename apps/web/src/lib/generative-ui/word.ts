@@ -4,10 +4,16 @@ export async function createWordDocument(snapshot: string, title: string): Promi
   const image = new Image();
   image.src = snapshot;
   await image.decode();
-  const width = 600;
+  // The capture is at most 8,000 by 24,000 pixels and 16 megapixels; anything else is not one.
+  const { naturalWidth, naturalHeight } = image;
+  if (!naturalWidth || !naturalHeight || naturalWidth > 8000 || naturalHeight > 24_000 || naturalWidth * naturalHeight > 16_000_000) {
+    throw new Error("This visualization could not be downloaded as a document.");
+  }
   const pageHeight = 900;
-  const scale = width / image.naturalWidth;
-  const height = image.naturalHeight * scale;
+  // A panel narrower than the 600-point column keeps its own width instead of being enlarged.
+  const scale = Math.min(1, 600 / naturalWidth);
+  const width = naturalWidth * scale;
+  const height = naturalHeight * scale;
   const paragraphs: Paragraph[] = [];
   for (let top = 0; top < height; top += pageHeight) {
     const sliceHeight = Math.min(pageHeight, height - top);

@@ -37,7 +37,8 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   const history = useQuery({
     queryKey: [...queryKeys.visualizations.room(roomId), "versions"],
     queryFn: ({ signal }) => loadVersions(roomId, signal),
-    staleTime: 30_000,
+    // A view saved since the list was read must be in it, so each opening reads it again.
+    refetchOnMount: "always",
   });
   const family = visualizationFamilies(history.data ?? []).find((group) => group.some((item) => item.id === initialId));
   const detail = useQuery({
@@ -49,6 +50,8 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   const visual = detail.data;
   const active = visual?.activities.find((item) => item.id === activityId) ?? visual?.activities[0];
   useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
+  // The chat's own copy of the view starts again on close, so it shows what changed here.
+  useEffect(() => () => { for (const item of visual?.activities ?? []) controls.show(item.id); }, [controls, visual]);
   const bindBody = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
     element.addEventListener("visualization-escape", onClose);
@@ -81,7 +84,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           {(history.isPending || (family && detail.isPending)) && <Skeleton className="h-64 w-full" />}
           {history.error && <QueryError error={history.error} retry={() => void history.refetch()} />}
           {detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
-          {history.isSuccess && !family && <p role="status">This visualization is unavailable in this chat.</p>}
+          {history.isSuccess && !history.isFetching && !family && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
           {active && <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
             onFocus={current ? () => onAdjust(id, active.id) : undefined} />}
