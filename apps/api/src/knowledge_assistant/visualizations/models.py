@@ -22,6 +22,8 @@ class UiCode(BaseModel):
     def bounded(self) -> Self:
         if len(self.model_dump_json()) > 128_000:
             raise ValueError("The interactive answer exceeds its code limit.")
+        if not self.html.strip():
+            raise ValueError("The interactive answer needs visible markup.")
         return self
 
 
@@ -47,7 +49,7 @@ class ControlState(BaseModel):
             len(self.state) > 40
             or len(json.dumps(self.state)) > 8000
             or any(
-                len(key) > 100 or key in {"__proto__", "constructor", "prototype"}
+                len(key) > 100 or "\x00" in key or key in {"__proto__", "constructor", "prototype"}
                 for key in self.state
             )
             or any(

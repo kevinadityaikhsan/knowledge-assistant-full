@@ -47,7 +47,7 @@ SCORERS = {
 PRIORITIES = (
     "Answers to users' document questions, from the cited passages of "
     "indexed documents. Look first for claims the passages don't support, wrong or missing "
-    "citations, in-scope questions that were refused or left without an answer, and slow answers."
+    "citations, answers that say the documents don't cover an in-scope question, and slow answers."
 )
 
 

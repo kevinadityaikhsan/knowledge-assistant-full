@@ -129,6 +129,9 @@ async def analyze(state: ChatState) -> dict:
         and analysis.visualization_action == "none"
     ):
         analysis = analysis.model_copy(update={"visualization_action": "create"})
+    # Only a knowledge answer edits a view; another intent's view is a new one.
+    if analysis.visualization_action == "edit" and analysis.intent != "knowledge":
+        analysis = analysis.model_copy(update={"visualization_action": "create"})
     result: dict = {"analysis": analysis}
     if analysis.visualization_action != "edit":
         result.update(visualization_target=None, visualization_context=None)

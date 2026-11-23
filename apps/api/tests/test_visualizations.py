@@ -8,6 +8,7 @@ import httpx
 import pytest
 from bson import ObjectId
 from fastapi import FastAPI
+from pydantic import ValidationError
 
 from knowledge_assistant.auth.deps import current_user
 from knowledge_assistant.chat import stream
@@ -15,6 +16,7 @@ from knowledge_assistant.shared.errors import ApiError, install_error_handlers
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.visualizations import router, service
 from knowledge_assistant.visualizations.generate import activity
+from knowledge_assistant.visualizations.models import ControlState, UiCode
 
 SOURCE = {
     "n": 1,
@@ -276,3 +278,10 @@ async def test_visual_index_rejects_unowned_rooms_and_invalid_pagination(
     async with setup.client as client:
         response = await client.get(f"/api/v1/chatrooms/{setup.room['_id']}/visualizations{suffix}")
     assert response.status_code == (422 if boundary == "limit" else 404)
+
+
+def test_control_keys_with_nul_and_markup_of_only_whitespace_are_refused() -> None:
+    with pytest.raises(ValidationError):
+        ControlState(state={"bad\x00key": 1})
+    with pytest.raises(ValidationError):
+        UiCode(html="   \n ")

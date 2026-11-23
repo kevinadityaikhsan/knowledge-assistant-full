@@ -260,7 +260,9 @@ class AnswerRun:
             "visualization": visuals.stored(self.visualization, sources),
             "visualization_sources": sources,
             "visualization_parent_id": self.visualization_target,
-            "visualization_parent_activity_id": self.activity_target,
+            "visualization_parent_activity_id": self.activity_target
+            if self.visualization_target
+            else None,
         }
 
     def citations(self) -> list[dict]:
@@ -472,12 +474,8 @@ async def _after_answer(
         logger.exception("Recording the answer's follow-up work failed")
     if run.status == "completed" and not run.memory_only:
         question = run.standalone or run.question
-        checked = check_coverage(
-            chatroom["_id"],
-            ObjectId(message_id),
-            question,
-            answer_for_review(run.answer, run.visualization),
-        )
+        # run.answer is the answer as reviewers read it, with its view source once.
+        checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
         _in_background(checked)
 
 

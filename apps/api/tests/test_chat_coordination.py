@@ -360,3 +360,23 @@ async def test_follow_up_work_drains_cancels_what_overruns_and_logs_failures(
     assert finished == ["later"] and cancelled == ["stuck"]
     assert not stream._background
     assert "Follow-up work after an answer failed" in caplog.text
+
+
+async def test_coverage_reviews_the_saved_answer_with_its_view_source_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    room, user = {"_id": ObjectId()}, {"_id": ObjectId()}
+    run = stream.AnswerRun(room, user, "Show the travel limits", None)
+    run.status, run.visualization = "completed", {"title": "Limits", "activities": [{"id": "a"}]}
+    run.answer = stream.answer_for_review("The limits are shown.", run.visualization)
+    checked = []
+
+    async def coverage(*args: object) -> None:
+        checked.append(args[-1])
+
+    monkeypatch.setattr(stream, "check_coverage", coverage)
+    monkeypatch.setattr(stream.guard, "record_answer", AsyncMock())
+    await stream._after_answer(run, room, user, str(ObjectId()), "auto:text")
+    await stream.drain_background(1)
+    assert checked == [run.answer]
+    assert checked[0].count("Interactive answer source:") == 1

@@ -687,3 +687,17 @@ def test_decision_cases_expect_only_what_the_decision_service_decides() -> None:
     )
     for case in cases["chat"]:
         assert set(case["expected"]) <= set(QUESTIONS), case["id"]
+
+
+async def test_a_catalog_answer_never_edits_the_selected_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    analysis = chat_graph.Analysis(
+        **{**RESPONSES["analyze"], "intent": "catalog", "visualization_action": "edit"}
+    )
+    monkeypatch.setattr(chat_graph, "analyze_question", AsyncMock(return_value=analysis))
+    monkeypatch.setattr(chat_graph, "get_stream_writer", lambda: lambda _: None)
+    state = {**STATE, "visualization_target": str(ObjectId()), "visualization_context": {"id": "x"}}
+    result = await chat_graph.analyze(state)
+    assert result["analysis"].visualization_action == "create"
+    assert result["visualization_target"] is None and result["visualization_context"] is None
