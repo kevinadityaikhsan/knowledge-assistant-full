@@ -17,7 +17,8 @@ from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.agui import events as agui_events
 from knowledge_assistant.chat.lock import acquire_answer_lock, release_answer_lock
-from knowledge_assistant.chat.stream import SSE_HEADERS, answer_data, answer_events, with_heartbeat
+from knowledge_assistant.chat.sse import SSE_HEADERS, with_heartbeat
+from knowledge_assistant.chat.stream import answer_data, answer_events
 from knowledge_assistant.chatrooms.service import get_owned_chatroom
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found

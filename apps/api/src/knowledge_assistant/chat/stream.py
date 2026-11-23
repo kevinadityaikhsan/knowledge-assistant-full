@@ -6,7 +6,6 @@ alongside it. Saved-memory learning and coverage classification run after the an
 
 import asyncio
 import contextvars
-import json
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -23,6 +22,7 @@ from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
 from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
 from knowledge_assistant.chat.lock import while_locked as _while_locked
+from knowledge_assistant.chat.sse import next_event, sse
 from knowledge_assistant.chat.titles import DEFAULT_TITLE, TITLE_CHARS, retitle
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mongo import chatrooms, messages
@@ -38,12 +38,6 @@ from knowledge_assistant.visualizations.generate import answer_for_review, evide
 logger = logging.getLogger(__name__)
 
 TITLE_WAIT_SECONDS = 5
-HEARTBEAT_SECONDS = 15
-SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
-
-
-def sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 def failure(error: Exception) -> dict:
@@ -82,30 +76,6 @@ async def _title(task: asyncio.Task | None) -> str | None:
         return None
 
 
-async def _next[T](events: AsyncIterator[T]) -> T:
-    return await anext(events)
-
-
-async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
-    """SSE comments keep idle connections open while the answer waits for upstream work."""
-    context = contextvars.copy_context()
-    async with aclosing(events):
-        while True:
-            pending = asyncio.create_task(_next(events), context=context)
-            try:
-                while not (await asyncio.wait((pending,), timeout=HEARTBEAT_SECONDS))[0]:
-                    yield ": keepalive\n\n"
-                yield pending.result()
-            except StopAsyncIteration:
-                return
-            finally:
-                # A client that leaves cancels this wait on every loop turn; the shield keeps those
-                # cancellations from reaching the answer while it saves.
-                with anyio.CancelScope(shield=True):
-                    pending.cancel()
-                    await asyncio.gather(pending, return_exceptions=True)
-
-
 async def _locked_events(
     events: AsyncIterator[dict], keeper: asyncio.Task[None]
 ) -> AsyncIterator[dict]:
@@ -115,7 +85,7 @@ async def _locked_events(
     async with aclosing(events):
         while True:
             try:
-                yield await _while_locked(_next(events), keeper, context)
+                yield await _while_locked(next_event(events), keeper, context)
             except StopAsyncIteration:
                 return
 

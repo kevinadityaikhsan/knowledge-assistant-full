@@ -8,8 +8,8 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from knowledge_assistant import health, tracing
 from knowledge_assistant.auth.router import router as auth_router
+from knowledge_assistant.chat.router import router as chat_router
 from knowledge_assistant.chat.stream import drain_background
-from knowledge_assistant.chatrooms.answers import router as answers_router
 from knowledge_assistant.chatrooms.router import router as chatrooms_router
 from knowledge_assistant.chatrooms.sections import router as sections_router
 from knowledge_assistant.clients import mongo, neo4j, storage
@@ -77,7 +77,7 @@ def create_app() -> FastAPI:
         spaces_router,
         facts_router,
         chatrooms_router,
-        answers_router,
+        chat_router,
         sections_router,
         documents_router,
         insights_router,
