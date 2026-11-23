@@ -1,0 +1,29 @@
+import { capturePanel } from "@/lib/generative-ui/sandbox";
+
+export async function downloadPanel(panel: HTMLElement, title: string, format: "pdf" | "png" | "docx"): Promise<void> {
+  const snapshot = await capturePanel(panel, format === "pdf" ? "jpeg" : "png");
+  let blob: Blob;
+  if (format === "pdf") {
+    const { PDFDocument } = await import("pdf-lib");
+    const pdf = await PDFDocument.create();
+    const image = await pdf.embedJpg(snapshot);
+    const { width, height } = image.scale(Math.min(0.75, 14000 / Math.max(image.width, image.height)));
+    const margin = 20;
+    pdf.setTitle(title);
+    pdf.addPage([width + margin * 2, height + margin * 2])
+      .drawImage(image, { x: margin, y: margin, width, height });
+    blob = new Blob([Uint8Array.from(await pdf.save()).buffer], { type: "application/pdf" });
+  } else if (format === "docx") {
+    const { createWordDocument } = await import("@/lib/generative-ui/word");
+    blob = await createWordDocument(snapshot, title);
+  } else {
+    blob = await (await fetch(snapshot)).blob();
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  const filename = title.replace(/[^\p{L}\p{N} -]+/gu, " ").trim().slice(0, 80) || "Visualization";
+  link.download = `${filename}.${format}`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}

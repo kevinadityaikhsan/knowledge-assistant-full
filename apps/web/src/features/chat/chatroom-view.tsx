@@ -1,6 +1,6 @@
 "use client";
 
-import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { ChatRuntime, useViewState } from "@/features/chat/chat-runtime";
 import { Composer, VisualizationToggle } from "@/features/chat/composer";
 import { useEntityMatcher } from "@/features/chat/entity-links";
 import { AssistantMessage, UserBubble } from "@/features/chat/message-item";
+import { VisualizationViewer } from "@/features/chat/visualization-viewer";
 import { useMessageHistory } from "@/features/chat/message-history";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, runFailure } from "@/lib/api";
 import { useSpaceNames } from "@/lib/catalogs";
 import { queryKeys } from "@/lib/query-keys";
-import type { Chatroom, Citation, MessagePage, ReasoningEffort } from "@/lib/types";
-import type { Visualization } from "@/lib/visualizations";
+import type { Chatroom, Citation, ReasoningEffort } from "@/lib/types";
+import { visualizationFamilies, type Visualization } from "@/lib/visualizations";
 import { takeFirstQuestion, ANSWER_WINDOW_MS, ANSWER_POLL_MS, runError, stopAnswer } from "@/features/chat/answer-runs";
 import { PendingAnswer, statusText, PendingMessage } from "@/features/chat/pending-message";
 import { ChatSpaces } from "@/features/chat/chat-spaces";
@@ -32,7 +33,8 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   const spaceNames = useSpaceNames();
   const queryClient = useQueryClient();
   const requestedView = useSearchParams().get("view");
-  const openedView = useRef<string | null>(null);
+  const openView = (id: string) => window.history.pushState(null, "", `/chat/${chatroom.id}?view=${encodeURIComponent(id)}`);
+  const closeView = () => window.history.replaceState(null, "", `/chat/${chatroom.id}`);
   const { copilotkit } = useCopilotKit();
   const { agent, isReady } = useAgent({ agentId: `room-${chatroom.id}`, runtimeAgentId: "default", threadId: chatroom.id });
   const controls = useViewState();
@@ -76,9 +78,11 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     following.current = false;
   }, [rememberPosition]);
   const ordered = useMemo(() => (messages.data?.pages ?? []).flatMap((page) => page.items).reverse(), [messages.data]);
-  const superseded = new Set(ordered.filter((message) => message.status === "completed" && message.visualization_id).map((message) => message.visualization_parent_id));
-  const [revealed, setRevealed] = useState<Set<string>>(new Set());
-  const [jumpTo, setJumpTo] = useState<{ id: string; focus?: boolean } | null>(null);
+  const currentViews = useMemo(() => new Set(visualizationFamilies(ordered
+    .filter((message) => message.status === "completed" && message.visualization_id)
+    .map((message) => ({ id: message.id, parent_id: message.visualization_parent_id ?? null }))
+    .reverse()).map(([view]) => view.id)), [ordered]);
+  const [jumpTo, setJumpTo] = useState<string | null>(null);
   const anchor = pending?.afterId ? ordered.findIndex((message) => message.id === pending.afterId) : -1;
   const confirmed = pending?.finished && (pending.messageId
     ? ordered.some((message) => message.id === pending.messageId)
@@ -100,49 +104,12 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     return () => window.clearInterval(timer);
   }, [polling, refreshRecent]);
   const entities = useEntityMatcher(chatroom.space_ids);
-  const fetchNextPage = messages.fetchNextPage;
 
   useEffect(() => {
     if (!jumpTo) return;
-    viewAnchor.current = jumpTo.id;
-    const element = scroller.current?.querySelector<HTMLElement>(`#message-${jumpTo.id}`);
-    if (element) { element.scrollIntoView({ block: "start" }); if (jumpTo.focus) element.focus({ preventScroll: true }); }
+    viewAnchor.current = jumpTo;
+    scroller.current?.querySelector(`#message-${jumpTo}`)?.scrollIntoView({ block: "start" });
   }, [jumpTo]);
-
-  /** Loads earlier history until the view's message is in it; `active` ends the search early. */
-  const openView = useCallback(async (id: string, active: () => boolean) => {
-    if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("This view is no longer available.");
-    following.current = false;
-    readerMoved.current = true;
-    let data = queryClient.getQueryData<InfiniteData<MessagePage>>(queryKeys.messages.room(chatroom.id));
-    while (active() && data && !data.pages.some((page) => page.items.some((message) => message.id === id)) && data.pages.at(-1)?.has_more) {
-      data = (await fetchNextPage({ throwOnError: true })).data;
-    }
-    if (!active()) return;
-    if (!data?.pages.some((page) => page.items.some((message) => message.id === id))) throw new Error("This view is no longer available.");
-    setRevealed((current) => new Set(current).add(id));
-    setJumpTo({ id, focus: true });
-  }, [chatroom.id, fetchNextPage, queryClient]);
-
-  useEffect(() => {
-    if (!requestedView) { openedView.current = null; return; }
-    if (!messages.isSuccess || openedView.current === requestedView) return;
-    openedView.current = requestedView;
-    let active = true;
-    queueMicrotask(async () => {
-      try { await openView(requestedView, () => active); }
-      catch (error) { if (active) toast.error(error instanceof Error ? error.message : "The view could not be opened."); }
-      if (active) window.history.replaceState(null, "", `/chat/${chatroom.id}`);
-    });
-    return () => { active = false; };
-  }, [requestedView, messages.isSuccess, openView, chatroom.id]);
-
-  function toggleView(id: string) {
-    following.current = false;
-    viewAnchor.current = null;
-    readerMoved.current = true;
-    setRevealed((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  }
 
   useEffect(() => {
     if (following.current) bottom.current?.scrollIntoView({ block: "end" });
@@ -261,7 +228,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
         && savedMessages[index - 1]?.role === "user" && savedMessages[index - 1].content === question);
     if (accepted && saved?.visualization_id && !readerMoved.current) {
       following.current = false;
-      setJumpTo({ id: saved.id });
+      setJumpTo(saved.id);
     }
   }
 
@@ -331,7 +298,8 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
               <UserBubble key={message.id} content={message.content} />
             ) : (
               <AssistantMessage key={message.id} message={message} entities={entities}
-                visualCollapsed={superseded.has(message.id) ? !revealed.has(message.id) : undefined} onToggleView={() => toggleView(message.id)}
+                earlierVersion={!!message.visualization_id && !currentViews.has(message.id)}
+                onOpenView={message.visualization_id ? () => openView(message.visualization_id!) : undefined}
                 question={ordered[index - 1]?.role === "user" ? ordered[index - 1].content : undefined}
                 latest={message.id === latest && !visiblePending} onAsk={(question, effort, visualizationId) => void send(question, effort, visualizationId ?? null)} onFocusView={focusView} />
             ),
@@ -358,6 +326,8 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
         </div>
       </div>
 
+      {requestedView && <VisualizationViewer key={requestedView} roomId={chatroom.id} initialId={requestedView}
+        onClose={closeView} onAdjust={(id, activityId) => { closeView(); focusView(id, activityId); }} />}
       <div className="px-3 pt-2 pb-3 sm:px-6 sm:pb-5">
         {focus && <div className="mx-auto mb-2 flex max-w-4xl items-center gap-2 text-xs text-muted-foreground"><span>Adjusting the selected view</span><button type="button" aria-label="Clear view focus" onClick={() => setFocus(null)} className="rounded p-1 hover:bg-accent"><X className="size-3.5" /></button></div>}
         <Composer

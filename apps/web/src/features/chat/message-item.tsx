@@ -188,7 +188,7 @@ function plainText(message: Message, visual?: Visualization): string {
   return sources.length ? `${content}\n\nSources:\n${sources.join("\n")}` : content;
 }
 
-export function AssistantMessage({ message, question, latest = false, entities = null, onAsk, onFocusView, visualCollapsed, onToggleView }: {
+export function AssistantMessage({ message, question, latest = false, entities = null, onAsk, onFocusView, earlierVersion, onOpenView }: {
   message: Message;
   /** The question this message answers. */
   question?: string;
@@ -197,8 +197,8 @@ export function AssistantMessage({ message, question, latest = false, entities =
   entities?: EntityMatcher | null;
   onAsk?: (question: string, effort?: ReasoningEffort, visualizationId?: string) => void;
   onFocusView?: (messageId: string, activityId: string) => void;
-  visualCollapsed?: boolean;
-  onToggleView?: () => void;
+  earlierVersion?: boolean;
+  onOpenView?: () => void;
 }) {
   const citations = message.citations ?? NO_CITATIONS;
   const effort = message.reasoning_effort;
@@ -228,11 +228,11 @@ export function AssistantMessage({ message, question, latest = false, entities =
     <div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="flex scroll-mt-4 gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       <AssistantAvatar />
       <div className="min-w-0 flex-1 pt-0.5">
-        {visual ? <MessageVisualization message={message} onFocus={onFocusView} collapsed={visualCollapsed} onToggle={onToggleView} /> : <>
+        {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} /> : <>
           <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
         </>}
-        {!visualCollapsed && <CitationList citations={citations} content={message.content} reserveSpace={!!message.visualization_id} />}
-        {!visualCollapsed && (completed || hasDetails) && (
+        {!earlierVersion && <CitationList citations={citations} content={message.content} reserveSpace={!!message.visualization_id} />}
+        {!earlierVersion && (completed || hasDetails) && (
           <div data-read-anchor role="group" aria-label="Answer controls and details"
             className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/35 px-1.5 py-1 text-xs text-muted-foreground">
             {completed && (

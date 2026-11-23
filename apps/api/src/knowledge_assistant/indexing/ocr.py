@@ -4,7 +4,7 @@ import base64
 import io
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from pypdf import PdfReader, PdfWriter
 
 from knowledge_assistant.clients.llm import chat_model, gather_calls
@@ -40,7 +40,6 @@ def _page_message(page: bytes, number: int) -> HumanMessage:
     data = base64.b64encode(page).decode()
     return HumanMessage(
         content=[
-            {"type": "text", "text": OCR_PROMPT},
             {
                 "type": "input_file",
                 "filename": f"page-{number}.pdf",
@@ -62,7 +61,8 @@ async def transcribe(
         while (entry := next(pending, None)) is not None:
             number, page = entry
             message = await model.ainvoke(
-                [_page_message(page, number)], config={"callbacks": [tracker]}
+                [SystemMessage(content=OCR_PROMPT), _page_message(page, number)],
+                config={"callbacks": [tracker]},
             )
             texts[number] = message.text
             OCR_PAGES.inc()

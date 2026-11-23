@@ -5,12 +5,12 @@ import json
 import httpx
 import openai
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 from knowledge_assistant.chat.graph import Analysis
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import respond
-from knowledge_assistant.indexing.ocr import _page_message
+from knowledge_assistant.indexing.ocr import OCR_PROMPT, _page_message
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
@@ -43,13 +43,16 @@ async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.Monk
         assert result.language == "en" and result.in_scope
         tracker = UsageTracker()
         page = await llm.chat_model("ocr").ainvoke(
-            [_page_message(b"%PDF-1.7 test", 1)], config={"callbacks": [tracker]}
+            [SystemMessage(content=OCR_PROMPT), _page_message(b"%PDF-1.7 test", 1)],
+            config={"callbacks": [tracker]},
         )
         assert page.text.startswith("# Mock page")
         assert tracker.input_tokens == 50 and tracker.output_tokens == 20 and tracker.cost > 0
     assert requests[0]["response_format"]["type"] == "json_schema"
     assert requests[1]["store"] is False
-    assert requests[1]["input"][0]["content"][1] == {
+    assert requests[1]["input"][0]["role"] == "system"
+    assert requests[1]["input"][0]["content"] == OCR_PROMPT
+    assert requests[1]["input"][1]["content"][0] == {
         "type": "input_file",
         "filename": "page-1.pdf",
         "file_data": "data:application/pdf;base64,JVBERi0xLjcgdGVzdA==",

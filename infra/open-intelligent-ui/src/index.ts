@@ -4,6 +4,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mc
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { listSkills, loadSkill } from "./upstream/skills.js";
+import { designGuidance } from "./guidance.js";
 
 function createMcpServer() {
   const server = new McpServer({ name: "document-generative-ui", version: "0.1.0" });
@@ -13,13 +14,10 @@ function createMcpServer() {
     contents: [{ uri: uri.href, mimeType: "text/plain", text: loadSkill(String(name)) }],
   }));
   server.registerTool("get_design_guidance", {
-    description: "Read OpenIntelligentUI's playbook, advanced visualization and SVG diagram references.",
+    description: "Read accessibility and SVG design guidance for document visualizations.",
     inputSchema: {},
   }, async () => ({
-    content: ["master-agent-playbook", "agent-skills-vol2", "svg-diagram-skill"].map((name) => ({
-      type: "text" as const,
-      text: `Design reference: ${name}\n${loadSkill(name)}`,
-    })),
+    content: [{ type: "text" as const, text: designGuidance }],
   }));
   return server;
 }
