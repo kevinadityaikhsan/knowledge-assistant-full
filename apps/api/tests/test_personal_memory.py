@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 from bson import ObjectId
 
-from knowledge_assistant.personal_memory import runtime as service
+from knowledge_assistant.personal_memory import runtime
 from knowledge_assistant.personal_memory.models import MemoryBody
 from knowledge_assistant.shared.errors import ApiError
 
@@ -72,15 +72,15 @@ class Store:
 
 
 @pytest.fixture
-def memory() -> Iterator[service.PersonalMemory]:
-    instance = service.PersonalMemory()
+def memory() -> Iterator[runtime.MemoryRuntime]:
+    instance = runtime.MemoryRuntime()
     instance.engine = Store()
     yield instance
     instance.writer.shutdown(wait=True)
     instance.readers.shutdown(wait=True)
 
 
-async def test_foreign_id_cannot_be_read_edited_or_deleted(memory: service.PersonalMemory) -> None:
+async def test_foreign_id_cannot_be_read_edited_or_deleted(memory: runtime.MemoryRuntime) -> None:
     memory.add("alice", "Concise answers", "source", "room", False)
     identifier = next(iter(memory.engine.records))
     for run, operation, args in (
@@ -96,7 +96,7 @@ async def test_foreign_id_cannot_be_read_edited_or_deleted(memory: service.Perso
 
 
 async def test_duplicate_provenance_survives_deleting_one_source(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
 ) -> None:
     memory.add("alice", "Concise answers", "a", "room_a", False)
     memory.add("alice", "Concise answers", "b", "room_b", False)
@@ -109,7 +109,7 @@ async def test_duplicate_provenance_survives_deleting_one_source(
     assert await memory.listing("alice") == []
 
 
-async def test_partial_delete_never_reports_success(memory: service.PersonalMemory) -> None:
+async def test_partial_delete_never_reports_success(memory: runtime.MemoryRuntime) -> None:
     memory.add("alice", "Concise answers", "a", "room", False)
     memory.add("bob", "Detailed answers", "b", "other", False)
     memory.engine.fail_delete = True
@@ -120,13 +120,13 @@ async def test_partial_delete_never_reports_success(memory: service.PersonalMemo
 
 
 async def test_listing_and_clear_include_records_above_a_lowered_save_limit(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for index in range(135):
         memory.engine.remember(f"Fact {index}", "alice", str(index), "room", False)
     memory.engine.remember("Other user", "bob", "other", "other", False)
-    monkeypatch.setattr(service.settings, "max_saved_memories", 5)
+    monkeypatch.setattr(runtime.settings, "max_saved_memories", 5)
     assert len(await memory.listing("alice")) == 135
     await memory.write(memory._forget, "alice", None, None)
     assert await memory.listing("alice") == []
@@ -134,7 +134,7 @@ async def test_listing_and_clear_include_records_above_a_lowered_save_limit(
 
 
 async def test_account_memory_survives_removing_all_repeated_chat_sources(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
 ) -> None:
     memory.add("alice", "Concise answers", "account", None, False)
     for source in ("room_a", "room_b", "room_c"):
@@ -148,7 +148,7 @@ async def test_account_memory_survives_removing_all_repeated_chat_sources(
 
 
 async def test_recall_skips_disabled_memory_and_never_waits_for_a_write(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
 ) -> None:
     user = {"_id": ObjectId(), "memory_enabled": False}
     memory.add(str(user["_id"]), "Concise answers", "source", "room", False)
@@ -160,7 +160,7 @@ async def test_recall_skips_disabled_memory_and_never_waits_for_a_write(
 
 
 async def test_turning_memory_off_never_waits_for_a_running_job(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user = {"_id": ObjectId()}
     _, updates = mock_jobs(monkeypatch, user)
@@ -171,7 +171,7 @@ async def test_turning_memory_off_never_waits_for_a_running_job(
 
 
 async def test_a_discarded_write_restores_the_memories_it_merged_into(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
 ) -> None:
     memory.add("alice", "Concise answers", "a", "room_a", False)
     earlier = next(iter(memory.engine.records.values()))
@@ -184,18 +184,18 @@ async def test_a_discarded_write_restores_the_memories_it_merged_into(
 
 
 async def test_a_discarded_merge_adds_no_source_to_a_memory_that_had_one(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
 ) -> None:
     memory.add("alice", "Concise answers", "a", "room_a", False)
     earlier = next(iter(memory.engine.records.values()))
     added = memory.add("alice", "Concise answers", "b", "room_b", False)
-    assert service.sources(earlier) == {"room_a", "room_b"}
+    assert runtime.sources(earlier) == {"room_a", "room_b"}
     memory._discard(added)
-    assert service.sources(earlier) == {"room_a"}
+    assert runtime.sources(earlier) == {"room_a"}
 
 
 async def test_stopping_closes_the_engine_once_and_refuses_later_requests(
-    memory: service.PersonalMemory,
+    memory: runtime.MemoryRuntime,
 ) -> None:
     closed = []
     memory.engine.close = lambda: closed.append(True)
@@ -218,15 +218,15 @@ def mock_jobs(monkeypatch: pytest.MonkeyPatch, user: dict) -> tuple[dict, list[d
         updates.append(change)
         return SimpleNamespace(modified_count=1)
 
-    monkeypatch.setattr(service, "users", SimpleNamespace(find_one=find, update_one=update))
-    monkeypatch.setattr(service, "messages", SimpleNamespace(update_one=update))
+    monkeypatch.setattr(runtime, "users", SimpleNamespace(find_one=find, update_one=update))
+    monkeypatch.setattr(runtime, "messages", SimpleNamespace(update_one=update))
     room = {"_id": ObjectId()}
     monkeypatch.setattr(
-        service,
+        runtime,
         "chatrooms",
         SimpleNamespace(update_one=AsyncMock(), find_one=AsyncMock(return_value=room)),
     )
-    monkeypatch.setattr(service, "check_daily_cap", AsyncMock())
+    monkeypatch.setattr(runtime, "check_daily_cap", AsyncMock())
     source = {
         "_id": ObjectId(),
         "user_id": user["_id"],
@@ -241,7 +241,7 @@ def mock_jobs(monkeypatch: pytest.MonkeyPatch, user: dict) -> tuple[dict, list[d
 
 
 async def test_stale_job_is_skipped_without_inference(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source, updates = mock_jobs(monkeypatch, {"_id": ObjectId(), "memory_revision": 1})
     await memory.learn(source)
@@ -250,7 +250,7 @@ async def test_stale_job_is_skipped_without_inference(
 
 
 async def test_interrupted_job_cannot_exceed_two_attempts(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source, updates = mock_jobs(monkeypatch, {"_id": ObjectId()})
     source["memory_job"]["attempts"] = 2
@@ -260,7 +260,7 @@ async def test_interrupted_job_cannot_exceed_two_attempts(
 
 
 async def test_clear_during_extraction_cannot_resurrect_memory_and_records_usage(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     user = {"_id": ObjectId()}
     source, updates = mock_jobs(monkeypatch, user)
@@ -287,7 +287,7 @@ async def test_clear_during_extraction_cannot_resurrect_memory_and_records_usage
 
 @pytest.mark.parametrize("fails", [False, True])
 async def test_shutdown_waits_for_billed_inference_and_preserves_charge(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch, fails: bool
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch, fails: bool
 ) -> None:
     source, updates = mock_jobs(monkeypatch, {"_id": ObjectId()})
     memory.engine.entered = threading.Event()
@@ -317,7 +317,7 @@ def test_empty_saved_memory_is_rejected() -> None:
 
 @pytest.mark.parametrize("change", ["deactivated", "chat_deleted"])
 async def test_learning_stops_for_a_deactivated_account_or_a_deleted_chat(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch, change: str
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
     user = {"_id": ObjectId(), "is_active": True}
     source, updates = mock_jobs(monkeypatch, user)
@@ -331,9 +331,9 @@ async def test_learning_stops_for_a_deactivated_account_or_a_deleted_chat(
         async def active(query: dict, *_: object, **__: object) -> dict | None:
             return dict(user) if user["is_active"] else None
 
-        monkeypatch.setattr(service.users, "find_one", active)
+        monkeypatch.setattr(runtime.users, "find_one", active)
     else:
-        monkeypatch.setattr(service.chatrooms, "find_one", AsyncMock(return_value=None))
+        monkeypatch.setattr(runtime.chatrooms, "find_one", AsyncMock(return_value=None))
     memory.engine.release.set()
     await work
     assert memory.engine.records == {}
@@ -341,7 +341,7 @@ async def test_learning_stops_for_a_deactivated_account_or_a_deleted_chat(
 
 
 async def test_stopping_lets_the_running_job_finish(
-    memory: service.PersonalMemory, monkeypatch: pytest.MonkeyPatch
+    memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source, updates = mock_jobs(monkeypatch, {"_id": ObjectId()})
     served = [source]
@@ -349,7 +349,7 @@ async def test_stopping_lets_the_running_job_finish(
     async def next_job(*_: object, **__: object) -> dict | None:
         return served.pop() if served else None
 
-    monkeypatch.setattr(service.messages, "find_one", next_job, raising=False)
+    monkeypatch.setattr(runtime.messages, "find_one", next_job, raising=False)
     memory.engine.entered = threading.Event()
     memory.engine.release = threading.Event()
     memory.worker = asyncio.create_task(memory.drain())

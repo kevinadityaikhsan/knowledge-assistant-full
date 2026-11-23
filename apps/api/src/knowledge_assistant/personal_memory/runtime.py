@@ -57,7 +57,7 @@ class Added:
     merged: dict[str, dict] = field(default_factory=dict)
 
 
-class PersonalMemory:
+class MemoryRuntime:
     def __init__(self) -> None:
         self.engine: MemoryEngine | None = None
         self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-writer")
@@ -382,4 +382,4 @@ class PersonalMemory:
             )
 
 
-personal_memory = PersonalMemory()
+memory_runtime = MemoryRuntime()

@@ -1,14 +1,14 @@
 """Mem0 dashboard configuration and its application-owned memory engine."""
 
 from knowledge_assistant.personal_memory.engine import INSTRUCTIONS, MemoryEngine
-from knowledge_assistant.personal_memory.runtime import personal_memory
+from knowledge_assistant.personal_memory.runtime import memory_runtime
 from knowledge_assistant.settings import settings
 
 
 def get_memory_instance() -> MemoryEngine:
-    if personal_memory.engine is None:
+    if memory_runtime.engine is None:
         raise RuntimeError("Memory service is not ready")
-    return personal_memory.engine
+    return memory_runtime.engine
 
 
 def get_current_config() -> dict:

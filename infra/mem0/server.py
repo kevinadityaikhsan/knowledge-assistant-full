@@ -19,7 +19,7 @@ from knowledge_assistant import tracing
 from knowledge_assistant.clients import mongo
 from knowledge_assistant.personal_memory.internal import owner, router
 from knowledge_assistant.personal_memory.models import MemoryBody
-from knowledge_assistant.personal_memory.runtime import personal_memory
+from knowledge_assistant.personal_memory.runtime import memory_runtime
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, install_error_handlers, not_found
 
@@ -30,9 +30,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         raise RuntimeError("MEM0_API_KEY must be set")
     await mongo.ensure_indexes()
     tracing.setup()
-    await personal_memory.start()
+    await memory_runtime.start()
     yield
-    await personal_memory.stop()
+    await memory_runtime.stop()
     await mongo.client.close()
 
 
@@ -41,7 +41,7 @@ def reading(endpoint: Callable) -> Callable:
 
     @wraps(endpoint)
     async def execute(**kwargs: object) -> object:
-        return await personal_memory.read(endpoint, **kwargs)
+        return await memory_runtime.read(endpoint, **kwargs)
 
     return execute
 
@@ -89,7 +89,7 @@ async def providers(_: Admin) -> dict:
 
 async def record(memory_id: UUID) -> dict:
     # The engine is looked up once the read runs, so a server still starting answers 503.
-    result = await personal_memory.read(lambda: personal_memory.engine.get(str(memory_id)))
+    result = await memory_runtime.read(lambda: memory_runtime.engine.get(str(memory_id)))
     if result is None:
         raise not_found()
     return result
@@ -103,14 +103,14 @@ async def read_memory(memory_id: UUID, _: Admin) -> dict:
 @app.put("/memories/{memory_id}")
 async def edit_memory(memory_id: UUID, body: MemoryBody, _: Admin) -> dict:
     found = await record(memory_id)
-    await personal_memory.edit(found["user_id"], str(memory_id), body.text)
+    await memory_runtime.edit(found["user_id"], str(memory_id), body.text)
     return {"message": "Memory updated successfully"}
 
 
 @app.delete("/memories/{memory_id}")
 async def delete_memory(memory_id: UUID, _: Admin) -> dict:
     found = await record(memory_id)
-    await personal_memory.forget(found["user_id"], memory_id=str(memory_id))
+    await memory_runtime.forget(found["user_id"], memory_id=str(memory_id))
     return {"message": "Memory deleted successfully"}
 
 
@@ -123,7 +123,7 @@ async def delete_user_memories(user_id: str, _: Admin) -> dict:
 async def forget_owner(user_id: str) -> None:
     if not ObjectId.is_valid(user_id):
         raise not_found()
-    await personal_memory.forget(str(ObjectId(user_id)))
+    await memory_runtime.forget(str(ObjectId(user_id)))
 
 
 @app.post("/memories")
@@ -138,7 +138,7 @@ async def add_memory(body: upstream.MemoryCreate, _: Admin) -> dict:
     text = body.messages[0].content.strip()
     if not 1 <= len(text) <= 500:
         raise ApiError(422, "VALIDATION_ERROR", "Memory text must contain 1 to 500 characters.")
-    await personal_memory.save(user, text)
+    await memory_runtime.save(user, text)
     return {"message": "Memory saved"}
 
 
@@ -154,7 +154,7 @@ async def delete_entity(entity_type: str, entity_id: str, _: Admin) -> dict:
 @app.post("/reset")
 async def reset(_: Admin) -> dict:
     async for user in mongo.users.find({}, {"_id": 1}):
-        await personal_memory.forget(str(user["_id"]))
+        await memory_runtime.forget(str(user["_id"]))
     return {"message": "Saved memories cleared"}
 
 
@@ -170,7 +170,7 @@ async def managed_configuration(_: Admin) -> None:
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok" if personal_memory.engine else "starting"}
+    return {"status": "ok" if memory_runtime.engine else "starting"}
 
 
 @app.get("/metrics", include_in_schema=False)
