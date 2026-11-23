@@ -6,7 +6,7 @@
   </header>
   <h3>Claiming and tracking work</h3>
   <p><code>claim()</code> atomically changes the oldest eligible queued record to <code>processing</code>, increments its attempt count, and records timestamps. The configured deployment runs one worker. It polls every three seconds when idle and records claim heartbeats every 30 seconds during indexing. A failed loop pass or heartbeat write is logged, and the worker retries it at the next poll or beat.</p>
-  <p><code>index_document()</code> removes graph data left by a prior attempt, loads its PDF or native spreadsheet, and runs named stages. <code>run_stage()</code> writes progress and records duration, returned tokens, cost, and errors, including when the stage raises. Three failed attempts produce <code>failed</code>; an admin retry resets the attempt allowance.</p>
+  <p><code>index_document()</code> removes graph data and conflicts left by a prior attempt, loads its PDF or native spreadsheet, and runs named stages. <code>run_stage()</code> writes progress and records duration, returned tokens, cost, and errors, including when the stage raises. Three failed attempts produce <code>failed</code>, and a client error such as an invalid workbook fails at once; an admin retry resets the attempt allowance.</p>
   <table>
     <thead><tr><th>Stages</th><th>Transformation</th><th>Result</th></tr></thead>
     <tbody>
