@@ -98,3 +98,58 @@ async def test_a_first_admin_seeded_by_another_process_is_kept(
 
     monkeypatch.setattr(service, "create_user", taken)
     await service.seed_first_admin()
+
+
+async def test_admins_have_no_daily_limit_and_accounts_can_have_their_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from knowledge_assistant.usage import totals
+
+    monkeypatch.setattr(totals.settings, "user_daily_cost_limit_usd", 1.0)
+    monkeypatch.setattr(totals, "usage_today", AsyncMock(return_value={"cost_usd": 2.5}))
+    admin = {"_id": ObjectId(), "role": "admin", "daily_cost_limit_usd": 0.5}
+    default = {"_id": ObjectId(), "role": "user", "daily_cost_limit_usd": None}
+    evaluation = {"_id": ObjectId(), "role": "user", "daily_cost_limit_usd": 3.0}
+    assert [totals.daily_limit(u) for u in (admin, default, evaluation)] == [None, 1.0, 3.0]
+    await totals.check_daily_cap(admin)
+    await totals.check_daily_cap(evaluation)
+    with pytest.raises(ApiError) as capped:
+        await totals.check_daily_cap(default)
+    assert capped.value.code == "DAILY_COST_LIMIT_REACHED"
+    assert capped.value.details["limit_usd"] == 1.0
+
+
+async def test_an_admin_sets_an_accounts_limit_and_null_restores_the_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    account = {
+        "_id": ObjectId(),
+        "email": "eval@example.com",
+        "name": "Evaluation",
+        "group_id": "default",
+        "role": "user",
+        "must_change_password": False,
+        "created_at": service.now(),
+        "is_active": True,
+        "daily_cost_limit_usd": None,
+    }
+    users = admin_accounts(monkeypatch, [account])
+    admin = {"_id": ObjectId(), "role": "admin", "is_active": True}
+    out = await router.update_user(
+        str(account["_id"]), router.UserUpdate(daily_cost_limit_usd=3), admin
+    )
+    assert (
+        out["daily_cost_limit_usd"] == 3
+        and users.accounts[account["_id"]]["daily_cost_limit_usd"] == 3
+    )
+    # Another change leaves the limit as it is; an explicit null restores the default.
+    await router.update_user(str(account["_id"]), router.UserUpdate(name="Eval"), admin)
+    assert users.accounts[account["_id"]]["daily_cost_limit_usd"] == 3
+    body = router.UserUpdate.model_validate({"daily_cost_limit_usd": None})
+    out = await router.update_user(str(account["_id"]), body, admin)
+    assert out["daily_cost_limit_usd"] is None
+    assert users.accounts[account["_id"]]["daily_cost_limit_usd"] is None
+    with pytest.raises(ValueError):
+        router.UserUpdate(daily_cost_limit_usd=-1)

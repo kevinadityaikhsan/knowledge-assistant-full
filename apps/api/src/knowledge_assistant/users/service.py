@@ -23,6 +23,7 @@ async def create_user(
     password: str,
     must_change_password: bool,
     created_by: ObjectId | None,
+    daily_cost_limit_usd: float | None = None,
 ) -> dict:
     created = now()
     user = {
@@ -34,6 +35,7 @@ async def create_user(
         "group_id": group_id,
         "role": role,
         "is_active": True,
+        "daily_cost_limit_usd": daily_cost_limit_usd,
         "chat_sections": [],
         "created_by": created_by,
         "created_at": created,

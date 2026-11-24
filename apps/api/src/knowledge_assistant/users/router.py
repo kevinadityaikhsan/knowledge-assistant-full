@@ -23,14 +23,16 @@ from knowledge_assistant.shared.catalog import CatalogId, require_entry
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.pagination import Page
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight, now
-from knowledge_assistant.usage.totals import usage_by_user, usage_today
+from knowledge_assistant.usage.totals import daily_limit, usage_by_user, usage_today
 from knowledge_assistant.users.service import create_user
-from knowledge_assistant.users.views import user_admin_out
+from knowledge_assistant.users.views import account_out, user_admin_out
 
 router = APIRouter(tags=["users"])
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["user", "admin"]
+# An account's own daily cost limit in USD; null uses the shared default.
+DailyLimit = Annotated[float, Field(ge=0, le=1000, allow_inf_nan=False)]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -45,6 +47,7 @@ class UserCreate(BaseModel):
     name: DisplayName
     group_id: CatalogId = "default"
     role: Role = "user"
+    daily_cost_limit_usd: DailyLimit | None = None
 
     @field_validator("email")
     @classmethod
@@ -60,6 +63,7 @@ class UserUpdate(BaseModel):
     group_id: CatalogId | None = None
     role: Role | None = None
     is_active: bool | None = None
+    daily_cost_limit_usd: DailyLimit | None = None
 
 
 async def _find_user(user_id: str) -> dict:
@@ -88,7 +92,7 @@ async def me(user: CurrentUser) -> dict:
         },
         "usage_today": {
             "cost_usd": today["cost_usd"],
-            "limit_usd": settings.user_daily_cost_limit_usd,
+            "limit_usd": daily_limit(user),
             "resets_at": iso(jakarta_next_midnight()),
         },
         "usage_total": total,
@@ -162,14 +166,18 @@ async def add_user(body: UserCreate, admin: AdminUser) -> dict:
         password=password,
         must_change_password=True,
         created_by=admin["_id"],
+        daily_cost_limit_usd=body.daily_cost_limit_usd,
     )
-    return {"user": {**user_out(user), "is_active": True}, "temporary_password": password}
+    return {"user": account_out(user), "temporary_password": password}
 
 
 @router.patch("/users/{user_id}")
 async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
     user = await _find_user(user_id)
     changes = body.model_dump(exclude_none=True)
+    # A null limit is a change too: the account returns to the shared default.
+    if "daily_cost_limit_usd" in body.model_fields_set:
+        changes["daily_cost_limit_usd"] = body.daily_cost_limit_usd
     if body.group_id is not None:
         await require_entry(groups, body.group_id)
     if changes.get("is_active") is False or changes.get("role") == "user":
@@ -178,10 +186,7 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
         await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
     if changes.get("is_active") is False:
         await revoke_sessions(user["_id"])
-    return {
-        **user_out({**user, **changes}),
-        "is_active": changes.get("is_active", user["is_active"]),
-    }
+    return account_out({**user, **changes})
 
 
 async def _disable_or_demote(user: dict, admin: dict, changes: dict) -> dict:

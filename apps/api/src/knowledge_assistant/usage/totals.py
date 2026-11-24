@@ -1,4 +1,4 @@
-"""Usage totals per user from assistant messages, and the daily cost cap."""
+"""Usage totals per user from assistant messages, and the daily cost limit."""
 
 from datetime import datetime
 
@@ -39,9 +39,18 @@ async def usage_today(user_id: ObjectId) -> dict:
     return (await usage_by_user([user_id], jakarta_day_start()))[user_id]
 
 
+def daily_limit(user: dict) -> float | None:
+    """The account's daily cost limit in USD: none for an admin, otherwise its own limit or the
+    shared default."""
+    if user["role"] == "admin":
+        return None
+    own = user["daily_cost_limit_usd"]
+    return settings.user_daily_cost_limit_usd if own is None else own
+
+
 async def check_daily_cap(user: dict) -> None:
-    limit = settings.user_daily_cost_limit_usd
-    if (await usage_today(user["_id"]))["cost_usd"] >= limit:
+    limit = daily_limit(user)
+    if limit is not None and (await usage_today(user["_id"]))["cost_usd"] >= limit:
         RATE_LIMITED.labels(scope="daily_cost").inc()
         raise ApiError(
             429,

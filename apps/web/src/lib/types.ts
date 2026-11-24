@@ -22,7 +22,10 @@ export interface User {
 
 export interface AdminUser extends User {
   is_active: boolean;
-  usage_today: { cost_usd: number };
+  /** The account's own daily cost limit; null uses the shared default. */
+  daily_cost_limit_usd: number | null;
+  /** `limit_usd` is the limit that applies today, null for admins. */
+  usage_today: { cost_usd: number; limit_usd: number | null };
   usage_total: Usage;
 }
 
@@ -33,7 +36,8 @@ export interface Me {
     pending_uploads: number;
     max_pending_uploads: number | null;
   };
-  usage_today: { cost_usd: number; limit_usd: number; resets_at: string };
+  /** `limit_usd` is null for admins, who have no daily limit. */
+  usage_today: { cost_usd: number; limit_usd: number | null; resets_at: string };
   usage_total: Usage;
   chat_language: Language;
 }

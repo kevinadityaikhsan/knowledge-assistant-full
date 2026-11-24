@@ -207,7 +207,7 @@ test(`admin selectors identify both their purpose and account at ${width}px`, as
   await mockApi(page);
   await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: [
     { id: "user", name: "Employee", email: "employee@example.com", group_id: "default", role: "user", is_active: true,
-      must_change_password: false, created_at: date, usage_today: { cost_usd: 0 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } },
+      must_change_password: false, created_at: date, daily_cost_limit_usd: null, usage_today: { cost_usd: 0, limit_usd: 1 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } },
   ], total: 1 } }));
   await page.goto("/admin/users");
   await expect(page.getByRole("combobox", { name: "Group for Employee" })).toBeVisible();

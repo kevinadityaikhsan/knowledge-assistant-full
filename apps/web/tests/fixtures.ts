@@ -18,7 +18,7 @@ const me: Me = {
   user: { id: "admin", name: "Admin", email: "admin@example.com", group_id: "default",
     role: "admin", must_change_password: false, created_at: date },
   quota: { active_chatrooms: 0, pending_uploads: 0, max_pending_uploads: null },
-  usage_today: { cost_usd: 0, limit_usd: 1, resets_at: date },
+  usage_today: { cost_usd: 0, limit_usd: null, resets_at: date },
   usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, chat_language: "en",
 };
 const graph: GraphData = {

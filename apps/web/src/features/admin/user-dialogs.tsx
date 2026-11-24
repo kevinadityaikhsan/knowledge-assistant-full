@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, UserPlus } from "lucide-react";
+import { Copy, Gauge, UserPlus } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,8 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { post } from "@/lib/api";
-import type { Role, User } from "@/lib/types";
+import type { AdminUser, Role, User } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
+import type { useUserActions } from "@/features/admin/user-actions";
 import { GroupSelect, RoleSelect } from "@/features/admin/user-fields";
 
 /** Copies the password, or selects it for copying by hand where the clipboard is unavailable. */
@@ -50,16 +51,79 @@ export function PasswordDialog({ password, onClose }: { password: string | null;
   );
 }
 
+/** A limit field's value as the API takes it: empty is the shared default. */
+function limitValue(text: string): number | null {
+  return text.trim() === "" ? null : Number(text);
+}
+
+/** The daily cost limit input; empty uses the shared default. */
+function LimitInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>Daily cost limit (USD)</Label>
+      <Input id={id} type="number" inputMode="decimal" min={0} max={1000} step={0.01}
+        placeholder="Shared default" value={value} onChange={(e) => onChange(e.target.value)} />
+      <p className="text-xs text-muted-foreground">Answers stop for the day once the account&apos;s LLM cost reaches it. Leave it empty for the shared default.</p>
+    </div>
+  );
+}
+
+/** Sets another account's own daily cost limit; admins have none. */
+export function DailyLimitDialog({ user, update, className, variant }: {
+  user: AdminUser;
+  update: ReturnType<typeof useUserActions>["update"];
+  className?: string;
+  variant: "ghost" | "outline";
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  if (user.role === "admin") return null;
+  const show = () => {
+    setValue(user.daily_cost_limit_usd === null ? "" : String(user.daily_cost_limit_usd));
+    setOpen(true);
+  };
+  const save = () => update.mutate(
+    { daily_cost_limit_usd: limitValue(value) },
+    { onSuccess: () => setOpen(false) },
+  );
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button size="icon" variant={variant} className={className} aria-label={`Daily cost limit for ${user.name}`}
+        title="Daily cost limit" onClick={show}>
+        <Gauge aria-hidden />
+      </Button>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Daily cost limit</DialogTitle>
+          <DialogDescription className="wrap-anywhere">For {user.name} ({user.email}).</DialogDescription>
+        </DialogHeader>
+        <form id={`limit-${user.id}`} onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <LimitInput id={`limit-${user.id}-value`} value={value} onChange={setValue} />
+        </form>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button type="submit" form={`limit-${user.id}`} disabled={update.isPending}>Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const NEW_USER = { email: "", name: "", group_id: "default", role: "user" as Role, daily_cost_limit_usd: "" };
+
 export function CreateUserDialog({ onCreated }: { onCreated: (password: string) => void }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ email: "", name: "", group_id: "default", role: "user" as Role });
+  const [form, setForm] = useState(NEW_USER);
   const create = useMutation({
-    mutationFn: () => post<{ user: User; temporary_password: string }>("/users", form),
+    mutationFn: () => post<{ user: User; temporary_password: string }>("/users", {
+      ...form,
+      daily_cost_limit_usd: form.role === "admin" ? null : limitValue(form.daily_cost_limit_usd),
+    }),
     onSuccess: async ({ temporary_password }) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
       setOpen(false);
-      setForm({ email: "", name: "", group_id: "default", role: "user" });
+      setForm(NEW_USER);
       onCreated(temporary_password);
     },
     onError: (error) => toast.error(error.message),
@@ -94,6 +158,10 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
               <RoleSelect label="Role" value={form.role} onChange={(role) => setForm({ ...form, role })} />
             </div>
           </div>
+          {form.role === "admin"
+            ? <p className="text-xs text-muted-foreground">Admins have no daily cost limit.</p>
+            : <LimitInput id="new-limit" value={form.daily_cost_limit_usd}
+                onChange={(daily_cost_limit_usd) => setForm({ ...form, daily_cost_limit_usd })} />}
         </form>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>

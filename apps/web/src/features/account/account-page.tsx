@@ -63,9 +63,11 @@ export function AccountPage() {
         </section>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
-            progress={today.limit_usd > 0 ? (today.cost_usd / today.limit_usd) * 100 : 100}
-            hint={`Your daily limit resets ${formatDate(today.resets_at)}.`} />
+          {today.limit_usd === null
+            ? <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} hint="Admins have no daily limit." />
+            : <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
+                progress={today.limit_usd > 0 ? (today.cost_usd / today.limit_usd) * 100 : 100}
+                hint={`Your daily limit resets ${formatDate(today.resets_at)}.`} />}
           <StatCard title="Chats" value={String(quota.active_chatrooms)} hint="Saved conversations in your chat list." />
           {quota.max_pending_uploads !== null && (
             <StatCard title="Upload slots in review" value={String(quota.pending_uploads)} of={`of ${quota.max_pending_uploads}`}

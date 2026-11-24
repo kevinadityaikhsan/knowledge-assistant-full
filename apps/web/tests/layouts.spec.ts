@@ -122,7 +122,7 @@ for (const width of [360, 768, 1024, 1440]) {
       id: `user-${i}`, name: i === 34 ? "UnbrokenName".repeat(8) : `User ${i}`,
       email: i === 34 ? `${"a".repeat(60)}@example.com` : `user-${i}@example.com`, group_id: "default", role: "user",
       is_active: true, must_change_password: false, created_at: "2026-10-27T00:00:00Z",
-      usage_today: { cost_usd: 0 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
+      daily_cost_limit_usd: null, usage_today: { cost_usd: 0, limit_usd: 1 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
     }));
     await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: users, total: users.length } }));
     await page.goto("/admin/users");
