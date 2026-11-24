@@ -44,6 +44,8 @@ This file contains pending work. Remove an item when its implementation and veri
   - a pool of sandboxes for concurrency.
   Documents are admin-reviewed, so the isolation guards against mistakes in model-written code.
 - Measure the table queries on held-out spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
+- Cite the rows a query read, from DuckDB's result lineage, rather than the table's whole range.
+- Calibrate the `table_data` routing threshold and the 40-character text rule on held-out workbooks with mixed prose and figures.
 
 ## Structured business visualization
 

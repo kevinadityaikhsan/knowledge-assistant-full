@@ -281,7 +281,7 @@ async def retrieve(state: ChatState) -> dict:
 
 
 async def table_reasoning(state: ChatState) -> dict:
-    if reuses_view_sources(state):
+    if reuses_view_sources(state) or not state["analysis"].table_data:
         return {"table_error": None}
     sources, error = await enrich(state, state["sources"])
     return {"sources": sources, "table_error": error}

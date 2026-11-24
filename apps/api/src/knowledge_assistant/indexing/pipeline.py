@@ -38,6 +38,7 @@ from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.index import index_tables
+from knowledge_assistant.tables.layout import Layout, layout, reads_as_text
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
@@ -153,7 +154,7 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
 
             return await run_stage(document, "ocr", document["page_count"], ocr), None
 
-    sheets: list[spreadsheets.Sheet] = []
+    layouts: list[Layout] = []
 
     async def parse(_: UsageTracker, __: Progress) -> list[dict]:
         if not document.get("original_available"):
@@ -165,13 +166,15 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         )
         if len(parsed) != document["page_count"]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
-        sheets.extend(parsed)
-        return await asyncio.to_thread(spreadsheets.chunks, parsed)
+        layouts.extend(await asyncio.to_thread(lambda: [f for s in parsed if (f := layout(s))]))
+        # A table's rows are queried with SQL; only rows that read as text are also searched.
+        queried = {found.worksheet for found in layouts if not reads_as_text(found)}
+        return await asyncio.to_thread(spreadsheets.chunks, parsed, queried)
 
     prepared = await run_stage(document, "parse", None, parse)
 
     async def tables(tracker: UsageTracker, _: Progress) -> int:
-        return await index_tables(document, sheets, tracker)
+        return await index_tables(document, layouts, tracker)
 
     await run_stage(document, "tables", None, tables)
     openings: dict[str, str] = {}

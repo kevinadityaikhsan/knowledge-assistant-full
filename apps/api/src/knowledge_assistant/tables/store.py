@@ -1,6 +1,7 @@
 """A document's tables as one DuckDB database file, and the schema card of each table."""
 
 import os
+import re
 import tempfile
 
 import duckdb
@@ -14,6 +15,10 @@ CARD_CHARS = 200
 NOTE_CHARS = 500
 # Characters of a card's text for the search that finds tables by meaning.
 CARD_TEXT_CHARS = 4000
+# Distinct label values a card keeps, so a question naming a row finds its table.
+LABEL_VALUES = 1000
+# Characters of a label value worth matching: shorter ones match too much, longer ones are text.
+VALUE_CHARS = range(3, 101)
 
 
 def table_name(index: int) -> str:
@@ -50,6 +55,19 @@ def database(tables: list[Table]) -> bytes:
             return file.read()
 
 
+def phrase(text: str) -> str:
+    """Text as lowercase words without footnote markers such as "(5)", the form in which
+    questions and label values are compared."""
+    return " ".join(re.findall(r"\w+", re.sub(r"\([0-9]+\)", " ", text).casefold()))
+
+
+def _values(table: Table, found: list[dict]) -> list[str]:
+    """The table's distinct label and group values as phrases, up to LABEL_VALUES."""
+    names = [column.name for column in table.columns if column.kind == "label"] + ["row_group"]
+    phrases = {phrase(row[name]) for row in found for name in names if row.get(name)}
+    return sorted(value for value in phrases if len(value) in VALUE_CHARS)[:LABEL_VALUES]
+
+
 def _short(value: object) -> object:
     return value[:CARD_CHARS] if isinstance(value, str) else value
 
@@ -62,6 +80,7 @@ def card(index: int, table: Table) -> dict:
         "worksheet": table.layout.worksheet,
         "page": table.layout.page,
         "cell_range": table.layout.cell_range,
+        "source_range": table.layout.source_range,
         "title": table.title,
         "description": table.description,
         "rows": len(found),
@@ -87,6 +106,7 @@ def card(index: int, table: Table) -> dict:
             for row in found[:SAMPLE_ROWS]
         ],
         "notes": [note[:NOTE_CHARS] for note in table.layout.notes[:20]],
+        "values": _values(table, found),
     }
 
 

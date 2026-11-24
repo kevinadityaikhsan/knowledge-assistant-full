@@ -6,8 +6,7 @@ from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.documents.spreadsheets import Sheet
-from knowledge_assistant.tables.layout import Layout, layout
+from knowledge_assistant.tables.layout import Layout
 from knowledge_assistant.tables.store import card, card_text, database
 from knowledge_assistant.tables.structure import Table, confirm
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -16,10 +15,9 @@ from knowledge_assistant.usage.tracker import UsageTracker
 CONCURRENCY = 4
 
 
-async def index_tables(document: dict, sheets: list[Sheet], tracker: UsageTracker) -> int:
-    """Stores the document's tables and their cards, and returns how many it has; a document
-    without tables stores an empty card list and no file."""
-    layouts = await asyncio.to_thread(lambda: [found for s in sheets if (found := layout(s))])
+async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTracker) -> int:
+    """Stores the tables of the document's worksheet layouts and their cards, and returns how
+    many it has; a document without tables stores an empty card list and no file."""
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def confirmed(item: Layout) -> Table:

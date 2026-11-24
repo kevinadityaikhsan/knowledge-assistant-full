@@ -14,6 +14,7 @@ from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.knowledge.graph_store import document_chunks
 from knowledge_assistant.knowledge.identity import squash
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.tables.compare import table_changes
 from knowledge_assistant.usage.tracker import UsageTracker
 
 MAX_PASSAGES = 40
@@ -129,12 +130,15 @@ async def compare(
 async def write_changes(
     document: dict, previous: dict, chunks: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores what changed since `previous`; the caller records optional failures. A previous
+    """Stores what changed since `previous`: the meaning of its passages, reviewed by the model,
+    and its tables' values, compared in code. The caller records optional failures. A previous
     version removed meanwhile leaves nothing to compare."""
     old_chunks = await document_chunks(str(previous["_id"]))
     if not old_chunks:
         return
-    items = await compare(old_chunks, chunks, tracker)
+    passages = await compare(old_chunks, chunks, tracker)
+    tables = await table_changes(previous, document)
+    items = sorted([*passages, *tables], key=lambda item: item["page"])
     changes = {
         "previous": {
             "id": str(previous["_id"]),

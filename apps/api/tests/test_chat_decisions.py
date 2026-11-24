@@ -241,7 +241,12 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
 
 @pytest.mark.parametrize(
     "ambiguous",
-    [*[key for key in QUESTIONS if key != "continues_visualization"], "malformed", "unavailable"],
+    # Continuation and table data have their own thresholds and never require full analysis.
+    [
+        *[key for key in QUESTIONS if key not in {"continues_visualization", "table_data"}],
+        "malformed",
+        "unavailable",
+    ],
 )
 async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
@@ -702,3 +707,21 @@ async def test_a_catalog_answer_never_edits_the_selected_view(
     result = await chat_graph.analyze(state)
     assert result["analysis"].visualization_action == "create"
     assert result["visualization_target"] is None and result["visualization_context"] is None
+
+
+@pytest.mark.parametrize(("probability", "runs"), [(0.31, True), (0.29, False)])
+async def test_the_table_step_runs_when_figures_may_be_needed(
+    monkeypatch: pytest.MonkeyPatch, probability: float, runs: bool
+) -> None:
+    from knowledge_assistant.chat.analysis import decision_analysis
+    from knowledge_assistant.decisions import DecisionResult
+
+    raw = decision_response({"state": {}, "questions": QUESTIONS}).json()
+    raw["answers"]["table_data"]["noul"] = probability
+    state = {"question": "How many enrolments were there?"}
+    analysis = decision_analysis(DecisionResult.model_validate(raw), state)
+    assert analysis is not None and analysis.table_data is runs
+    enrich = AsyncMock(return_value=([], None))
+    monkeypatch.setattr(chat_graph, "enrich", enrich)
+    await chat_graph.table_reasoning({"analysis": analysis, "sources": []})
+    assert enrich.await_count == runs

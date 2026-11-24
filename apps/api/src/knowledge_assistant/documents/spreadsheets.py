@@ -436,10 +436,17 @@ def sheet_context(sheet: Sheet) -> str:
     )
 
 
-def chunks(sheets: list[Sheet]) -> list[dict]:
+def chunks(sheets: list[Sheet], queried: set[str] = frozenset()) -> list[dict]:
+    """The passages a workbook adds to search: each worksheet's rows in groups, except for the
+    worksheets in `queried`, whose data is queried as a table; those add one passage of their
+    opening rows and footnotes, where titles, definitions and caveats are written."""
     result = []
     total = 0
     for sheet in sheets:
+        if sheet.name in queried:
+            result.append(_context_chunk(sheet))
+            total += len(result[-1]["text"])
+            continue
         context = sheet_context(sheet)
         pending: list[list[Cell]] = []
         size = 0
@@ -463,6 +470,18 @@ def chunks(sheets: list[Sheet]) -> list[dict]:
     if not result:
         raise invalid("The spreadsheet has no populated cells.")
     return result
+
+
+def _context_chunk(sheet: Sheet) -> dict:
+    return {
+        "text": sheet_context(sheet).removesuffix("Rows:\n").rstrip(),
+        "section": sheet.name,
+        "page_start": sheet.page,
+        "page_end": sheet.page,
+        "worksheet": sheet.name,
+        "cell_range": sheet.cell_range,
+        "sheet_range": sheet.cell_range,
+    }
 
 
 def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str) -> dict:

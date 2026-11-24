@@ -26,6 +26,7 @@ from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.tables.sandbox import QueryError, Source, Workspace
+from knowledge_assistant.tables.store import phrase
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +45,11 @@ worksheet it comes from, and columns:
   belongs to, such as its region;
 - label columns, which identify rows, as text;
 - value columns as numbers, and each again as <name>_shown, the text the sheet displays.
-When the question asks for displayed or rounded values, use TRY_CAST(<name>_shown AS DOUBLE),
-which is NULL where the shown text is not a plain number; otherwise use the numbers. Leave out
-subtotal and total rows when aggregating unless the question asks for them. List _row and the
-label columns with any rows you return.
+Compute with the numbers, or with TRY_CAST(<name>_shown AS DOUBLE), which is NULL where the
+shown text is not a plain number, when the question asks for displayed or rounded values. Return
+each value you report together with its <name>_shown text, so the answer states it as the sheet
+displays it. Leave out subtotal and total rows when aggregating unless the question asks for
+them. List _row and the label columns with any rows you return.
 Compute in SQL every number the answer needs, including the differences, ratios, shares, counts
 and rankings the question asks for, so that each one is a query result.
 Call DescribeTable for a table's full columns, groups and notes; call RunSql to compute. Stop
@@ -81,18 +83,25 @@ def names(question: str, name: str) -> bool:
     return re.search(rf"(?<![\w.]){re.escape(name)}(?!\w|\.\d)", question.lower()) is not None
 
 
+def mentions(question: str, values: list[str]) -> bool:
+    """Whether the question names one of a table's label values, word for word."""
+    words = phrase(question).split()
+    grams = {" ".join(words[i : i + n]) for n in range(1, 7) for i in range(len(words))}
+    return any(value in grams for value in values)
+
+
 async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]]:
-    """The (document, card) pairs to offer: tables the question names first, then those whose
-    cards are closest in meaning, up to MAX_TABLES."""
+    """The (document, card) pairs to offer: tables the question names, then those with a row it
+    names, then those whose cards are closest in meaning, up to MAX_TABLES."""
     pairs = [(document, card) for document in found for card in document.get("tables", [])]
     if not pairs:
         return []
     vector = await embed_query(question)
 
-    def rank(pair: tuple[dict, dict]) -> tuple[bool, float]:
+    def rank(pair: tuple[dict, dict]) -> tuple[bool, bool, float]:
         card = pair[1]
         named = names(question, card["worksheet"]) or names(question, card["title"])
-        return named, _cosine(vector, card["embedding"])
+        return named, mentions(question, card["values"]), _cosine(vector, card["embedding"])
 
     return sorted(pairs, key=rank, reverse=True)[:MAX_TABLES]
 
@@ -128,7 +137,7 @@ def _source(document: dict, card: dict, sql: str, result: dict) -> dict:
         "page_start": card["page"],
         "page_end": card["page"],
         "worksheet": card["worksheet"],
-        "cell_range": card["cell_range"],
+        "cell_range": card["source_range"],
         "section": card["worksheet"],
         "text": f"{card['title']} ({card['worksheet']}, {card['cell_range']}). "
         f"{card['description']}\nNotes: {notes}\nVerified SQL over the native workbook:\n{sql}\n"
@@ -145,7 +154,7 @@ async def _call(call: dict, offered: dict, workspace: Workspace) -> tuple[str, l
             if alias not in offered:
                 return f"Error: no table has the alias {alias}.", [], False
             document, found = offered[alias]
-            card = {key: value for key, value in found.items() if key != "embedding"}
+            card = {k: v for k, v in found.items() if k not in {"embedding", "values"}}
             return json.dumps({"document": document["filename"], **card}, default=str), [], False
         if call["name"] != "RunSql":
             return f"Error: there is no tool {call['name']}; use DescribeTable or RunSql.", [], True

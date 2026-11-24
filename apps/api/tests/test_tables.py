@@ -12,8 +12,8 @@ from langchain_core.messages import AIMessage
 from openpyxl.utils.cell import get_column_letter
 
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import agent, sandbox, structure
-from knowledge_assistant.tables.layout import is_number, layout
+from knowledge_assistant.tables import agent, compare, sandbox, structure
+from knowledge_assistant.tables.layout import is_number, layout, reads_as_text
 from knowledge_assistant.tables.store import card, database
 from knowledge_assistant.tables.structure import Column, Table, derived, records
 
@@ -205,7 +205,9 @@ async def test_the_query_loop_turns_each_query_that_ran_into_a_cited_source(
     assert "embedding" not in seen[1].content and "LA Code" in seen[1].content
     assert seen[2].content.startswith("Error:")
     assert [s.get("worksheet") for s in added] == ["Table 9", None]
-    assert added[0]["cell_range"] == table.layout.cell_range and "16.07" in added[0]["text"]
+    # The source cites the table with the notes it quotes.
+    assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
+    assert "16.07" in added[0]["text"]
 
 
 async def test_no_spreadsheet_in_scope_costs_no_model_call(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -472,3 +474,70 @@ async def test_the_query_loop_counts_every_tool_call_against_its_budget(
         workspace.close()
     # Five calls a turn: the second turn runs three, and the budget of eight ends the loop.
     assert len(turns) == 2 and len(sources) == agent.MAX_CALLS and not all_failed
+
+
+def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:
+    table9 = sheets["Table 9"]
+    passages = spreadsheets.chunks([table9, sheets["Table 1.1"]], {"Table 9"})
+    queried = [p for p in passages if p["worksheet"] == "Table 9"]
+    assert len(queried) == 1 and queried[0]["cell_range"] == table9.cell_range
+    # Titles and footnotes are searchable; the authorities' rows are not.
+    assert "Rows:" not in queried[0]["text"] and "2017/18" in queried[0]["text"]
+    assert "Darlington" not in queried[0]["text"]
+    assert len([p for p in passages if p["worksheet"] == "Table 1.1"]) >= 1
+
+
+def test_a_table_of_running_text_is_searched_as_well_as_queried() -> None:
+    rules = grid(
+        [
+            ["Expense", "Rule", "Limit"],
+            ["Taxi", "Allowed after 21:00 or when carrying equipment for an event", 150],
+            ["Hotel", "Book through the travel desk, at most one night before the event", 900],
+        ]
+    )
+    names = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]])
+    assert reads_as_text(layout(rules)) and not reads_as_text(layout(names))
+
+
+async def test_a_question_naming_a_row_offers_its_table_first(
+    sheets: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table9, table1 = card(0, regions(sheets)), card(1, regions(sheets))
+    table1 |= {"worksheet": "Table 1.1", "title": "Absence by school type", "values": []}
+    document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
+    found = [
+        {**document, "tables": [{**table1, "embedding": [1.0]}, {**table9, "embedding": [0.1]}]}
+    ]
+    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
+    chosen = await agent.candidates("What are Darlington's persistent absentees?", found)
+    assert [c["worksheet"] for _, c in chosen] == ["Table 9", "Table 1.1"]
+    assert "darlington" in table9["values"] and "north east" in table9["values"]
+    assert not agent.mentions("What about Darlingtonshire?", table9["values"])
+
+
+def test_a_new_version_reports_its_table_changes_value_by_value() -> None:
+    old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
+    new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Bath", 2]], "Counts")
+    staff = grid([["Title"], ["Staff"], ["Area", "Staff"], ["Leeds", 9], ["York", 8]], "Staff")
+    found = compare.changes([old], [new, staff])
+    summary = {(c["kind"], c["summary"], c["before"], c["after"]) for c in found}
+    assert summary == {
+        ("changed", "Counts · York · Pupils", "3", "7"),
+        ("added", "Counts · Bath", None, "Pupils: 2"),
+        ("removed", "Counts · Hull", "Pupils: 4", None),
+        ("added", "Staff", None, "Title Staff"),
+    }
+    assert compare.changes([new, staff], [new]) == [
+        {"kind": "removed", "summary": "Staff", "before": "Title Staff", "after": None, "page": 1}
+    ]
+
+
+def test_the_same_workbook_twice_has_no_table_changes(sheets: dict) -> None:
+    assert compare.changes(list(sheets.values()), list(sheets.values())) == []
+
+
+def test_stray_numbers_below_a_table_are_neither_data_nor_a_value_column(sheets: dict) -> None:
+    table = layout(sheets["Table 3.1"])
+    assert "A" not in table.values and table.last_row == 22
+    assert not reads_as_text(table)
+    assert any("Number of enrolments in 2017/18" in note for note in table.notes)

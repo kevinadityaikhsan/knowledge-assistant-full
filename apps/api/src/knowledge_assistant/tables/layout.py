@@ -6,6 +6,7 @@ total or group rows and header rows written as numbers (see `structure`).
 
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -14,6 +15,11 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet
 
 ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
+# The share of the fullest data row's numeric columns a row must fill to be a data row.
+DATA_ROW_SHARE = 0.25
+# Mean characters of a label column's cells from which a table's rows read as text: free-text
+# rules or descriptions beside their figures, which search by meaning finds as well as SQL.
+TEXT_LABEL_CHARS = 40
 
 
 @dataclass
@@ -31,6 +37,8 @@ class Layout:
     headings: dict[int, dict[str, str]]
     rows: dict[int, dict[str, Cell]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    # The range a query's evidence cites: the table and the notes written below or beside it.
+    source_range: str = ""
 
     @property
     def cell_range(self) -> str:
@@ -53,6 +61,24 @@ def is_number(cell: Cell) -> bool:
         and isinstance(value, (int, float, Decimal))
         and not isinstance(value, bool)
         and math.isfinite(value)
+    )
+
+
+def _data_rows(numeric: set[tuple[int, int]], candidates: set[int]) -> list[int]:
+    """The rows of the table's data: those with numbers in at least DATA_ROW_SHARE of the
+    columns the fullest row fills, so a stray number below or beside the table is not data."""
+    per_row = Counter(row for row, column in numeric if column in candidates)
+    if not per_row:
+        return []
+    least = max(1, math.ceil(max(per_row.values()) * DATA_ROW_SHARE))
+    return sorted(row for row, count in per_row.items() if count >= least)
+
+
+def _bounds(keys: list[tuple[int, int]]) -> str:
+    """The smallest range holding every (row, column) position."""
+    rows, columns = [key[0] for key in keys], [key[1] for key in keys]
+    return (
+        f"{get_column_letter(min(columns))}{min(rows)}:{get_column_letter(max(columns))}{max(rows)}"
     )
 
 
@@ -165,10 +191,11 @@ def layout(sheet: Sheet) -> Layout | None:
     for _, column in numeric:
         counts[column] = counts.get(column, 0) + 1
     candidates = {column for column, count in counts.items() if count >= 2}
-    if not candidates:
+    data_rows = _data_rows(numeric, candidates)
+    if not data_rows:
         return None
-    data_rows = sorted({row for row, column in numeric if column in candidates})
     first, last = data_rows[0], data_rows[-1]
+    inside = Counter(column for row, column in numeric if first <= row <= last)
     texted = {key for key, cell in grid.items() if cell.text.strip()}
     words: dict[int, int] = {}
     for row, column in texted:
@@ -176,7 +203,7 @@ def layout(sheet: Sheet) -> Layout | None:
             words[column] = words.get(column, 0) + 1
     # A column of mostly numbers holds values; any other column with text in the data identifies
     # rows. Numeric codes count as values here, and the model's confirmation can relabel them.
-    value_columns = sorted(c for c in candidates if counts[c] >= words.get(c, 0))
+    value_columns = sorted(c for c in candidates if inside[c] >= 2 and inside[c] >= words.get(c, 0))
     if not value_columns:
         return None
     first_value, last_value = value_columns[0], value_columns[-1]
@@ -198,11 +225,13 @@ def layout(sheet: Sheet) -> Layout | None:
     after_header = (header_rows[-1] if header_rows else first - 1) + 1
     rows, headings = _rows(grid, origin, range(after_header, last + 1), label_columns, values)
     kept = {*label_columns, *value_columns}
-    notes = [
-        grid[key].text.strip()
+    noted = [
+        key
         for key in sorted(texted)
         if key[0] > last or (key[0] >= first and key[1] > last_value and key[1] not in kept)
     ]
+    # The table's top-left and bottom-right cells, with the notes, bound what its evidence cites.
+    corners = [(header_rows[0] if header_rows else first, min(kept)), (last, max(kept))]
     return Layout(
         worksheet=sheet.name,
         page=sheet.page,
@@ -214,8 +243,18 @@ def layout(sheet: Sheet) -> Layout | None:
         values=values,
         headings=headings,
         rows=rows,
-        notes=notes,
+        notes=[grid[key].text.strip() for key in noted],
+        source_range=_bounds([*noted, *corners]),
     )
+
+
+def reads_as_text(found: Layout) -> bool:
+    """Whether a label column holds running text rather than short names or codes."""
+    for letter in found.labels:
+        texts = [cells[letter].text.strip() for cells in found.rows.values() if letter in cells]
+        if texts and sum(map(len, texts)) / len(texts) >= TEXT_LABEL_CHARS:
+            return True
+    return False
 
 
 def promoted(found: Layout, rows: list[int]) -> Layout:

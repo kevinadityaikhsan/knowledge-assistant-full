@@ -156,7 +156,7 @@ def decision_response(payload: dict) -> httpx.Response:
             answers[name] = {
                 "type": "noul",
                 "noul": 0.99
-                if name in {"in_scope", "query_aligned", "evidence_sufficient"}
+                if name in {"in_scope", "query_aligned", "evidence_sufficient", "table_data"}
                 else 0.01,
             }
         else:
