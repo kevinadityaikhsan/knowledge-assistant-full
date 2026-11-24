@@ -1,5 +1,4 @@
-"""Chat models served by LiteLLM; the model name is the LiteLLM alias and the usage purpose. In mock
-mode, canned responses answer in process."""
+"""Chat models served by LiteLLM, named by alias, with canned responses in mock mode."""
 
 import asyncio
 from collections.abc import Awaitable, Iterable
@@ -12,7 +11,7 @@ from langchain_openai import ChatOpenAI
 from knowledge_assistant.clients.mock_llm import respond
 from knowledge_assistant.settings import settings
 
-# The aliases the API and worker call; infra/litellm/config.yaml defines each with its effort.
+# The aliases the API and worker call, each defined in infra/litellm/config.yaml.
 ALIASES = (
     "chat",
     "analyze",
@@ -70,7 +69,7 @@ def error_kind(error: BaseException) -> str:
 
 @lru_cache
 def http_client(mode: str) -> httpx.AsyncClient:
-    """One connection pool for every model call; mock mode answers without the network."""
+    """One connection pool for every model call, answering in process in mock mode."""
     return httpx.AsyncClient(transport=httpx.MockTransport(respond) if mode == "mock" else None)
 
 
@@ -105,8 +104,7 @@ def chat_model(
 
 
 async def gather_calls[T](calls: Iterable[Awaitable[T]]) -> list[T]:
-    """Runs model calls together. The first failure cancels the calls still running and waits for
-    them to stop, so no call outlives the attempt that made it, then is raised as it was."""
+    """Runs model calls together, cancelling and awaiting the rest when the first one fails."""
     tasks = [asyncio.ensure_future(call) for call in calls]
     try:
         return await asyncio.gather(*tasks)

@@ -1,5 +1,7 @@
 """A short description of each document, for the document catalog and the document details."""
 
+import json
+
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -13,15 +15,22 @@ MIN_PAGE_CHARS = 300
 
 
 def excerpt(page_texts: list[str]) -> str:
-    """The opening of every page, so the description covers the whole document: EXCERPT_CHARS
-    shared out among the pages, and at least MIN_PAGE_CHARS of each."""
+    """The opening of every page, sharing EXCERPT_CHARS with at least MIN_PAGE_CHARS each."""
     budget = max(MIN_PAGE_CHARS, EXCERPT_CHARS // max(1, len(page_texts)))
     return "\n\n".join(text[:budget] for text in page_texts)
 
 
 async def describe(filename: str, page_texts: list[str], tracker: UsageTracker) -> str:
     message = await chat_model("summarize").ainvoke(
-        [("system", DESCRIBE_SYSTEM), ("human", f"File name: {filename}\n\n{excerpt(page_texts)}")],
+        [
+            ("system", DESCRIBE_SYSTEM),
+            (
+                "human",
+                json.dumps(
+                    {"filename": filename, "excerpt": excerpt(page_texts)}, ensure_ascii=False
+                ),
+            ),
+        ],
         config={"callbacks": [tracker]},
     )
     return " ".join(message.text.split())

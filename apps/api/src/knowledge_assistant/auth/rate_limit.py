@@ -10,11 +10,8 @@ from knowledge_assistant.shared.errors import ApiError
 
 
 def client(request: Request) -> str:
-    """The caller's address, which NGINX sets as X-Forwarded-For.
-
-    shortcut: callers of the loopback API port set this header themselves; a deployment that
-    publishes the API port beyond NGINX accepts the header from the trusted proxy alone.
-    """
+    """The caller's address from NGINX's X-Forwarded-For header."""
+    # shortcut: loopback callers can set this header, so trust only the proxy if the port opens.
     return request.headers.get("x-forwarded-for") or getattr(request.client, "host", "unknown")
 
 

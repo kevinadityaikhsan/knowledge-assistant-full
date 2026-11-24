@@ -190,7 +190,7 @@ test("the graph keyboard cursor survives its entity leaving a refreshed graph", 
   await canvas.focus();
   await canvas.press("ArrowDown");
   await expect(page.getByText(/^Long entity name number \d+, concept, \d+ facts$/)).toBeAttached();
-  // The cached graph goes stale after ten seconds; returning to the tab reads it again.
+  // The cached graph goes stale after ten seconds, so returning to the tab reads it again.
   refreshed = true;
   await page.waitForTimeout(10_500);
   const reread = page.waitForResponse((response) => response.url().includes("/spaces/finance/graph"));
@@ -199,4 +199,18 @@ test("the graph keyboard cursor survives its entity leaving a refreshed graph", 
   await expect(page.getByText(/^Long entity name number \d+, concept/)).toHaveCount(0);
   await canvas.press("Enter");
   expect(errors).toEqual([]);
+});
+
+test("a document's graph preview and the graph page each request their own graph", async ({ page }) => {
+  await mockApi(page);
+  const asked: string[] = [];
+  await page.route("**/api/v1/spaces/finance/graph?**", (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.fallback();
+  });
+  await page.goto("/document/document");
+  await expect.poll(() => asked).toEqual(["?document_id=document&limit=80"]);
+  await page.getByRole("link", { name: "Explore in graph" }).click();
+  // The graph page asks for the whole document graph rather than reusing the preview's 80 nodes.
+  await expect.poll(() => asked).toEqual(["?document_id=document&limit=80", "?document_id=document"]);
 });

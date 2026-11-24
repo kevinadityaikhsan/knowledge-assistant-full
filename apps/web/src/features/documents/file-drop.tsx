@@ -7,7 +7,7 @@ function carriesFiles(event: DragEvent) {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }
 
-/** Whether files are being dragged over the window; dropped files go to `onFiles`. */
+/** Whether files are dragged over the window, passing dropped files to `onFiles`. */
 export function useWindowFileDrop(onFiles: (files: File[]) => void, enabled: boolean): boolean {
   const [dragging, setDragging] = useState(false);
 

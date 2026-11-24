@@ -16,6 +16,7 @@ export const STATUS_LABELS: Record<DocumentStatus, string> = {
 export const STAGE_LABELS: Record<string, string> = {
   ocr: "Reading the pages",
   parse: "Reading spreadsheet cells",
+  tables: "Organizing its tables",
   summarize: "Describing it",
   chunk: "Splitting into passages",
   embed: "Embedding passages",
@@ -106,11 +107,10 @@ export function citationLocation(citation: Pick<Citation, "worksheet" | "cell_ra
     : formatPages(citation.page_start, citation.page_end);
 }
 
-// Markdown marks: headings and quotes at line starts, emphasis, table pipes and rules, code ticks;
-// underscores inside words stay.
+// Markdown marks, leaving underscores inside words.
 const MARKUP = /^\s*(?:#+|>)\s*|[*|`]+|:?-{3,}:?|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gmu;
 
-/** Passages are stored as Markdown; quotes and previews show their words on one line. */
+/** A stored Markdown passage's words on one line, for quotes and previews. */
 export function plainWords(markdown: string): string {
   return markdown.replace(MARKUP, " ").replace(/\s+/g, " ").trim();
 }

@@ -8,7 +8,7 @@ interface DocumentView {
   empty: string;
 }
 
-/** The lists behind /documents/<view>; the API orders each one (see the list endpoint). */
+/** The lists behind /documents/<view>, each ordered by the API. */
 export const VIEWS: Record<string, DocumentView> = {
   review: {
     title: "Pending review",

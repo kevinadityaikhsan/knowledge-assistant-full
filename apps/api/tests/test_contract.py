@@ -19,7 +19,7 @@ def requests(items: list[dict]) -> Iterator[dict]:
 
 
 def collection_endpoints() -> set[tuple[str, str]]:
-    """Method and path of each API request; variables and route parameters both read as `{}`."""
+    """Method and path of each API request, with variables and route parameters read as `{}`."""
     found = set()
     for item in requests(json.loads(COLLECTION.read_text(encoding="utf-8"))["item"]):
         url = item["request"]["url"]

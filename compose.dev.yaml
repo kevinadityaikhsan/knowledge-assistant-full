@@ -1,5 +1,4 @@
-# The API reloads mounted sources; worker and Mem0 sources load at process startup.
-# docker compose -f compose.yaml -f compose.dev.yaml up -d
+# The API reloads mounted sources, while the worker and Mem0 load theirs at process startup.
 
 services:
   api:

@@ -70,18 +70,14 @@ async def test_an_optional_title_write_failure_does_not_lose_the_saved_answer(
         "title_source": "auto",
         "space_ids": ["finance"],
     }
-    message_id = ObjectId()
     write = AsyncMock(side_effect=[None, RuntimeError("Title write failed")])
+    insert = AsyncMock()
     monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(update_one=write))
-    monkeypatch.setattr(
-        stream,
-        "messages",
-        SimpleNamespace(insert_one=AsyncMock(return_value=SimpleNamespace(inserted_id=message_id))),
-    )
+    monkeypatch.setattr(stream, "messages", SimpleNamespace(insert_one=insert))
     saved = await stream.AnswerRun(room, {"_id": ObjectId()}, "First question", None).save(
         "New title"
     )
-    assert saved == str(message_id)
+    assert saved == str(insert.await_args.args[0]["_id"])
 
 
 async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
@@ -92,8 +88,7 @@ async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
         yield
 
     room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
-    message_id = ObjectId()
-    insert = AsyncMock(return_value=SimpleNamespace(inserted_id=message_id))
+    insert = AsyncMock()
     update = AsyncMock()
     cursor = MagicMock()
     cursor.__aiter__.side_effect = broken_history
@@ -112,8 +107,9 @@ async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
     run.parts = ["Completed answer"]
     run.status = "completed"
     run.tracker.cost = 0.01
-    assert await run.save(None) == str(message_id)
+    message_id = await run.save(None)
     saved = insert.await_args.args[0]
+    assert message_id == str(saved["_id"])
     assert saved["content"] == "Completed answer" and saved["suggestions"] == []
     assert saved["usage"]["cost_usd"] == 0.01
     assert update.await_args.args[1]["$inc"]["usage.cost_usd"] == 0.01

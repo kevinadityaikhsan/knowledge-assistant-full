@@ -37,8 +37,8 @@ test("password resets ask first, refresh the account and never reset your own", 
   await mockApi(page);
   const account = (id: string, name: string) => ({ id, name, email: `${id}@example.com`, group_id: "default", role: "user",
     is_active: true, must_change_password: false, created_at: date,
-    usage_today: { cost_usd: 0 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } });
-  const accounts = [{ ...account("admin", "Admin"), role: "admin" }, account("member", "Member")];
+    daily_cost_limit_usd: null, usage_today: { cost_usd: 0, limit_usd: 1 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } });
+  const accounts = [{ ...account("admin", "Admin"), role: "admin", usage_today: { cost_usd: 0, limit_usd: null } }, account("member", "Member")];
   const resets: string[] = [];
   await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: accounts, total: accounts.length, page: 1, page_size: 100 } }));
   await page.route("**/api/v1/users/*/reset-password", (route) => {
@@ -122,4 +122,50 @@ test("a logout whose request fails leaves no session for a renewal queued behind
   await expect.poll(waiting).toBe(0);
   // The renewal queued behind the failed logout sends nothing, so the still-valid cookie revives no session.
   expect(renewals).toEqual([]);
+});
+
+test("an admin sets and clears an account's daily limit; admins have none", async ({ page }) => {
+  await mockApi(page);
+  const account = { id: "member", name: "Member", email: "member@example.com", group_id: "default", role: "user",
+    is_active: true, must_change_password: false, created_at: date, daily_cost_limit_usd: null,
+    usage_today: { cost_usd: 0.25, limit_usd: 1 }, usage_total: { cost_usd: 2, input_tokens: 0, output_tokens: 0 } };
+  const admin = { ...account, id: "admin", name: "Admin", email: "admin@example.com", role: "admin",
+    usage_today: { cost_usd: 0.5, limit_usd: null } };
+  await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: [admin, account], total: 2 } }));
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/users/member", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...account, ...route.request().postDataJSON() } });
+  });
+  await page.goto("/admin/users");
+  const rows = page.getByRole("row");
+  await expect(rows.filter({ hasText: "Member" })).toContainText("$0.25 of $1.00");
+  await expect(rows.filter({ hasText: "admin@example.com" })).toContainText("$0.50 · no limit");
+  await expect(page.getByRole("button", { name: "Daily cost limit for Admin", exact: true })).toHaveCount(0);
+
+  const dialog = page.getByRole("dialog", { name: "Daily cost limit" });
+  await page.getByRole("button", { name: "Daily cost limit for Member", exact: true }).click();
+  // Text that is not an amount can't be saved, so it never resets the limit by accident.
+  await dialog.getByLabel("Daily cost limit (USD)").fill("5e");
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(dialog).toContainText("Enter an amount from 0 to 1000");
+  await dialog.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Daily cost limit (USD)").fill("3");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Daily cost limit for Member", exact: true }).click();
+  await dialog.getByLabel("Daily cost limit (USD)").fill("");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Daily cost limit for Member", exact: true }).click();
+  await dialog.getByLabel("Daily cost limit (USD)").fill("0.005");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([{ daily_cost_limit_usd: 3 }, { daily_cost_limit_usd: null }, { daily_cost_limit_usd: 0.005 }]);
+
+  await page.goto("/account");
+  const cost = page.getByRole("region", { name: "LLM cost today" });
+  await expect(cost).toContainText("Admins have no daily limit.");
+  await expect(cost.getByRole("progressbar")).toHaveCount(0);
 });

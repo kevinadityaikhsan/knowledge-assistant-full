@@ -1,10 +1,4 @@
-"""Chat graph: analyze a request, manage saved memory, or answer from document evidence.
-
-Sources are passages for questions about what the documents say, and the document catalog for
-questions about which documents exist. The analysis reads the conversation memory and sets the
-reasoning effort of the answer; a request can set the effort instead. Nodes report progress as
-custom stream events {"event": ..., "data": ...} and return state; the caller saves the result.
-"""
+"""The chat graph that answers from document evidence, the document catalog or saved memory."""
 
 import logging
 from collections import Counter
@@ -15,7 +9,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question
+from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question, saved_memories
 from knowledge_assistant.chat.evidence import refine_search, review_evidence
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
@@ -27,13 +21,13 @@ from knowledge_assistant.chat.prompts import (
     REFUSALS,
     format_sources,
 )
-from knowledge_assistant.chat.tables import enrich
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.retrieval.catalog import catalog_sources, space_counts
 from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
+from knowledge_assistant.tables.agent import enrich
 from knowledge_assistant.visualizations import service as visuals
 
 logger = logging.getLogger(__name__)
@@ -129,6 +123,9 @@ async def analyze(state: ChatState) -> dict:
         and analysis.visualization_action == "none"
     ):
         analysis = analysis.model_copy(update={"visualization_action": "create"})
+    # Only a knowledge answer edits a view, so another intent's view is a new one.
+    if analysis.visualization_action == "edit" and analysis.intent != "knowledge":
+        analysis = analysis.model_copy(update={"visualization_action": "create"})
     result: dict = {"analysis": analysis}
     if analysis.visualization_action != "edit":
         result.update(visualization_target=None, visualization_context=None)
@@ -153,8 +150,7 @@ async def analyze(state: ChatState) -> dict:
 
 
 async def edited_view(state: ChatState, analysis: Analysis) -> dict:
-    """The saved view an edit changes: the selected one, or the chat's latest. Without one, the
-    answer creates a view."""
+    """The saved view an edit changes, which is the selected one or else the chat's latest."""
     context = state.get("visualization_context") or await visuals.context(
         {
             "_id": state["chatroom_id"],
@@ -248,18 +244,25 @@ async def refuse(state: ChatState) -> dict:
     return {"answer": text, "status": "refused", "sources": [], "guarded": analysis.unsafe}
 
 
+def reuses_view_sources(state: ChatState) -> bool:
+    """A presentation-only edit of the selected view answers from the view's own sources."""
+    previous = state.get("visualization_context")
+    return bool(
+        state.get("visualization_target")
+        and previous
+        and previous["sources"]
+        and not state["analysis"].visualization_data_change
+    )
+
+
 async def retrieve(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
     attempt = state.get("retrieval_attempts", 0) + 1
-    if (
-        state.get("visualization_target")
-        and (previous := state.get("visualization_context"))
-        and previous["sources"]
-        and not analysis.visualization_data_change
-    ):
-        return {"sources": previous["sources"], "retrieval_attempts": attempt}
+    if reuses_view_sources(state):
+        sources = state["visualization_context"]["sources"]
+        return {"sources": sources, "retrieval_attempts": attempt}
     keywords = analysis.entity_keywords + analysis.theme_keywords
     sources = await search(
         analysis.question, keywords, state["space_ids"], state.get("document_ids")
@@ -271,6 +274,12 @@ async def retrieve(state: ChatState) -> dict:
 
 
 async def table_reasoning(state: ChatState) -> dict:
+    # A retry after thin evidence queries the tables when a spreadsheet passage was retrieved.
+    retried = state.get("retrieval_attempts", 0) > 1 and any(
+        source.get("worksheet") for source in state["sources"]
+    )
+    if reuses_view_sources(state) or not (state["analysis"].table_data or retried):
+        return {"table_error": None}
     sources, error = await enrich(state, state["sources"])
     return {"sources": sources, "table_error": error}
 
@@ -296,12 +305,16 @@ async def generate(state: ChatState) -> dict:
     if any(source.get("worksheet") for source in state["sources"]):
         system += (
             "\nNative spreadsheet rows carry exact cell addresses. Opening rows and footnotes "
-            "repeat as context; never count them as additional observations. Excerpts are "
-            "not a complete dataset. Use verified native-source operations for calculations "
-            "and dataset-wide rankings. If no verified operation supports the requested "
-            "calculation, explain that it cannot be verified from the excerpts. Preserve "
+            "repeat as context; never count them as additional observations. Row excerpts are "
+            "not a complete dataset. Use the sources holding verified SQL results for "
+            "calculations and dataset-wide rankings. If none supports the requested "
+            "calculation, explain that it cannot be verified from the sources. Preserve "
             "displayed versus raw precision, units, source-year conflicts, errors and blanks."
-            " A table_error leaves the affected calculation unsupported."
+        )
+    if state.get("table_error"):
+        system += (
+            "\ntable_error states why the spreadsheet tables could not be queried; the "
+            "calculations they would support remain unverified."
         )
     context = {
         "enabled_spaces": _space_names(state["space_ids"], state.get("space_names", {})),
@@ -312,7 +325,7 @@ async def generate(state: ChatState) -> dict:
         "table_error": state.get("table_error"),
         "room_summary": state.get("memory", ""),
         "history": state["history"],
-        "saved_memories": [record["memory"][:500] for record in state.get("saved_memories", [])],
+        "saved_memories": [record["memory"] for record in saved_memories(state)],
     }
     return await respond(state, system, effort, get_stream_writer(), context)
 

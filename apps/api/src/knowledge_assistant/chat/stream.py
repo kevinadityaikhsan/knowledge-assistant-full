@@ -1,8 +1,4 @@
-"""One chat answer as Server-Sent Events: guard, graph run, citations, and saving the result.
-
-The graph prepares token-budgeted conversation context and writes the answer; due titles run
-alongside it. Saved-memory learning and coverage classification run after the answer is saved.
-"""
+"""One chat answer as Server-Sent Events, from the guard through the graph run to saving it."""
 
 import asyncio
 import contextvars
@@ -41,7 +37,7 @@ TITLE_WAIT_SECONDS = 5
 
 
 def failure(error: Exception) -> dict:
-    """The `error` event for a failed answer; a spent LLM budget gets its own code."""
+    """The `error` event for a failed answer, with its own code for a spent LLM budget."""
     if is_budget_error(error):
         return {
             "code": "LLM_BUDGET_EXCEEDED",
@@ -66,8 +62,7 @@ def _in_background(work: object) -> None:
 
 
 async def drain_background(timeout: float) -> None:
-    """Waits up to `timeout` for follow-up work, such as coverage checks, including work it
-    starts meanwhile; whatever is left then is cancelled."""
+    """Waits up to `timeout` for follow-up work, including new work, then cancels the rest."""
     with suppress(TimeoutError):
         async with asyncio.timeout(timeout):
             while _background:
@@ -92,8 +87,7 @@ async def _title(task: asyncio.Task | None) -> str | None:
 async def _locked_events(
     events: AsyncIterator[dict], keeper: asyncio.Task[None]
 ) -> AsyncIterator[dict]:
-    # Every step runs in one context, so what a step enters, such as the answer's trace span,
-    # the later steps still see.
+    # Every step runs in one context, so later steps see what earlier ones entered.
     context = contextvars.copy_context()
     async with aclosing(events):
         while True:
@@ -201,7 +195,7 @@ class AnswerRun:
                 elif mode == "values":
                     final = chunk
             analysis = final.get("analysis")
-            # Judges score completed answers; groundedness needs a search, so knowledge intent.
+            # Judges score completed knowledge answers, whose groundedness a search supports.
             tracing.tag_trace(
                 {
                     "status": final.get("status", "failed"),
@@ -225,7 +219,7 @@ class AnswerRun:
             self.learn_memory = analysis.learn_memory and analysis.memory_action == "none"
 
     async def next_questions(self, citations: list[dict]) -> list[str]:
-        """Questions to ask next, from the cited documents; none when picking them fails."""
+        """Questions to ask next from the cited documents, or none when picking them fails."""
         if self.status != "completed" or not citations:
             return []
         try:
@@ -243,10 +237,10 @@ class AnswerRun:
             return []
 
     async def check_visual(self) -> None:
-        """Keeps the generated view only while the room still allows every document it shows. A
-        room deleted meanwhile keeps its scope, so the answer and its usage are still saved."""
+        """Keeps the generated view only while the room still allows every document it shows."""
         if self.status != "completed" or not self.visualization:
             return
+        # A room deleted meanwhile still matches, so its answer and usage are saved.
         room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
         sources = evidence(self.sources)
         if (
@@ -260,11 +254,17 @@ class AnswerRun:
             "visualization": visuals.stored(self.visualization, sources),
             "visualization_sources": sources,
             "visualization_parent_id": self.visualization_target,
-            "visualization_parent_activity_id": self.activity_target,
+            "visualization_parent_activity_id": self.activity_target
+            if self.visualization_target
+            else None,
+            # An edit joins its parent's family, and a new view starts its own.
+            "visualization_root_id": self.visualization_context["root_id"]
+            if self.visualization_target and self.visualization_context
+            else None,
         }
 
     def citations(self) -> list[dict]:
-        """The sources the text cites; a kept view shows, and so cites, every source."""
+        """The sources the text cites, which are all of them when a view is kept."""
         if self.visual.get("visualization"):
             return build_citations(
                 " ".join(f"[{n}]" for n in range(1, len(self.sources) + 1)), self.sources
@@ -288,11 +288,17 @@ class AnswerRun:
             for part in self.body_parts
             if part["type"] == "text" or self.visual.get("visualization")
         ]
-        result = await messages.insert_one(
+        message_id = ObjectId()
+        if self.visual.get("visualization") and not self.visual.get("visualization_root_id"):
+            self.visual["visualization_root_id"] = str(message_id)
+        await messages.insert_one(
             {
+                "_id": message_id,
                 **self.visual,
                 "parts": parts,
                 "run_id": self.run_id,
+                # The question this answers, which the client confirms the saved answer by.
+                "user_message_id": self.user_message_id,
                 "request": self.request,
                 "tool_call_ids": self.tool_call_ids,
                 "chatroom_id": self.chatroom["_id"],
@@ -344,7 +350,7 @@ class AnswerRun:
                     )
                 except Exception:
                     logger.warning("Saving the chat title failed", exc_info=True)
-        return str(result.inserted_id)
+        return str(message_id)
 
 
 async def answer_data(
@@ -360,9 +366,7 @@ async def answer_data(
     visualization_requested: bool = False,
     visualization_context: dict | None = None,
 ) -> AsyncIterator[dict]:
-    """Streams status, token, citations, done (or error) events for one question, holding the
-    chatroom's answer lock (`lock`, its token) until the answer is saved. The caller validates
-    the selected view and passes its `visualization_context`."""
+    """Streams one answer's events, holding the chat's answer lock until the answer is saved."""
     run = AnswerRun(chatroom, user, question, effort_override)
     run.request = {
         "visualization_id": visualization_target,
@@ -395,7 +399,7 @@ async def answer_data(
         )
         user_message_id = str(inserted.inserted_id)
         run.user_message_id = user_message_id
-        yield {"event": "accepted", "data": {"user_message_id": user_message_id}}
+        yield accepted(user_message_id)
         canned = guard.format_problem(question) or await guard.repeat_problem(
             chatroom["_id"], question, variant
         )
@@ -446,8 +450,7 @@ async def answer_data(
             await _after_answer(run, chatroom, user, message_id, variant)
         finally:
             CHAT_STREAMS.dec()
-    done = {"user_message_id": user_message_id, "message_id": message_id, "status": run.status}
-    yield {"event": "done", "data": done}
+    yield finished(user_message_id, message_id, run.status)
 
 
 async def _live(chatroom_id: ObjectId) -> bool:
@@ -459,8 +462,7 @@ async def _live(chatroom_id: ObjectId) -> bool:
 async def _after_answer(
     run: AnswerRun, chatroom: dict, user: dict, message_id: str, variant: str
 ) -> None:
-    """Counts a question the model answered or refused, schedules saved-memory learning and
-    checks coverage; a failed turn or a canned reply counts as nothing."""
+    """Counts an answered or refused question, then schedules memory learning and coverage."""
     if run.status == "failed" or run.canned:
         return
     try:
@@ -472,13 +474,20 @@ async def _after_answer(
         logger.exception("Recording the answer's follow-up work failed")
     if run.status == "completed" and not run.memory_only:
         question = run.standalone or run.question
-        checked = check_coverage(
-            chatroom["_id"],
-            ObjectId(message_id),
-            question,
-            answer_for_review(run.answer, run.visualization),
-        )
+        # run.answer is the answer as reviewers read it, with its view source once.
+        checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
         _in_background(checked)
+
+
+def accepted(user_message_id: str) -> dict:
+    """The event that names the saved question an answer is for."""
+    return {"event": "accepted", "data": {"user_message_id": user_message_id}}
+
+
+def finished(user_message_id: str, message_id: str, status: str) -> dict:
+    """The event that ends an answer, live or replayed: its question, its answer and status."""
+    data = {"user_message_id": user_message_id, "message_id": message_id, "status": status}
+    return {"event": "done", "data": data}
 
 
 async def answer_events(

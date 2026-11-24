@@ -1,9 +1,4 @@
-"""The document catalog: active documents as sources, for questions about which documents exist.
-
-Without a topic it lists the documents of the enabled spaces; with one, the chunk search ranks the
-documents whose passages match it best. A chat limited to some documents lists those alone. Each
-document is a source that cites its first page.
-"""
+"""Active documents as sources for questions about which documents exist, ranked by topic."""
 
 from bson import ObjectId
 

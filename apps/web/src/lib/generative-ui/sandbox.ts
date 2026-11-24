@@ -1,5 +1,7 @@
 import RawWebsandbox from "websandbox-native";
 
+import { newId } from "@/lib/utils";
+
 const Native = (RawWebsandbox as unknown as { default?: typeof RawWebsandbox }).default ?? RawWebsandbox;
 type LocalApi = Parameters<typeof Native.create>[0];
 type Options = NonNullable<Parameters<typeof Native.create>[1]>;
@@ -19,37 +21,48 @@ function colors() {
 
 type Sandbox = ReturnType<typeof Native.create>;
 
-// A view can unmount while its preview streams, before the renderer destroys the preview, so a
-// sweep destroys sandboxes whose frame has left the page.
+// A sweep destroys sandboxes whose frame left the page before the renderer destroyed them.
 const live = new Set<Sandbox>();
 let sweeper: number | undefined;
+// Captures in progress per sandbox, which destroying the sandbox ends at once.
+const captures = new WeakMap<Sandbox, Set<() => void>>();
 
 export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): Promise<string> {
   const sandbox = [...live].find((view) => panel.contains(view.iframe));
   if (!sandbox) throw new Error("The visualization is still loading.");
   const asset = new URL("/visualization-assets/html-to-image.js", window.location.origin).href;
-  const requestId = crypto.randomUUID();
+  // The ID only pairs a reply with its request.
+  const requestId = newId();
+  // The capture is registered and timed from the start, so a frame that never loads ends it.
   return new Promise((resolve, reject) => {
-    const source = sandbox.iframe.contentWindow;
+    const pending = captures.get(sandbox) ?? new Set();
+    captures.set(sandbox, pending);
+    pending.add(finish);
+    let source: Window | null = null;
     function finish(result?: unknown) {
+      pending.delete(finish);
       window.removeEventListener("message", receive);
       window.clearTimeout(timer);
       if (typeof result === "string" && result.startsWith(`data:image/${format};base64,`) && result.length <= 24_000_000) resolve(result);
       else reject(new Error("This visualization could not be downloaded. Try reloading the view."));
     }
     function receive(event: MessageEvent) {
-      if (event.source === source && event.origin === "null" && event.data?.visualizationCapture === requestId) finish(event.data.image);
+      if (source && event.source === source && event.origin === "null" && event.data?.visualizationCapture === requestId) finish(event.data.image);
     }
     const timer = window.setTimeout(finish, 10_000);
     window.addEventListener("message", receive);
-    void sandbox.run(`(async () => {
-      if (!window.htmlToImage) await new Promise((resolve, reject) => {
+    void sandbox.promise.then(() => {
+      source = sandbox.iframe.contentWindow;
+      if (!source || !live.has(sandbox) || !pending.has(finish)) return finish();
+      return sandbox.run(`(async () => {
+      // A failed load is not kept, so a later download loads the library again.
+      if (!window.htmlToImage) await (window.__captureLibrary ??= new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.src = ${JSON.stringify(asset)};
         script.onload = resolve;
-        script.onerror = reject;
+        script.onerror = (error) => { script.remove(); window.__captureLibrary = null; reject(error); };
         document.head.append(script);
-      });
+      }));
       await document.fonts.ready;
       const { scrollWidth: width, scrollHeight: height } = document.body;
       if (!width || !height || width > 4000 || height > 12000) throw new Error('Unsupported export size');
@@ -59,8 +72,8 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
         fontEmbedCSS: '', pixelRatio: Math.min(2, Math.sqrt(12000000 / (width * height))),
       });
       parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)}, image }, ${JSON.stringify(location.origin)});
-    })().catch(() => parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)} }, ${JSON.stringify(location.origin)}))`)
-      .catch(() => finish());
+    })().catch(() => parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)} }, ${JSON.stringify(location.origin)}))`);
+    }).catch(() => finish());
   });
 }
 
@@ -168,6 +181,7 @@ export default class DocumentSandbox {
     const destroy = sandbox.destroy.bind(sandbox);
     sandbox.destroy = () => {
       if (!live.delete(sandbox)) return;
+      for (const end of captures.get(sandbox) ?? []) end();
       theme.disconnect();
       window.removeEventListener("message", resize, true);
       destroy();

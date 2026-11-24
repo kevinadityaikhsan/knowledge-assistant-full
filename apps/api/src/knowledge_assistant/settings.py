@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     ui_mcp_url: str = "http://open-intelligent-ui:3100/mcp"
     mlflow_tracking_uri: str = ""
 
-    # Used by the api only; the worker leaves them empty.
+    # Used by the API only, so the worker leaves them empty.
     jwt_secret: str = ""
     first_admin_email: str = ""
     first_admin_password: str = ""

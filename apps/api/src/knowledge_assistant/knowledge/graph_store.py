@@ -1,9 +1,4 @@
-"""Neo4j writes for a document: its chunks, the entities they mention and the facts they state;
-switching a document in and out of search; and removing what it contributed.
-
-Entity names, types, aliases and document lists are derived from surviving chunk mentions.
-Removing a document's chunks removes its contribution to that metadata.
-"""
+"""Neo4j writes for a document's chunks, entities and facts, its search state and its removal."""
 
 import logging
 from collections import Counter
@@ -141,7 +136,7 @@ def labels(active: bool) -> dict[str, str]:
 
 
 def entity_row(record: dict) -> dict | None:
-    """An entity's name, type, aliases and keys from its mentions; None when nothing mentions it."""
+    """An entity's name, type, aliases and keys from its mentions, or None without mentions."""
     mentions = [m for m in record["mentions"] if m]
     if not mentions:
         return None
@@ -203,8 +198,7 @@ async def _write_knowledge(
 
 
 async def write_knowledge(document: dict, knowledge: dict, active: bool = True) -> None:
-    """Writes the entities, mentions and facts of a document whose chunks are stored. Its entities
-    stay marked for repair until their metadata is derived from the new mentions."""
+    """Writes a stored document's entities, mentions and facts, marking its entities for repair."""
     affected = [entity["id"] for entity in knowledge["entities"]]
     await documents.update_one(
         {"_id": document["_id"]}, {"$addToSet": {"cleanup_entities": {"$each": affected}}}
@@ -281,8 +275,7 @@ async def document_chunks(document_id: str) -> list[dict]:
 
 
 async def set_searchable(document_id: str, searchable: bool, revision: int = 0) -> None:
-    """Moves a document's chunks and facts between the labels that search covers (Chunk, Fact) and
-    the inactive ones."""
+    """Moves a document's chunks and facts between the searchable and the inactive labels."""
     old, new = labels(not searchable), labels(searchable)
 
     async def work(tx: AsyncManagedTransaction) -> None:

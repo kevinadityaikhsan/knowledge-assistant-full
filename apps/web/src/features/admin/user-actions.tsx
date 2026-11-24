@@ -20,7 +20,7 @@ export interface UserProps {
 export function useUserActions({ user, onPassword }: UserProps) {
   const queryClient = useQueryClient();
   const update = useMutation({
-    mutationFn: (changes: Partial<Pick<AdminUser, "group_id" | "role" | "is_active">>) =>
+    mutationFn: (changes: Partial<Pick<AdminUser, "group_id" | "role" | "is_active" | "daily_cost_limit_usd">>) =>
       patch(`/users/${user.id}`, changes),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.users.all }),
     onError: (error) => toast.error(error.message),
@@ -36,7 +36,7 @@ export function useUserActions({ user, onPassword }: UserProps) {
   return { update, reset };
 }
 
-/** Resets another account's password after a confirmation; admins change their own on the account page. */
+/** Resets another account's password after a confirmation. */
 export function ResetPassword({ user, isSelf, reset, className, variant }: Pick<UserProps, "user" | "isSelf"> & Pick<ReturnType<typeof useUserActions>, "reset"> & {
   className?: string;
   variant: "ghost" | "outline";

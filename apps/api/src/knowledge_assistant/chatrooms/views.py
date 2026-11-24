@@ -18,6 +18,30 @@ def chatroom_out(chatroom: dict) -> dict:
     }
 
 
+# The stored fields message_out() reads, which history reads exactly.
+MESSAGE_FIELDS = (
+    "chatroom_id",
+    "role",
+    "content",
+    "created_at",
+    "status",
+    "space_ids",
+    "language",
+    "citations",
+    "usage",
+    "latency",
+    "reasoning_effort",
+    "feedback",
+    "suggestions",
+    "parts",
+    "user_message_id",
+    "visualization_parent_id",
+    "visualization_root_id",
+    "visualization_error",
+    "visualization.activities.id",
+)
+
+
 def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
     out = {
         "id": str(message["_id"]),
@@ -41,7 +65,9 @@ def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
             "feedback": message["feedback"],
             "suggestions": message.get("suggestions", []),
             "parts": message.get("parts", []),
+            "user_message_id": message.get("user_message_id"),
             "visualization_parent_id": message.get("visualization_parent_id"),
+            "visualization_root_id": message.get("visualization_root_id"),
             "visualization_id": str(message["_id"])
             if message.get("visualization", {}).get("activities")
             else None,

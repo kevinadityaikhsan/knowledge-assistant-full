@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
       { key: "X-DNS-Prefetch-Control", value: "off" },
     ] }];
   },
-  // The browser only talks to this origin; API calls are forwarded to the backend.
+  // The browser only talks to this origin, which forwards API calls to the backend.
   async rewrites() {
     return { fallback: [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }] };
   },

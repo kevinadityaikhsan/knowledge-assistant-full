@@ -12,6 +12,8 @@ from knowledge_assistant.settings import settings
 
 QUERY_CACHE_SIZE = 1024
 REQUEST_TIMEOUT = 300
+# The embedding service's limit of inputs per request, beyond which lists are split.
+MAX_INPUTS = 64
 
 _client = httpx.AsyncClient(base_url=settings.embedding_url, timeout=REQUEST_TIMEOUT)
 # Query vectors by text, least recently used first: a repeated question or search skips the model.
@@ -21,6 +23,16 @@ _pending: dict[str, asyncio.Task[dict[str, array]]] = {}
 
 async def _vectors(
     kind: Literal["query", "document"], inputs: list[str], titles: list[str] | None = None
+) -> list[list[float]]:
+    vectors = []
+    for start in range(0, len(inputs), MAX_INPUTS):
+        batch = slice(start, start + MAX_INPUTS)
+        vectors += await _request(kind, inputs[batch], None if titles is None else titles[batch])
+    return vectors
+
+
+async def _request(
+    kind: Literal["query", "document"], inputs: list[str], titles: list[str] | None
 ) -> list[list[float]]:
     delay = 1.0
     async with asyncio.timeout(REQUEST_TIMEOUT):
@@ -61,7 +73,7 @@ async def _query_vectors(inputs: list[str]) -> dict[str, array]:
 async def embed(
     kind: Literal["query", "document"], inputs: list[str], titles: list[str] | None = None
 ) -> list[list[float]]:
-    """Vectors in the order of `inputs`; queries come from the cache when they were seen."""
+    """Vectors in the order of `inputs`, with queries seen before taken from the cache."""
     if kind == "document" or titles:
         return await _vectors(kind, inputs, titles)
     vectors = {text: _queries[text] for text in inputs if text in _queries}

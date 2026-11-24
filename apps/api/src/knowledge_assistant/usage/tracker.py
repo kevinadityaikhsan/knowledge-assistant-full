@@ -1,5 +1,4 @@
-"""LangChain callback that totals the usage of one request or indexing stage, from chat model calls
-and System One usage events, with LLM metrics."""
+"""A LangChain callback that totals the model usage of one request or indexing stage."""
 
 import time
 from typing import Any

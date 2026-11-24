@@ -1,12 +1,20 @@
 """The signed-in user's account, and account management for admins."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
@@ -23,14 +31,21 @@ from knowledge_assistant.shared.catalog import CatalogId, require_entry
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.pagination import Page
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight, now
-from knowledge_assistant.usage.totals import usage_by_user, usage_today
+from knowledge_assistant.usage.totals import daily_limit, usage_by_user, usage_today
 from knowledge_assistant.users.service import create_user
-from knowledge_assistant.users.views import user_admin_out
+from knowledge_assistant.users.views import account_out, user_admin_out
 
 router = APIRouter(tags=["users"])
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["user", "admin"]
+# An account's own daily cost limit in USD as a JSON number, where null is the shared default.
+DailyLimit = Annotated[
+    float,
+    Field(strict=True, ge=0, le=1000, allow_inf_nan=False),
+    AfterValidator(lambda value: value + 0.0),
+]
+NO_ADMIN_LIMIT = "Admins have no daily cost limit."
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -45,6 +60,7 @@ class UserCreate(BaseModel):
     name: DisplayName
     group_id: CatalogId = "default"
     role: Role = "user"
+    daily_cost_limit_usd: DailyLimit | None = None
 
     @field_validator("email")
     @classmethod
@@ -53,6 +69,12 @@ class UserCreate(BaseModel):
             raise ValueError("Must be a valid email address.")
         return value.strip().lower()
 
+    @model_validator(mode="after")
+    def no_admin_limit(self) -> Self:
+        if self.role == "admin" and self.daily_cost_limit_usd is not None:
+            raise ValueError(NO_ADMIN_LIMIT)
+        return self
+
 
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -60,6 +82,7 @@ class UserUpdate(BaseModel):
     group_id: CatalogId | None = None
     role: Role | None = None
     is_active: bool | None = None
+    daily_cost_limit_usd: DailyLimit | None = None
 
 
 async def _find_user(user_id: str) -> dict:
@@ -88,7 +111,7 @@ async def me(user: CurrentUser) -> dict:
         },
         "usage_today": {
             "cost_usd": today["cost_usd"],
-            "limit_usd": settings.user_daily_cost_limit_usd,
+            "limit_usd": daily_limit(user),
             "resets_at": iso(jakarta_next_midnight()),
         },
         "usage_total": total,
@@ -117,14 +140,13 @@ async def change_password(
         "must_change_password": False,
         "updated_at": now(),
     }
-    # The write applies only to the password this request was checked against, so a reset that
-    # lands meanwhile wins.
+    # The write applies only to the checked password, so a reset that lands meanwhile wins.
     written = await users.update_one(
         {"_id": user["_id"], "password_changed_at": user["password_changed_at"]}, {"$set": changed}
     )
     if not written.matched_count:
         raise ApiError(401, "SESSION_EXPIRED", "Your password was just reset. Log in again.")
-    # Every session ends with the old password; this browser gets a new one.
+    # Every session ends with the old password, and this browser gets a new one.
     await revoke_sessions(user["_id"])
     await start_session({**user, **changed}, response)
 
@@ -162,14 +184,24 @@ async def add_user(body: UserCreate, admin: AdminUser) -> dict:
         password=password,
         must_change_password=True,
         created_by=admin["_id"],
+        daily_cost_limit_usd=body.daily_cost_limit_usd,
     )
-    return {"user": {**user_out(user), "is_active": True}, "temporary_password": password}
+    return {"user": account_out(user), "temporary_password": password}
 
 
 @router.patch("/users/{user_id}")
 async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
     user = await _find_user(user_id)
     changes = body.model_dump(exclude_none=True)
+    # A null limit is a change too: the account returns to the shared default.
+    if "daily_cost_limit_usd" in body.model_fields_set:
+        changes["daily_cost_limit_usd"] = body.daily_cost_limit_usd
+    # An admin account holds no limit: promotion clears it, and none can be set while admin.
+    if changes.get("role", user["role"]) == "admin":
+        if changes.get("daily_cost_limit_usd") is not None:
+            raise ApiError(409, "INVALID_STATE", NO_ADMIN_LIMIT)
+        if changes.get("role") == "admin":
+            changes["daily_cost_limit_usd"] = None
     if body.group_id is not None:
         await require_entry(groups, body.group_id)
     if changes.get("is_active") is False or changes.get("role") == "user":
@@ -178,16 +210,11 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
         await users.update_one({"_id": user["_id"]}, {"$set": {**changes, "updated_at": now()}})
     if changes.get("is_active") is False:
         await revoke_sessions(user["_id"])
-    return {
-        **user_out({**user, **changes}),
-        "is_active": changes.get("is_active", user["is_active"]),
-    }
+    return account_out({**user, **changes})
 
 
 async def _disable_or_demote(user: dict, admin: dict, changes: dict) -> dict:
-    """Disables or demotes an account, decided on the account as it is under the admin lock; an
-    admin loses the role only while another active admin remains. Admin changes take one lock, so
-    two admins demoting each other at once leave one."""
+    """Disables or demotes an account under the admin lock, always keeping one active admin."""
     async with redis.lock("users:admin-roles", timeout=10, blocking_timeout=10):
         user = await _find_user(str(user["_id"]))
         if user["role"] == "admin":

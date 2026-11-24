@@ -1,7 +1,5 @@
 #!/bin/sh
-# Creates each virtual key with its daily budget and keeps existing keys at that budget. A key
-# rotated in .env replaces the key its alias held. A missing or malformed key, or a lookup that
-# fails, stops startup.
+# Creates or updates each virtual key at its daily budget, and any malformed key or failed lookup stops startup.
 set -eu
 
 admin() {
@@ -22,8 +20,7 @@ key() {
   esac
   # LiteLLM looks a key up by its SHA-256, which keeps the key itself out of request logs.
   hash=$(printf %s "$2" | sha256sum | cut -d " " -f 1)
-  # Only a key LiteLLM reports missing is created again; any other reply stops startup, so a
-  # passing failure can't replace a key and reset its spend.
+  # Only a key LiteLLM reports missing is created again, so a passing failure can't reset its spend.
   status=$(admin -o /dev/null -w "%{http_code}" "http://litellm:4000/key/info?key=${hash}" \
     2>/dev/null || true)
   case "${status}" in

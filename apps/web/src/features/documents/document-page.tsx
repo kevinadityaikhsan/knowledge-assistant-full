@@ -21,12 +21,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { STATUS_LABELS, formatDate } from "@/lib/format";
-import type { DocumentChange, DocumentChanges, Fact, GraphData, KnowledgeDocument } from "@/lib/types";
+import type { DocumentChange, DocumentChanges, Fact, GraphResponse, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { queryKeys } from "@/lib/query-keys";
+import { graphQuery, queryKeys } from "@/lib/query-keys";
 
 const ORDER = Object.keys(RELATIONS);
-// Relations that state rules open by default; values from tables and loose links stay folded.
+// Relations folded by default, so the ones that state rules open first.
 const FOLDED = ["has_value", "part_of", "uses", "related_to"];
 const ENTITIES_SHOWN = 24;
 const KINDS: Record<DocumentChange["kind"], { label: string; className: string }> = {
@@ -74,7 +74,7 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
   );
 }
 
-/** The document's facts, grouped by relation; the rules open, the long tail folded. */
+/** The document's facts grouped by relation, with rules open and the long tail folded. */
 function Facts({ document, facts }: { document: KnowledgeDocument; facts: Fact[] }) {
   const groups = new Map<string, Fact[]>();
   for (const fact of facts) groups.set(fact.predicate, [...(groups.get(fact.predicate) ?? []), fact]);
@@ -123,9 +123,10 @@ export function DocumentPage() {
     queryFn: () => api<Fact[]>(`/spaces/${document!.space_id}/facts?document_id=${id}&limit=500`),
     enabled: active,
   });
+  const request = graphQuery({ documentId: id, limit: 80 });
   const graph = useQuery({
-    queryKey: queryKeys.knowledge.graph(document?.space_id ?? "", null, "1", id),
-    queryFn: () => api<GraphData>(`/spaces/${document!.space_id}/graph?document_id=${id}&limit=80`),
+    queryKey: queryKeys.knowledge.graph(document?.space_id ?? "", request),
+    queryFn: () => api<GraphResponse>(`/spaces/${document!.space_id}/graph?${request}`),
     enabled: active,
   });
 

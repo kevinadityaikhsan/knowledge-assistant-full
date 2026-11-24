@@ -16,7 +16,7 @@ export function merge(parts: GraphData[]): GraphData {
   return { nodes: [...nodes.values()], edges: [...edges.values()], documents: [...documents.values()] };
 }
 
-/** The expanded neighbourhoods as one graph; TanStack keeps the result stable while they are. */
+/** The expanded neighbourhoods as one graph, stable while they are. */
 export function combineExpansions(results: UseQueryResult<GraphData>[]): GraphData {
   return merge(results.map((result) => result.data ?? EMPTY));
 }

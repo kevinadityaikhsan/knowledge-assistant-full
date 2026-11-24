@@ -29,6 +29,8 @@ interface RuntimeState {
   flush: (visualId?: string) => Promise<void>;
   /** Calls `reload` when the activity's saved controls changed elsewhere, so its view shows them. */
   watch: (activityId: string, reload: () => void) => () => void;
+  /** Starts the activity's mounted views again, so each shows the controls it holds now. */
+  show: (activityId: string) => void;
 }
 const StateContext = createContext<RuntimeState | null>(null);
 const RenderContext = createContext<{
@@ -98,7 +100,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
       if (current.saving) return current.saving;
       if (!current.visual || !current.dirty) return;
       const sibling = [...entries.current.values()].find((other) => other !== current && other.visual?.id === current.visual?.id && other.saving);
-      // A sibling's failed save has already restored its settings; this one still saves its own.
+      // A sibling's failed save restored its settings, and this one still saves its own.
       if (sibling?.saving) { await sibling.saving.catch(() => undefined); return save(id); }
       current.saving = (async () => {
         while (current.dirty && current.visual) {
@@ -113,8 +115,16 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         current.dirty = false;
         const saved = current.visual && await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
         if (saved) {
-          // Every activity of the view saves against the revision just read.
-          for (const entry of entries.current.values()) if (entry.visual?.id === saved.id) entry.visual = { id: saved.id, revision: saved.revision };
+          // Every activity saves against the revision just read, and a settled one shows it.
+          for (const [otherId, other] of entries.current) {
+            if (other.visual?.id !== saved.id) continue;
+            other.visual = { id: saved.id, revision: saved.revision };
+            const next = saved.view.state[otherId] ?? {};
+            if (otherId !== id && !other.dirty && !other.saving && JSON.stringify(next) !== JSON.stringify(other.state)) {
+              other.state = next;
+              reload(otherId);
+            }
+          }
           current.state = saved.view.state[id] ?? {};
           cache.setQueryData(queryKeys.visualizations.detail(saved.id), saved);
           toast.error("The view settings could not be saved, so the view shows its saved settings again.");
@@ -145,6 +155,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
           if ((current.dirty || current.saving) && (!visualId || current.visual?.id === visualId)) await save(id);
         }
       },
+      show: (activityId) => reload(activityId),
       watch: (activityId, callback) => {
         const callbacks = watchers.current.get(activityId) ?? new Set();
         callbacks.add(callback);

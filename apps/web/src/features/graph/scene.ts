@@ -45,12 +45,12 @@ export const HUB = "doc:";
 // Icons are only legible on nodes at least this big.
 export const ICON_SIZE = 7;
 
-// Long names are cut on the canvas; the hover card and the panel show them whole.
+// Long names are cut on the canvas, while the hover card and the panel show them whole.
 export const LABEL_CHARS = { overview: 30, focus: 26, path: 34 } as const;
 
 export const COMPACT_CHARS = 16;
 
-// A small graph has room to name every entity; a big one names the larger ones first.
+// A small graph has room to name every entity, while a big one names larger ones first.
 export const SMALL_GRAPH = 60;
 
 export type LabelSide = "left" | "right" | "below";

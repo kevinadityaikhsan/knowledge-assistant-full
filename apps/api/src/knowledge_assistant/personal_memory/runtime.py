@@ -1,8 +1,4 @@
-"""Owned saved memories, serialized mutations and recoverable automatic learning.
-
-Reads run on their own threads and never wait for a write. One writer thread serializes the SDK's
-vector-store and SQLite writes, and `serial` admits one mutation at a time.
-"""
+"""Owned saved memories, with reads that never wait for the one writer thread."""
 
 import asyncio
 import logging
@@ -75,8 +71,7 @@ class MemoryRuntime:
         self.worker = asyncio.create_task(self.drain())
 
     async def stop(self) -> None:
-        """Lets the learning job and the writes in progress finish, then closes the engine once
-        the reads in progress are done; requests from then on find saved memory unavailable."""
+        """Lets the work in progress finish, then closes the engine for every later request."""
         self.stopping.set()
         if self.worker:
             await self.worker
@@ -113,8 +108,7 @@ class MemoryRuntime:
             return await self._written(operation, *args, **kwargs)
 
     async def _written(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
-        """Runs a mutation on the writer thread; the caller holds `serial`. A started mutation
-        completes before a cancellation spreads."""
+        """Runs a mutation on the writer thread for a holder of `serial`, despite cancellation."""
         future = asyncio.get_running_loop().run_in_executor(
             self.writer, partial(operation, *args, **kwargs)
         )
@@ -180,8 +174,7 @@ class MemoryRuntime:
         return added
 
     def _deduplicate(self, user_id: str, before: list[dict]) -> dict[str, dict]:
-        """Merges memories with the same text into the earlier one, keeping every source; returns
-        the metadata each merged memory had before."""
+        """Merges same-text memories into the earlier one and returns their previous metadata."""
         known = {record["memory"].strip().casefold(): record for record in before}
         merged: dict[str, dict] = {}
         for record in self.records(user_id):
@@ -216,8 +209,7 @@ class MemoryRuntime:
         self.admit()
         async with self.serial:
             self.admit()
-            # The account is read again once the write is admitted, so a change made while it
-            # waited applies.
+            # The account is read again once admitted, so a change made while it waited applies.
             fresh = await users.find_one({"_id": user["_id"], "is_active": True})
             if fresh is None:
                 raise not_found()
@@ -246,8 +238,7 @@ class MemoryRuntime:
         await self.write(self._forget, user_id, memory_id, room_id)
 
     def _forget(self, user_id: str, memory_id: str | None, room_id: str | None) -> None:
-        """Forgets one memory, those from one chat, or all of an account's; a memory also saved
-        from elsewhere keeps its other sources."""
+        """Forgets one memory, a chat's or all of an account's, keeping memories' other sources."""
         records = (
             [self.owned(user_id, memory_id)] if memory_id is not None else self.records(user_id)
         )
@@ -272,8 +263,7 @@ class MemoryRuntime:
             raise ApiError(503, "MEMORY_UNAVAILABLE", "Some saved memories could not be removed.")
 
     async def set_enabled(self, user_id: str, value: bool) -> None:
-        """Applies at once: a learning job in progress sees the new revision and discards what it
-        learned."""
+        """Applies at once, so a learning job in progress discards what it learned."""
         await users.update_one(
             {"_id": ObjectId(user_id)},
             {"$set": {"memory_enabled": value}, "$inc": {"memory_revision": 1}},
@@ -305,8 +295,7 @@ class MemoryRuntime:
             await asyncio.wait_for(self.stopping.wait(), seconds)
 
     async def _learnable(self, user_id: ObjectId, job: dict) -> dict | None:
-        """The account while it may learn from the job: active, memory on, unchanged since the
-        job was scheduled, and with the source chat not deleted."""
+        """The account while it may still learn from the job, or None."""
         user = await users.find_one({"_id": user_id, "is_active": True})
         if not user or not enabled(user) or revision(user) != job["revision"]:
             return None

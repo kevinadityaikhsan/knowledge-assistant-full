@@ -56,7 +56,7 @@ def upload_records(monkeypatch: pytest.MonkeyPatch) -> UploadRecords:
     monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
     monkeypatch.setattr(router, "page_count", lambda _: 1)
     monkeypatch.setattr(router, "document_view", AsyncMock(return_value={}))
-    monkeypatch.setattr(storage, "put_pdf", AsyncMock())
+    monkeypatch.setattr(storage, "put_file", AsyncMock())
     monkeypatch.setattr(storage, "delete_artifacts", AsyncMock())
 
     async def candidates(cutoff: object) -> AsyncIterator[list[str]]:
@@ -82,7 +82,7 @@ async def test_storage_requires_an_acknowledged_reservation(
     monkeypatch.setattr(upload_records, "insert_one", AsyncMock(side_effect=WriteError("Rejected")))
     with pytest.raises(WriteError):
         await submit()
-    storage.put_pdf.assert_not_awaited()
+    storage.put_file.assert_not_awaited()
 
 
 @pytest.mark.parametrize("committed", [False, True])
@@ -146,7 +146,7 @@ async def test_late_storage_write_remains_discoverable_after_expiry(
         entered.set()
         await release.wait()
 
-    monkeypatch.setattr(storage, "put_pdf", put)
+    monkeypatch.setattr(storage, "put_file", put)
     task = asyncio.create_task(submit())
     await entered.wait()
     upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
@@ -194,16 +194,21 @@ async def test_original_write_failure_never_publishes_the_pdf_only_upload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(router, "to_pdf", AsyncMock(return_value=b"%PDF fixture"))
-    monkeypatch.setattr(
-        storage, "put_source", AsyncMock(side_effect=RuntimeError("S3 unavailable"))
-    )
+    stored = []
+
+    async def put(document_id: str, kind: str, data: bytes) -> None:
+        stored.append(kind)
+        if kind == "source":
+            raise RuntimeError("S3 unavailable")
+
+    monkeypatch.setattr(storage, "put_file", put)
     with pytest.raises(RuntimeError, match="S3 unavailable"):
         await router.upload(
             {"_id": ObjectId(), "role": "admin", "name": "Admin"},
             UploadFile(filename="Values.csv", file=io.BytesIO(b"A,B\n1,2\n")),
             "finance",
         )
-    storage.put_pdf.assert_awaited_once()
+    assert stored == ["pdf", "source"]
     assert upload_records.record["status"] == "uploading"
     upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
     await service.clean_orphaned_uploads()

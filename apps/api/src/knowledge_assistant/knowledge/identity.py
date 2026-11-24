@@ -51,15 +51,14 @@ def canonical(name: str) -> str:
 
 
 def identity_key(name: str) -> str:
-    """A form or document code when the name carries exactly one, otherwise the canonical name.
-    Codes are read from the normalized name, so a typographic dash still joins one."""
+    """The one form or document code the normalized name carries, or else its canonical name."""
     normalized = unicodedata.normalize("NFKC", name).translate(SYMBOLS)
     codes = {code.upper() for code in CODE.findall(normalized)}
     return f"code:{codes.pop()}" if len(codes) == 1 else canonical(name)
 
 
 def identity_keys(names: list[str]) -> set[str]:
-    """The identity keys of names; a name of only articles or punctuation has none."""
+    """The identity keys of names, of which a name of only articles or punctuation has none."""
     return {key for name in names if (key := identity_key(name))}
 
 

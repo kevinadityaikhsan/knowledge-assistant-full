@@ -20,7 +20,8 @@ import { api, runFailure } from "@/lib/api";
 import { useSpaceNames } from "@/lib/catalogs";
 import { queryKeys } from "@/lib/query-keys";
 import type { Chatroom, Citation, ReasoningEffort } from "@/lib/types";
-import { visualizationFamilies, type Visualization } from "@/lib/visualizations";
+import { newId } from "@/lib/utils";
+import type { Visualization } from "@/lib/visualizations";
 import { takeFirstQuestion, ANSWER_WINDOW_MS, ANSWER_POLL_MS, runError, stopAnswer } from "@/features/chat/answer-runs";
 import { PendingAnswer, statusText, PendingMessage } from "@/features/chat/pending-message";
 import { ChatSpaces } from "@/features/chat/chat-spaces";
@@ -33,8 +34,23 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
   const spaceNames = useSpaceNames();
   const queryClient = useQueryClient();
   const requestedView = useSearchParams().get("view");
-  const openView = (id: string) => window.history.pushState(null, "", `/chat/${chatroom.id}?view=${encodeURIComponent(id)}`);
-  const closeView = () => window.history.replaceState(null, "", `/chat/${chatroom.id}`);
+  // A view opened from this page adds one history entry, which closing it goes back over.
+  const pushedView = useRef(false);
+  const openView = (id: string) => {
+    pushedView.current = true;
+    window.history.pushState(null, "", `/chat/${chatroom.id}?view=${encodeURIComponent(id)}`);
+  };
+  const closeView = () => {
+    if (pushedView.current) { pushedView.current = false; window.history.back(); }
+    else window.history.replaceState(null, "", `/chat/${chatroom.id}`);
+  };
+  // Browser navigation leaves the entry this page added.
+  useEffect(() => {
+    const left = () => { pushedView.current = false; };
+    window.addEventListener("popstate", left);
+    return () => window.removeEventListener("popstate", left);
+  }, []);
+
   const { copilotkit } = useCopilotKit();
   const { agent, isReady } = useAgent({ agentId: `room-${chatroom.id}`, runtimeAgentId: "default", threadId: chatroom.id });
   const controls = useViewState();
@@ -78,22 +94,28 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     following.current = false;
   }, [rememberPosition]);
   const ordered = useMemo(() => (messages.data?.pages ?? []).flatMap((page) => page.items).reverse(), [messages.data]);
-  const currentViews = useMemo(() => new Set(visualizationFamilies(ordered
-    .filter((message) => message.status === "completed" && message.visualization_id)
-    .map((message) => ({ id: message.id, parent_id: message.visualization_parent_id ?? null }))
-    .reverse()).map(([view]) => view.id)), [ordered]);
+  // The newest loaded version of each family is current, since history loads newest first.
+  const currentViews = useMemo(() => {
+    const families = new Set<string>();
+    const current = new Set<string>();
+    for (const message of [...ordered].reverse()) {
+      const family = message.visualization_root_id;
+      if (message.status !== "completed" || !message.visualization_id || !family || families.has(family)) continue;
+      families.add(family);
+      current.add(message.id);
+    }
+    return current;
+  }, [ordered]);
   const [jumpTo, setJumpTo] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const anchor = pending?.afterId ? ordered.findIndex((message) => message.id === pending.afterId) : -1;
+  // A run's saved answer names the question it answers, so the chat confirms it by that ID.
   const confirmed = pending?.finished && (pending.messageId
     ? ordered.some((message) => message.id === pending.messageId)
-    : (pending.afterId === null || anchor >= 0) && ordered.some((message, index) => index > anchor + 1 && message.role === "assistant"
-      && ordered[index - 1]?.role === "user" && ordered[index - 1].content === pending.question
-    ));
+    : !!pending.userMessageId && ordered.some((message) => message.role === "assistant" && message.user_message_id === pending.userMessageId));
   // A run whose saved answer never arrives stops holding the chat once the answer window passes.
   const stale = pending?.finished && pending.finishedAt !== null && now - pending.finishedAt >= ANSWER_WINDOW_MS;
   const visiblePending = confirmed || stale ? null : pending;
-  const questionSaved = !!pending && ordered.some((message, index) => index > anchor && message.role === "user" && message.content === pending.question);
+  const questionSaved = !!pending?.userMessageId && ordered.some((message) => message.id === pending.userMessageId);
   const latest = ordered.findLast((message) => message.role === "assistant")?.id;
   const last = ordered.at(-1);
   const unanswered = last?.role === "user" && now - Date.parse(last.created_at) < ANSWER_WINDOW_MS;
@@ -176,9 +198,9 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     setDraft("");
     setVisualize(false);
     stopRequested.current = false;
-    let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, finishedAt: null, afterId: ordered.at(-1)?.id ?? null };
+    let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, finishedAt: null, userMessageId: null };
     // The previous turn leaves the runtime before the new answer shows, so it never stands in for it.
-    agent.setMessages([{ id: crypto.randomUUID(), role: "user", content: question }]);
+    agent.setMessages([{ id: newId(), role: "user", content: question }]);
     setPending(answer);
     let accepted = false;
     let started = false;
@@ -187,7 +209,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
       onEvent: ({ event }) => {
         started = true;
         if (event.type === "CUSTOM") {
-          if (event.name === "accepted") accepted = true;
+          if (event.name === "accepted") { accepted = true; answer = { ...answer, userMessageId: (event.value as { user_message_id?: string } | null)?.user_message_id ?? null }; }
           if (event.name === "status") { const status = event.value as Parameters<typeof statusText>[0]; answer = { ...answer, status: statusText(status, spaceNames), compacting: status.step === "compacting" }; }
           if (event.name === "citations") answer = { ...answer, citations: (event.value as { citations: Citation[] }).citations };
           if (event.name === "done") answer = { ...answer, messageId: (event.value as { message_id: string }).message_id };
@@ -226,9 +248,8 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     await Promise.all([queryKeys.chatrooms.all, queryKeys.me, queryKeys.visualizations.room(chatroom.id)].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     const history = await messages.refreshRecent();
     const savedMessages = history.data?.pages.flatMap((page) => page.items).reverse() ?? [];
-    const saved = answer.messageId ? savedMessages.find((message) => message.id === answer.messageId)
-      : savedMessages.find((message, index) => message.role === "assistant" && !ordered.some((old) => old.id === message.id)
-        && savedMessages[index - 1]?.role === "user" && savedMessages[index - 1].content === question);
+    const saved = savedMessages.find((message) => answer.messageId ? message.id === answer.messageId
+      : message.role === "assistant" && !!answer.userMessageId && message.user_message_id === answer.userMessageId);
     if (accepted && saved?.visualization_id && !readerMoved.current) {
       following.current = false;
       setJumpTo(saved.id);
@@ -255,7 +276,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     const question = takeFirstQuestion(chatroom.id);
     if (!question) return;
     queueMicrotask(() => void send(question.question, undefined, undefined, question.visualize));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- consume once per room; send changes on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per room, as send changes.
   }, [chatroom.id, messages.data, isReady]);
 
   return (

@@ -18,7 +18,7 @@ import type { AdminUser, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
 import { ROLES, GroupSelect, RoleSelect } from "@/features/admin/user-fields";
-import { PasswordDialog, CreateUserDialog } from "@/features/admin/user-dialogs";
+import { PasswordDialog, CreateUserDialog, DailyLimitDialog } from "@/features/admin/user-dialogs";
 import { UserProps, useUserActions, ResetPassword } from "@/features/admin/user-actions";
 
 const PAGE_SIZE = 100;
@@ -42,6 +42,18 @@ function UserIdentity({ user }: { user: AdminUser }) {
   );
 }
 
+/** Today's cost against the limit that applies, and the total. */
+function CostToday({ user, suffix = "" }: { user: AdminUser; suffix?: string }) {
+  const limit = user.usage_today.limit_usd;
+  return (
+    <>
+      {formatUsd(user.usage_today.cost_usd)}{suffix}
+      <span className="text-muted-foreground"> {limit === null ? "· no limit" : `of ${formatUsd(limit)}`}</span>
+      <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
+    </>
+  );
+}
+
 function SignInSwitch({ user, isSelf, update }: Pick<UserProps, "user" | "isSelf"> & ReturnType<typeof useUserActions>) {
   return (
     <Switch checked={user.is_active} disabled={isSelf || update.isPending} aria-label={`${user.name} can sign in`}
@@ -61,12 +73,12 @@ function UserRow(props: UserProps) {
         {isSelf ? ROLES[user.role] : <RoleSelect label={`Role for ${user.name}`} value={user.role} onChange={(role) => update.mutate({ role })} />}
       </TableCell>
       <TableCell><SignInSwitch user={user} isSelf={isSelf} {...actions} /></TableCell>
-      <TableCell className="text-sm">
-        {formatUsd(user.usage_today.cost_usd)}
-        <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
-      </TableCell>
+      <TableCell className="text-sm"><CostToday user={user} /></TableCell>
       <TableCell>
-        <ResetPassword user={user} isSelf={isSelf} reset={reset} variant="ghost" className="size-11" />
+        <div className="flex justify-end gap-1">
+          <DailyLimitDialog user={user} update={update} variant="ghost" className="size-11" />
+          <ResetPassword user={user} isSelf={isSelf} reset={reset} variant="ghost" className="size-11" />
+        </div>
       </TableCell>
     </TableRow>
   );
@@ -92,11 +104,11 @@ function UserCard(props: UserProps) {
           : <RoleSelect label={`Role for ${user.name}`} value={user.role} onChange={(role) => update.mutate({ role })} />}
       </div>
       <div className="flex items-center justify-between gap-3 text-sm">
-        <span>
-          {formatUsd(user.usage_today.cost_usd)} today
-          <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
-        </span>
-        <ResetPassword user={user} isSelf={isSelf} reset={reset} variant="outline" className="size-11" />
+        <span><CostToday user={user} suffix=" today" /></span>
+        <div className="flex shrink-0 gap-2">
+          <DailyLimitDialog user={user} update={update} variant="outline" className="size-11" />
+          <ResetPassword user={user} isSelf={isSelf} reset={reset} variant="outline" className="size-11" />
+        </div>
       </div>
     </li>
   );
@@ -148,7 +160,7 @@ export function UsersPage() {
         <Table className="table-fixed">
           <colgroup>
             <col /><col className="w-[16%]" /><col className="w-[12%]" />
-            <col className="w-[14%]" /><col className="w-[17%]" /><col className="w-20" />
+            <col className="w-[14%]" /><col className="w-[17%]" /><col className="w-28" />
           </colgroup>
           <TableHeader className="sticky top-12 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)] [&_th]:font-semibold">
             <TableRow>

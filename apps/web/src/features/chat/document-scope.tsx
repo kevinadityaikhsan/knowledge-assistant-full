@@ -21,7 +21,7 @@ export type ScopeDocument = Chatroom["documents"][number];
 
 const MAX_DOCUMENTS = 5;
 
-/** Document-only scope; the anchor keeps the popover aligned while the composer resizes. */
+/** Document-only scope, anchored so the popover stays aligned while the composer resizes. */
 export function DocumentScope({ value, onChange, disabled, align = "start", anchor }: {
   value: ScopeDocument[];
   onChange: (documents: ScopeDocument[]) => void;
@@ -34,7 +34,7 @@ export function DocumentScope({ value, onChange, disabled, align = "start", anch
   const [filter, setFilter] = useState("");
   const active = useQuery({
     queryKey: queryKeys.documents.list("chat-scope"),
-    // shortcut: selection filters 100 active documents; use server search for larger lists.
+    // shortcut: selection filters 100 active documents, so use server search for larger lists.
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], pageSize: 100 })),
     enabled: open,
   });

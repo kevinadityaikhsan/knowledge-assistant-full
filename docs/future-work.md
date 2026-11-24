@@ -32,14 +32,26 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Agent prompt quality
 
 - Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
+- Assert the assembled requests of evidence review, search refinement, visual effort, issue detection, OCR, table structure confirmation, visual-edit generation and the graph evaluation judges in the prompt contract tests.
+
+## Spreadsheet analysis tools
+
+- Split worksheets that hold several tables, and read named Excel table definitions, into one stored table each.
+- Add `run_python` for analysis SQL can't express, such as statistics, forecasting and reshaping. It runs in a separate sandbox service:
+  - no network, and only the in-scope tables files mounted read-only for each run
+  - no capabilities and a non-root user
+  - CPU, memory, process, time and output limits, preferably under a gVisor runtime
+  - a pool of sandboxes for concurrency.
+  Documents are admin-reviewed, so the isolation guards against mistakes in model-written code.
+- Measure the table queries on held-out spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
+- Cite the rows a query read, from DuckDB's result lineage, rather than the table's whole range.
+- Calibrate the `table_data` routing threshold and the 40-character text rule on held-out workbooks with mixed prose and figures.
 
 ## Structured business visualization
 
 - Connect Superset MCP when structured business datasets are available. Use synthetic business tables for demonstrations, restrict agent queries to approved datasets, and authorize embedded dashboards and filters per user. Chat visual explanations use document evidence; infrastructure telemetry is outside this feature.
 
 ## Document evidence quality
-
-- Evaluate grouped aggregation, joins, cross-sheet arithmetic and query-engine resource use before extending the trusted operation set. Verify inferred logical regions and semantic headers on arbitrary layouts; named Excel tables provide explicit boundaries.
 
 - Verify native-table visualization creation and edits on held-out English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
 - Index and verify the remaining public behaviour and medical guidance in individually costed batches.
@@ -51,4 +63,4 @@ This file contains pending work. Remove an item when its implementation and veri
 
 - Support multiple Mem0 processes with fenced job claims and shared history storage; the memory service runs one writer.
 - Add claim ownership tokens and fenced indexing writes for worker reassignment.
-- Coordinate active CopilotKit runs and cancellation across web replicas; the runtime runner keeps active streams in one web process, while MongoDB stores completed answers.
+- Run answers apart from their HTTP connection. A durable run record executes the answer and streams its events through Redis, so a page on any replica can resume them, and an explicit cancel stops it. Follow-up work such as coverage runs as stored jobs. Until then, the CopilotKit runner keeps active streams in one web process, and MongoDB stores completed answers.

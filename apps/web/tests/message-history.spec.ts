@@ -21,6 +21,7 @@ async function conversation(page: Page, count: number, visual = false) {
   for (const [index, message] of records.entries()) {
     if (!visual || index % 20 !== 19) continue;
     message.visualization_id = message.id;
+    message.visualization_root_id = message.id;
     message.parts = [{ type: "text", id: `text-${index}`, text: message.content }, { type: "activity", id: `view-${index}` }];
     message.citations = visualization().citations;
     await page.route(`**/api/v1/messages/${message.id}/visualization`, route => {

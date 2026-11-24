@@ -23,8 +23,7 @@ export function takeFirstQuestion(roomId: string): FirstQuestion | undefined {
 
 export const BUSY = "An answer is still being written in this chat. It appears here once it is saved.";
 
-// An answer continues on the server when its page closes. A recent question without an answer is
-// still being answered, so the history is read again until the answer is saved.
+// A recent question without an answer is still being answered, so the history is read again.
 export const ANSWER_WINDOW_MS = 240_000;
 
 export const ANSWER_POLL_MS = 3000;

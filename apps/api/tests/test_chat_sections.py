@@ -232,3 +232,39 @@ async def test_the_answer_reads_its_selected_view_once_it_holds_the_chat(
     message = chat_router.MessageCreate(content="Shorter labels", visualization_id=str(ObjectId()))
     await chat_router.answer_response(str(room["_id"]), message, owner)
     assert used == [{"read": "locked"}]
+
+
+def test_history_reads_every_field_its_messages_show() -> None:
+    from knowledge_assistant.chatrooms.views import MESSAGE_FIELDS, message_out
+
+    stored = {
+        "_id": ObjectId(),
+        "chatroom_id": ObjectId(),
+        "role": "assistant",
+        "content": "Revenue rose [1].",
+        "created_at": now(),
+        "status": "completed",
+        "space_ids": ["finance"],
+        "language": "en",
+        "citations": [],
+        "usage": {"cost_usd": 0.01, "input_tokens": 10, "output_tokens": 5},
+        "latency": {"first_token_ms": 1, "total_ms": 2},
+        "reasoning_effort": "low",
+        "feedback": None,
+        "suggestions": ["Why?"],
+        "parts": [{"type": "text", "id": "t", "text": "Revenue rose [1]."}],
+        "user_message_id": str(ObjectId()),
+        "visualization_parent_id": str(ObjectId()),
+        "visualization_root_id": str(ObjectId()),
+        "visualization_error": None,
+        "visualization": {
+            "title": "Revenue",
+            "activities": [{"id": "a", "content": {"html": "x"}}],
+        },
+        "visualization_sources": [{"document_id": "d"}],
+        "question": "Show revenue",
+    }
+    # What MongoDB returns for history's projection of the stored message.
+    projected = {key: stored[key] for key in ("_id", *MESSAGE_FIELDS) if key in stored}
+    projected["visualization"] = {"activities": [{"id": "a"}]}
+    assert message_out(projected, {}) == message_out(stored, {})

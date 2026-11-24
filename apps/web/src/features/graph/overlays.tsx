@@ -9,8 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Scene } from "@/features/graph/scene";
 
-/** Keeps overlay positions in step with the camera: graph coordinates to pixels in the container.
- * A frame that moves nothing renders nothing. */
+/** Keeps overlay positions in step with the camera, in container pixels. */
 export function useViewport<T extends Point>(points: T[]): (T & { left: number; top: number })[] {
   const sigma = useSigma();
   const [placed, setPlaced] = useState<(T & { left: number; top: number })[]>([]);
@@ -55,8 +54,7 @@ export const CARD_WIDTH = 256;
 
 export const CARD_GAP = 14;
 
-/** What an entity or a document is, next to it while the pointer rests on it. The card opens
- * towards the inside of the canvas, so it never reaches past an edge. */
+/** A card describing the entity or document under the pointer, opening inward from the edges. */
 export function HoverCard({ scene, node }: { scene: Scene; node: string | null }) {
   const sigma = useSigma();
   const points = useMemo(() => {

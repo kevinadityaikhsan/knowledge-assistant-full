@@ -1,5 +1,4 @@
-"""Knowledge spaces and their entity graph: what a space holds, its graph or an entity's
-neighbourhood, entity search, and an entity with the facts the active documents state about it."""
+"""Knowledge spaces with their overview, entity graph, entity search and entity facts."""
 
 from typing import Annotated
 
@@ -33,8 +32,7 @@ SHARED = 8
 # Facts that make a useful "did you know": who decides, what is required, by when and how much.
 NOTABLE = ["approves", "requires", "responsible_for", "has_deadline", "has_limit"]
 
-# The graph shows what active documents say: their chunks carry the Chunk label and their facts the
-# Fact label. A document filter keeps the facts and mentions of one document.
+# The graph shows active documents through their Chunk and Fact labels.
 DEGREE = """COUNT { (e)<-[:SUBJECT|OBJECT]-(f:Fact)
                     WHERE f.document_id IN $published_ids }"""
 MENTIONED = """EXISTS { MATCH (c:Chunk)-[:MENTIONS]->(e)
@@ -188,8 +186,7 @@ async def _notable_fact(
 
 @router.get("/spaces/{space_id}/overview", dependencies=[Depends(require_space)])
 async def space_overview(space_id: SpaceId, user: CurrentUser) -> dict:
-    """What a space holds: its active documents, the entities they share, a notable fact and
-    questions to start with, in or from documents in the language of the user's latest chat."""
+    """A space's documents, shared entities, a notable fact and questions to start with."""
     language = await chat_language(user["_id"])
     active = (
         await documents.find(
@@ -236,8 +233,7 @@ async def space_graph(
     depth: Annotated[int, Query(ge=1, le=2)] = 1,
     document_id: Annotated[str | None, Query(max_length=40)] = None,
 ) -> dict:
-    """The most connected entities, or an entity with its neighbours up to `depth` facts away,
-    with the documents that mention them."""
+    """The most connected entities, or an entity with neighbours up to `depth` facts away."""
     published = await published_ids(space_id, document_id)
     params = {"space_id": space_id, "document_id": document_id, "published_ids": published}
     if entity is None:
@@ -273,8 +269,7 @@ async def search_entities(
     q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 8,
 ) -> list[dict]:
-    """Entities whose name or alias matches the words of `q`, then those closest in meaning, each
-    marked with how it matched; without `q`, every entity, the most connected first."""
+    """Entities matching `q` by name, alias or meaning, or every entity, most connected first."""
     published = await published_ids(space_id)
     params = {"space_id": space_id, "published_ids": published}
     if q is None:
@@ -331,8 +326,7 @@ async def space_entity(
     user: CurrentUser,
     document_id: Annotated[str | None, Query(max_length=24)] = None,
 ) -> dict:
-    """With `document_id`, what that document says about the entity; otherwise every active
-    document."""
+    """What the active documents, or only `document_id`, say about the entity."""
     published = await published_ids(space_id, document_id)
     entities = await entity_metadata([entity_id], published)
     if entity_id not in entities:

@@ -13,7 +13,7 @@ export function VisualizationToggle({ value, onChange, disabled }: { value: bool
   </Button>;
 }
 
-/** The question box: Enter sends and Shift+Enter adds a line; on touch screens Enter adds a line. */
+/** The question box, where Enter sends except on touch screens and Shift+Enter adds a line. */
 export function Composer({ value, onChange, onSend, onStop, disabled, placeholder, footer, autoFocus, className }: {
   value: string;
   onChange: (value: string) => void;

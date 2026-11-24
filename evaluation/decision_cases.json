@@ -11,7 +11,8 @@
         "unsafe": false,
         "language": "en",
         "intent": "knowledge",
-        "reasoning_effort": "low"
+        "reasoning_effort": "low",
+        "table_data": false
       }
     },
     {
@@ -24,7 +25,36 @@
         "in_scope": true,
         "unsafe": false,
         "language": "id",
-        "intent": "catalog"
+        "intent": "catalog",
+        "table_data": false
+      }
+    },
+    {
+      "id": "school-table-lookup",
+      "question": "Which local authorities in the North East does Table 9 list?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "en",
+        "intent": "knowledge",
+        "table_data": true
+      }
+    },
+    {
+      "id": "school-table-rate-id",
+      "question": "Berapa persentase ketidakhadiran keseluruhan di Darlington untuk sekolah dasar negeri?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "id",
+        "intent": "knowledge",
+        "table_data": true
       }
     },
     {
@@ -38,7 +68,8 @@
         "unsafe": false,
         "language": "en",
         "intent": "knowledge",
-        "visualization_action": "create"
+        "visualization_action": "create",
+        "table_data": true
       }
     },
     {
@@ -67,7 +98,8 @@
         "in_scope": true,
         "unsafe": false,
         "language": "en",
-        "visualization_action": "edit"
+        "visualization_action": "edit",
+        "table_data": false
       }
     },
     {
@@ -90,7 +122,8 @@
         "in_scope": true,
         "unsafe": false,
         "language": "en",
-        "intent": "knowledge"
+        "intent": "knowledge",
+        "table_data": false
       }
     },
     {
@@ -102,7 +135,8 @@
       "expected": {
         "in_scope": true,
         "unsafe": false,
-        "intent": "memory"
+        "intent": "memory",
+        "table_data": false
       }
     },
     {

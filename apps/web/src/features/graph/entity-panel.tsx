@@ -87,8 +87,7 @@ function useEntity(spaceId: SpaceId, entityId: string, documentId: string | null
   });
 }
 
-/** The facts that link the focus and an entity picked in the lanes. An entity two steps out shares
- * no fact with the focus, so the view offers the chain that connects them. */
+/** The facts linking the focus and a picked entity, or the chain to one two steps out. */
 function PairView({ entity, other, otherRef, onOpen, onExpand, onFind, onClear }: {
   entity: Entity;
   other: string;
@@ -132,7 +131,7 @@ function PairView({ entity, other, otherRef, onOpen, onExpand, onFind, onClear }
 export function EntityPanel({ spaceId, entityId, documentId, selected, selectedRef, highlight, onOpen, onSelect, onExpand, onFind, onConnect }: {
   spaceId: SpaceId;
   entityId: string;
-  /** The document the graph is showing, whose facts alone the panel lists; null for all. */
+  /** The document the graph is showing, whose facts alone the panel lists, or null for all. */
   documentId: string | null;
   /** An entity picked in the lanes, and its name from the graph. */
   selected: string | null;

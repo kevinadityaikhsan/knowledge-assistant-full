@@ -59,7 +59,7 @@ RESPONSES: dict[str, str | dict] = {
     "coverage": {"level": "full", "missing": ""},
     "summarize": "This synthetic document describes reimbursement claims and their deadline.",
     "title": "Reimbursement claims",
-    "memory": {"memory": [{"text": "The user prefers concise answers."}]},
+    "memory": {"memory": [{"id": "0", "text": "The user prefers concise answers."}]},
 }
 
 
@@ -72,10 +72,17 @@ def respond(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error": {"message": "Unknown mock endpoint."}})
     content = RESPONSES[alias]
     schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
-    if alias == "analyze" and "inspections" in schema.get("properties", {}):
-        content = {"inspections": []}
-    if alias == "analyze" and "operations" in schema.get("properties", {}):
-        content = {"operations": []}
+    if alias == "analyze" and "group_rows" in schema.get("properties", {}):
+        # A table structure the mock can't confirm leaves the names derived from the headers.
+        content = {
+            "title": "",
+            "description": "",
+            "columns": [],
+            "header_rows": [],
+            "group_rows": [],
+            "total_rows": [],
+            "subtotal_rows": [],
+        }
     if isinstance(content, dict) and "properties" in schema:
         content = {key: value for key, value in content.items() if key in schema["properties"]}
     text = content if isinstance(content, str) else json.dumps(content)
@@ -149,7 +156,7 @@ def decision_response(payload: dict) -> httpx.Response:
             answers[name] = {
                 "type": "noul",
                 "noul": 0.99
-                if name in {"in_scope", "query_aligned", "evidence_sufficient"}
+                if name in {"in_scope", "query_aligned", "evidence_sufficient", "table_data"}
                 else 0.01,
             }
         else:

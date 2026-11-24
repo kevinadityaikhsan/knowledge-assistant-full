@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-/** TanStack Query keys. Each key starts with the resource it holds, so invalidating that prefix
- * refreshes every view of the resource. */
+/** TanStack Query keys, each starting with its resource so one prefix refreshes every view. */
 export const queryKeys = {
   me: ["me"],
   spaces: ["spaces"],
@@ -19,6 +18,8 @@ export const queryKeys = {
   visualizations: {
     all: ["visualizations"],
     room: (roomId: string) => ["visualizations", "room", roomId],
+    // Under the room, so a change to the room's views refreshes its version lists too.
+    versions: (roomId: string, id: string) => ["visualizations", "room", roomId, "versions", id],
     detail: (id: string) => ["visualizations", "detail", id],
   },
   documents: {
@@ -31,7 +32,8 @@ export const queryKeys = {
   fileLink: (documentId: string, page: number) => ["file-link", documentId, page],
   knowledge: {
     all: ["knowledge"],
-    graph: (spaceId: string, focus: string | null, depth: string, documentId: string | null) => ["knowledge", "graph", spaceId, focus, depth, documentId],
+    /** A graph request, keyed by the query string it sends so that different requests never share data. */
+    graph: (spaceId: string, query: string) => ["knowledge", "graph", spaceId, query],
     facts: (spaceId: string, scope: string, documentId: string | null) => ["knowledge", "facts", spaceId, scope, documentId],
     entity: (spaceId: string, entityId: string, documentId: string | null) => ["knowledge", "entity", spaceId, entityId, documentId],
     paths: (spaceId: string, from: string | null, to: string | null, documentId: string | null) => ["knowledge", "paths", spaceId, from, to, documentId],
@@ -48,12 +50,23 @@ export const queryKeys = {
   },
 };
 
-/** Refreshes everything a document change alters: document lists and counts, the knowledge
- * graph, insights, the cited documents' states in answers and views, and the account's quota. */
+/** Refreshes everything a document change alters, from document lists to the account's quota. */
 export function invalidateKnowledge(client: QueryClient): Promise<unknown> {
   return Promise.all(
     [queryKeys.documents.all, queryKeys.spaces, queryKeys.knowledge.all, queryKeys.insights.all,
       queryKeys.messages.all, queryKeys.visualizations.all, queryKeys.me]
       .map((queryKey) => client.invalidateQueries({ queryKey })),
   );
+}
+
+/** The query string of a graph request, which is also its cache key. */
+export function graphQuery({ entity, depth, documentId, limit }: {
+  entity?: string | null; depth?: string; documentId?: string | null; limit?: number;
+}): string {
+  const params = new URLSearchParams();
+  if (entity) params.set("entity", entity);
+  if (entity && depth) params.set("depth", depth);
+  if (documentId) params.set("document_id", documentId);
+  if (limit) params.set("limit", String(limit));
+  return params.toString();
 }

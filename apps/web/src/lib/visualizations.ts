@@ -3,6 +3,20 @@ import type { Citation } from "@/lib/types";
 
 export type ControlState = Record<string, string | number | boolean | null>;
 
+/** A view family as the chat's listing shows it: its latest version and how many it has. */
+export interface VisualizationFamily {
+  id: string;
+  root_id: string;
+  title: string;
+  created_at: string;
+  versions: number;
+}
+
+export interface VisualizationFamilyPage {
+  items: VisualizationFamily[];
+  has_more: boolean;
+}
+
 export interface VisualizationVersion {
   id: string;
   title: string;
@@ -10,32 +24,19 @@ export interface VisualizationVersion {
   created_at: string;
 }
 
-export interface VisualizationPage {
+/** A family's versions, newest first. */
+export interface VisualizationVersionPage {
   items: VisualizationVersion[];
   has_more: boolean;
-}
-
-/** Newest first. A parent missing from a loaded page still connects siblings to each other. */
-export function visualizationFamilies<T extends { id: string; parent_id: string | null }>(items: T[]): T[][] {
-  const roots = new Map<string, string>();
-  for (const item of [...items].reverse()) {
-    roots.set(item.id, item.parent_id ? roots.get(item.parent_id) ?? item.parent_id : item.id);
-  }
-  const groups = new Map<string, T[]>();
-  for (const item of items) {
-    const root = roots.get(item.id)!;
-    const group = groups.get(root) ?? [];
-    group.push(item);
-    groups.set(root, group);
-  }
-  return [...groups.values()];
+  /** The chat the family belongs to. */
+  chatroom_id: string;
 }
 
 export interface Visualization {
   id: string;
   title: string;
   activities: ActivityMessage[];
-  read_only?: boolean;
+  read_only: boolean;
   view: { state: Record<string, ControlState> };
   revision: number;
   updated_at: string;

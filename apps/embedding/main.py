@@ -1,8 +1,4 @@
-"""Embedding service: EmbeddingGemma 2 text encoder on CPU.
-
-Queries use the search-query prompt; documents use the "title: ... | text: ..." format, both as
-recommended by the model card. Vectors are L2-normalized, 768 dimensions.
-"""
+"""The embedding service, encoding queries and documents with EmbeddingGemma 2 on CPU."""
 
 import asyncio
 import threading
@@ -21,7 +17,7 @@ from sentence_transformers import SentenceTransformer
 MODEL_ID = "google/embeddinggemma-2"
 MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"
 QUERY_PROMPT = "task: search result | query: "
-# Requests a caller still awaits, waiting or encoding; more are refused with retry information.
+# Requests a caller still awaits, beyond which more are refused with retry information.
 QUEUE_CAPACITY = 8
 
 model: SentenceTransformer | None = None
@@ -71,7 +67,7 @@ def error(status: int, code: str, message: str, retry: bool = False) -> JSONResp
 
 
 def encode(texts: list[str], stop: threading.Event) -> list[list[float]]:
-    """Encodes the texts one at a time; a request its caller left stops before its next text."""
+    """Encodes the texts one at a time, stopping when the caller has left."""
     vectors: list[list[float]] = []
     for text in texts:
         if stop.is_set():
@@ -160,8 +156,7 @@ async def disconnected(request: Receive) -> None:
 
 @app.post("/embed", response_model=None)
 async def embed(body: EmbedRequest, request: Request) -> dict | JSONResponse:
-    """Vectors for the inputs. A caller that disconnects frees its place at once, and its encode
-    stops before the next text."""
+    """Vectors for the inputs, freeing a disconnected caller's place at once."""
     global admitted
     if admitted >= QUEUE_CAPACITY:
         return error(503, "ENCODER_BUSY", "Encoder queue is full.", retry=True)

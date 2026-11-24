@@ -1,10 +1,4 @@
-"""Rebuilds the knowledge graph from stored chunks, without OCR, oldest document first, writes
-each document's questions again from its new facts, and looks for conflicts again.
-
-Each document's replacement knowledge is prepared before its facts switch in one transaction.
-Run in the worker container while the indexing queue is empty:
-    python -m knowledge_assistant.indexing.rebuild [--space default]
-"""
+"""Rebuilds the knowledge graph from stored chunks, run as a command while the queue is empty."""
 
 import argparse
 import asyncio
@@ -72,7 +66,7 @@ async def main(space: str | None) -> None:
             if error.code != "INVALID_STATE":
                 raise
             logger.warning("Skipped %s, which is no longer indexed", document["filename"])
-    # Regenerated statements require fresh conflict checks; dismissed conflicts remain recorded.
+    # Regenerated statements need fresh conflict checks, while dismissed conflicts stay recorded.
     for space_id in sorted({document["space_id"] for document in found}):
         count = await find_conflicts(space_id, None, UsageTracker(), replace_open=True)
         logger.info("%s: %d possible conflicts", space_id, count)

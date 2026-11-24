@@ -4,7 +4,7 @@ import { useSpaces } from "@/lib/catalogs";
 import type { SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Toggle buttons for the spaces a chat searches; the last one stays on. */
+/** Toggle buttons for the spaces a chat searches, of which the last one stays on. */
 export function SpaceChips({ value, onChange, disabled }: {
   value: SpaceId[];
   onChange: (value: SpaceId[]) => void;

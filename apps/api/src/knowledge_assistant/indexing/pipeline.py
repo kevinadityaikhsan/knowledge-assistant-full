@@ -1,6 +1,4 @@
-"""Indexing pipeline for one claimed document. Each stage records its timing, tokens and cost,
-also when it fails. The document's graph data is written unsearchable and published when it is
-marked indexed."""
+"""The indexing pipeline for one claimed document, stage by stage."""
 
 import asyncio
 import logging
@@ -37,6 +35,9 @@ from knowledge_assistant.knowledge.graph_store import set_searchable, write_docu
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.tables.index import index_tables
+from knowledge_assistant.tables.layout import Layout, layout, reads_as_text
+from knowledge_assistant.tables.layout import context as table_context
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
@@ -51,8 +52,7 @@ async def run_stage[T](
     total: int | None,
     work: Callable[[UsageTracker, Progress], Awaitable[T]],
 ) -> T:
-    """Runs one stage, showing its progress and recording duration and usage on the document; a
-    stage that fails is recorded with its error and the usage its finished calls returned."""
+    """Runs one stage and records its progress, duration, usage and any error on the document."""
     document_id: ObjectId = document["_id"]
     progress_value = {"done": 0, "total": total} if total else None
     await documents.update_one(
@@ -109,8 +109,7 @@ async def run_optional_stage(
 
 
 async def _finalize(document: dict, older: list[dict]) -> None:
-    """Publishes this document's graph data and marks it indexed, then retires the older versions
-    with the same name, so a failure never leaves the name without a working version."""
+    """Publishes the document before retiring older versions, so its name always has one."""
     await set_searchable(str(document["_id"]), True)
     finished = now()
     started = document["processing"]["started_at"]
@@ -145,28 +144,38 @@ async def _finalize(document: dict, older: list[dict]) -> None:
 async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
     document_id = str(document["_id"])
     if document.get("source_format") not in spreadsheets.FORMATS:
-        with closing(split_pages(await storage.get_pdf(document_id))) as pages:
+        with closing(split_pages(await storage.get_file(document_id, "pdf"))) as pages:
 
             async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
                 return await transcribe(pages, tracker, progress)
 
             return await run_stage(document, "ocr", document["page_count"], ocr), None
 
+    layouts: list[Layout] = []
+
     async def parse(_: UsageTracker, __: Progress) -> list[dict]:
         if not document.get("original_available"):
             raise spreadsheets.invalid("The original spreadsheet is required for indexing.")
         parsed = await asyncio.to_thread(
-            spreadsheets.read, await storage.get_source(document_id), document["source_format"]
+            spreadsheets.read,
+            await storage.get_file(document_id, "source"),
+            document["source_format"],
         )
         if len(parsed) != document["page_count"]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
-        await documents.update_one(
-            {"_id": document["_id"]},
-            {"$set": {"worksheets": [spreadsheets.catalog_entry(s) for s in parsed]}},
-        )
-        return await asyncio.to_thread(spreadsheets.chunks, parsed)
+        layouts.extend(await asyncio.to_thread(lambda: [f for s in parsed if (f := layout(s))]))
+        # Table rows are queried with SQL and searched only when they read as text.
+        contexts = {
+            found.worksheet: table_context(found) for found in layouts if not reads_as_text(found)
+        }
+        return await asyncio.to_thread(spreadsheets.chunks, parsed, contexts)
 
     prepared = await run_stage(document, "parse", None, parse)
+
+    async def tables(tracker: UsageTracker, _: Progress) -> int:
+        return await index_tables(document, layouts, tracker)
+
+    await run_stage(document, "tables", None, tables)
     openings: dict[str, str] = {}
     for chunk in prepared:
         openings.setdefault(chunk["worksheet"], chunk["text"])
@@ -232,8 +241,7 @@ async def index_document(document: dict) -> None:
 
 
 async def _review_and_finalize(document: dict, chunks: list[dict]) -> None:
-    """What changed since the version this one replaces, conflicts with the space's other
-    documents, then the switch to the new version."""
+    """Compares the replaced version, checks conflicts, then switches to the new version."""
     older = await confirmed_versions(document)
 
     async def compare_stage(tracker: UsageTracker, _: Progress) -> None:

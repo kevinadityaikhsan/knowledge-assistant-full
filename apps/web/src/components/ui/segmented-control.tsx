@@ -8,7 +8,7 @@ interface SegmentedControlProps<T extends string> {
   className?: string;
 }
 
-/** A row of mutually exclusive buttons; the pressed one is the current value. */
+/** A row of mutually exclusive buttons whose pressed one is the current value. */
 export function SegmentedControl<T extends string>({ label, options, value, onChange, className }: SegmentedControlProps<T>) {
   return (
     <div role="group" aria-label={label} className={cn("inline-flex gap-0.5 rounded-lg bg-muted p-0.5", className)}>

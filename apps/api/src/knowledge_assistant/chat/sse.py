@@ -1,5 +1,4 @@
-"""Server-Sent Events framing, and the heartbeat that keeps an answer stream open while it
-waits for upstream work."""
+"""Server-Sent Events framing and the heartbeat that keeps an answer stream open."""
 
 import asyncio
 import contextvars
@@ -34,8 +33,7 @@ async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
             except StopAsyncIteration:
                 return
             finally:
-                # A client that leaves cancels this wait on every loop turn; the shield keeps those
-                # cancellations from reaching the answer while it saves.
+                # The shield keeps a departed client's repeated cancellations from the answer.
                 with anyio.CancelScope(shield=True):
                     pending.cancel()
                     await asyncio.gather(pending, return_exceptions=True)

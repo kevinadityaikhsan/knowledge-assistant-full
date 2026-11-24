@@ -1,6 +1,6 @@
-"""The questions a document answers, in English and Indonesian, written once per document from its
-facts: starting points on the chat page, and suggestions after an answer that cites the document."""
+"""The questions a document answers, in English and Indonesian, written once from its facts."""
 
+import json
 from typing import Literal
 
 from bson import ObjectId
@@ -14,7 +14,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 MAX_FACTS = 60
 MAX_QUESTIONS = 8
 MAX_CHARS = 200
-# Facts that state a rule come first; table values and loose links only fill what is left.
+# Facts that state a rule come first, and table values and loose links fill what is left.
 RULES = [
     "approves",
     "requires",
@@ -87,15 +87,23 @@ def checked(suggestions: Suggestions, facts: list[dict]) -> list[dict]:
 
 
 async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
-    """The document's language and its questions; a document without facts gets none."""
+    """The document's language and questions, with none for a document without facts."""
     chosen = pick_facts(facts)
     if not chosen:
         return {"language": None, "questions": []}
     count = min(MAX_QUESTIONS, max(2, len(chosen) // 3))
-    listing = "\n".join(f"{n}. {fact['statement']}" for n, fact in enumerate(chosen, 1))
+    listing = json.dumps(
+        {
+            "title": title,
+            "facts": [
+                {"number": n, "statement": fact["statement"]} for n, fact in enumerate(chosen, 1)
+            ],
+        },
+        ensure_ascii=False,
+    )
     model = chat_model("suggest").with_structured_output(Suggestions, method="json_schema")
     result: Suggestions = await model.ainvoke(
-        [("system", SUGGEST_SYSTEM.format(count=count)), ("human", f"Title: {title}\n\n{listing}")],
+        [("system", SUGGEST_SYSTEM.format(count=count)), ("human", listing)],
         config={"callbacks": [tracker]},
     )
     return {"language": result.language, "questions": checked(result, chosen)}
@@ -104,7 +112,7 @@ async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
 async def write_questions(
     document_id: ObjectId, title: str, facts: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores the document's language and questions; the caller records optional failures."""
+    """Stores the document's language and questions."""
     found = await suggest(title, facts, tracker)
     await documents.update_one({"_id": document_id}, {"$set": found})
 

@@ -47,7 +47,7 @@ function toItem(file: File): Item {
   return { file, state: error ? "error" : "ready", progress: 0, error, result: null };
 }
 
-/** Files dropped on it or chosen by clicking it; `compact` lays it out as one row. */
+/** A drop zone for dropped or chosen files, laid out as one row when `compact`. */
 export function DropZone({ onFiles, compact = false, className }: {
   onFiles: (files: File[]) => void;
   compact?: boolean;

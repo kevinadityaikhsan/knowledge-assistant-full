@@ -1,9 +1,4 @@
-"""Check monitoring jobs on an isolated MLflow server with an empty SQLite test database.
-
-Run inside the pinned MLflow image, with the executor server already using the same database.
-Set MLFLOW_JOB_CHECK_STORE_URI to a sqlite:////tmp/ URI; no production store is accepted.
-Each test experiment has no traces or scorers, so these jobs never invoke a model.
-"""
+"""Monitoring job checks on an isolated MLflow server whose SQLite store is under /tmp."""
 
 import os
 import time

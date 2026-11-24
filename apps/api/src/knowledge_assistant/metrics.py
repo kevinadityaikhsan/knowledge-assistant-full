@@ -3,7 +3,7 @@
 from prometheus_client import Counter, Gauge, Histogram
 
 CHAT_ANSWERS = Counter("knowledge_chat_answers_total", "Chat answers by outcome", ["status"])
-# `effort` is the answer's reasoning effort; "none" marks refusals and canned replies.
+# `effort` is the answer's reasoning effort, with "none" for refusals and canned replies.
 CHAT_FIRST_TOKEN = Histogram(
     "knowledge_chat_first_token_seconds",
     "Time from question to the first answer token",
@@ -30,7 +30,7 @@ LLM_COST = Counter("knowledge_llm_cost_usd_total", "LLM cost in USD", ["purpose"
 LLM_ERRORS = Counter("knowledge_llm_errors_total", "Failed LLM calls", ["purpose", "kind"])
 
 DOCUMENTS_QUEUED = Gauge("knowledge_documents_queued", "Documents waiting for indexing")
-# Set by the worker on every poll and every indexing step; it stops when indexing stalls.
+# Set by the worker on every poll and indexing step, so it stops when indexing stalls.
 INDEXING_PROGRESS = Gauge(
     "knowledge_indexing_progress_timestamp_seconds", "When the worker last made progress"
 )
@@ -81,6 +81,7 @@ for result in ("indexed", "failed"):
 for stage in (
     "ocr",
     "parse",
+    "tables",
     "summarize",
     "chunk",
     "embed",

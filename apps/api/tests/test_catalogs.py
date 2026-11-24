@@ -74,7 +74,9 @@ async def test_user_creation_and_assignment_require_an_existing_group(
     write = AsyncMock()
     monkeypatch.setattr(user_router, "require_entry", lookup)
     monkeypatch.setattr(user_router, "create_user", create)
-    monkeypatch.setattr(user_router, "_find_user", AsyncMock(return_value={"_id": ObjectId()}))
+    monkeypatch.setattr(
+        user_router, "_find_user", AsyncMock(return_value={"_id": ObjectId(), "role": "user"})
+    )
     monkeypatch.setattr(user_router.users, "update_one", write)
     admin = {"_id": ObjectId()}
     with pytest.raises(ApiError):

@@ -68,8 +68,13 @@ async def ensure_indexes() -> None:
     )
     await messages.create_index([("memory_job.status", ASCENDING), ("created_at", ASCENDING)])
     await messages.create_index(
-        [("chatroom_id", ASCENDING), ("visualization.updated_at", DESCENDING)],
-        name="message_visualizations",
+        [("chatroom_id", ASCENDING), ("created_at", DESCENDING), ("_id", DESCENDING)],
+        name="message_visualization_order",
+        partialFilterExpression={"visualization.activities": {"$exists": True}},
+    )
+    await messages.create_index(
+        [("visualization_root_id", ASCENDING), ("created_at", DESCENDING), ("_id", DESCENDING)],
+        name="message_visualization_family",
         partialFilterExpression={"visualization.activities": {"$exists": True}},
     )
     await messages.create_index(

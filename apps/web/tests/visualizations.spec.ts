@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
-import { visualizationFamilies } from "../src/lib/visualizations";
 import { mockApi, mockRooms } from "./fixtures";
 import { activity, answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
@@ -13,7 +12,10 @@ async function savedView(page: Page) {
   await mockRooms(page, [room]);
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [answer()], has_more: false } }));
   await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
-    items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false,
+    items: [{ id: answerId, root_id: answerId, title: visual.title, created_at: visual.updated_at, versions: 1 }], has_more: false,
+  } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false, chatroom_id: roomId,
   } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
     if (route.request().method() === "PATCH") {
@@ -28,18 +30,6 @@ async function savedView(page: Page) {
   });
   return { visual, patches: () => patches };
 }
-
-test("branches of an edit share a version history while separate views stay independent", () => {
-  const items = [
-    { id: "branch", parent_id: "first" },
-    { id: "separate", parent_id: null },
-    { id: "second", parent_id: "first" },
-    { id: "first", parent_id: null },
-  ];
-  expect(visualizationFamilies(items).map((group) => group.map((item) => item.id))).toEqual([
-    ["branch", "second", "first"], ["separate"],
-  ]);
-});
 
 test("the Download menu saves a readable PNG image", async ({ page }, info) => {
   await savedView(page);
@@ -197,7 +187,10 @@ test("visual index opens saved views without loading older transcript pages", as
     return route.fulfill({ json: { items: before ? [answer()] : [recent], has_more: !before } });
   });
   await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
-    items: [{ id: answerId, title: "Saved revenue view", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
+    items: [{ id: answerId, root_id: answerId, title: "Saved revenue view", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
+  } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: "Saved revenue view", parent_id: null, created_at: saved.visual.updated_at }], has_more: false, chatroom_id: roomId,
   } }));
   await page.goto(`/chat/${roomId}`);
   await expect(page.locator("iframe")).toHaveCount(0);
@@ -222,15 +215,19 @@ for (const width of [390, 1440]) {
     current.id = currentId;
     current.title = "Updated revenue comparison";
     current.activities[0].id = "call-current-activity";
-    const latest = { ...answer(), id: currentId, content: "Updated comparison.", visualization_id: currentId, visualization_parent_id: answerId,
+    const latest = { ...answer(), id: currentId, content: "Updated comparison.", visualization_id: currentId, visualization_parent_id: answerId, visualization_root_id: answerId,
       parts: [{ type: "activity", id: current.activities[0].id }] };
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [latest, answer()], has_more: false } }));
     await page.route(`**/api/v1/messages/${currentId}/visualization`, (route) => route.fulfill({ json: current }));
+    // The listing shows one entry per family, whose versions come from their own endpoint.
     await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: { items: [
-      { id: independentId, title: "Separate operating costs view", parent_id: null, created_at: current.updated_at },
+      { id: independentId, root_id: independentId, title: "Separate operating costs view", created_at: current.updated_at, versions: 1 },
+      { id: currentId, root_id: answerId, title: current.title, created_at: current.updated_at, versions: 2 },
+    ], has_more: false } }));
+    await page.route(`**/api/v1/messages/${currentId}/visualization/versions`, (route) => route.fulfill({ json: { items: [
       { id: currentId, title: current.title, parent_id: answerId, created_at: current.updated_at },
       { id: answerId, title: "Earlier revenue view", parent_id: null, created_at: saved.visual.updated_at },
-    ], has_more: false } }));
+    ], has_more: false, chatroom_id: roomId } }));
     await page.goto(`/chat/${roomId}`);
     await expect(page.getByRole("button", { name: "Earlier visualization", exact: true })).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(1);
@@ -424,4 +421,149 @@ test("sandbox denies egress and prototype RPC paths", async ({ page }) => {
   await frame.locator("body").evaluate(() => { window.location.href = "https://exfil.invalid/navigation"; });
   await blockedNavigation;
   expect(external).toBe(0);
+});
+
+test("adjusting from the full-screen viewer focuses the question once the viewer closes", async ({ page }) => {
+  const saved = await savedView(page);
+  await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, root_id: answerId, title: "Revenue", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
+  } }));
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Expand interactive view" }).click();
+  const viewer = page.getByRole("dialog", { name: "Revenue" });
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await viewer.getByRole("button", { name: "Adjust", exact: true }).click();
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
+});
+
+test("selections made in the full-screen viewer show in the chat's view once it closes", async ({ page }) => {
+  const saved = await savedView(page);
+  await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, root_id: answerId, title: "Revenue", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
+  } }));
+  await page.goto(`/chat/${roomId}`);
+  const inline = page.frameLocator("iframe").first();
+  await expect(inline.locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Expand interactive view" }).click();
+  const viewer = page.getByRole("dialog", { name: "Revenue" });
+  await viewer.frameLocator("iframe").getByLabel("Period").selectOption("2024");
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1400 USD");
+  await expect.poll(saved.patches).toBe(1);
+  await viewer.getByRole("button", { name: "Close expanded view" }).click();
+  await expect(viewer).toHaveCount(0);
+  await expect(page.frameLocator("iframe").first().locator("output")).toHaveText("1400 USD");
+});
+
+test("a selection saved in the full-screen viewer keeps the viewer's own view in place", async ({ page }) => {
+  const saved = await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").first().locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Expand interactive view" }).click();
+  const viewer = page.getByRole("dialog", { name: "Revenue" });
+  const frame = await viewer.locator("iframe").elementHandle();
+  await viewer.frameLocator("iframe").getByLabel("Period").selectOption("2024");
+  await expect.poll(saved.patches).toBe(1);
+  // The saved revision reaches the cache right after the save, so a remount gets time to show.
+  await page.waitForTimeout(1000);
+  expect(await frame?.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1400 USD");
+});
+
+for (const [name, page_] of [
+  ["no version", { items: [], has_more: false, chatroom_id: roomId }],
+  ["another chat's view", { items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: room.created_at }], has_more: false, chatroom_id: "555555555555555555555555" }],
+] as const) {
+  test(`a view link with ${name} says the view is unavailable here`, async ({ page }) => {
+    await savedView(page);
+    await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: page_ }));
+    await page.goto(`/chat/${roomId}?view=${answerId}`);
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText("This visualization is unavailable in this chat.");
+    await expect(page.getByRole("dialog").locator("iframe")).toHaveCount(0);
+  });
+}
+
+test("a version older than the listed ones opens in the viewer", async ({ page }) => {
+  const { visual } = await savedView(page);
+  // A version the chat never loaded, beyond the newest versions the family lists.
+  const older = "888888888888888888888888";
+  await page.route(`**/api/v1/messages/${older}/visualization/versions`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: room.created_at }],
+    has_more: true, chatroom_id: roomId,
+  } }));
+  await page.route(`**/api/v1/messages/${older}/visualization`, (route) => route.fulfill({ json: { ...visual, id: older } }));
+  await page.goto(`/chat/${roomId}?view=${older}`);
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await expect(viewer.getByLabel("Visualization version")).toHaveCount(0);
+});
+
+test("an older version stays selectable after switching to a listed one", async ({ page }) => {
+  const { visual } = await savedView(page);
+  const older = "888888888888888888888888";
+  const newer = "777777777777777777777777";
+  await page.route(`**/api/v1/messages/${older}/visualization/versions`, (route) => route.fulfill({ json: {
+    items: [
+      { id: newer, title: "Revenue", parent_id: answerId, created_at: room.created_at },
+      { id: answerId, title: "Revenue", parent_id: null, created_at: room.created_at },
+    ],
+    has_more: true, chatroom_id: roomId,
+  } }));
+  for (const id of [older, newer]) {
+    await page.route(`**/api/v1/messages/${id}/visualization`, (route) => route.fulfill({ json: { ...visual, id } }));
+  }
+  await page.goto(`/chat/${roomId}?view=${older}`);
+  const version = page.getByRole("dialog").getByLabel("Visualization version");
+  await version.selectOption(answerId);
+  await expect(version).toHaveValue(answerId);
+  await version.selectOption({ label: "An earlier version" });
+  await expect(version).toHaveValue(older);
+});
+
+test("a view that failed to load in another chat shows no error or retry here", async ({ page }) => {
+  await savedView(page);
+  const other = { ...room, id: "666666666666666666666666", title: "Other chat" };
+  await mockRooms(page, [room, other]);
+  await page.route(`**/api/v1/chatrooms/${other.id}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.route(`**/api/v1/chatrooms/${other.id}/visualizations?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({
+    status: 500, json: { error: { code: "INTERNAL", message: "The view could not be loaded.", details: null } },
+  }));
+  await page.goto(`/chat/${roomId}?view=${answerId}`);
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Try again" })).toBeVisible();
+  // The query cache survives client-side navigation, which a reload would clear.
+  await page.getByRole("button", { name: "Close expanded view" }).click();
+  await page.getByRole("link", { name: "Other chat" }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${other.id}$`));
+  await page.evaluate((path) => window.history.pushState(null, "", path), `/chat/${other.id}?view=${answerId}`);
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.getByRole("status")).toHaveText("This visualization is unavailable in this chat.");
+  await expect(viewer.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("a download after a failed capture library load loads the library again", async ({ page }) => {
+  await savedView(page);
+  let failed = false;
+  await page.route("**/visualization-assets/html-to-image.js", (route) => {
+    if (failed) return route.fallback();
+    failed = true;
+    return route.abort();
+  });
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  const download = async () => {
+    await page.getByRole("button", { name: "Download", exact: true }).hover();
+    await page.getByRole("menuitem", { name: "img", exact: true }).click();
+  };
+  await download();
+  const error = page.getByText("This visualization could not be downloaded. Try reloading the view.");
+  await expect(error).toBeVisible();
+  // The error toast can cover the Download menu, so the retry waits for it to close.
+  await expect(error).toBeHidden({ timeout: 10_000 });
+  const [file] = await Promise.all([page.waitForEvent("download"), download()]);
+  expect(file.suggestedFilename()).toBe("Revenue.png");
+  const frame = page.frames().find((item) => item !== page.mainFrame());
+  expect(await frame?.evaluate(() => document.querySelectorAll('script[src*="html-to-image"]').length)).toBe(1);
 });

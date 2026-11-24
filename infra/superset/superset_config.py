@@ -1,7 +1,4 @@
-"""Superset configuration. Environment-specific values come from environment variables.
-
-SUPERSET_SECRET_KEY is read by Superset directly.
-"""
+"""Superset configuration from environment variables."""
 
 import os
 
@@ -22,7 +19,7 @@ CACHE_CONFIG = {
     "CACHE_DEFAULT_TIMEOUT": 300,
 }
 
-# Chart query results. Default 10 minutes; override per chart or dataset in the UI.
+# Chart query results are cached for 10 minutes unless a chart or dataset overrides it.
 DATA_CACHE_CONFIG = {
     **_redis_cache,
     "CACHE_KEY_PREFIX": "superset_data_",

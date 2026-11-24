@@ -149,7 +149,12 @@ async def test_frontend_ack_is_owner_scoped_and_does_not_start_another_answer(
     room, saved_id = ObjectId(), ObjectId()
     monkeypatch.setattr(chat_router, "get_owned_chatroom", AsyncMock(return_value={"_id": room}))
     find = AsyncMock(
-        return_value={"_id": saved_id, "status": "completed", "tool_call_ids": ["call"]}
+        return_value={
+            "_id": saved_id,
+            "user_message_id": "question-id",
+            "status": "completed",
+            "tool_call_ids": ["call"],
+        }
         if matches
         else None
     )
@@ -177,6 +182,7 @@ async def test_frontend_ack_is_owner_scoped_and_does_not_start_another_answer(
     execute.assert_not_awaited()
     if matches:
         assert str(saved_id) in response.text and "RUN_FINISHED" in response.text
+        assert "question-id" in response.text
 
 
 @pytest.mark.parametrize("eligible", [False, True])
@@ -188,6 +194,7 @@ async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
     source = {"document_id": str(ObjectId())}
     saved = {
         "_id": ObjectId(),
+        "user_message_id": "question-id",
         "question": "Question",
         "status": "completed",
         "request": {
@@ -227,6 +234,8 @@ async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
     )
     encoded = "".join([item async for item in response.body_iterator])
     assert "Supported answer" in encoded and "RUN_FINISHED" in encoded
+    # A replay names the saved question on accepted, on done and in the run's result.
+    assert encoded.count('"user_message_id":"question-id"') == 3
     assert ("ACTIVITY_SNAPSHOT" in encoded) is eligible
     assert find.call_args.args[0]["user_id"] == owner
     budget.assert_not_awaited()

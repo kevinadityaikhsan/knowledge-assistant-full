@@ -28,8 +28,7 @@ export function askAbout(name: string, language: Language): string {
 
 type Option = { kind: "entity"; entity: EntityMatch } | { kind: "fact"; fact: Fact };
 
-/** A search box that suggests entities by name or alias as you type, and with `onFact` the facts
- * whose wording matches too. */
+/** A search box suggesting entities by name or alias, and matching facts with `onFact`. */
 export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entity", placeholder, autoFocus, className }: {
   spaceId: SpaceId;
   onSelect: (entity: EntityMatch) => void;

@@ -15,7 +15,12 @@ async def owned_message(
 ) -> tuple[dict, dict]:
     try:
         message = await messages.find_one(
-            {"_id": ObjectId(message_id), "user_id": user["_id"], "role": "assistant"},
+            {
+                "_id": ObjectId(message_id),
+                "user_id": user["_id"],
+                "role": "assistant",
+                "status": "completed",
+            },
             None if with_sources else {"visualization_sources": 0},
         )
     except InvalidId:
@@ -57,6 +62,8 @@ async def context(
             {
                 "chatroom_id": room_id,
                 "user_id": user["_id"],
+                "role": "assistant",
+                "status": "completed",
                 "visualization.activities": {"$exists": True},
             },
             sort=[("created_at", -1), ("_id", -1)],
@@ -82,6 +89,7 @@ async def context(
         }
     return {
         "id": str(message["_id"]),
+        "root_id": message["visualization_root_id"],
         "visualization": visual,
         "sources": sources,
     }

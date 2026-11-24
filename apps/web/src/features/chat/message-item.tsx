@@ -44,8 +44,7 @@ export function AssistantAvatar() {
   );
 }
 
-/** Thumbs up at once; thumbs down asks what was wrong, so the admins' report can say why. Pressing
- * the chosen thumb again takes the rating back. */
+/** Answer rating, where thumbs down asks what was wrong for the admins' report. */
 function Feedback({ message }: { message: Message }) {
   const queryClient = useQueryClient();
   async function update(feedback: Message["feedback"]) {
@@ -127,9 +126,7 @@ function Feedback({ message }: { message: Message }) {
   );
 }
 
-/** The questions to ask next, in a list that opens from its button, on hover with a mouse and on a
- * tap on touch screens, so the answer above stays where the reader left it. The list spans the
- * conversation's width, from `column`, just above the button. */
+/** The questions to ask next, in a list opening above its button across the `column` width. */
 function AskNext({ suggestions, onAsk, column }: {
   suggestions: string[];
   onAsk: (question: string) => void;

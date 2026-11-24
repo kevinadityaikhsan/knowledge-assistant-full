@@ -60,7 +60,7 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if docs else None,
     )
     install_error_handlers(app)
-    # A streaming answer or file counts until its first byte; the buckets reach ten seconds.
+    # A streaming answer or file counts until its first byte, in buckets up to ten seconds.
     Instrumentator(
         excluded_handlers=["/metrics", "/api/v1/health.*"], should_exclude_streaming_duration=True
     ).instrument(app, latency_lowr_buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)).expose(

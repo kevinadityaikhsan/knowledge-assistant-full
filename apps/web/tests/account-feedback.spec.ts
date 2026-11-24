@@ -64,7 +64,7 @@ for (const width of [360, 1440]) {
     await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: [{
       id: "person", name: "Person", email: "person@example.com", department: "hr", role: "user",
       is_active: true, must_change_password: false, created_at: "2026-11-01T00:00:00Z",
-      usage_today: { cost_usd: 0 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
+      daily_cost_limit_usd: null, usage_today: { cost_usd: 0, limit_usd: 1 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
     }], total: 1 } }));
     await page.route("**/api/v1/users/person/reset-password", (route) => route.fulfill({ json: { temporary_password: "temporary-password" } }));
     await page.goto("/admin/users");

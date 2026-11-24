@@ -127,7 +127,7 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                 if not relation.get("Type", "").endswith("/table"):
                     continue
                 target = relation.get("Target", "")
-                # An absolute target starts at the package root; a relative one at the sheet.
+                # An absolute target starts at the package root and a relative one at the sheet.
                 base = "" if target.startswith("/") else "xl/worksheets"
                 path = posixpath.normpath(posixpath.join(base, target.lstrip("/")))
                 if not path.startswith("xl/tables/") or path in claimed:
@@ -353,6 +353,18 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
     )
 
 
+# CSV text that plainly writes a number of up to 15 digits each side, unlike codes such as 007.
+CSV_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,15})?")
+
+
+def _csv_value(text: str) -> object:
+    """A CSV cell's value, which is the number it plainly writes or else its text."""
+    number = text.strip()
+    if not CSV_NUMBER.fullmatch(number):
+        return text
+    return float(number) if "." in number else int(number)
+
+
 def _csv(data: bytes) -> list[Sheet]:
     text = data.decode("utf-8-sig")
     try:
@@ -366,7 +378,7 @@ def _csv(data: bytes) -> list[Sheet]:
         if scanned > MAX_SCAN_CELLS or len(row) > 16384:
             raise invalid("The CSV exceeds the row/column parsing limit.")
         cells = [
-            Cell(f"{get_column_letter(col)}{number}", value, value)
+            Cell(f"{get_column_letter(col)}{number}", _csv_value(value), value)
             for col, value in enumerate(row, 1)
             if value != ""
         ]
@@ -402,11 +414,22 @@ def row_text(row: list[Cell]) -> str:
     )
 
 
+def is_number(cell: Cell) -> bool:
+    """Whether the cell holds a finite number, which an error cell or boolean is not."""
+    value = cell.value
+    if cell.error is not None or isinstance(value, bool):
+        return False
+    if not isinstance(value, (int, float, Decimal)):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, ValueError):
+        return False
+
+
 def sheet_context(sheet: Sheet) -> str:
     opening = "\n".join(row_text(row) for row in sheet.rows[:8])[:3000]
-    numeric_rows = [
-        i for i, row in enumerate(sheet.rows) if any(isinstance(c.value, (int, float)) for c in row)
-    ]
+    numeric_rows = [i for i, row in enumerate(sheet.rows) if any(map(is_number, row))]
     footnotes = (
         "\n".join(row_text(row) for row in sheet.rows[numeric_rows[-1] + 1 :])[:3000]
         if numeric_rows
@@ -424,37 +447,16 @@ def sheet_context(sheet: Sheet) -> str:
     )
 
 
-def catalog_entry(sheet: Sheet) -> dict:
-    return {
-        "name": sheet.name,
-        "page": sheet.page,
-        "cell_range": sheet.cell_range,
-        "opening": "\n".join(row_text(r) for r in sheet.rows[:12])[:4000],
-        "tables": sheet.tables,
-        "layout": "named_tables" if sheet.tables else "inspect_regions",
-    }
-
-
-def compact_sources(sources: list[dict]) -> list[dict]:
-    """Includes identical worksheet context once while retaining every source row and marker."""
-    seen = set()
-    result = []
-    for source in sources:
-        text = source["text"]
-        if source.get("worksheet") and "\nRows:\n" in text:
-            context, _, body = text.partition("\nRows:\n")
-            key = (source["document_id"], source["worksheet"], context)
-            if key in seen:
-                text = body
-            seen.add(key)
-        result.append({**source, "text": text})
-    return result
-
-
-def chunks(sheets: list[Sheet]) -> list[dict]:
+def chunks(sheets: list[Sheet], contexts: dict[str, str] | None = None) -> list[dict]:
+    """The workbook's search passages, with the given context passage for a queried worksheet."""
+    contexts = contexts or {}
     result = []
     total = 0
     for sheet in sheets:
+        if sheet.name in contexts:
+            result.append(_context_chunk(sheet, contexts[sheet.name]))
+            total += len(result[-1]["text"])
+            continue
         context = sheet_context(sheet)
         pending: list[list[Cell]] = []
         size = 0
@@ -478,6 +480,18 @@ def chunks(sheets: list[Sheet]) -> list[dict]:
     if not result:
         raise invalid("The spreadsheet has no populated cells.")
     return result
+
+
+def _context_chunk(sheet: Sheet, text: str) -> dict:
+    return {
+        "text": text,
+        "section": sheet.name,
+        "page_start": sheet.page,
+        "page_end": sheet.page,
+        "worksheet": sheet.name,
+        "cell_range": sheet.cell_range,
+        "sheet_range": sheet.cell_range,
+    }
 
 
 def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str) -> dict:

@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { useMe } from "@/lib/auth";
 
-/** Admin pages show only to admins; the API refuses their requests to anyone else. */
+/** Shows admin pages only to admins, as the API refuses their requests to anyone else. */
 export function AdminOnly({ children }: { children: React.ReactNode }) {
   const me = useMe();
   if (!me.data) return null;

@@ -1,10 +1,4 @@
-"""Knowledge extraction per chunk: the entities a passage is about and the facts that connect them.
-
-Every fact quotes its passage. Checks in code keep only what the passage shows: an entity's text
-and a fact's quote must appear in the chunk, every number in a fact's value must appear in its
-quote, and every number in its condition in the chunk. Entities of one document are grouped by an
-identity key.
-"""
+"""The entities and facts each chunk states, kept only where code finds them in the chunk."""
 
 import asyncio
 import json
@@ -98,7 +92,7 @@ NUMBER = re.compile(r"[+-]?\d[\d.,]*")
 
 
 def numeric_tokens(text: str) -> set[str]:
-    """Keep decimal and grouping separators; extracted numbers must use the source's format."""
+    """The numbers in `text` with their separators, which must match the source's format."""
     return {number.rstrip(".,") for number in NUMBER.findall(squash(text))}
 
 
@@ -108,7 +102,7 @@ async def extract(
     tracker: UsageTracker,
     progress: Callable[[int], Awaitable[None]],
 ) -> list[Extraction]:
-    """One extraction per chunk; `context` holds the document's title and description."""
+    """One extraction per chunk, with the document's title and description as `context`."""
     model = chat_model("extract", timeout=EXTRACT_TIMEOUT).with_structured_output(
         Extraction, method="json_schema"
     )
@@ -192,7 +186,7 @@ def _fact(
         predicate = "related_to"
     if not squash(item.quote) or squash(item.quote) not in text:
         return "quote_not_in_text"
-    # A value comes from the quoted text; a condition may come from a table or section header.
+    # A value comes from the quote, while a condition may come from a table or section header.
     if not numeric_tokens(value or "") <= numeric_tokens(item.quote):
         return "number_not_in_quote"
     if not numeric_tokens(condition or "") <= numeric_tokens(text):

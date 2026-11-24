@@ -60,13 +60,12 @@ async def ensure_schema() -> None:
             await session.run(statement)
 
 
-# Lucene queries are built from case-folded words, which hold no syntax characters and are never
-# operators such as AND or NOT.
+# Lucene queries are built from case-folded words, which hold no syntax or operators.
 WORD = re.compile(r"\w+")
 
 
 def lucene_text(text: str) -> str:
-    """The words of `text` as optional terms; empty when it has none."""
+    """The words of `text` as optional terms."""
     return " ".join(WORD.findall(text.casefold()))
 
 

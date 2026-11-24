@@ -138,7 +138,7 @@ def _new_document(
 
 
 async def _check_upload_slots(user: dict) -> None:
-    # shortcut: counts precede conversion; concurrent uploads need atomic slot reservations.
+    # shortcut: slots are counted before conversion, so concurrent uploads need atomic reservations.
     if await pending_uploads(user["_id"]) >= settings.max_pending_uploads:
         raise ApiError(
             409,
@@ -194,9 +194,9 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
     await documents.insert_one(
         {**document, "status": "uploading", "status_history": [], "upload_started_at": now()}
     )
-    await storage.put_pdf(str(document_id), pdf)
+    await storage.put_file(str(document_id), "pdf", pdf)
     if document["original_available"]:
-        await storage.put_source(str(document_id), data)
+        await storage.put_file(str(document_id), "source", data)
     document = await _publish_upload(document)
     return await document_view(document, user)
 
@@ -334,7 +334,7 @@ async def _set_active(document_id: str, admin: dict, active: bool) -> dict:
 
 @router.post("/documents/{document_id}/deactivate")
 async def deactivate(document_id: str, admin: AdminUser) -> dict:
-    """Keeps an indexed document out of answers and the graph view; its knowledge stays stored."""
+    """Keeps an indexed document out of answers and the graph view while its knowledge stays."""
     return await _set_active(document_id, admin, active=False)
 
 
@@ -345,7 +345,7 @@ async def activate(document_id: str, admin: AdminUser) -> dict:
 
 @router.delete("/documents/{document_id}", status_code=204)
 async def delete(document_id: str, user: CurrentUser) -> None:
-    """Admins delete any document; uploaders withdraw their own while it waits for review."""
+    """Deletes any document for an admin, or withdraws an uploader's own while in review."""
     document = await get_visible_document(document_id, user)
     if user["role"] == "admin":
         allowed = ("pending_review", "queued", "indexed", "inactive", "failed")
@@ -397,11 +397,11 @@ class DocumentFileResponse(StreamingResponse):
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Streams the stored file; one removed since the link was issued is gone (410)."""
+        """Streams the stored file, or answers 410 when it was removed since the link was issued."""
         async with AsyncExitStack() as stack:
             try:
                 source = await stack.enter_async_context(
-                    storage.open_file(self.document_id, original=self.original)
+                    storage.open_file(self.document_id, "source" if self.original else "pdf")
                 )
             except ClientError as error:
                 if error.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):

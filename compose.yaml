@@ -1,6 +1,6 @@
 name: knowledge-assistant
 
-# Services without a profile are the app; observability and analytics are optional.
+# Services without a profile are the app, and the observability and analytics profiles are optional.
 
 x-app-env: &app-env
   MALLOC_ARENA_MAX: "2"

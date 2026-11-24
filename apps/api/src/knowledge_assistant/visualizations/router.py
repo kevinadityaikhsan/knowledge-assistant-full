@@ -23,6 +23,18 @@ class ViewUpdate(ControlState):
     activity_id: str = Field(min_length=1, max_length=150)
 
 
+MAX_VERSIONS = 200
+
+
+def _views(room: dict, user: dict) -> dict:
+    return {
+        "chatroom_id": room["_id"],
+        "user_id": user["_id"],
+        "status": "completed",
+        "visualization.activities": {"$exists": True},
+    }
+
+
 @router.get("/chatrooms/{chatroom_id}/visualizations")
 async def list_visuals(
     chatroom_id: str,
@@ -30,13 +42,10 @@ async def list_visuals(
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     before: str | None = None,
 ) -> dict:
+    """The chat's view families with their latest version and count, newest first."""
     room = await get_owned_chatroom(chatroom_id, user)
-    query = {
-        "chatroom_id": room["_id"],
-        "user_id": user["_id"],
-        "status": "completed",
-        "visualization.activities": {"$exists": True},
-    }
+    query = _views(room, user)
+    later: dict = {}
     if before:
         try:
             anchor = await messages.find_one({"_id": ObjectId(before), **query}, {"created_at": 1})
@@ -44,16 +53,56 @@ async def list_visuals(
             anchor = None
         if anchor is None:
             raise not_found()
-        query["$or"] = [
-            {"created_at": {"$lt": anchor["created_at"]}},
-            {"created_at": anchor["created_at"], "_id": {"$lt": anchor["_id"]}},
-        ]
+        later = {
+            "$or": [
+                {"latest.created_at": {"$lt": anchor["created_at"]}},
+                {"latest.created_at": anchor["created_at"], "latest._id": {"$lt": anchor["_id"]}},
+            ]
+        }
+    pipeline = [
+        {"$match": query},
+        {"$project": {"visualization.title": 1, "visualization_root_id": 1, "created_at": 1}},
+        {"$sort": {"created_at": -1, "_id": -1}},
+        {
+            "$group": {
+                "_id": "$visualization_root_id",
+                "latest": {"$first": "$$ROOT"},
+                "versions": {"$sum": 1},
+            }
+        },
+        {"$match": later},
+        {"$sort": {"latest.created_at": -1, "latest._id": -1}},
+        {"$limit": limit + 1},
+    ]
+    found = await (await messages.aggregate(pipeline)).to_list()
+    return {
+        "items": [
+            {
+                "id": str(family["latest"]["_id"]),
+                "root_id": family["_id"],
+                "title": family["latest"]["visualization"].get("title", "Document view"),
+                "created_at": iso(family["latest"]["created_at"]),
+                "versions": family["versions"],
+            }
+            for family in found[:limit]
+        ],
+        "has_more": len(found) > limit,
+    }
+
+
+@router.get("/messages/{message_id}/visualization/versions")
+async def list_versions(message_id: str, user: CurrentUser) -> dict:
+    """Up to MAX_VERSIONS versions of the view's family, newest first, and their chat."""
+    message, room = await service.owned_message(message_id, user, with_sources=False)
+    if not message.get("visualization", {}).get("activities"):
+        raise not_found()
     found = await (
         messages.find(
-            query, {"visualization.title": 1, "visualization_parent_id": 1, "created_at": 1}
+            {**_views(room, user), "visualization_root_id": message["visualization_root_id"]},
+            {"visualization.title": 1, "visualization_parent_id": 1, "created_at": 1},
         )
         .sort([("created_at", -1), ("_id", -1)])
-        .limit(limit + 1)
+        .limit(MAX_VERSIONS + 1)
         .to_list()
     )
     return {
@@ -64,9 +113,10 @@ async def list_visuals(
                 "parent_id": item.get("visualization_parent_id"),
                 "created_at": iso(item["created_at"]),
             }
-            for item in found[:limit]
+            for item in found[:MAX_VERSIONS]
         ],
-        "has_more": len(found) > limit,
+        "has_more": len(found) > MAX_VERSIONS,
+        "chatroom_id": str(room["_id"]),
     }
 
 

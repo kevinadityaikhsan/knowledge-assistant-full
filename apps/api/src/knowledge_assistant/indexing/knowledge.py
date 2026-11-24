@@ -1,5 +1,4 @@
-"""A document's knowledge for the graph: checked mentions and facts, resolved to the space's
-entities, with embeddings. Indexing and the graph rebuild both go through here."""
+"""A document's checked mentions and facts, resolved to the space's entities with embeddings."""
 
 import uuid
 from collections import Counter

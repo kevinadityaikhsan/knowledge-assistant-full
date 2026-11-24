@@ -4,7 +4,7 @@ RRF_K = 60
 
 
 def reciprocal_rank_fusion(rankings: list[list[str]]) -> list[str]:
-    """Merges ranked id lists; an id ranked high in several lists comes first."""
+    """Merges ranked id lists, putting an id ranked high in several lists first."""
     scores: dict[str, float] = {}
     for ranking in rankings:
         for rank, item_id in enumerate(ranking, start=1):

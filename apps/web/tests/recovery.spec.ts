@@ -163,6 +163,15 @@ for (const status of ["failed", "inactive"]) {
   });
 }
 
+test("an empty document link asks for no document and leaves the scope open", async ({ page }) => {
+  await mockApi(page);
+  const asked: string[] = [];
+  await page.route("**/api/v1/documents/", (route) => { asked.push(route.request().url()); return route.fulfill({ status: 404, json: unavailable }); });
+  await page.goto("/chat?document=&q=Question");
+  await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
+  expect(asked).toEqual([]);
+});
+
 test("the chat document picker can retry a failed lookup", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "documents";
@@ -207,7 +216,7 @@ test(`admin selectors identify both their purpose and account at ${width}px`, as
   await mockApi(page);
   await page.route("**/api/v1/users?**", (route) => route.fulfill({ json: { items: [
     { id: "user", name: "Employee", email: "employee@example.com", group_id: "default", role: "user", is_active: true,
-      must_change_password: false, created_at: date, usage_today: { cost_usd: 0 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } },
+      must_change_password: false, created_at: date, daily_cost_limit_usd: null, usage_today: { cost_usd: 0, limit_usd: 1 }, usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } },
   ], total: 1 } }));
   await page.goto("/admin/users");
   await expect(page.getByRole("combobox", { name: "Group for Employee" })).toBeVisible();
@@ -246,7 +255,7 @@ test("partial stream text waits for a new saved answer when done is absent", asy
   let saved = false;
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => route.fulfill({ json: {
     items: saved ? [
-      { id: "answer", role: "assistant", content: "Partial text", status: "failed", created_at: date, citations: [], suggestions: [] },
+      { id: "answer", role: "assistant", content: "Partial text", status: "failed", user_message_id: "question", created_at: date, citations: [], suggestions: [] },
       { id: "question", role: "user", content: "Question", created_at: date },
     ] : [], has_more: false,
   } }));
@@ -306,10 +315,10 @@ test("older paginated answers cannot confirm an interrupted current answer", asy
   await page.route("**/api/v1/chatrooms/room/messages?**", (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
     const items = before ? [
-      { ...anchor, id: "old-answer", content: "Old saved answer" },
+      { ...anchor, id: "old-answer", content: "Old saved answer", user_message_id: "old-question" },
       { id: "old-question", role: "user", content: "Question", created_at: date },
     ] : saved ? [
-      { ...anchor, id: "current-answer", content: "Partial text", status: "failed" },
+      { ...anchor, id: "current-answer", content: "Partial text", status: "failed", user_message_id: "question" },
       { id: "current-question", role: "user", content: "Question", created_at: date }, anchor,
     ] : [anchor];
     return route.fulfill({ json: { items, has_more: !before } });

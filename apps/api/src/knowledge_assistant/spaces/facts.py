@@ -1,5 +1,4 @@
-"""Facts of a space: by relation for the rule tables, by text for search, and the chains of facts
-that connect two entities."""
+"""A space's facts by relation, by text, and as chains connecting two entities."""
 
 from typing import Annotated
 
@@ -61,8 +60,7 @@ RETURN {FACT_FIELDS}
 ORDER BY score DESC
 LIMIT $limit"""
 
-# Facts link entities, so a path alternates entity, fact, entity. Inactive facts lack the Fact
-# label, so paths run through active documents only, or through one document's facts.
+# A path alternates entity and fact, through Fact-labelled facts of active documents only.
 PATHS_QUERY = f"""CYPHER 25
 MATCH (a:Entity {{id: $source, space_id: $space_id}})
 MATCH (b:Entity {{id: $target, space_id: $space_id}})
@@ -81,8 +79,7 @@ RETURN {FACT_FIELDS}"""
 async def search_facts(
     space_id: str, text: str, limit: int, published: list[str], predicates: list[str]
 ) -> list[dict]:
-    """Facts whose statement or value holds the words of `text`, then those closest in meaning;
-    with `predicates`, those relations alone."""
+    """Facts holding the words of `text`, then those closest in meaning."""
     found: dict[str, dict] = {}
     params = {"space_id": space_id, "published_ids": published, "predicates": predicates}
     if query := lucene_words(text):
@@ -145,8 +142,7 @@ async def find_paths(
     target: Annotated[str, Query(max_length=40)],
     document_id: Annotated[str | None, Query(max_length=24)] = None,
 ) -> dict:
-    """The shortest chains of facts between two entities, up to MAX_PATHS of them; with
-    `document_id`, through that document's facts alone."""
+    """The shortest chains of facts between two entities, up to MAX_PATHS of them."""
     if source == target:
         raise ApiError(422, "SAME_ENTITY", "Pick two different entities.")
     published = await published_ids(space_id, document_id)

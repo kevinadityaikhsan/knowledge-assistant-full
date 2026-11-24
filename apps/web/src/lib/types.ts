@@ -20,9 +20,16 @@ export interface User {
   created_at: string;
 }
 
-export interface AdminUser extends User {
+/** An account as admins manage it. */
+export interface Account extends User {
   is_active: boolean;
-  usage_today: { cost_usd: number };
+  /** The account's own daily cost limit, where null is the shared default. */
+  daily_cost_limit_usd: number | null;
+}
+
+export interface AdminUser extends Account {
+  /** `limit_usd` is the limit that applies today, null for admins. */
+  usage_today: { cost_usd: number; limit_usd: number | null };
   usage_total: Usage;
 }
 
@@ -33,7 +40,8 @@ export interface Me {
     pending_uploads: number;
     max_pending_uploads: number | null;
   };
-  usage_today: { cost_usd: number; limit_usd: number; resets_at: string };
+  /** `limit_usd` is null for admins, who have no daily limit. */
+  usage_today: { cost_usd: number; limit_usd: number | null; resets_at: string };
   usage_total: Usage;
   chat_language: Language;
 }
@@ -60,7 +68,7 @@ export interface Chatroom {
   title: string;
   section_id: string | null;
   space_ids: SpaceId[];
-  /** Documents the answers are limited to; empty for the whole of the spaces. */
+  /** Documents the answers are limited to, or empty for the whole of the spaces. */
   documents: { id: string; filename: string; space_id: SpaceId }[];
   usage: Usage;
   created_at: string;
@@ -126,6 +134,10 @@ export interface Message {
   visualization_error?: string | null;
   parts?: ({ type: "text"; id: string; text: string } | { type: "activity"; id: string })[];
   visualization_parent_id?: string | null;
+  /** The first view of the family this view belongs to. */
+  visualization_root_id?: string | null;
+  /** The question this answer answers. */
+  user_message_id?: string | null;
 }
 
 export type FeedbackReason = "wrong" | "incomplete" | "outdated" | "off_topic";
@@ -148,7 +160,7 @@ export interface Stage {
   attempt: number;
   started_at: string;
   duration_ms: number;
-  /** Why the stage failed; null for a stage that finished. */
+  /** Why the stage failed, or null for a stage that finished. */
   error: string | null;
   input_tokens?: number;
   output_tokens?: number;
@@ -160,7 +172,7 @@ export interface KnowledgeDocument {
   space_id: SpaceId;
   filename: string;
   source_format: string;
-  original_available?: boolean;
+  original_available: boolean;
   size_bytes: number;
   page_count: number;
   summary: string | null;
@@ -186,7 +198,7 @@ export interface KnowledgeDocument {
   replaced_at: string | null;
   would_replace: DocumentRef[];
   /** Older versions this document replaced, newest first. */
-  previous_versions?: DocumentRef[];
+  previous_versions: DocumentRef[];
   /** What changed since the version this document replaced. */
   changes: DocumentChanges | null;
   processing: {
@@ -271,12 +283,17 @@ export interface GraphDocument {
   filename: string;
 }
 
+/** A drawn graph: the API's, or one the client assembles from expansions or paths. */
 export interface GraphData {
   nodes: GraphNode[];
   edges: GraphEdge[];
   documents: GraphDocument[];
+}
+
+/** A space's graph as the API returns it. */
+export interface GraphResponse extends GraphData {
   /** Other active documents sharing entities with a document-filtered graph. */
-  related_documents?: (GraphDocument & { shared_entities: number })[];
+  related_documents: (GraphDocument & { shared_entities: number })[];
 }
 
 export interface GraphEdge {
@@ -317,7 +334,7 @@ export interface Fact {
 }
 
 export interface FactPath {
-  /** The entities in order; facts[i] links entities[i] and entities[i + 1]. */
+  /** The entities in order, where facts[i] links entities[i] and entities[i + 1]. */
   entities: EntityRef[];
   facts: Fact[];
 }

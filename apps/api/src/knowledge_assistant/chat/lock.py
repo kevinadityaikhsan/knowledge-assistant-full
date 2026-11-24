@@ -9,7 +9,7 @@ from bson import ObjectId
 
 from knowledge_assistant.clients.redis import redis
 
-# The answer that holds the lock extends it every third of this; a lock left by a crash expires.
+# The holder extends the lock every third of this, so a lock left by a crash expires.
 LOCK_SECONDS = 60
 
 

@@ -21,9 +21,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import { useSpaces } from "@/lib/catalogs";
 import { useMediaQuery } from "@/lib/use-media-query";
-import type { EntityRef, FactPath, GraphData, SpaceId, SpaceOverview } from "@/lib/types";
+import type { EntityRef, FactPath, GraphResponse, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { queryKeys } from "@/lib/query-keys";
+import { graphQuery, queryKeys } from "@/lib/query-keys";
 import { EMPTY, merge, combineExpansions, pathGraph } from "@/features/graph/graph-data";
 import { Legend, DocumentFilter } from "@/features/graph/graph-controls";
 
@@ -109,24 +109,17 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     queryFn: () => api<SpaceOverview>(`/spaces/${spaceId}/overview`),
     enabled: view === "map",
   });
+  const request = graphQuery({ entity: focus, depth, documentId });
   const graph = useQuery({
-    queryKey: queryKeys.knowledge.graph(spaceId, focus, depth, documentId),
-    queryFn: () => {
-      const params = new URLSearchParams(focus ? { entity: focus, depth } : {});
-      if (documentId) params.set("document_id", documentId);
-      return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
-    },
+    queryKey: queryKeys.knowledge.graph(spaceId, request),
+    queryFn: () => api<GraphResponse>(`/spaces/${spaceId}/graph?${request}`),
     enabled: view === "map" && mode !== "path",
   });
   const expansion = useQueries({
     combine: combineExpansions,
     queries: expanded.map((id) => ({
-      queryKey: queryKeys.knowledge.graph(spaceId, id, "1", documentId),
-      queryFn: () => {
-        const params = new URLSearchParams({ entity: id, depth: "1" });
-        if (documentId) params.set("document_id", documentId);
-        return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
-      },
+      queryKey: queryKeys.knowledge.graph(spaceId, graphQuery({ entity: id, depth: "1", documentId })),
+      queryFn: () => api<GraphResponse>(`/spaces/${spaceId}/graph?${graphQuery({ entity: id, depth: "1", documentId })}`),
       enabled: view === "map" && mode === "focus",
     })),
   });
@@ -137,7 +130,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     [mode, paths.data, graph.data, expansion],
   );
   const families = useMemo(() => new Set<string>(data.nodes.map((node) => familyOf(node.type).id)), [data.nodes]);
-  // The families picked in the legend that this graph has; with none, every family shows.
+  // The legend's picked families this graph has, where none shows every family.
   const only = useMemo(() => new Set(picked.filter((id) => families.has(id))), [picked, families]);
   const shown = useMemo(() => {
     if (!only.size) return data;
@@ -157,7 +150,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
 
   const [connecting, setConnecting] = useState(false);
 
-  /** Opens an entity in the lanes; the one left behind joins the trail. */
+  /** Opens an entity in the lanes, adding the one left behind to the trail. */
   function open(id: string) {
     if (mode === "path" && from && to) {
       setOrigin({ from, to, label: paths.data ? `${paths.data.source.name} → ${paths.data.target.name}` : "Connection" });
@@ -271,7 +264,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
         </nav>
       )}
 
-      {/* Wide screens put the map and the details side by side; tables take the whole width. */}
+      {/* Wide screens put the map and the details side by side. */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-card", view === "map" && !showMap && "hidden")}>
           {view === "map" && failed && <div className="shrink-0 p-4"><QueryError error={failed}

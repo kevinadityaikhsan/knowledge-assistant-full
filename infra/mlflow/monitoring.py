@@ -1,10 +1,4 @@
-"""Online evaluation and issue detection for the answer traces, set on every start.
-
-Judges score a sample of completed answers as their traces arrive; issue detection groups the
-recurring problems among the answers once a day. Both run as MLflow server jobs, which call
-models only through AI Gateway endpoints. Each endpoint here forwards to the LiteLLM alias of the
-same name with the MLflow virtual key, so LiteLLM's key budget and spend log cover the calls.
-"""
+"""Online judges and daily issue detection for answer traces, calling models through LiteLLM."""
 
 import json
 import os
@@ -41,13 +35,13 @@ SAMPLE_RATE = 0.25
 ANSWERED = "trace.name = 'chat_answer' AND tags.status = 'completed'"
 SCORERS = {
     "relevance_to_query": (RelevanceToQuery, ANSWERED),
-    # Only knowledge answers search passages; catalog answers cite document cards.
+    # Only knowledge answers search passages, while catalog answers cite document cards.
     "retrieval_groundedness": (RetrievalGroundedness, f"{ANSWERED} AND tags.intent = 'knowledge'"),
 }
 PRIORITIES = (
     "Answers to users' document questions, from the cited passages of "
     "indexed documents. Look first for claims the passages don't support, wrong or missing "
-    "citations, in-scope questions that were refused or left without an answer, and slow answers."
+    "citations, answers that say the documents don't cover an in-scope question, and slow answers."
 )
 
 
@@ -109,7 +103,7 @@ def schedule_detection(experiment_id: str) -> None:
         cadence=DetectionCadence.DAILY,
         timezone="Asia/Jakarta",
         model=ScheduleModel(endpoint_name=DETECTOR),
-        # Only answer traces carry a status; indexing traces stay out.
+        # Only answer traces carry a status, so indexing traces stay out.
         trace_filters=(ScheduleTraceFilter(field="tag", key="status", value="completed"),),
     )
     client = MlflowClient()

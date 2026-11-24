@@ -1,4 +1,4 @@
-"""Query vectors are cached by text, least recently used out first; documents never are."""
+"""Query vectors are cached by text, least recently used out first, unlike documents."""
 
 import asyncio
 import json
@@ -238,3 +238,13 @@ async def test_permanent_transport_configuration_errors_fail_without_retry(
     with pytest.raises(problem):
         await embedding._vectors("query", ["Policy"])
     assert transport.await_count == 1
+
+
+async def test_long_input_lists_go_in_requests_within_the_service_limit(
+    requests: list[dict],
+) -> None:
+    texts = [f"passage {n}" for n in range(embedding.MAX_INPUTS * 2 + 3)]
+    vectors = await embedding.embed("document", texts, [f"title {n}" for n in range(len(texts))])
+    assert len(vectors) == len(texts)
+    assert [len(r["inputs"]) for r in requests] == [embedding.MAX_INPUTS, embedding.MAX_INPUTS, 3]
+    assert requests[-1]["titles"] == [f"title {n}" for n in range(len(texts))][-3:]

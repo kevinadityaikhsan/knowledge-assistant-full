@@ -1,4 +1,4 @@
-"""Settings for unit tests; nothing here connects to a real service."""
+"""Settings for unit tests, which connect to no real service."""
 
 import os
 import tempfile

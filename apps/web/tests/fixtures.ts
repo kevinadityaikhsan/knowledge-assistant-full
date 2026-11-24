@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import type { GraphData, KnowledgeDocument, Me, SpaceOverview } from "../src/lib/types";
+import type { GraphResponse, KnowledgeDocument, Me, SpaceOverview } from "../src/lib/types";
 
 const date = "2026-10-27T00:00:00Z";
 const actor = { user_id: "admin", name: "Admin" };
 export const document: KnowledgeDocument = {
   id: "document", space_id: "finance", filename: "Policy.pdf", source_format: "pdf",
+  original_available: false, previous_versions: [],
   size_bytes: 100, page_count: 1, summary: "A sample policy.", language: "en", questions: [],
   knowledge: { entities: 40, facts: 40, merged: 0, rejected: {} }, status: "indexed",
   status_history: [{ status: "indexed", at: date, by: actor, note: null }],
@@ -18,10 +19,10 @@ const me: Me = {
   user: { id: "admin", name: "Admin", email: "admin@example.com", group_id: "default",
     role: "admin", must_change_password: false, created_at: date },
   quota: { active_chatrooms: 0, pending_uploads: 0, max_pending_uploads: null },
-  usage_today: { cost_usd: 0, limit_usd: 1, resets_at: date },
+  usage_today: { cost_usd: 0, limit_usd: null, resets_at: date },
   usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, chat_language: "en",
 };
-const graph: GraphData = {
+const graph: GraphResponse = {
   nodes: Array.from({ length: 40 }, (_, i) => ({ id: `entity-${i}`, name: `Long entity name number ${i}`,
     type: "concept", degree: i % 6 + 1, document_ids: [document.id] })),
   edges: [], documents: [{ id: document.id, filename: document.filename }],

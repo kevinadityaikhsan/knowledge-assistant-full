@@ -1,9 +1,4 @@
-"""End-to-end flow against the running stack: accounts, documents, indexing, chat, citations.
-
-Run with the stack up: uv run pytest -m integration
-Admin credentials come from the repository's .env file.
-INTEGRATION_API_URL selects the API base URL, defaulting to http://localhost:8000/api/v1.
-"""
+"""The end-to-end flow against the running stack, run with `uv run pytest -m integration`."""
 
 import io
 import os
@@ -169,7 +164,7 @@ def test_document_to_cited_answer(
     space = catalogs["spaces"]
     name = f"Flow Policy {uuid.uuid4().hex[:6]}"
 
-    # A user's upload waits for review; the admin approves it and the worker indexes it.
+    # A user's upload waits for review until the admin approves it for indexing.
     policy = _docx(
         f"{name}",
         "Reimbursement claims must be submitted within 30 days of the expense date.",
@@ -263,7 +258,6 @@ def test_document_to_cited_answer(
     assert latest["items"][0]["reasoning_effort"] == "high"
 
     # A question about which documents exist is answered from the catalog, citing first pages.
-    # The untitled chat gets a written title; the named one keeps its own.
     listing = user.post("/chatrooms", json={"space_ids": [space]}).json()
     found = {"content": f"Is there a document about the {name}?"}
     listed = read_events(user.post(f"/chatrooms/{listing['id']}/messages", json=found).text)
@@ -306,7 +300,7 @@ def test_document_to_cited_answer(
         time.sleep(2)
     assert any(name in gap["question"] for gap in gaps)
 
-    # An inactive document stays listed but answers leave it out; activating brings it back.
+    # An inactive document stays listed but out of answers until it is activated.
     assert admin.post(f"/documents/{first['id']}/deactivate").json()["status"] == "inactive"
     both = [("status", "indexed"), ("status", "inactive"), ("q", name)]
     listed = user.get("/documents", params=both).json()["items"]
@@ -354,8 +348,7 @@ def test_document_to_cited_answer(
     assert any(f["document_id"] == newer["id"] and f["quote"] and f["page"] == 1 for f in facts)
     assert not any(f["document_id"] == first["id"] for f in facts)
 
-    # A document that sets the same deadline differently is flagged as a possible conflict,
-    # which leaves the list once that document is gone.
+    # A document setting the same deadline differently is a conflict until it is removed.
     rival_name = f"Flow Rules {uuid.uuid4().hex[:6]}"
     rival_file = _docx(rival_name, "Reimbursement claims must be submitted within 7 days.")
     rival = admin.post(
@@ -421,7 +414,7 @@ def test_upload_slots(admin: httpx.Client, user: httpx.Client) -> None:
     assert full.status_code == 409
     assert full.json()["error"]["code"] == "UPLOAD_SLOTS_FULL"
 
-    # Another user's pending upload is hidden from them; the uploader withdraws their own.
+    # Another user's pending upload is hidden from them, and the uploader withdraws their own.
     email = f"other-{uuid.uuid4().hex[:8]}@example.com"
     other = admin.post(
         "/users", json={"email": email, "name": "Other", "group_id": "default"}

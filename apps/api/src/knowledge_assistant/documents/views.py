@@ -1,4 +1,4 @@
-"""Document representations returned by the API. Cost fields go only to the uploader and admins."""
+"""Document representations, whose cost fields go only to the uploader and admins."""
 
 from knowledge_assistant.shared.time import iso
 

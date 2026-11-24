@@ -12,12 +12,13 @@ import pytest
 from bson import ObjectId
 from langchain_core.callbacks import BaseCallbackHandler
 
-from knowledge_assistant.chat import evidence, generation, stream, tables
+from knowledge_assistant.chat import evidence, generation, stream
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.decisions import DecisionResult
+from knowledge_assistant.tables import agent as table_agent
 from knowledge_assistant.usage.tracker import UsageTracker
 
 STATE = {
@@ -145,7 +146,7 @@ def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99)
 @pytest.fixture(autouse=True)
 def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        tables,
+        table_agent,
         "documents",
         SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
     )
@@ -196,7 +197,7 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     expected = ["decide", "analyze", *(["decide"] if intent == "knowledge" else []), "chat"]
     assert [r["model"] for r in requests] == expected
     context = requests[0]["state"]
-    assert context["memory"] == STATE["memory"]
+    assert context["room_summary"] == STATE["memory"]
     assert context["selected_documents"] == STATE["document_names"]
     assert context["enabled_spaces"] == "Finance"
     assert context["history"][0][1] == STATE["history"][0][1]
@@ -240,7 +241,12 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
 
 @pytest.mark.parametrize(
     "ambiguous",
-    [*[key for key in QUESTIONS if key != "continues_visualization"], "malformed", "unavailable"],
+    # Continuation and table data have their own thresholds and never require full analysis.
+    [
+        *[key for key in QUESTIONS if key not in {"continues_visualization", "table_data"}],
+        "malformed",
+        "unavailable",
+    ],
 )
 async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
@@ -687,3 +693,35 @@ def test_decision_cases_expect_only_what_the_decision_service_decides() -> None:
     )
     for case in cases["chat"]:
         assert set(case["expected"]) <= set(QUESTIONS), case["id"]
+
+
+async def test_a_catalog_answer_never_edits_the_selected_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    analysis = chat_graph.Analysis(
+        **{**RESPONSES["analyze"], "intent": "catalog", "visualization_action": "edit"}
+    )
+    monkeypatch.setattr(chat_graph, "analyze_question", AsyncMock(return_value=analysis))
+    monkeypatch.setattr(chat_graph, "get_stream_writer", lambda: lambda _: None)
+    state = {**STATE, "visualization_target": str(ObjectId()), "visualization_context": {"id": "x"}}
+    result = await chat_graph.analyze(state)
+    assert result["analysis"].visualization_action == "create"
+    assert result["visualization_target"] is None and result["visualization_context"] is None
+
+
+@pytest.mark.parametrize(("probability", "runs"), [(0.31, True), (0.29, False)])
+async def test_the_table_step_runs_when_figures_may_be_needed(
+    monkeypatch: pytest.MonkeyPatch, probability: float, runs: bool
+) -> None:
+    from knowledge_assistant.chat.analysis import decision_analysis
+    from knowledge_assistant.decisions import DecisionResult
+
+    raw = decision_response({"state": {}, "questions": QUESTIONS}).json()
+    raw["answers"]["table_data"]["noul"] = probability
+    state = {"question": "How many enrolments were there?"}
+    analysis = decision_analysis(DecisionResult.model_validate(raw), state)
+    assert analysis is not None and analysis.table_data is runs
+    enrich = AsyncMock(return_value=([], None))
+    monkeypatch.setattr(chat_graph, "enrich", enrich)
+    await chat_graph.table_reasoning({"analysis": analysis, "sources": []})
+    assert enrich.await_count == runs

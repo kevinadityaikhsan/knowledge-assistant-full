@@ -16,7 +16,7 @@ const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   deleted: "This document was deleted.",
 };
 
-/** Individual sources open pages directly; grouped and deleted sources open previews. */
+/** A source card opening its page, or a preview for grouped and deleted sources. */
 export function CitationCard({ citation, additional = [], previewOnClick = false, label, className, children }: {
   citation: Citation;
   additional?: Citation[];

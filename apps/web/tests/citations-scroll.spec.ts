@@ -233,7 +233,7 @@ test("loading an earlier visualization preserves the visible reading position", 
   const requested = new Promise<void>(resolve => { entered = resolve; });
   await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
-    { ...answer(), id: lastId, content: "", parts: [{ type: "activity", id: last.activities[0].id }], visualization_id: lastId },
+    { ...answer(), id: lastId, content: "", parts: [{ type: "activity", id: last.activities[0].id }], visualization_id: lastId, visualization_root_id: lastId },
     { id: "question", role: "user", content: "Compare the asset categories", status: "completed", created_at: room.created_at },
     { ...answer(), content: "", parts: [{ type: "activity", id: earlier.activities[0].id }] },
   ], has_more: false } }));
@@ -302,7 +302,7 @@ test("visited views reuse their frames and evict distant views with saved contro
   const reads = new Map<string, number>();
   await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [...visuals].reverse().map(visual => ({
-    ...answer(), id: visual.id, visualization_id: visual.id, parts: [{ type: "activity", id: visual.activities[0].id }],
+    ...answer(), id: visual.id, visualization_id: visual.id, visualization_root_id: visual.id, parts: [{ type: "activity", id: visual.activities[0].id }],
   })), has_more: false } }));
   await page.route("**/api/v1/messages/*/visualization", route => {
     const visual = visuals.find(item => route.request().url().includes(item.id))!;

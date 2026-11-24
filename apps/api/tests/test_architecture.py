@@ -1,5 +1,4 @@
-"""Package boundaries of knowledge_assistant: routers sit at the edge, packages below them form no
-cycle, and no module reaches into another package's private names."""
+"""Package boundaries, with routers at the edge, no cycles and no private cross-imports."""
 
 import ast
 from collections import defaultdict
@@ -18,8 +17,7 @@ def modules() -> dict[str, ast.Module]:
 
 
 def imports(tree: ast.Module) -> list[tuple[str, list[str]]]:
-    """Each import of the package as (module, names); `import a.b.c` reads as `from a.b import
-    c`."""
+    """Each import as (module, names), with `import a.b.c` read as `from a.b import c`."""
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith(ROOT):

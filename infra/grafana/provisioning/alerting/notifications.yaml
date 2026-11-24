@@ -1,6 +1,6 @@
 apiVersion: 1
 
-# Alerts are emailed when .env holds SMTP settings; Grafana lists them in every case.
+# Alerts are emailed when .env holds SMTP settings, and Grafana lists them in every case.
 contactPoints:
   - orgId: 1
     name: knowledge-assistant-email
