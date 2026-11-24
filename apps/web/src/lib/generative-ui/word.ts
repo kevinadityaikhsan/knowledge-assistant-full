@@ -14,7 +14,7 @@ export async function createWordDocument(snapshot: string, title: string): Promi
   const scale = Math.min(1, 600 / naturalWidth);
   const width = naturalWidth * scale;
   // Pages are cut in whole image pixels, so scaling can't leave a sliver of a page at the end.
-  const pageRows = Math.floor(pageHeight / scale);
+  const pageRows = naturalWidth > 600 ? Math.floor((pageHeight * naturalWidth) / 600) : pageHeight;
   const paragraphs: Paragraph[] = [];
   for (let top = 0; top < naturalHeight; top += pageRows) {
     const rows = Math.min(pageRows, naturalHeight - top);

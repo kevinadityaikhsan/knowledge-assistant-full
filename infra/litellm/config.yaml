@@ -58,8 +58,7 @@ litellm_settings:
   drop_params: true
 
 router_settings:
-  # A timed-out call has run for its whole timeout and billed what it generated, so it is not
-  # repeated.
+  # A timed-out call has run its whole timeout and billed what it generated, so it is not repeated.
   retry_policy:
     TimeoutErrorRetries: 0
 

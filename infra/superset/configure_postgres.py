@@ -88,7 +88,7 @@ def prepare_views(database: str) -> None:
         for name, (table, columns) in VIEWS[database].items():
             cursor.execute("SELECT to_regclass(%s)", (f'public."{table}"',))
             if cursor.fetchone()[0] is not None:
-                # Replaced in one transaction, so readers never see the view missing.
+                # Dropped and created in one transaction, since a replaced view can't change types.
                 cursor.execute(
                     sql.SQL("DROP VIEW IF EXISTS analytics.{}").format(sql.Identifier(name))
                 )

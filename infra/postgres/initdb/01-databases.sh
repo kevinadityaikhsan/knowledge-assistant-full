@@ -1,6 +1,5 @@
 #!/bin/bash
-# Creates each tool's database owned by its own role, and Trino's reader role. Only owners and the
-# readers that Superset provisioning grants may connect to a tool database.
+# Creates Trino's reader role and each tool's database, which only its owner and granted readers may open.
 set -euo pipefail
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" \

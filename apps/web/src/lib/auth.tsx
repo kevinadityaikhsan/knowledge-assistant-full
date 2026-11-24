@@ -22,7 +22,7 @@ function sessionCache(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 1 } } });
 }
 
-/** Holds the session with a query cache that each sign-in and sign-out replaces. */
+/** Holds the session with a new query cache per session, so late responses land in a discarded one. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [queryClient, setQueryClient] = useState(sessionCache);

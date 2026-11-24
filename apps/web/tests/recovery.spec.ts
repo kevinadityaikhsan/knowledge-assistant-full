@@ -163,6 +163,15 @@ for (const status of ["failed", "inactive"]) {
   });
 }
 
+test("an empty document link asks for no document and leaves the scope open", async ({ page }) => {
+  await mockApi(page);
+  const asked: string[] = [];
+  await page.route("**/api/v1/documents/", (route) => { asked.push(route.request().url()); return route.fulfill({ status: 404, json: unavailable }); });
+  await page.goto("/chat?document=&q=Question");
+  await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
+  expect(asked).toEqual([]);
+});
+
 test("the chat document picker can retry a failed lookup", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "documents";

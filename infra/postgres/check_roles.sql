@@ -1,5 +1,4 @@
--- Checks a freshly initialized volume: each tool database belongs to its own role, admits no other
--- role by default, and Trino's reader neither inherits privileges nor writes.
+-- Checks that a fresh volume's tool databases admit only their owners and that Trino's reader only reads.
 \set ON_ERROR_STOP 1
 DO $$
 DECLARE

@@ -500,6 +500,49 @@ test("a version older than the listed ones opens in the viewer", async ({ page }
   await expect(viewer.getByLabel("Visualization version")).toHaveCount(0);
 });
 
+test("an older version stays selectable after switching to a listed one", async ({ page }) => {
+  const { visual } = await savedView(page);
+  const older = "888888888888888888888888";
+  const newer = "777777777777777777777777";
+  await page.route(`**/api/v1/messages/${older}/visualization/versions`, (route) => route.fulfill({ json: {
+    items: [
+      { id: newer, title: "Revenue", parent_id: answerId, created_at: room.created_at },
+      { id: answerId, title: "Revenue", parent_id: null, created_at: room.created_at },
+    ],
+    has_more: true, chatroom_id: roomId,
+  } }));
+  for (const id of [older, newer]) {
+    await page.route(`**/api/v1/messages/${id}/visualization`, (route) => route.fulfill({ json: { ...visual, id } }));
+  }
+  await page.goto(`/chat/${roomId}?view=${older}`);
+  const version = page.getByRole("dialog").getByLabel("Visualization version");
+  await version.selectOption(answerId);
+  await expect(version).toHaveValue(answerId);
+  await version.selectOption({ label: "An earlier version" });
+  await expect(version).toHaveValue(older);
+});
+
+test("a view that failed to load in another chat shows no error or retry here", async ({ page }) => {
+  await savedView(page);
+  const other = { ...room, id: "666666666666666666666666", title: "Other chat" };
+  await mockRooms(page, [room, other]);
+  await page.route(`**/api/v1/chatrooms/${other.id}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.route(`**/api/v1/chatrooms/${other.id}/visualizations?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({
+    status: 500, json: { error: { code: "INTERNAL", message: "The view could not be loaded.", details: null } },
+  }));
+  await page.goto(`/chat/${roomId}?view=${answerId}`);
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Try again" })).toBeVisible();
+  // The query cache survives client-side navigation, which a reload would clear.
+  await page.getByRole("button", { name: "Close expanded view" }).click();
+  await page.getByRole("link", { name: "Other chat" }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${other.id}$`));
+  await page.evaluate((path) => window.history.pushState(null, "", path), `/chat/${other.id}?view=${answerId}`);
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.getByRole("status")).toHaveText("This visualization is unavailable in this chat.");
+  await expect(viewer.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
 test("a download after a failed capture library load loads the library again", async ({ page }) => {
   await savedView(page);
   let failed = false;
@@ -521,4 +564,6 @@ test("a download after a failed capture library load loads the library again", a
   await expect(error).toBeHidden({ timeout: 10_000 });
   const [file] = await Promise.all([page.waitForEvent("download"), download()]);
   expect(file.suggestedFilename()).toBe("Revenue.png");
+  const frame = page.frames().find((item) => item !== page.mainFrame());
+  expect(await frame?.evaluate(() => document.querySelectorAll('script[src*="html-to-image"]').length)).toBe(1);
 });

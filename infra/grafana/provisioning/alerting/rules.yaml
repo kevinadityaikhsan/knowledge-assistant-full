@@ -1,6 +1,6 @@
 apiVersion: 1
 
-# Each rule: query A (Prometheus, instant) and threshold B. No data means healthy: no traffic, no alert.
+# Each rule is an instant Prometheus query A with threshold B, where no data means no traffic and no alert.
 groups:
   - orgId: 1
     name: knowledge-assistant

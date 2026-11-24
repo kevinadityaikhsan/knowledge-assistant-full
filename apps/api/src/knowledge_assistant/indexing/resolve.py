@@ -1,4 +1,4 @@
-"""Which entities of a new document are ones the space holds, by identity key or a judge."""
+"""Which new entities the space holds, by key or by a judge, as similar names can be opposites."""
 
 import asyncio
 import re

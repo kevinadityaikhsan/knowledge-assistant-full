@@ -108,7 +108,7 @@ class MemoryRuntime:
             return await self._written(operation, *args, **kwargs)
 
     async def _written(self, operation: Callable, *args: Any, **kwargs: Any) -> Any:
-        """Runs a mutation on the writer thread, finishing it before a cancellation spreads."""
+        """Runs a mutation on the writer thread for a holder of `serial`, despite cancellation."""
         future = asyncio.get_running_loop().run_in_executor(
             self.writer, partial(operation, *args, **kwargs)
         )

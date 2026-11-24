@@ -271,7 +271,7 @@ async def clean_up(document_id: ObjectId) -> None:
 
 
 async def clean_graph(document_id: ObjectId) -> None:
-    """Removes the graph data and conflicts an unfinished indexing attempt left."""
+    """Clears an unfinished attempt's graph and conflicts, once `graph_cleanup_pending` is set."""
     await remove_document(str(document_id))
     await conflicts.delete_many({"document_ids": str(document_id)})
     await documents.update_one({"_id": document_id}, {"$unset": {"graph_cleanup_pending": ""}})

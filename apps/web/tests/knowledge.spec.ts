@@ -200,3 +200,17 @@ test("the graph keyboard cursor survives its entity leaving a refreshed graph", 
   await canvas.press("Enter");
   expect(errors).toEqual([]);
 });
+
+test("a document's graph preview and the graph page each request their own graph", async ({ page }) => {
+  await mockApi(page);
+  const asked: string[] = [];
+  await page.route("**/api/v1/spaces/finance/graph?**", (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.fallback();
+  });
+  await page.goto("/document/document");
+  await expect.poll(() => asked).toEqual(["?document_id=document&limit=80"]);
+  await page.getByRole("link", { name: "Explore in graph" }).click();
+  // The graph page asks for the whole document graph rather than reusing the preview's 80 nodes.
+  await expect.poll(() => asked).toEqual(["?document_id=document&limit=80", "?document_id=document"]);
+});

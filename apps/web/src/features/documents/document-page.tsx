@@ -23,7 +23,7 @@ import { useMe } from "@/lib/auth";
 import { STATUS_LABELS, formatDate } from "@/lib/format";
 import type { DocumentChange, DocumentChanges, Fact, GraphResponse, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { queryKeys } from "@/lib/query-keys";
+import { graphQuery, queryKeys } from "@/lib/query-keys";
 
 const ORDER = Object.keys(RELATIONS);
 // Relations folded by default, so the ones that state rules open first.
@@ -123,9 +123,10 @@ export function DocumentPage() {
     queryFn: () => api<Fact[]>(`/spaces/${document!.space_id}/facts?document_id=${id}&limit=500`),
     enabled: active,
   });
+  const request = graphQuery({ documentId: id, limit: 80 });
   const graph = useQuery({
-    queryKey: queryKeys.knowledge.graph(document?.space_id ?? "", null, "1", id),
-    queryFn: () => api<GraphResponse>(`/spaces/${document!.space_id}/graph?document_id=${id}&limit=80`),
+    queryKey: queryKeys.knowledge.graph(document?.space_id ?? "", request),
+    queryFn: () => api<GraphResponse>(`/spaces/${document!.space_id}/graph?${request}`),
     enabled: active,
   });
 

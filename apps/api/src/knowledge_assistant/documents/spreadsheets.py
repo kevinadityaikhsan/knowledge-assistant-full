@@ -353,15 +353,16 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
     )
 
 
-# CSV text that is plainly a number, so codes such as 007 and amounts such as 1,234 stay text.
-CSV_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
+# CSV text that plainly writes a number of up to 15 digits each side, unlike codes such as 007.
+CSV_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,15})?")
 
 
 def _csv_value(text: str) -> object:
-    """A CSV cell's value: the number it plainly writes, otherwise its text."""
-    if not CSV_NUMBER.fullmatch(text):
+    """A CSV cell's value, which is the number it plainly writes or else its text."""
+    number = text.strip()
+    if not CSV_NUMBER.fullmatch(number):
         return text
-    return float(text) if "." in text else int(text)
+    return float(number) if "." in number else int(number)
 
 
 def _csv(data: bytes) -> list[Sheet]:
@@ -413,11 +414,22 @@ def row_text(row: list[Cell]) -> str:
     )
 
 
+def is_number(cell: Cell) -> bool:
+    """Whether the cell holds a finite number, which an error cell or boolean is not."""
+    value = cell.value
+    if cell.error is not None or isinstance(value, bool):
+        return False
+    if not isinstance(value, (int, float, Decimal)):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, ValueError):
+        return False
+
+
 def sheet_context(sheet: Sheet) -> str:
     opening = "\n".join(row_text(row) for row in sheet.rows[:8])[:3000]
-    numeric_rows = [
-        i for i, row in enumerate(sheet.rows) if any(isinstance(c.value, (int, float)) for c in row)
-    ]
+    numeric_rows = [i for i, row in enumerate(sheet.rows) if any(map(is_number, row))]
     footnotes = (
         "\n".join(row_text(row) for row in sheet.rows[numeric_rows[-1] + 1 :])[:3000]
         if numeric_rows
@@ -435,13 +447,14 @@ def sheet_context(sheet: Sheet) -> str:
     )
 
 
-def chunks(sheets: list[Sheet], queried: set[str] = frozenset()) -> list[dict]:
-    """The workbook's search passages, with one context passage for each worksheet in `queried`."""
+def chunks(sheets: list[Sheet], contexts: dict[str, str] | None = None) -> list[dict]:
+    """The workbook's search passages, with the given context passage for a queried worksheet."""
+    contexts = contexts or {}
     result = []
     total = 0
     for sheet in sheets:
-        if sheet.name in queried:
-            result.append(_context_chunk(sheet))
+        if sheet.name in contexts:
+            result.append(_context_chunk(sheet, contexts[sheet.name]))
             total += len(result[-1]["text"])
             continue
         context = sheet_context(sheet)
@@ -469,9 +482,9 @@ def chunks(sheets: list[Sheet], queried: set[str] = frozenset()) -> list[dict]:
     return result
 
 
-def _context_chunk(sheet: Sheet) -> dict:
+def _context_chunk(sheet: Sheet, text: str) -> dict:
     return {
-        "text": sheet_context(sheet).removesuffix("Rows:\n").rstrip(),
+        "text": text,
         "section": sheet.name,
         "page_start": sheet.page,
         "page_end": sheet.page,

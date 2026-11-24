@@ -23,7 +23,7 @@ import { useSpaces } from "@/lib/catalogs";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { EntityRef, FactPath, GraphResponse, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { queryKeys } from "@/lib/query-keys";
+import { graphQuery, queryKeys } from "@/lib/query-keys";
 import { EMPTY, merge, combineExpansions, pathGraph } from "@/features/graph/graph-data";
 import { Legend, DocumentFilter } from "@/features/graph/graph-controls";
 
@@ -109,24 +109,17 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     queryFn: () => api<SpaceOverview>(`/spaces/${spaceId}/overview`),
     enabled: view === "map",
   });
+  const request = graphQuery({ entity: focus, depth, documentId });
   const graph = useQuery({
-    queryKey: queryKeys.knowledge.graph(spaceId, focus, depth, documentId),
-    queryFn: () => {
-      const params = new URLSearchParams(focus ? { entity: focus, depth } : {});
-      if (documentId) params.set("document_id", documentId);
-      return api<GraphResponse>(`/spaces/${spaceId}/graph?${params}`);
-    },
+    queryKey: queryKeys.knowledge.graph(spaceId, request),
+    queryFn: () => api<GraphResponse>(`/spaces/${spaceId}/graph?${request}`),
     enabled: view === "map" && mode !== "path",
   });
   const expansion = useQueries({
     combine: combineExpansions,
     queries: expanded.map((id) => ({
-      queryKey: queryKeys.knowledge.graph(spaceId, id, "1", documentId),
-      queryFn: () => {
-        const params = new URLSearchParams({ entity: id, depth: "1" });
-        if (documentId) params.set("document_id", documentId);
-        return api<GraphResponse>(`/spaces/${spaceId}/graph?${params}`);
-      },
+      queryKey: queryKeys.knowledge.graph(spaceId, graphQuery({ entity: id, depth: "1", documentId })),
+      queryFn: () => api<GraphResponse>(`/spaces/${spaceId}/graph?${graphQuery({ entity: id, depth: "1", documentId })}`),
       enabled: view === "map" && mode === "focus",
     })),
   });

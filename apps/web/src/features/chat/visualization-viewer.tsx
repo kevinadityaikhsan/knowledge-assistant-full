@@ -53,8 +53,8 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
     return () => element.removeEventListener("visualization-escape", onClose);
   }, [onClose]);
   const current = family?.[0]?.id === id;
-  // A version older than the listed ones is still shown, named as such.
-  const unlisted = !!family?.length && !family.some((item) => item.id === id);
+  // The opened version, when older than the listed ones, stays selectable under its own name.
+  const unlisted = !!family?.length && !family.some((item) => item.id === initialId);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent showCloseButton={false} className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
       <header className="shrink-0 border-b bg-background">
@@ -66,7 +66,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
             Version
             <select aria-label="Visualization version" className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm text-foreground" value={id} onChange={(event) => { setId(event.target.value); setActivityId(""); }}>
               {family.map((item, index) => <option key={item.id} value={item.id}>{`Version ${family.length - index}${index === 0 ? " (current)" : ""} - ${formatDate(item.created_at)}`}</option>)}
-              {unlisted && <option value={id}>An earlier version</option>}
+              {unlisted && <option value={initialId}>An earlier version</option>}
             </select>
           </label>}
           {!!visual && visual.activities.length > 1 && <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -81,7 +81,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
         <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
           {(history.isPending || detail.isLoading) && <Skeleton className="h-64 w-full" />}
           {history.error && <QueryError error={history.error} retry={() => void history.refetch()} />}
-          {detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
+          {here && !!family?.length && detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
           {active && <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}

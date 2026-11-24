@@ -38,11 +38,11 @@ export function NewChat({ onCreate }: {
   const linked = useQuery({
     queryKey: queryKeys.documents.detail(linkedId ?? ""),
     queryFn: () => api<KnowledgeDocument>(`/documents/${linkedId}`),
-    enabled: linkedId !== null && picked === null,
+    enabled: !!linkedId && picked === null,
   });
   // The documents chosen on this page, or else the active document the link names.
   const documents: ScopeDocument[] = picked ?? (linked.data?.status === "indexed" ? [linked.data] : []);
-  const needsLinked = linkedId !== null && picked === null;
+  const needsLinked = !!linkedId && picked === null;
   const scopeBlocked = needsLinked && (!linked.data || linked.data.status !== "indexed" || linked.isError);
   const scopeError = linked.error ?? (linked.data && linked.data.status !== "indexed" ? new Error("This document is not active. Choose another document or search the selected spaces.") : null);
   const scope = useQueries({

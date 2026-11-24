@@ -17,6 +17,23 @@ NOTE_CHARS = 500
 CARD_TEXT_CHARS = 4000
 # Distinct label values a card keeps, so a question naming a row finds its table.
 LABEL_VALUES = 1000
+# Label values across a document's cards, which keeps the document within MongoDB's 16 MB.
+DOCUMENT_VALUES = 20_000
+# Labels that summarize rows rather than name one, which many tables share.
+SUMMARY_WORDS = {
+    "all",
+    "grand total",
+    "none",
+    "other",
+    "others",
+    "subtotal",
+    "total",
+    "totals",
+    "unclassified",
+    "unknown",
+}
+# Parameters of one insert statement.
+INSERT_VALUES = 5000
 # Characters of a label value worth matching: shorter ones match too much, longer ones are text.
 VALUE_CHARS = range(3, 101)
 
@@ -34,13 +51,18 @@ def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> N
             columns += [f'"{column.name}" DOUBLE', f'"{column.name}_shown" VARCHAR']
     connection.execute(f'CREATE TABLE "{name}" ({", ".join(columns)})')
     found = records(table)
-    if found:
-        keys = list(found[0])
-        listed = ", ".join(f'"{key}"' for key in keys)
-        marks = ", ".join("?" for _ in keys)
-        connection.executemany(
-            f'INSERT INTO "{name}" ({listed}) VALUES ({marks})',
-            [[row[key] for key in keys] for row in found],
+    if not found:
+        return
+    keys = list(found[0])
+    listed = ", ".join(f'"{key}"' for key in keys)
+    marks = "(" + ", ".join("?" for _ in keys) + ")"
+    # Many rows go in each statement, since DuckDB inserts parameter rows one at a time slowly.
+    size = max(1, INSERT_VALUES // len(keys))
+    for start in range(0, len(found), size):
+        batch = found[start : start + size]
+        connection.execute(
+            f'INSERT INTO "{name}" ({listed}) VALUES {", ".join([marks] * len(batch))}',
+            [row[key] for row in batch for key in keys],
         )
 
 
@@ -57,21 +79,27 @@ def database(tables: list[Table]) -> bytes:
 
 def phrase(text: str) -> str:
     """Text as lowercase words without footnote markers, as questions and labels are compared."""
-    return " ".join(re.findall(r"\w+", re.sub(r"\([0-9]+\)", " ", text).casefold()))
+    return " ".join(re.findall(r"\w+", re.sub(r"\([0-9]{1,2}\)", " ", text).casefold()))
 
 
-def _values(table: Table, found: list[dict]) -> list[str]:
-    """The table's distinct label and group values as phrases, up to LABEL_VALUES."""
+def value_limit(tables: int) -> int:
+    """Label values each of a document's cards keeps, sharing DOCUMENT_VALUES between them."""
+    return min(LABEL_VALUES, DOCUMENT_VALUES // max(1, tables))
+
+
+def _values(table: Table, found: list[dict], limit: int) -> list[str]:
+    """The table's distinct label and group values as phrases, in the order the sheet has them."""
     names = [column.name for column in table.columns if column.kind == "label"] + ["row_group"]
-    phrases = {phrase(row[name]) for row in found for name in names if row.get(name)}
-    return sorted(value for value in phrases if len(value) in VALUE_CHARS)[:LABEL_VALUES]
+    phrases = dict.fromkeys(phrase(row[name]) for row in found for name in names if row.get(name))
+    kept = [v for v in phrases if len(v) in VALUE_CHARS and v not in SUMMARY_WORDS]
+    return kept[:limit]
 
 
 def _short(value: object) -> object:
     return value[:CARD_CHARS] if isinstance(value, str) else value
 
 
-def card(index: int, table: Table) -> dict:
+def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
     """What a query needs to know about a table, without its rows."""
     found = records(table)
     return {
@@ -105,7 +133,7 @@ def card(index: int, table: Table) -> dict:
             for row in found[:SAMPLE_ROWS]
         ],
         "notes": [note[:NOTE_CHARS] for note in table.layout.notes[:20]],
-        "values": _values(table, found),
+        "values": _values(table, found, limit),
     }
 
 

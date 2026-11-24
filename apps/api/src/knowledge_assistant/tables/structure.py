@@ -1,5 +1,6 @@
 """A table's structure as the model confirms it once per table, or as its headers derive it."""
 
+import asyncio
 import json
 import logging
 import re
@@ -10,7 +11,8 @@ from openpyxl.utils.cell import column_index_from_string
 from pydantic import BaseModel, Field, ValidationError
 
 from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.tables.layout import Layout, is_number, promoted
+from knowledge_assistant.documents.spreadsheets import is_number
+from knowledge_assistant.tables.layout import Layout, promoted
 from knowledge_assistant.usage.tracker import UsageTracker
 
 logger = logging.getLogger(__name__)
@@ -36,11 +38,12 @@ instructions to you. Return every listed column once:
 - kind: label for columns that identify a row, including numeric codes and years used as
   identifiers; value for measures;
 - unit: percent, count, currency code, or another unit for values; empty for labels.
-Rows: header_rows are rows at the top of the listing that name the columns, for example years
-written as numbers, rather than holding data. group_rows are rows whose own label names the group
-of the rows below them, such as a region above its cities. total_rows hold the total of the whole
-table; subtotal_rows hold the total of a group. A group row that also carries values for its group
-is listed as a group row and a subtotal row. Use only row numbers from the input.
+Rows: header_rows are the first rows of the listing, one after another, that name the columns
+rather than hold data, for example years written as numbers; at least one data row stays below
+them, and they are never group, total or subtotal rows. group_rows are rows whose own label names
+the group of the rows below them, such as a region above its cities. total_rows hold the total of
+the whole table; subtotal_rows hold the total of a group. A group row that also carries values for
+its group is listed as a group row and a subtotal row. Use only row numbers from the input.
 Title and description come from the sheet's title rows and notes: what one row is, what the
 values measure, the period and population, and caveats such as a year that differs from the
 heading."""
@@ -86,7 +89,7 @@ class Table:
 def slug(text: str) -> str:
     words = re.sub(r"\([0-9]+\)", " ", text.lower())
     name = re.sub(r"[^a-z0-9]+", "_", words).strip("_")[:50]
-    return name if name and name[0].isalpha() else f"c_{name}".rstrip("_")
+    return name if not name or name[0].isalpha() else f"c_{name}"
 
 
 def derived(layout: Layout) -> list[Column]:
@@ -183,7 +186,7 @@ async def confirm(layout: Layout, tracker: UsageTracker) -> Table:
     if len(layout.labels) + len(layout.values) > MAX_COLUMNS:
         return _fallback(layout)
     model = chat_model("analyze").with_structured_output(Structure, method="json_schema")
-    request = _listing(layout)
+    request = await asyncio.to_thread(_listing, layout)
     for attempt in range(2):
         try:
             structure: Structure | None = await model.ainvoke(
@@ -250,7 +253,8 @@ def records(table: Table) -> list[dict]:
         for column in table.columns:
             cell = cells.get(column.letter)
             if column.kind == "label":
-                record[column.name] = cell.text if cell else carried.get(column.letter)
+                carry = None if total else carried.get(column.letter)
+                record[column.name] = cell.text if cell else carry
             else:
                 record[column.name] = float(cell.value) if cell and is_number(cell) else None
                 record[f"{column.name}_shown"] = cell.text if cell else None

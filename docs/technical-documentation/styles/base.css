@@ -1,5 +1,4 @@
-/* A formal document on A4 sheets: black text on white, hairline rules, and soft pastel colour only
-   where it carries meaning (notes, success, error, caution). */
+/* A formal A4 document of black text on white with hairline rules and pastel colour only where it means something. */
 :root {
   color-scheme: light;
   --ink: #111111;

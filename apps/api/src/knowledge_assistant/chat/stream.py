@@ -240,6 +240,7 @@ class AnswerRun:
         """Keeps the generated view only while the room still allows every document it shows."""
         if self.status != "completed" or not self.visualization:
             return
+        # A room deleted meanwhile still matches, so its answer and usage are saved.
         room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
         sources = evidence(self.sources)
         if (

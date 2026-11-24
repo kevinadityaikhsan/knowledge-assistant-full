@@ -60,7 +60,7 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
         const script = document.createElement('script');
         script.src = ${JSON.stringify(asset)};
         script.onload = resolve;
-        script.onerror = (error) => { window.__captureLibrary = null; reject(error); };
+        script.onerror = (error) => { script.remove(); window.__captureLibrary = null; reject(error); };
         document.head.append(script);
       }));
       await document.fonts.ready;

@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from knowledge_assistant.indexing import conflicts
+from knowledge_assistant.indexing import changes, conflicts
 from knowledge_assistant.indexing.changes import Change, Changes, checked, differing, sentences
 from knowledge_assistant.indexing.conflicts import Verdict, Verdicts, contradictions, pair_key
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -63,6 +63,20 @@ def _pair(first: str, second: str, first_doc: str = "a", second_doc: str = "b") 
         "second": {"id": "2", "predicate": "has_limit", "statement": second, "quote": second},
         "second_source": {"document_id": second_doc, "filename": "B.pdf", "page": 2},
     }
+
+
+async def test_passage_changes_are_kept_when_the_tables_cannot_be_compared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    passage = {"kind": "changed", "summary": "Leave", "before": "12", "after": "15", "page": 1}
+    monkeypatch.setattr(changes, "document_chunks", AsyncMock(return_value=_chunks("Old.")))
+    monkeypatch.setattr(changes, "compare", AsyncMock(return_value=[passage]))
+    monkeypatch.setattr(changes, "table_changes", AsyncMock(side_effect=ValueError("no source")))
+    update = AsyncMock()
+    monkeypatch.setattr(changes.documents, "update_one", update)
+    previous = {"_id": "p", "filename": "a.xlsx", "processing": {"finished_at": None}}
+    await changes.write_changes({"_id": "d"}, previous, [], UsageTracker())
+    assert update.await_args.args[1]["$set"]["changes"]["items"] == [passage]
 
 
 def test_a_conflict_is_the_same_whichever_side_comes_first() -> None:

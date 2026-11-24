@@ -92,10 +92,11 @@ export function DailyLimitDialog({ user, update, className, variant }: {
     setValue(user.daily_cost_limit_usd === null ? "" : String(user.daily_cost_limit_usd));
     setOpen(true);
   };
-  const save = () => update.mutate(
-    { daily_cost_limit_usd: limitValue(value) ?? null },
-    { onSuccess: () => setOpen(false) },
-  );
+  const blocked = update.isPending || limitValue(value) === undefined;
+  const save = () => {
+    if (blocked) return;
+    update.mutate({ daily_cost_limit_usd: limitValue(value) ?? null }, { onSuccess: () => setOpen(false) });
+  };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Button size="icon" variant={variant} className={className} aria-label={`Daily cost limit for ${user.name}`}
@@ -112,7 +113,7 @@ export function DailyLimitDialog({ user, update, className, variant }: {
         </form>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button type="submit" form={`limit-${user.id}`} disabled={update.isPending || limitValue(value) === undefined}>Save</Button>
+          <Button type="submit" form={`limit-${user.id}`} disabled={blocked}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -138,6 +139,7 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
     },
     onError: (error) => toast.error(error.message),
   });
+  const blocked = create.isPending || (form.role !== "admin" && limitValue(form.daily_cost_limit_usd) === undefined);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -147,7 +149,7 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
           <DialogTitle>New user</DialogTitle>
           <DialogDescription>A temporary password is generated for the first login.</DialogDescription>
         </DialogHeader>
-        <form id="create-user" className="grid gap-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+        <form id="create-user" className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (!blocked) create.mutate(); }}>
           <div className="grid gap-2">
             <Label htmlFor="new-email">Email</Label>
             <Input id="new-email" type="email" required value={form.email}
@@ -176,7 +178,7 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
           <Button type="submit" form="create-user"
-            disabled={create.isPending || (form.role !== "admin" && limitValue(form.daily_cost_limit_usd) === undefined)}>Create</Button>
+            disabled={blocked}>Create</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -5595,7 +5595,7 @@
                 "{{document_id}}"
               ]
             },
-            "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
+            "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions, and for two spreadsheets also lists the table rows and values compared in code; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
           },
           "response": [
             {
@@ -5613,7 +5613,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions, and for two spreadsheets also lists the table rows and values compared in code; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -5646,7 +5646,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions, and for two spreadsheets also lists the table rows and values compared in code; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -5679,7 +5679,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions, and for two spreadsheets also lists the table rows and values compared in code; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -5712,7 +5712,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions, and for two spreadsheets also lists the table rows and values compared in code; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "OK",
               "code": 200,
@@ -5745,7 +5745,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
+                "description": "Poll while `queued` or `processing` to show `processing.stage`, `progress` and `queue_position`.\n\n`questions` are the questions the document answers, written once in English and Indonesian from its facts. `changes` says what changed since the version this one replaced, each change quoting both versions, and for two spreadsheets also lists the table rows and values compared in code; `previous_versions` lists the versions it replaced.\n\nAdmins see every document. A user sees active, switched-off and replaced documents, and their own uploads at every stage; another user's upload that is pending, in progress, failed, rejected or deleted is not found."
               },
               "status": "Not Found",
               "code": 404,
@@ -5780,7 +5780,7 @@
                 "{{document_id}}"
               ]
             },
-            "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. The PDF is removed; the record stays with status `deleted`."
+            "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. Its stored files, the PDF, the original and any tables file, are removed; the record stays with status `deleted`."
           },
           "response": [
             {
@@ -5798,7 +5798,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. The PDF is removed; the record stays with status `deleted`."
+                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. Its stored files, the PDF, the original and any tables file, are removed; the record stays with status `deleted`."
               },
               "status": "No Content",
               "code": 204,
@@ -5827,7 +5827,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. The PDF is removed; the record stays with status `deleted`."
+                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. Its stored files, the PDF, the original and any tables file, are removed; the record stays with status `deleted`."
               },
               "status": "Forbidden",
               "code": 403,
@@ -5860,7 +5860,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. The PDF is removed; the record stays with status `deleted`."
+                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. Its stored files, the PDF, the original and any tables file, are removed; the record stays with status `deleted`."
               },
               "status": "Not Found",
               "code": 404,
@@ -5893,7 +5893,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. The PDF is removed; the record stays with status `deleted`."
+                "description": "The uploader withdraws their own upload while it is `pending_review`, which frees an upload slot. Its stored files, the PDF, the original and any tables file, are removed; the record stays with status `deleted`."
               },
               "status": "Conflict",
               "code": 409,
@@ -6636,7 +6636,7 @@
                 }
               }
             },
-            "description": "Note required. The PDF is removed; the record is kept."
+            "description": "Note required. The stored files, the PDF, the original and any tables file, are removed; the record is kept."
           },
           "response": [
             {
@@ -6669,7 +6669,7 @@
                     }
                   }
                 },
-                "description": "Note required. The PDF is removed; the record is kept."
+                "description": "Note required. The stored files, the PDF, the original and any tables file, are removed; the record is kept."
               },
               "status": "OK",
               "code": 200,
@@ -6717,7 +6717,7 @@
                     }
                   }
                 },
-                "description": "Note required. The PDF is removed; the record is kept."
+                "description": "Note required. The stored files, the PDF, the original and any tables file, are removed; the record is kept."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -6765,7 +6765,7 @@
                     }
                   }
                 },
-                "description": "Note required. The PDF is removed; the record is kept."
+                "description": "Note required. The stored files, the PDF, the original and any tables file, are removed; the record is kept."
               },
               "status": "Conflict",
               "code": 409,
@@ -7169,7 +7169,7 @@
                 "{{document_id}}"
               ]
             },
-            "description": "Removes graph data and the PDF; the record is kept with status `deleted`. Not allowed while `processing`."
+            "description": "Removes graph data and the stored files, the PDF, the original and any tables file; the record is kept with status `deleted`. Not allowed while `processing`."
           },
           "response": [
             {
@@ -7187,7 +7187,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Removes graph data and the PDF; the record is kept with status `deleted`. Not allowed while `processing`."
+                "description": "Removes graph data and the stored files, the PDF, the original and any tables file; the record is kept with status `deleted`. Not allowed while `processing`."
               },
               "status": "No Content",
               "code": 204,
@@ -7216,7 +7216,7 @@
                     "{{document_id}}"
                   ]
                 },
-                "description": "Removes graph data and the PDF; the record is kept with status `deleted`. Not allowed while `processing`."
+                "description": "Removes graph data and the stored files, the PDF, the original and any tables file; the record is kept with status `deleted`. Not allowed while `processing`."
               },
               "status": "Conflict",
               "code": 409,

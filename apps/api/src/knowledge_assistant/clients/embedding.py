@@ -27,7 +27,7 @@ async def _vectors(
     vectors = []
     for start in range(0, len(inputs), MAX_INPUTS):
         batch = slice(start, start + MAX_INPUTS)
-        vectors += await _request(kind, inputs[batch], titles[batch] if titles else None)
+        vectors += await _request(kind, inputs[batch], None if titles is None else titles[batch])
     return vectors
 
 

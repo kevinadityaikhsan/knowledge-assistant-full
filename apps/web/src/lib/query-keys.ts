@@ -32,7 +32,8 @@ export const queryKeys = {
   fileLink: (documentId: string, page: number) => ["file-link", documentId, page],
   knowledge: {
     all: ["knowledge"],
-    graph: (spaceId: string, focus: string | null, depth: string, documentId: string | null) => ["knowledge", "graph", spaceId, focus, depth, documentId],
+    /** A graph request, keyed by the query string it sends so that different requests never share data. */
+    graph: (spaceId: string, query: string) => ["knowledge", "graph", spaceId, query],
     facts: (spaceId: string, scope: string, documentId: string | null) => ["knowledge", "facts", spaceId, scope, documentId],
     entity: (spaceId: string, entityId: string, documentId: string | null) => ["knowledge", "entity", spaceId, entityId, documentId],
     paths: (spaceId: string, from: string | null, to: string | null, documentId: string | null) => ["knowledge", "paths", spaceId, from, to, documentId],
@@ -56,4 +57,16 @@ export function invalidateKnowledge(client: QueryClient): Promise<unknown> {
       queryKeys.messages.all, queryKeys.visualizations.all, queryKeys.me]
       .map((queryKey) => client.invalidateQueries({ queryKey })),
   );
+}
+
+/** The query string of a graph request, which is also its cache key. */
+export function graphQuery({ entity, depth, documentId, limit }: {
+  entity?: string | null; depth?: string; documentId?: string | null; limit?: number;
+}): string {
+  const params = new URLSearchParams();
+  if (entity) params.set("entity", entity);
+  if (entity && depth) params.set("depth", depth);
+  if (documentId) params.set("document_id", documentId);
+  if (limit) params.set("limit", String(limit));
+  return params.toString();
 }

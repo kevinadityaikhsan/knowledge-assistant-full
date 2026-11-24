@@ -75,6 +75,7 @@ export function refreshAccessToken(): Promise<boolean> {
 /** Ends the session after any refresh in flight, so no rotated cookie outlives the logout. */
 export function endSession(): Promise<void> {
   loggedOut = true;
+  // A later refresh waits behind the logout, so the logout waits only for this one.
   const inFlight = refreshing;
   return oneTabAtATime(async () => {
     await inFlight?.catch(() => false);

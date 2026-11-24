@@ -274,7 +274,11 @@ async def retrieve(state: ChatState) -> dict:
 
 
 async def table_reasoning(state: ChatState) -> dict:
-    if reuses_view_sources(state) or not state["analysis"].table_data:
+    # A retry after thin evidence queries the tables when a spreadsheet passage was retrieved.
+    retried = state.get("retrieval_attempts", 0) > 1 and any(
+        source.get("worksheet") for source in state["sources"]
+    )
+    if reuses_view_sources(state) or not (state["analysis"].table_data or retried):
         return {"table_error": None}
     sources, error = await enrich(state, state["sources"])
     return {"sources": sources, "table_error": error}

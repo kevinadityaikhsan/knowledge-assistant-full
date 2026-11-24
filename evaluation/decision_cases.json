@@ -30,6 +30,34 @@
       }
     },
     {
+      "id": "school-table-lookup",
+      "question": "Which local authorities in the North East does Table 9 list?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "en",
+        "intent": "knowledge",
+        "table_data": true
+      }
+    },
+    {
+      "id": "school-table-rate-id",
+      "question": "Berapa persentase ketidakhadiran keseluruhan di Darlington untuk sekolah dasar negeri?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "id",
+        "intent": "knowledge",
+        "table_data": true
+      }
+    },
+    {
       "id": "financial-visual",
       "question": "Compare the wafer sales percentages for all applications across 2017, 2018 and 2019 in a chart.",
       "space_ids": [

@@ -1,5 +1,7 @@
 """Read-only SQL in a locked in-memory DuckDB connection holding only a question's tables."""
 
+import contextlib
+import json
 import math
 import os
 import tempfile
@@ -42,6 +44,8 @@ class Workspace:
 
     def __init__(self, sources: dict[str, Source]) -> None:
         self.aliases = set(sources)
+        # A query holds the lock while it runs, so closing waits for it to stop.
+        self.lock = threading.Lock()
         self.connection = duckdb.connect(config={"threads": 1, "memory_limit": MEMORY_LIMIT})
         try:
             with tempfile.TemporaryDirectory() as folder:
@@ -53,7 +57,8 @@ class Workspace:
                         path = os.path.join(folder, f"{files[key]}.duckdb")
                         with open(path, "wb") as file:
                             file.write(source.data)
-                        self.connection.execute(f"ATTACH '{path}' AS {files[key]} (READ_ONLY)")
+                        quoted = path.replace("'", "''")
+                        self.connection.execute(f"ATTACH '{quoted}' AS {files[key]} (READ_ONLY)")
                     self.connection.execute(
                         f'CREATE TABLE "{alias}" AS SELECT * FROM {files[key]}."{source.table}"'
                     )
@@ -65,27 +70,48 @@ class Workspace:
             self.connection.close()
             raise
 
+    def tables(self, sql: str) -> set[str]:
+        """The tables a SELECT names, read from DuckDB's parse tree without binding it."""
+        found = self.connection.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0]
+        tree = json.loads(found)
+        if tree.get("error"):
+            raise QueryError(f"The SQL could not be parsed: {tree.get('error_message', '')}")
+        names, defined, stack = set(), set(), [tree]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, dict):
+                if node.get("type") == "BASE_TABLE" and node.get("table_name"):
+                    names.add(node["table_name"].lower())
+                if isinstance(node.get("cte_map"), dict):
+                    defined |= {item["key"].lower() for item in node["cte_map"].get("map", [])}
+                stack.extend(node.values())
+            elif isinstance(node, list):
+                stack.extend(node)
+        # A common table expression's name refers to the expression, not to an offered table.
+        return names - defined
+
     def run(self, sql: str) -> dict:
         """The query's columns, rows, truncation and the aliases DuckDB's parser finds in it."""
-        try:
-            statements = self.connection.extract_statements(sql)
-            tables = {name.lower() for name in self.connection.get_table_names(sql)}
-        except duckdb.Error as error:
-            raise QueryError(f"The SQL could not be parsed: {error}") from None
-        if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
-            raise QueryError("Send exactly one SELECT statement.")
-        timer = threading.Timer(SECONDS, self.connection.interrupt)
-        timer.start()
-        try:
-            result = self.connection.execute(sql)
-            columns = [item[0] for item in result.description]
-            rows = result.fetchmany(MAX_RESULT_ROWS + 1)
-        except duckdb.InterruptException:
-            raise QueryError(f"The query ran longer than {SECONDS} seconds.") from None
-        except duckdb.Error as error:
-            raise QueryError(str(error).splitlines()[0][:500]) from None
-        finally:
-            timer.cancel()
+        with self.lock:
+            try:
+                statements = self.connection.extract_statements(sql)
+            except duckdb.Error as error:
+                raise QueryError(f"The SQL could not be parsed: {error}") from None
+            if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
+                raise QueryError("Send exactly one SELECT statement.")
+            tables = self.tables(sql)
+            timer = threading.Timer(SECONDS, self._interrupt)
+            timer.start()
+            try:
+                result = self.connection.execute(sql)
+                columns = [item[0] for item in result.description]
+                rows = result.fetchmany(MAX_RESULT_ROWS + 1)
+            except duckdb.InterruptException:
+                raise QueryError(f"The query ran longer than {SECONDS} seconds.") from None
+            except duckdb.Error as error:
+                raise QueryError(str(error).splitlines()[0][:500]) from None
+            finally:
+                timer.cancel()
         return {
             "columns": columns,
             "rows": [[_value(value) for value in row] for row in rows[:MAX_RESULT_ROWS]],
@@ -93,7 +119,13 @@ class Workspace:
             "tables": sorted(tables & self.aliases),
         }
 
+    def _interrupt(self) -> None:
+        # A timer firing as the query ends can find the connection already closed.
+        with contextlib.suppress(duckdb.ConnectionException):
+            self.connection.interrupt()
+
     def close(self) -> None:
-        """Stops a query still running, then closes the connection."""
-        self.connection.interrupt()
-        self.connection.close()
+        """Stops a query still running and closes the connection once it has ended."""
+        self._interrupt()
+        with self.lock:
+            self.connection.close()

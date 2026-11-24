@@ -149,6 +149,8 @@ test("an admin sets and clears an account's daily limit; admins have none", asyn
   await dialog.getByLabel("Daily cost limit (USD)").fill("5e");
   await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await expect(dialog).toContainText("Enter an amount from 0 to 1000");
+  await dialog.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
+  await expect(dialog).toBeVisible();
   await dialog.getByLabel("Daily cost limit (USD)").fill("3");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();

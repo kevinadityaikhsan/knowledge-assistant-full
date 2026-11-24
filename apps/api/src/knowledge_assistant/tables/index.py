@@ -7,7 +7,7 @@ from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.tables.layout import Layout
-from knowledge_assistant.tables.store import card, card_text, database
+from knowledge_assistant.tables.store import card, card_text, database, value_limit
 from knowledge_assistant.tables.structure import Table, confirm
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -24,7 +24,10 @@ async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTrac
             return await confirm(item, tracker)
 
     tables = await gather_calls(confirmed(item) for item in layouts)
-    cards = [card(index, table) for index, table in enumerate(tables)]
+    limit = value_limit(len(tables))
+    cards = await asyncio.to_thread(
+        lambda: [card(index, table, limit) for index, table in enumerate(tables)]
+    )
     if cards:
         vectors = await embed("document", [card_text(found) for found in cards])
         for found, vector in zip(cards, vectors, strict=True):

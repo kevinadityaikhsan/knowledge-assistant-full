@@ -1,18 +1,28 @@
 """Spreadsheet tables from layout to the query loop, on the public absence workbook."""
 
+import asyncio
 import time
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import duckdb
 import pytest
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 from openpyxl.utils.cell import get_column_letter
 
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import agent, compare, sandbox, structure
-from knowledge_assistant.tables.layout import is_number, layout, reads_as_text
+from knowledge_assistant.documents.spreadsheets import is_number
+from knowledge_assistant.tables import agent, compare, sandbox, store, structure
+from knowledge_assistant.tables.layout import (
+    CONTEXT_CHARS,
+    context,
+    layout,
+    promoted,
+    reads_as_text,
+)
 from knowledge_assistant.tables.store import card, database
 from knowledge_assistant.tables.structure import Column, Table, derived, records
 
@@ -103,6 +113,54 @@ def test_the_sandbox_runs_one_select_and_reads_no_file(sheets: dict, sql: str) -
             workspace.run(sql)
     finally:
         workspace.close()
+
+
+async def test_closing_during_a_query_stops_it_and_keeps_the_cancellation(sheets: dict) -> None:
+    workspace = sandbox.Workspace({"a1": sandbox.Source(database([regions(sheets)]), "t0")})
+    running = asyncio.create_task(
+        asyncio.to_thread(workspace.run, "SELECT count(*) FROM range(100000000000)")
+    )
+    await asyncio.sleep(0.3)
+    await asyncio.to_thread(workspace.close)
+    # The interrupted query reports its stop, and the connection is closed rather than in use.
+    with pytest.raises(sandbox.QueryError):
+        await running
+    with pytest.raises(duckdb.ConnectionException):
+        workspace.connection.execute("SELECT 1")
+
+
+async def test_cancelling_a_table_answer_mid_query_propagates_the_cancellation(
+    sheets: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = regions(sheets)
+    offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
+    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
+    started = asyncio.Event()
+
+    async def loop(question: str, offered: dict, workspace: sandbox.Workspace) -> tuple:
+        started.set()
+        await asyncio.to_thread(workspace.run, "SELECT count(*) FROM range(100000000000)")
+        return [], False
+
+    monkeypatch.setattr(agent, "_loop", loop)
+    monkeypatch.setattr(agent, "candidates", AsyncMock(return_value=list(offered.values())))
+    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b""))
+    monkeypatch.setattr(agent, "Workspace", lambda sources: workspace)
+    found = [offered["a1"][0] | {"tables": [offered["a1"][1]]}]
+    monkeypatch.setattr(
+        agent.documents,
+        "find",
+        lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=found)),
+    )
+    state = {"analysis": SimpleNamespace(question="How many?"), "space_ids": ["s"]}
+    task = asyncio.create_task(agent.enrich(state, []))
+    await started.wait()
+    await asyncio.sleep(0.3)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    with pytest.raises(duckdb.ConnectionException):
+        workspace.connection.execute("SELECT 1")
 
 
 def test_a_query_that_runs_too_long_is_stopped(
@@ -368,6 +426,10 @@ def test_citations_follow_the_tables_duckdb_finds_in_the_query(sheets: dict) -> 
         assert workspace.run("SELECT count(*) FROM A1")["tables"] == ["a1"]
         literal = "SELECT count(*) FROM a1 WHERE row_group = 'a2' -- a2"
         assert workspace.run(literal)["tables"] == ["a1"]
+        joined = "SELECT count(*) FROM a1 JOIN a2 USING (row_group, row_kind)"
+        assert workspace.run(joined)["tables"] == ["a1", "a2"]
+        named = "WITH a2 AS (SELECT * FROM a1) SELECT count(*) FROM a2"
+        assert workspace.run(named)["tables"] == ["a1"]
         with pytest.raises(sandbox.QueryError):
             workspace.run("SELECT * FROM f0.t1")
         databases = workspace.run("SELECT path FROM duckdb_databases() WHERE path IS NOT NULL")
@@ -448,6 +510,22 @@ async def test_a_presentation_edit_of_a_view_asks_no_table_question(
     assert await graph.table_reasoning(state) == {"table_error": None}
 
 
+async def test_a_retry_queries_the_tables_a_retrieved_spreadsheet_passage_points_to(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from knowledge_assistant.chat import graph
+
+    enrich = AsyncMock(return_value=([{"text": "rows"}], None))
+    monkeypatch.setattr(graph, "enrich", enrich)
+    analysis = SimpleNamespace(table_data=False, visualization_data_change=True)
+    state = {"analysis": analysis, "sources": [{"text": "context", "worksheet": "Table 9"}]}
+    assert await graph.table_reasoning({**state, "retrieval_attempts": 1}) == {"table_error": None}
+    found = await graph.table_reasoning({**state, "retrieval_attempts": 2})
+    assert found["sources"] == [{"text": "rows"}] and enrich.await_count == 1
+    no_sheet = {**state, "retrieval_attempts": 2, "sources": [{"text": "policy"}]}
+    assert await graph.table_reasoning(no_sheet) == {"table_error": None}
+
+
 async def test_the_query_loop_counts_every_tool_call_against_its_budget(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -475,14 +553,15 @@ async def test_the_query_loop_counts_every_tool_call_against_its_budget(
 
 
 def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:
-    table9 = sheets["Table 9"]
-    passages = spreadsheets.chunks([table9, sheets["Table 1.1"]], {"Table 9"})
-    queried = [p for p in passages if p["worksheet"] == "Table 9"]
-    assert len(queried) == 1 and queried[0]["cell_range"] == table9.cell_range
-    # Titles and footnotes are searchable, but the authorities' rows are not.
-    assert "Rows:" not in queried[0]["text"] and "2017/18" in queried[0]["text"]
-    assert "Darlington" not in queried[0]["text"]
-    assert len([p for p in passages if p["worksheet"] == "Table 1.1"]) >= 1
+    contexts = {name: context(layout(sheets[name])) for name in ("Table 9", "Table 3.1")}
+    chosen = [sheets[name] for name in ("Table 9", "Table 3.1", "Index")]
+    passages = spreadsheets.chunks(chosen, contexts)
+    by_sheet = {p["worksheet"]: p["text"] for p in passages if p["worksheet"] in contexts}
+    # Titles, headers and footnotes are searchable, while the authorities' rows are not.
+    assert "2017/18" in by_sheet["Table 9"] and "Darlington" not in by_sheet["Table 9"]
+    assert "Number of enrolments in 2017/18" in by_sheet["Table 3.1"]
+    assert "Note: 0" not in by_sheet["Table 3.1"]
+    assert any(p["worksheet"] == "Index" for p in passages)
 
 
 def test_a_table_of_running_text_is_searched_as_well_as_queried() -> None:
@@ -539,3 +618,208 @@ def test_stray_numbers_below_a_table_are_neither_data_nor_a_value_column(sheets:
     assert "A" not in table.values and table.last_row == 22
     assert not reads_as_text(table)
     assert any("Number of enrolments in 2017/18" in note for note in table.notes)
+
+
+def test_a_wider_block_below_leaves_a_narrow_tables_rows_as_data() -> None:
+    rows = [["Name", "Pupils"], *([f"School {n}", n] for n in range(1, 21))]
+    rows += [["Extra", 1, 2, 3, 4, 5], ["More", 6, 7, 8, 9, 10]]
+    found = layout(grid(rows))
+    assert found.first_row == 2 and len(found.rows) == 22
+
+
+def test_a_total_row_filling_few_columns_ends_a_wide_table() -> None:
+    rows = [["Area", *(f"Year {n}" for n in range(10))]]
+    rows += [[f"Area {r}", *range(r, r + 10)] for r in range(5)]
+    rows.append(["Grand total", 100])
+    found = layout(grid(rows))
+    assert found.last_row == 7 and 7 in found.rows and found.notes == []
+
+
+def test_one_long_label_does_not_make_a_number_table_read_as_text() -> None:
+    rows = [["Name", "Code", "Pupils"], [None, "A1", 4], [None, "A2", 5], [None, "A3", 6]]
+    rows[2][0] = "A label long enough to pass the running-text length on its own"
+    assert not reads_as_text(layout(grid(rows)))
+
+
+def test_unusual_numbers_and_wide_sheets_neither_crash_nor_stall() -> None:
+    long = "9" * 400
+    sheet = spreadsheets.read(f"Name,Value\nB, 12 \nC,3\nA,{long}\n".encode(), "csv")[0]
+    values = {cell.coordinate: cell.value for row in sheet.rows for cell in row}
+    assert values["B2"] == 12 and values["B4"] == long
+    assert layout(sheet).values == {"B": "Value"}
+    assert not is_number(spreadsheets.Cell("A1", Decimal("sNaN"), "sNaN"))
+    wide = grid([["Name", "Value"], ["A", 1], ["B", 2]])
+    wide.rows.append([spreadsheets.Cell(f"{get_column_letter(16384)}10000", "far", "far")])
+    wide.merged = ["A1:XFD1048576"]
+    started = time.monotonic()
+    assert layout(wide).last_row == 3
+    assert time.monotonic() - started < 2
+
+
+def test_promoted_header_rows_keep_merged_years_and_the_heading_above() -> None:
+    sheet = grid(
+        [
+            ["Region", None, None, None, None],
+            [None, 2020, None, 2021, None],
+            [None, "Q1", "Q2", "Q1", "Q2"],
+            ["North", 1, 2, 3, 4],
+            ["South", 5, 6, 7, 8],
+        ]
+    )
+    sheet.merged = ["B2:C2", "D2:E2"]
+    found = layout(sheet)
+    raised = promoted(found, [2, 3])
+    assert raised.values == {"B": "2020 / Q1", "C": "2020 / Q2", "D": "2021 / Q1", "E": "2021 / Q2"}
+    assert raised.labels["A"] == "Region" and sorted(raised.rows) == [4, 5]
+
+
+def test_an_outer_heading_column_labels_the_rows_but_not_the_total() -> None:
+    found = layout(
+        grid(
+            [
+                ["Area", "Name", "Pupils"],
+                ["NORTH", None, None],
+                [None, "Leeds", 5],
+                [None, "York", 3],
+                ["SOUTH", None, None],
+                [None, "Bath", 4],
+                ["Grand total", None, 12],
+            ]
+        )
+    )
+    assert sorted(found.labels) == ["A", "B"]
+    table = Table(found, "", "", derived(found), set(), {7}, set())
+    names = {c.letter: c.name for c in table.columns}
+    by_row = {r["_row"]: r for r in records(table)}
+    assert by_row[4][names["A"]] == "NORTH" and by_row[6][names["A"]] == "SOUTH"
+    assert by_row[7][names["A"]] == "Grand total" and by_row[7][names["B"]] is None
+
+
+@pytest.mark.parametrize("upper", [True, False])
+def test_year_headers_tell_value_columns_apart_in_a_version_diff(upper: bool) -> None:
+    rows = [["Region", 2019, 2020], ["North", 100, 200], ["South", 300, 400]]
+    if upper:
+        rows.insert(0, [None, "Revenue", "Revenue"])
+    edited = [list(row) for row in rows]
+    edited[-2][1], edited[-1][1] = 999, 888
+    found = {
+        (c["summary"], c["before"], c["after"])
+        for c in compare.changes([grid(rows)], [grid(edited)])
+    }
+    header = "Revenue / 2019" if upper else "2019"
+    assert found == {
+        (f"Sheet · North · {header}", "100", "999"),
+        (f"Sheet · South · {header}", "300", "888"),
+    }
+
+
+def test_a_version_diff_pairs_repeated_labels_and_ignores_blank_cells() -> None:
+    old = grid([["Area", "Pupils"], ["North", 1], ["North", 2], ["North", 3], ["South", 4]])
+    new = grid([["Area", "Pupils"], ["North", 1], ["North", 3], ["South", 4]])
+    assert [(c["kind"], c["summary"]) for c in compare.changes([old], [new])] == [
+        ("removed", "Sheet · North (row 3)")
+    ]
+    wider = grid([["Area", "Pupils", "Staff"], ["North", 1, None], ["South", 4, 2], ["East", 5, 3]])
+    narrow = grid([["Area", "Pupils"], ["North", 1], ["South", 4], ["East", 5]])
+    # A new column's blank cell is no change, while its filled cells are.
+    assert [c["summary"] for c in compare.changes([narrow], [wider])] == [
+        "Sheet · South · Staff",
+        "Sheet · East · Staff",
+    ]
+
+
+def test_a_version_diff_shares_its_list_fairly_and_in_document_order() -> None:
+    first = [["Area", "Pupils"], *([f"A{n}", n] for n in range(150))]
+    busy = grid(first, "Busy")
+    edited = grid([first[0], *([name, value + 1] for name, value in first[1:])], "Busy")
+    quiet = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Quiet")
+    changed = grid([["Area", "Pupils"], ["Leeds", 6], ["York", 3]], "Quiet")
+    found = compare.changes([busy, quiet], [edited, changed])
+    summaries = [c["summary"] for c in found]
+    assert summaries[:2] == ["Busy · A0 · Pupils", "Busy · A1 · Pupils"]
+    assert summaries[compare.MAX_SHEET_CHANGES] == "Busy · 130 more changes"
+    assert summaries[-1] == "Quiet · Leeds · Pupils"
+
+
+def test_a_worksheet_turning_to_text_is_neither_added_nor_removed() -> None:
+    numbers = grid([["Rule", "Limit"], ["Taxi", 150], ["Hotel", 900]], "Rules")
+    words = grid(
+        [
+            ["Rule", "Limit"],
+            ["Taxi, allowed after nine in the evening or when carrying equipment", 150],
+            ["Hotel, booked through the travel desk at most one night before", 900],
+        ],
+        "Rules",
+    )
+    assert compare.changes([numbers], [words]) == []
+
+
+async def test_table_changes_need_both_originals() -> None:
+    previous = {"_id": ObjectId(), "source_format": "xlsx", "original_available": False}
+    document = {"_id": ObjectId(), "source_format": "xlsx", "original_available": True}
+    assert await compare.table_changes(previous, document) == []
+
+
+def test_label_values_skip_summaries_keep_sheet_order_and_match_at_any_length() -> None:
+    long = "State funded primary secondary and special schools"
+    rows = [["Area", "Pupils"], ["Zeta (2019)", 1], [long, 2], ["Total", 3], ["Alpha", 4]]
+    found = layout(grid(rows))
+    values = card(0, Table(found, "", "", derived(found), set(), set(), set()))["values"]
+    assert values == ["zeta 2019", long.lower(), "alpha"]
+    assert agent.mentions(f"What about {long.lower()} in 2019?", values)
+    assert not agent.mentions("What is the total?", values)
+
+
+def test_a_documents_cards_share_one_budget_of_label_values() -> None:
+    assert store.value_limit(1) == store.LABEL_VALUES
+    assert store.value_limit(166) * 166 <= store.DOCUMENT_VALUES
+    rows = [["Area", "Pupils"], *([f"Area {n}", n] for n in range(50))]
+    found = layout(grid(rows))
+    table = Table(found, "", "", derived(found), set(), set(), set())
+    assert len(card(0, table, store.value_limit(2000))["values"]) == 10
+
+
+def test_a_large_table_is_stored_in_seconds() -> None:
+    rows = [["Area", "Pupils", "Staff"], *([f"Area {n}", n, n * 2] for n in range(20_000))]
+    found = layout(grid(rows))
+    table = Table(found, "", "", derived(found), set(), set(), set())
+    started = time.monotonic()
+    data = database([table])
+    assert time.monotonic() - started < 10
+    workspace = sandbox.Workspace({"a1": sandbox.Source(data, "t0")})
+    try:
+        assert workspace.run("SELECT count(*) FROM a1")["rows"] == [[20_000]]
+    finally:
+        workspace.close()
+
+
+def test_a_column_without_a_header_is_named_by_its_letter() -> None:
+    found = layout(grid([["North", 1, 2], ["South", 3, 4]]))
+    assert [c.name for c in derived(found)] == ["column_a", "column_b", "column_c"]
+    assert structure.slug("2019 (1)") == "c_2019"
+
+
+def test_a_second_table_below_stays_searchable_as_notes() -> None:
+    rows = [["Area", *(f"Year {n}" for n in range(10))]]
+    rows += [[f"Area {r}", *range(r, r + 10)] for r in range(5)]
+    rows += [[], ["Summary", "Pupils", "Staff"], ["Leeds", 5, 6], ["York", 7, 8]]
+    found = layout(grid(rows))
+    assert found.last_row == 6 and "Leeds | 5 | 6" in context(found)
+
+
+def test_an_edited_data_row_reaches_only_the_table_diff() -> None:
+    old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
+    new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Hull", 4]], "Counts")
+    passages = [
+        spreadsheets.chunks([sheet], {"Counts": context(layout(sheet))})[0]["text"]
+        for sheet in (old, new)
+    ]
+    assert passages[0] == passages[1]
+    assert [c["summary"] for c in compare.changes([old], [new])] == ["Counts · York · Pupils"]
+
+
+def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -> None:
+    rows = [["Area", "Pupils"], ["Leeds", 5], ["York", 7], []]
+    rows += [[f"Note {n}: " + "a long explanation " * 10] for n in range(400)]
+    text = context(layout(grid(rows)))
+    assert len(text) <= CONTEXT_CHARS and text.endswith("explanation ".strip())

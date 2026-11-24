@@ -2,18 +2,23 @@
 
 import difflib
 import json
+import logging
 import re
 from typing import Literal
 
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.knowledge.graph_store import document_chunks
 from knowledge_assistant.knowledge.identity import squash
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.compare import table_changes
 from knowledge_assistant.usage.tracker import UsageTracker
+
+logger = logging.getLogger(__name__)
 
 MAX_PASSAGES = 40
 MAX_PASSAGE_CHARS = 1500
@@ -132,7 +137,12 @@ async def write_changes(
     if not old_chunks:
         return
     passages = await compare(old_chunks, chunks, tracker)
-    tables = await table_changes(previous, document)
+    try:
+        tables = await table_changes(previous, document)
+    except (ApiError, ValueError, BotoCoreError, ClientError):
+        # The passage changes, already paid for, are kept when the tables can't be compared.
+        logger.warning("Table changes could not be compared", exc_info=True)
+        tables = []
     items = sorted([*passages, *tables], key=lambda item: item["page"])
     changes = {
         "previous": {
