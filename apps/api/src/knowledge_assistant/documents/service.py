@@ -266,7 +266,8 @@ async def clean_up(document_id: ObjectId) -> None:
     await storage.delete_artifacts(str(document_id))
     await conflicts.delete_many({"document_ids": str(document_id)})
     await documents.update_one(
-        {"_id": document_id}, {"$unset": {"cleanup_pending": "", "graph_cleanup_pending": ""}}
+        {"_id": document_id},
+        {"$unset": {"cleanup_pending": "", "graph_cleanup_pending": "", "tables": ""}},
     )
 
 

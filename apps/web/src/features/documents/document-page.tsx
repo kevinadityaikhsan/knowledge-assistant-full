@@ -21,7 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { STATUS_LABELS, formatDate } from "@/lib/format";
-import type { DocumentChange, DocumentChanges, Fact, GraphData, KnowledgeDocument } from "@/lib/types";
+import type { DocumentChange, DocumentChanges, Fact, GraphResponse, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -125,7 +125,7 @@ export function DocumentPage() {
   });
   const graph = useQuery({
     queryKey: queryKeys.knowledge.graph(document?.space_id ?? "", null, "1", id),
-    queryFn: () => api<GraphData>(`/spaces/${document!.space_id}/graph?document_id=${id}&limit=80`),
+    queryFn: () => api<GraphResponse>(`/spaces/${document!.space_id}/graph?document_id=${id}&limit=80`),
     enabled: active,
   });
 

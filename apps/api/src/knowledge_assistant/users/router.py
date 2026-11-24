@@ -1,12 +1,20 @@
 """The signed-in user's account, and account management for admins."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser
@@ -31,8 +39,13 @@ router = APIRouter(tags=["users"])
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["user", "admin"]
-# An account's own daily cost limit in USD; null uses the shared default.
-DailyLimit = Annotated[float, Field(ge=0, le=1000, allow_inf_nan=False)]
+# An account's own daily cost limit in USD, a JSON number; null uses the shared default.
+DailyLimit = Annotated[
+    float,
+    Field(strict=True, ge=0, le=1000, allow_inf_nan=False),
+    AfterValidator(lambda value: value + 0.0),
+]
+NO_ADMIN_LIMIT = "Admins have no daily cost limit."
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -55,6 +68,12 @@ class UserCreate(BaseModel):
         if not EMAIL.match(value.strip()):
             raise ValueError("Must be a valid email address.")
         return value.strip().lower()
+
+    @model_validator(mode="after")
+    def no_admin_limit(self) -> Self:
+        if self.role == "admin" and self.daily_cost_limit_usd is not None:
+            raise ValueError(NO_ADMIN_LIMIT)
+        return self
 
 
 class UserUpdate(BaseModel):
@@ -178,6 +197,12 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
     # A null limit is a change too: the account returns to the shared default.
     if "daily_cost_limit_usd" in body.model_fields_set:
         changes["daily_cost_limit_usd"] = body.daily_cost_limit_usd
+    # An admin account holds no limit: promotion clears it, and none can be set while admin.
+    if changes.get("role", user["role"]) == "admin":
+        if changes.get("daily_cost_limit_usd") is not None:
+            raise ApiError(409, "INVALID_STATE", NO_ADMIN_LIMIT)
+        if changes.get("role") == "admin":
+            changes["daily_cost_limit_usd"] = None
     if body.group_id is not None:
         await require_entry(groups, body.group_id)
     if changes.get("is_active") is False or changes.get("role") == "user":

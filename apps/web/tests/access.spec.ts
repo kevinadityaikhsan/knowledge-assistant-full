@@ -145,6 +145,10 @@ test("an admin sets and clears an account's daily limit; admins have none", asyn
 
   const dialog = page.getByRole("dialog", { name: "Daily cost limit" });
   await page.getByRole("button", { name: "Daily cost limit for Member", exact: true }).click();
+  // Text that is not an amount can't be saved, so it never resets the limit by accident.
+  await dialog.getByLabel("Daily cost limit (USD)").fill("5e");
+  await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(dialog).toContainText("Enter an amount from 0 to 1000");
   await dialog.getByLabel("Daily cost limit (USD)").fill("3");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -152,7 +156,11 @@ test("an admin sets and clears an account's daily limit; admins have none", asyn
   await dialog.getByLabel("Daily cost limit (USD)").fill("");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
-  expect(sent).toEqual([{ daily_cost_limit_usd: 3 }, { daily_cost_limit_usd: null }]);
+  await page.getByRole("button", { name: "Daily cost limit for Member", exact: true }).click();
+  await dialog.getByLabel("Daily cost limit (USD)").fill("0.005");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent).toEqual([{ daily_cost_limit_usd: 3 }, { daily_cost_limit_usd: null }, { daily_cost_limit_usd: 0.005 }]);
 
   await page.goto("/account");
   const cost = page.getByRole("region", { name: "LLM cost today" });

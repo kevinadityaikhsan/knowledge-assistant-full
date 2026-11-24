@@ -20,10 +20,14 @@ export interface User {
   created_at: string;
 }
 
-export interface AdminUser extends User {
+/** An account as admins manage it. */
+export interface Account extends User {
   is_active: boolean;
   /** The account's own daily cost limit; null uses the shared default. */
   daily_cost_limit_usd: number | null;
+}
+
+export interface AdminUser extends Account {
   /** `limit_usd` is the limit that applies today, null for admins. */
   usage_today: { cost_usd: number; limit_usd: number | null };
   usage_total: Usage;
@@ -168,7 +172,7 @@ export interface KnowledgeDocument {
   space_id: SpaceId;
   filename: string;
   source_format: string;
-  original_available?: boolean;
+  original_available: boolean;
   size_bytes: number;
   page_count: number;
   summary: string | null;
@@ -194,7 +198,7 @@ export interface KnowledgeDocument {
   replaced_at: string | null;
   would_replace: DocumentRef[];
   /** Older versions this document replaced, newest first. */
-  previous_versions?: DocumentRef[];
+  previous_versions: DocumentRef[];
   /** What changed since the version this document replaced. */
   changes: DocumentChanges | null;
   processing: {
@@ -279,12 +283,17 @@ export interface GraphDocument {
   filename: string;
 }
 
+/** A drawn graph: the API's, or one the client assembles from expansions or paths. */
 export interface GraphData {
   nodes: GraphNode[];
   edges: GraphEdge[];
   documents: GraphDocument[];
+}
+
+/** A space's graph as the API returns it. */
+export interface GraphResponse extends GraphData {
   /** Other active documents sharing entities with a document-filtered graph. */
-  related_documents?: (GraphDocument & { shared_entities: number })[];
+  related_documents: (GraphDocument & { shared_entities: number })[];
 }
 
 export interface GraphEdge {

@@ -18,7 +18,7 @@ from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.agui import events as agui_events
 from knowledge_assistant.chat.lock import acquire_answer_lock, release_answer_lock
 from knowledge_assistant.chat.sse import SSE_HEADERS, with_heartbeat
-from knowledge_assistant.chat.stream import answer_data, answer_events
+from knowledge_assistant.chat.stream import accepted, answer_data, answer_events, finished
 from knowledge_assistant.chatrooms.service import get_owned_chatroom
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found
@@ -114,13 +114,7 @@ async def acknowledge(body: RunAgentInput, user: dict) -> StreamingResponse:
         raise ApiError(422, "BAD_REQUEST", "The UI acknowledgement does not match a saved answer.")
 
     async def source() -> AsyncIterator[dict]:
-        yield {
-            "event": "done",
-            "data": {
-                "message_id": str(saved["_id"]),
-                "status": saved["status"],
-            },
-        }
+        yield finished(saved["user_message_id"], str(saved["_id"]), saved["status"])
 
     return StreamingResponse(
         agui_events(source(), body.thread_id, body.run_id),
@@ -262,7 +256,7 @@ async def saved_response(
     eligible = await visuals.active_sources(saved, room) == saved.get("visualization_sources", [])
 
     async def source() -> AsyncIterator[dict]:
-        yield {"event": "accepted", "data": {}}
+        yield accepted(saved["user_message_id"])
         activities = {
             item["id"]: item for item in saved.get("visualization", {}).get("activities", [])
         }
@@ -285,10 +279,7 @@ async def saved_response(
                 "event": "error",
                 "data": {"code": "UPSTREAM_ERROR", "message": "The answer failed."},
             }
-        yield {
-            "event": "done",
-            "data": {"message_id": str(saved["_id"]), "status": saved["status"]},
-        }
+        yield finished(saved["user_message_id"], str(saved["_id"]), saved["status"])
 
     return StreamingResponse(
         with_heartbeat(agui_events(source(), run.thread_id, run.run_id)),

@@ -153,3 +153,43 @@ async def test_an_admin_sets_an_accounts_limit_and_null_restores_the_default(
     assert users.accounts[account["_id"]]["daily_cost_limit_usd"] is None
     with pytest.raises(ValueError):
         router.UserUpdate(daily_cost_limit_usd=-1)
+
+
+@pytest.mark.parametrize("value", [False, True, "3.5"])
+def test_a_daily_limit_is_a_json_number(value: object) -> None:
+    with pytest.raises(ValueError):
+        router.UserUpdate.model_validate({"daily_cost_limit_usd": value})
+
+
+def test_a_daily_limit_of_minus_zero_is_zero() -> None:
+    limit = router.UserUpdate(daily_cost_limit_usd=-0.0).daily_cost_limit_usd
+    assert limit == 0 and str(limit) == "0.0"
+    assert router.UserUpdate(daily_cost_limit_usd=3).daily_cost_limit_usd == 3.0
+
+
+async def test_an_admin_account_never_holds_a_daily_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValueError):
+        router.UserCreate(email="a@example.com", name="A", role="admin", daily_cost_limit_usd=2)
+    member = {
+        "_id": ObjectId(),
+        "email": "m@example.com",
+        "name": "Member",
+        "group_id": "default",
+        "role": "user",
+        "must_change_password": False,
+        "created_at": service.now(),
+        "is_active": True,
+        "daily_cost_limit_usd": 2.0,
+    }
+    users = admin_accounts(monkeypatch, [member])
+    admin = {"_id": ObjectId(), "role": "admin", "is_active": True}
+    promoted = await router.update_user(str(member["_id"]), router.UserUpdate(role="admin"), admin)
+    assert promoted["daily_cost_limit_usd"] is None
+    assert users.accounts[member["_id"]]["daily_cost_limit_usd"] is None
+    with pytest.raises(ApiError) as refused:
+        await router.update_user(
+            str(member["_id"]), router.UserUpdate(daily_cost_limit_usd=1), admin
+        )
+    assert refused.value.code == "INVALID_STATE"

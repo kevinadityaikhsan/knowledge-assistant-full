@@ -20,6 +20,7 @@ import { api, runFailure } from "@/lib/api";
 import { useSpaceNames } from "@/lib/catalogs";
 import { queryKeys } from "@/lib/query-keys";
 import type { Chatroom, Citation, ReasoningEffort } from "@/lib/types";
+import { newId } from "@/lib/utils";
 import type { Visualization } from "@/lib/visualizations";
 import { takeFirstQuestion, ANSWER_WINDOW_MS, ANSWER_POLL_MS, runError, stopAnswer } from "@/features/chat/answer-runs";
 import { PendingAnswer, statusText, PendingMessage } from "@/features/chat/pending-message";
@@ -43,6 +44,12 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     if (pushedView.current) { pushedView.current = false; window.history.back(); }
     else window.history.replaceState(null, "", `/chat/${chatroom.id}`);
   };
+  // Browser navigation leaves the entry this page added.
+  useEffect(() => {
+    const left = () => { pushedView.current = false; };
+    window.addEventListener("popstate", left);
+    return () => window.removeEventListener("popstate", left);
+  }, []);
 
   const { copilotkit } = useCopilotKit();
   const { agent, isReady } = useAgent({ agentId: `room-${chatroom.id}`, runtimeAgentId: "default", threadId: chatroom.id });
@@ -194,7 +201,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     stopRequested.current = false;
     let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, finishedAt: null, userMessageId: null };
     // The previous turn leaves the runtime before the new answer shows, so it never stands in for it.
-    agent.setMessages([{ id: crypto.randomUUID(), role: "user", content: question }]);
+    agent.setMessages([{ id: newId(), role: "user", content: question }]);
     setPending(answer);
     let accepted = false;
     let started = false;

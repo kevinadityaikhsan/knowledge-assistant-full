@@ -41,7 +41,7 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     monkeypatch.setattr(router, "documents", SimpleNamespace(insert_one=insert))
     monkeypatch.setattr(service, "documents", SimpleNamespace(find_one_and_update=publish))
     monkeypatch.setattr(router, "document_view", view)
-    monkeypatch.setattr(router.storage, "put_pdf", AsyncMock())
+    monkeypatch.setattr(router.storage, "put_file", AsyncMock())
     monkeypatch.setattr(router, "require_space", AsyncMock())
     admin = {"_id": ObjectId(), "role": "admin", "name": "Admin"}
     for _ in range(2):
@@ -130,7 +130,7 @@ async def test_a_new_predecessor_requires_review_before_any_indexing_call(
     }
     monkeypatch.setattr(service, "indexed_versions", AsyncMock(return_value=[previous]))
     read_pdf = AsyncMock()
-    monkeypatch.setattr(pipeline.storage, "get_pdf", read_pdf)
+    monkeypatch.setattr(pipeline.storage, "get_file", read_pdf)
     with pytest.raises(ApiError) as error:
         await pipeline.index_document(document)
     assert error.value.code == "REPLACE_CONFIRMATION_REQUIRED"

@@ -13,16 +13,18 @@ export async function createWordDocument(snapshot: string, title: string): Promi
   // A panel narrower than the 600-point column keeps its own width instead of being enlarged.
   const scale = Math.min(1, 600 / naturalWidth);
   const width = naturalWidth * scale;
-  const height = naturalHeight * scale;
+  // Pages are cut in whole image pixels, so scaling can't leave a sliver of a page at the end.
+  const pageRows = Math.floor(pageHeight / scale);
   const paragraphs: Paragraph[] = [];
-  for (let top = 0; top < height; top += pageHeight) {
-    const sliceHeight = Math.min(pageHeight, height - top);
+  for (let top = 0; top < naturalHeight; top += pageRows) {
+    const rows = Math.min(pageRows, naturalHeight - top);
+    const sliceHeight = rows * scale;
     const canvas = document.createElement("canvas");
     canvas.width = image.naturalWidth;
-    canvas.height = Math.ceil(sliceHeight / scale);
+    canvas.height = rows;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("This visualization could not be downloaded as a document.");
-    context.drawImage(image, 0, top / scale, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, top, canvas.width, rows, 0, 0, canvas.width, rows);
     const data = await (await fetch(canvas.toDataURL("image/png"))).arrayBuffer();
     paragraphs.push(new Paragraph({
       pageBreakBefore: top > 0,

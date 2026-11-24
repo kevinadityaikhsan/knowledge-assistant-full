@@ -32,7 +32,7 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Agent prompt quality
 
 - Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
-- Assert the assembled requests of evidence review, search refinement, visual effort and issue detection in the prompt contract tests.
+- Assert the assembled requests of evidence review, search refinement, visual effort, issue detection, OCR, table structure confirmation, visual-edit generation and the graph evaluation judges in the prompt contract tests.
 
 ## Spreadsheet analysis tools
 

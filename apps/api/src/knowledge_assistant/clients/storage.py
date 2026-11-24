@@ -5,6 +5,7 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import Literal, get_args
 
 import boto3
 from botocore.config import Config
@@ -27,11 +28,15 @@ s3 = boto3.client(
         retries={"mode": "standard", "max_attempts": 3},
     ),
 )
-DOCUMENT_KEY = re.compile(r"documents/([0-9a-f]{24})\.(?:pdf|source|tables)")
+# A document's files: its PDF, its original upload, and its spreadsheet tables.
+Kind = Literal["pdf", "source", "tables"]
+KINDS: tuple[Kind, ...] = get_args(Kind)
+DOCUMENT_KEY = re.compile(rf"documents/([0-9a-f]{{24}})\.(?:{'|'.join(KINDS)})")
+CONTENT_TYPES = {"pdf": "application/pdf"}
 
 
-def pdf_key(document_id: str) -> str:
-    return f"documents/{document_id}.pdf"
+def key(document_id: str, kind: Kind) -> str:
+    return f"documents/{document_id}.{kind}"
 
 
 async def ensure_bucket() -> None:
@@ -41,59 +46,28 @@ async def ensure_bucket() -> None:
         await asyncio.to_thread(s3.create_bucket, Bucket=settings.s3_bucket)
 
 
-async def put_pdf(document_id: str, data: bytes) -> None:
+async def put_file(document_id: str, kind: Kind, data: bytes) -> None:
+    """Stores one of a document's files; the tables file is one DuckDB database."""
     await asyncio.to_thread(
         s3.put_object,
         Bucket=settings.s3_bucket,
-        Key=pdf_key(document_id),
+        Key=key(document_id, kind),
         Body=data,
-        ContentType="application/pdf",
+        ContentType=CONTENT_TYPES.get(kind, "application/octet-stream"),
     )
 
 
-async def put_source(document_id: str, data: bytes) -> None:
-    await asyncio.to_thread(
-        s3.put_object,
-        Bucket=settings.s3_bucket,
-        Key=f"documents/{document_id}.source",
-        Body=data,
-        ContentType="application/octet-stream",
-    )
-
-
-async def put_tables(document_id: str, data: bytes) -> None:
-    """A spreadsheet's normalized tables, as one DuckDB database file."""
-    await asyncio.to_thread(
-        s3.put_object,
-        Bucket=settings.s3_bucket,
-        Key=f"documents/{document_id}.tables",
-        Body=data,
-        ContentType="application/octet-stream",
-    )
-
-
-async def get_tables(document_id: str) -> bytes:
-    response = await asyncio.to_thread(
-        s3.get_object, Bucket=settings.s3_bucket, Key=f"documents/{document_id}.tables"
-    )
-    return await asyncio.to_thread(response["Body"].read)
-
-
-async def get_source(document_id: str) -> bytes:
-    async with open_file(document_id, original=True) as response:
-        return await asyncio.to_thread(response["Body"].read)
-
-
-async def get_pdf(document_id: str) -> bytes:
-    async with open_file(document_id) as response:
+async def get_file(document_id: str, kind: Kind) -> bytes:
+    async with open_file(document_id, kind) as response:
         return await asyncio.to_thread(response["Body"].read)
 
 
 @asynccontextmanager
-async def open_file(document_id: str, *, original: bool = False) -> AsyncIterator[dict]:
-    key = f"documents/{document_id}.source" if original else pdf_key(document_id)
+async def open_file(document_id: str, kind: Kind) -> AsyncIterator[dict]:
+    """The stored file's response, whose body is closed on exit and also when the open is
+    cancelled."""
     opening = asyncio.create_task(
-        asyncio.to_thread(s3.get_object, Bucket=settings.s3_bucket, Key=key)
+        asyncio.to_thread(s3.get_object, Bucket=settings.s3_bucket, Key=key(document_id, kind))
     )
     try:
         response = await asyncio.shield(opening)
@@ -117,9 +91,9 @@ async def file_chunks(body: StreamingBody) -> AsyncIterator[bytes]:
 
 
 async def delete_artifacts(document_id: str) -> None:
-    for suffix in ("pdf", "source", "tables"):
+    for kind in KINDS:
         await asyncio.to_thread(
-            s3.delete_object, Bucket=settings.s3_bucket, Key=f"documents/{document_id}.{suffix}"
+            s3.delete_object, Bucket=settings.s3_bucket, Key=key(document_id, kind)
         )
 
 

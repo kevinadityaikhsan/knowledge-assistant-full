@@ -146,7 +146,7 @@ async def _finalize(document: dict, older: list[dict]) -> None:
 async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
     document_id = str(document["_id"])
     if document.get("source_format") not in spreadsheets.FORMATS:
-        with closing(split_pages(await storage.get_pdf(document_id))) as pages:
+        with closing(split_pages(await storage.get_file(document_id, "pdf"))) as pages:
 
             async def ocr(tracker: UsageTracker, progress: Progress) -> list[str]:
                 return await transcribe(pages, tracker, progress)
@@ -159,7 +159,9 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         if not document.get("original_available"):
             raise spreadsheets.invalid("The original spreadsheet is required for indexing.")
         parsed = await asyncio.to_thread(
-            spreadsheets.read, await storage.get_source(document_id), document["source_format"]
+            spreadsheets.read,
+            await storage.get_file(document_id, "source"),
+            document["source_format"],
         )
         if len(parsed) != document["page_count"]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")

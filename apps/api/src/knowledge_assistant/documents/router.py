@@ -194,9 +194,9 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
     await documents.insert_one(
         {**document, "status": "uploading", "status_history": [], "upload_started_at": now()}
     )
-    await storage.put_pdf(str(document_id), pdf)
+    await storage.put_file(str(document_id), "pdf", pdf)
     if document["original_available"]:
-        await storage.put_source(str(document_id), data)
+        await storage.put_file(str(document_id), "source", data)
     document = await _publish_upload(document)
     return await document_view(document, user)
 
@@ -401,7 +401,7 @@ class DocumentFileResponse(StreamingResponse):
         async with AsyncExitStack() as stack:
             try:
                 source = await stack.enter_async_context(
-                    storage.open_file(self.document_id, original=self.original)
+                    storage.open_file(self.document_id, "source" if self.original else "pdf")
                 )
             except ClientError as error:
                 if error.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):

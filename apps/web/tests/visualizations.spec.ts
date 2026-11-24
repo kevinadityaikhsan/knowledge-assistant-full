@@ -15,7 +15,7 @@ async function savedView(page: Page) {
     items: [{ id: answerId, root_id: answerId, title: visual.title, created_at: visual.updated_at, versions: 1 }], has_more: false,
   } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: {
-    items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false,
+    items: [{ id: answerId, title: visual.title, parent_id: null, created_at: visual.updated_at }], has_more: false, chatroom_id: roomId,
   } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
     if (route.request().method() === "PATCH") {
@@ -190,7 +190,7 @@ test("visual index opens saved views without loading older transcript pages", as
     items: [{ id: answerId, root_id: answerId, title: "Saved revenue view", created_at: saved.visual.updated_at, versions: 1 }], has_more: false,
   } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: {
-    items: [{ id: answerId, title: "Saved revenue view", parent_id: null, created_at: saved.visual.updated_at }], has_more: false,
+    items: [{ id: answerId, title: "Saved revenue view", parent_id: null, created_at: saved.visual.updated_at }], has_more: false, chatroom_id: roomId,
   } }));
   await page.goto(`/chat/${roomId}`);
   await expect(page.locator("iframe")).toHaveCount(0);
@@ -227,7 +227,7 @@ for (const width of [390, 1440]) {
     await page.route(`**/api/v1/messages/${currentId}/visualization/versions`, (route) => route.fulfill({ json: { items: [
       { id: currentId, title: current.title, parent_id: answerId, created_at: current.updated_at },
       { id: answerId, title: "Earlier revenue view", parent_id: null, created_at: saved.visual.updated_at },
-    ], has_more: false } }));
+    ], has_more: false, chatroom_id: roomId } }));
     await page.goto(`/chat/${roomId}`);
     await expect(page.getByRole("button", { name: "Earlier visualization", exact: true })).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(1);
@@ -455,4 +455,70 @@ test("selections made in the full-screen viewer show in the chat's view once it 
   await viewer.getByRole("button", { name: "Close expanded view" }).click();
   await expect(viewer).toHaveCount(0);
   await expect(page.frameLocator("iframe").first().locator("output")).toHaveText("1400 USD");
+});
+
+test("a selection saved in the full-screen viewer keeps the viewer's own view in place", async ({ page }) => {
+  const saved = await savedView(page);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").first().locator("output")).toHaveText("1200 USD");
+  await page.getByRole("button", { name: "Expand interactive view" }).click();
+  const viewer = page.getByRole("dialog", { name: "Revenue" });
+  const frame = await viewer.locator("iframe").elementHandle();
+  await viewer.frameLocator("iframe").getByLabel("Period").selectOption("2024");
+  await expect.poll(saved.patches).toBe(1);
+  // The saved revision reaches the cache right after the save; give a remount time to happen.
+  await page.waitForTimeout(1000);
+  expect(await frame?.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1400 USD");
+});
+
+for (const [name, page_] of [
+  ["no version", { items: [], has_more: false, chatroom_id: roomId }],
+  ["another chat's view", { items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: room.created_at }], has_more: false, chatroom_id: "555555555555555555555555" }],
+] as const) {
+  test(`a view link with ${name} says the view is unavailable here`, async ({ page }) => {
+    await savedView(page);
+    await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: page_ }));
+    await page.goto(`/chat/${roomId}?view=${answerId}`);
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText("This visualization is unavailable in this chat.");
+    await expect(page.getByRole("dialog").locator("iframe")).toHaveCount(0);
+  });
+}
+
+test("a version older than the listed ones opens in the viewer", async ({ page }) => {
+  const { visual } = await savedView(page);
+  // A version the chat never loaded, beyond the newest versions the family lists.
+  const older = "888888888888888888888888";
+  await page.route(`**/api/v1/messages/${older}/visualization/versions`, (route) => route.fulfill({ json: {
+    items: [{ id: answerId, title: "Revenue", parent_id: null, created_at: room.created_at }],
+    has_more: true, chatroom_id: roomId,
+  } }));
+  await page.route(`**/api/v1/messages/${older}/visualization`, (route) => route.fulfill({ json: { ...visual, id: older } }));
+  await page.goto(`/chat/${roomId}?view=${older}`);
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await expect(viewer.getByLabel("Visualization version")).toHaveCount(0);
+});
+
+test("a download after a failed capture library load loads the library again", async ({ page }) => {
+  await savedView(page);
+  let failed = false;
+  await page.route("**/visualization-assets/html-to-image.js", (route) => {
+    if (failed) return route.fallback();
+    failed = true;
+    return route.abort();
+  });
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  const download = async () => {
+    await page.getByRole("button", { name: "Download", exact: true }).hover();
+    await page.getByRole("menuitem", { name: "img", exact: true }).click();
+  };
+  await download();
+  const error = page.getByText("This visualization could not be downloaded. Try reloading the view.");
+  await expect(error).toBeVisible();
+  // The error toast can cover the Download menu, so the retry waits for it to close.
+  await expect(error).toBeHidden({ timeout: 10_000 });
+  const [file] = await Promise.all([page.waitForEvent("download"), download()]);
+  expect(file.suggestedFilename()).toBe("Revenue.png");
 });

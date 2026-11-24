@@ -79,7 +79,8 @@ def test_native_values_formats_caches_merges_and_hidden_content() -> None:
 def test_csv_preserves_identifiers_empty_cells_quotes_and_missing_markers() -> None:
     sheet = native.read(b'\xef\xbb\xbfCode;Value;Note\n0012;0;"two\nlines"\n0013;;NA\n', "csv")[0]
     cells = {c.coordinate: c for row in sheet.rows for c in row}
-    assert cells["A2"].value == "0012" and cells["B2"].value == "0"
+    # A plain number is a number; a code with a leading zero stays text.
+    assert cells["A2"].value == "0012" and cells["B2"].value == 0 and cells["B2"].text == "0"
     assert cells["C2"].text == "two\nlines"
     assert "B3" not in cells and cells["C3"].value == "NA"
 
@@ -115,7 +116,7 @@ async def test_native_summary_samples_worksheets_instead_of_every_row_chunk(
     ]
     monkeypatch.setattr(native, "read", lambda *args: sheets)
     monkeypatch.setattr(native, "chunks", lambda *args: prepared)
-    monkeypatch.setattr(pipeline.storage, "get_source", AsyncMock(return_value=b"source"))
+    monkeypatch.setattr(pipeline.storage, "get_file", AsyncMock(return_value=b"source"))
     monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=AsyncMock()))
     monkeypatch.setattr(pipeline, "index_tables", AsyncMock(return_value=0))
     texts, chunks = await pipeline._read_document(

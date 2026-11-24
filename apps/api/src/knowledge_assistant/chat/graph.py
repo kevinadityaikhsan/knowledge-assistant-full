@@ -251,18 +251,25 @@ async def refuse(state: ChatState) -> dict:
     return {"answer": text, "status": "refused", "sources": [], "guarded": analysis.unsafe}
 
 
+def reuses_view_sources(state: ChatState) -> bool:
+    """A presentation-only edit of the selected view answers from the view's own sources."""
+    previous = state.get("visualization_context")
+    return bool(
+        state.get("visualization_target")
+        and previous
+        and previous["sources"]
+        and not state["analysis"].visualization_data_change
+    )
+
+
 async def retrieve(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
     attempt = state.get("retrieval_attempts", 0) + 1
-    if (
-        state.get("visualization_target")
-        and (previous := state.get("visualization_context"))
-        and previous["sources"]
-        and not analysis.visualization_data_change
-    ):
-        return {"sources": previous["sources"], "retrieval_attempts": attempt}
+    if reuses_view_sources(state):
+        sources = state["visualization_context"]["sources"]
+        return {"sources": sources, "retrieval_attempts": attempt}
     keywords = analysis.entity_keywords + analysis.theme_keywords
     sources = await search(
         analysis.question, keywords, state["space_ids"], state.get("document_ids")
@@ -274,6 +281,8 @@ async def retrieve(state: ChatState) -> dict:
 
 
 async def table_reasoning(state: ChatState) -> dict:
+    if reuses_view_sources(state):
+        return {"table_error": None}
     sources, error = await enrich(state, state["sources"])
     return {"sources": sources, "table_error": error}
 

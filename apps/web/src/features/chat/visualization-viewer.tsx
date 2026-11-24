@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -27,24 +27,34 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
     // A version saved since the family was read must be in it, so each opening reads it again.
     refetchOnMount: "always",
   });
-  const family = history.data?.items;
+  // The server states the family's chat; a view from another chat is unavailable here.
+  const here = history.data?.chatroom_id === roomId;
+  const family = here ? history.data?.items : [];
   const detail = useQuery({
     queryKey: queryKeys.visualizations.detail(id),
     queryFn: ({ signal }) => api<Visualization>(`/messages/${id}/visualization`, { signal }),
-    enabled: !!family?.some((item) => item.id === id),
+    enabled: here && !!family?.length,
     refetchOnWindowFocus: "always",
   });
-  const visual = detail.data;
+  // The chat may hold this view's detail already; only a view of this chat is shown.
+  const visual = here && family?.length ? detail.data : undefined;
   const active = visual?.activities.find((item) => item.id === activityId) ?? visual?.activities[0];
   useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
-  // The chat's own copy of the view starts again on close, so it shows what changed here.
-  useEffect(() => () => { for (const item of visual?.activities ?? []) controls.show(item.id); }, [controls, visual]);
+  // The chat's own copies of the views seen here start again on close, so they show what changed.
+  const seen = useRef(new Set<string>());
+  useEffect(() => { for (const item of visual?.activities ?? []) seen.current.add(item.id); }, [visual]);
+  useEffect(() => {
+    const ids = seen.current;
+    return () => { for (const item of ids) controls.show(item); };
+  }, [controls]);
   const bindBody = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
     element.addEventListener("visualization-escape", onClose);
     return () => element.removeEventListener("visualization-escape", onClose);
   }, [onClose]);
-  const current = family?.[0].id === id;
+  const current = family?.[0]?.id === id;
+  // A version older than the listed ones is still shown, named as such.
+  const unlisted = !!family?.length && !family.some((item) => item.id === id);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent showCloseButton={false} className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
       <header className="shrink-0 border-b bg-background">
@@ -56,6 +66,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
             Version
             <select aria-label="Visualization version" className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm text-foreground" value={id} onChange={(event) => { setId(event.target.value); setActivityId(""); }}>
               {family.map((item, index) => <option key={item.id} value={item.id}>{`Version ${family.length - index}${index === 0 ? " (current)" : ""} - ${formatDate(item.created_at)}`}</option>)}
+              {unlisted && <option value={id}>An earlier version</option>}
             </select>
           </label>}
           {!!visual && visual.activities.length > 1 && <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -68,7 +79,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
       </header>
       <div ref={bindBody} className="min-h-0 flex-1 overflow-y-auto bg-background">
         <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
-          {(history.isPending || (family && detail.isPending)) && <Skeleton className="h-64 w-full" />}
+          {(history.isPending || detail.isLoading) && <Skeleton className="h-64 w-full" />}
           {history.error && <QueryError error={history.error} retry={() => void history.refetch()} />}
           {detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}

@@ -78,6 +78,7 @@ def respond(request: httpx.Request) -> httpx.Response:
             "title": "",
             "description": "",
             "columns": [],
+            "header_rows": [],
             "group_rows": [],
             "total_rows": [],
             "subtotal_rows": [],

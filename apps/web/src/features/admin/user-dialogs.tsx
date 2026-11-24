@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { post } from "@/lib/api";
-import type { AdminUser, Role, User } from "@/lib/types";
+import type { Account, AdminUser, Role } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 import type { useUserActions } from "@/features/admin/user-actions";
 import { GroupSelect, RoleSelect } from "@/features/admin/user-fields";
@@ -51,19 +51,30 @@ export function PasswordDialog({ password, onClose }: { password: string | null;
   );
 }
 
-/** A limit field's value as the API takes it: empty is the shared default. */
-function limitValue(text: string): number | null {
-  return text.trim() === "" ? null : Number(text);
+const AMOUNT = /^\d+(?:\.\d+)?$/;
+
+/** A limit field's value as the API takes it: null for empty, the shared default; undefined for
+ * text that is not an amount from 0 to 1000. */
+function limitValue(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const amount = Number(trimmed);
+  return AMOUNT.test(trimmed) && amount <= 1000 ? amount : undefined;
 }
 
 /** The daily cost limit input; empty uses the shared default. */
 function LimitInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  const invalid = limitValue(value) === undefined;
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>Daily cost limit (USD)</Label>
-      <Input id={id} type="number" inputMode="decimal" min={0} max={1000} step={0.01}
-        placeholder="Shared default" value={value} onChange={(e) => onChange(e.target.value)} />
-      <p className="text-xs text-muted-foreground">Answers stop for the day once the account&apos;s LLM cost reaches it. Leave it empty for the shared default.</p>
+      <Input id={id} inputMode="decimal" autoComplete="off" placeholder="Shared default" value={value}
+        aria-invalid={invalid} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.value)} />
+      <p id={`${id}-hint`} className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+        {invalid
+          ? "Enter an amount from 0 to 1000, or leave it empty for the shared default."
+          : "Answers stop for the day once the account’s LLM cost reaches it. Leave it empty for the shared default."}
+      </p>
     </div>
   );
 }
@@ -83,7 +94,7 @@ export function DailyLimitDialog({ user, update, className, variant }: {
     setOpen(true);
   };
   const save = () => update.mutate(
-    { daily_cost_limit_usd: limitValue(value) },
+    { daily_cost_limit_usd: limitValue(value) ?? null },
     { onSuccess: () => setOpen(false) },
   );
   return (
@@ -102,7 +113,7 @@ export function DailyLimitDialog({ user, update, className, variant }: {
         </form>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button type="submit" form={`limit-${user.id}`} disabled={update.isPending}>Save</Button>
+          <Button type="submit" form={`limit-${user.id}`} disabled={update.isPending || limitValue(value) === undefined}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -116,9 +127,9 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(NEW_USER);
   const create = useMutation({
-    mutationFn: () => post<{ user: User; temporary_password: string }>("/users", {
+    mutationFn: () => post<{ user: Account; temporary_password: string }>("/users", {
       ...form,
-      daily_cost_limit_usd: form.role === "admin" ? null : limitValue(form.daily_cost_limit_usd),
+      daily_cost_limit_usd: form.role === "admin" ? null : limitValue(form.daily_cost_limit_usd) ?? null,
     }),
     onSuccess: async ({ temporary_password }) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
@@ -165,7 +176,8 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
         </form>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button type="submit" form="create-user" disabled={create.isPending}>Create</Button>
+          <Button type="submit" form="create-user"
+            disabled={create.isPending || (form.role !== "admin" && limitValue(form.daily_cost_limit_usd) === undefined)}>Create</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

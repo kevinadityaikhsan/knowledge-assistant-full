@@ -1,5 +1,7 @@
 import RawWebsandbox from "websandbox-native";
 
+import { newId } from "@/lib/utils";
+
 const Native = (RawWebsandbox as unknown as { default?: typeof RawWebsandbox }).default ?? RawWebsandbox;
 type LocalApi = Parameters<typeof Native.create>[0];
 type Options = NonNullable<Parameters<typeof Native.create>[1]>;
@@ -30,15 +32,15 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
   const sandbox = [...live].find((view) => panel.contains(view.iframe));
   if (!sandbox) throw new Error("The visualization is still loading.");
   const asset = new URL("/visualization-assets/html-to-image.js", window.location.origin).href;
-  // Origins served without HTTPS have no randomUUID; the ID only pairs a reply with its request.
-  const requestId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
-  await sandbox.promise;
+  // The ID only pairs a reply with its request.
+  const requestId = newId();
+  // The capture is registered and timed from the start, so a sandbox destroyed or stalled before
+  // its frame loads ends it too.
   return new Promise((resolve, reject) => {
-    const source = sandbox.iframe.contentWindow;
-    if (!source || !live.has(sandbox)) return reject(new Error("The visualization is still loading."));
     const pending = captures.get(sandbox) ?? new Set();
     captures.set(sandbox, pending);
     pending.add(finish);
+    let source: Window | null = null;
     function finish(result?: unknown) {
       pending.delete(finish);
       window.removeEventListener("message", receive);
@@ -47,16 +49,20 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
       else reject(new Error("This visualization could not be downloaded. Try reloading the view."));
     }
     function receive(event: MessageEvent) {
-      if (event.source === source && event.origin === "null" && event.data?.visualizationCapture === requestId) finish(event.data.image);
+      if (source && event.source === source && event.origin === "null" && event.data?.visualizationCapture === requestId) finish(event.data.image);
     }
     const timer = window.setTimeout(finish, 10_000);
     window.addEventListener("message", receive);
-    void sandbox.run(`(async () => {
+    void sandbox.promise.then(() => {
+      source = sandbox.iframe.contentWindow;
+      if (!source || !live.has(sandbox) || !pending.has(finish)) return finish();
+      return sandbox.run(`(async () => {
+      // A failed load is not kept, so a later download loads the library again.
       if (!window.htmlToImage) await (window.__captureLibrary ??= new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.src = ${JSON.stringify(asset)};
         script.onload = resolve;
-        script.onerror = reject;
+        script.onerror = (error) => { window.__captureLibrary = null; reject(error); };
         document.head.append(script);
       }));
       await document.fonts.ready;
@@ -68,8 +74,8 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
         fontEmbedCSS: '', pixelRatio: Math.min(2, Math.sqrt(12000000 / (width * height))),
       });
       parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)}, image }, ${JSON.stringify(location.origin)});
-    })().catch(() => parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)} }, ${JSON.stringify(location.origin)}))`)
-      .catch(() => finish());
+    })().catch(() => parent.postMessage({ visualizationCapture: ${JSON.stringify(requestId)} }, ${JSON.stringify(location.origin)}))`);
+    }).catch(() => finish());
   });
 }
 

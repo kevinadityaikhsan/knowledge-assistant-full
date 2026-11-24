@@ -9,6 +9,11 @@ from knowledge_assistant.tables.structure import Table, records
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
 SAMPLE_ROWS = 3
+# Characters of one header, sample value or note on a card; a card stays small in MongoDB.
+CARD_CHARS = 200
+NOTE_CHARS = 500
+# Characters of a card's text for the search that finds tables by meaning.
+CARD_TEXT_CHARS = 4000
 
 
 def table_name(index: int) -> str:
@@ -26,9 +31,11 @@ def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> N
     found = records(table)
     if found:
         keys = list(found[0])
+        listed = ", ".join(f'"{key}"' for key in keys)
         marks = ", ".join("?" for _ in keys)
         connection.executemany(
-            f'INSERT INTO "{name}" VALUES ({marks})', [[row[key] for key in keys] for row in found]
+            f'INSERT INTO "{name}" ({listed}) VALUES ({marks})',
+            [[row[key] for key in keys] for row in found],
         )
 
 
@@ -41,6 +48,10 @@ def database(tables: list[Table]) -> bytes:
                 _create(connection, table_name(index), table)
         with open(path, "rb") as file:
             return file.read()
+
+
+def _short(value: object) -> object:
+    return value[:CARD_CHARS] if isinstance(value, str) else value
 
 
 def card(index: int, table: Table) -> dict:
@@ -58,26 +69,29 @@ def card(index: int, table: Table) -> dict:
             {
                 "name": column.name,
                 "letter": column.letter,
-                "header": column.header,
+                "header": column.header[:CARD_CHARS],
                 "kind": column.kind,
                 "unit": column.unit,
             }
             for column in table.columns
         ],
-        "groups": sorted({row["row_group"] for row in found if row["row_group"]})[:50],
+        "groups": [
+            _short(group) for group in sorted({r["row_group"] for r in found if r["row_group"]})
+        ][:50],
         "samples": [
             {
-                key: value
+                key: _short(value)
                 for key, value in row.items()
                 if not key.endswith("_shown") and value is not None
             }
             for row in found[:SAMPLE_ROWS]
         ],
-        "notes": table.layout.notes[:20],
+        "notes": [note[:NOTE_CHARS] for note in table.layout.notes[:20]],
     }
 
 
 def card_text(found: dict) -> str:
     """A card as text for the search that finds tables by meaning."""
     headers = "; ".join(column["header"] or column["name"] for column in found["columns"])
-    return f"{found['worksheet']}: {found['title']}. {found['description']} Columns: {headers}"
+    text = f"{found['worksheet']}: {found['title']}. {found['description']} Columns: {headers}"
+    return text[:CARD_TEXT_CHARS]

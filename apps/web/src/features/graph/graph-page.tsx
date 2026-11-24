@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api } from "@/lib/api";
 import { useSpaces } from "@/lib/catalogs";
 import { useMediaQuery } from "@/lib/use-media-query";
-import type { EntityRef, FactPath, GraphData, SpaceId, SpaceOverview } from "@/lib/types";
+import type { EntityRef, FactPath, GraphResponse, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
 import { EMPTY, merge, combineExpansions, pathGraph } from "@/features/graph/graph-data";
@@ -114,7 +114,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     queryFn: () => {
       const params = new URLSearchParams(focus ? { entity: focus, depth } : {});
       if (documentId) params.set("document_id", documentId);
-      return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
+      return api<GraphResponse>(`/spaces/${spaceId}/graph?${params}`);
     },
     enabled: view === "map" && mode !== "path",
   });
@@ -125,7 +125,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
       queryFn: () => {
         const params = new URLSearchParams({ entity: id, depth: "1" });
         if (documentId) params.set("document_id", documentId);
-        return api<GraphData>(`/spaces/${spaceId}/graph?${params}`);
+        return api<GraphResponse>(`/spaces/${spaceId}/graph?${params}`);
       },
       enabled: view === "map" && mode === "focus",
     })),

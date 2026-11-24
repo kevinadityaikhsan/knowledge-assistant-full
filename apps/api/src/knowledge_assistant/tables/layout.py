@@ -1,11 +1,12 @@
 """Where a worksheet's table sits: header rows, label and value columns, group headings, notes.
 
-The layout is read from cell positions and types alone; the model later confirms names, units
-and total or group rows (see `structure`).
+The layout is read from cell positions and types alone; the model later confirms names, units,
+total or group rows and header rows written as numbers (see `structure`).
 """
 
+import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
@@ -45,7 +46,14 @@ def position(cell: Cell) -> tuple[int, int]:
 
 
 def is_number(cell: Cell) -> bool:
-    return isinstance(cell.value, (int, float, Decimal)) and not isinstance(cell.value, bool)
+    """A finite number the sheet holds as one; error cells and booleans are not."""
+    value = cell.value
+    return (
+        cell.error is None
+        and isinstance(value, (int, float, Decimal))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 def _merged_origin(sheet: Sheet) -> dict[tuple[int, int], tuple[int, int]]:
@@ -82,14 +90,81 @@ def _header_path(
     return " / ".join(parts)
 
 
+def _header_rows(texted: set[tuple[int, int]], first: int, span: range) -> list[int]:
+    """The rows above the data with text over the value columns, past any rows directly above
+    the data without such text (blank, or headings in label columns); the next row without such
+    text ends them, so a title set apart from the table is not a header."""
+
+    def over_values(row: int) -> bool:
+        return any((row, column) in texted for column in span)
+
+    row = first - 1
+    while row > 0 and not over_values(row):
+        row -= 1
+    rows = []
+    while row > 0 and over_values(row):
+        rows.insert(0, row)
+        row -= 1
+    return rows
+
+
+def _label_columns(
+    texted: set[tuple[int, int]], first: int, last: int, value_columns: list[int]
+) -> list[int]:
+    """Columns with text in the data rows that are not value columns. Left of the last value
+    column any such column identifies rows; right of it, only one with text in at least half the
+    data rows does, and the rest are notes."""
+    counts: dict[int, int] = {}
+    for row, column in texted:
+        if first <= row <= last and column not in value_columns:
+            counts[column] = counts.get(column, 0) + 1
+    rows = last - first + 1
+    return sorted(
+        column
+        for column, count in counts.items()
+        if column < value_columns[-1] or count * 2 >= rows
+    )
+
+
+def _rows(
+    grid: dict[tuple[int, int], Cell],
+    origin: dict[tuple[int, int], tuple[int, int]],
+    span: range,
+    label_columns: list[int],
+    values: dict[str, str],
+) -> tuple[dict[int, dict[str, Cell]], dict[int, dict[str, str]]]:
+    """The data rows' cells by column letter, and the rows holding only labels, which head the
+    rows below them. A label merged down over several data rows applies to each of them."""
+    value_columns = [column_index_from_string(letter) for letter in values]
+    rows: dict[int, dict[str, Cell]] = {}
+    headings: dict[int, dict[str, str]] = {}
+    for row in span:
+        cells = {
+            get_column_letter(column): grid[(row, column)]
+            for column in [*label_columns, *value_columns]
+            if (row, column) in grid and grid[(row, column)].text.strip()
+        }
+        if not cells:
+            continue
+        if not any(letter in values for letter in cells):
+            headings[row] = {letter: cell.text.strip() for letter, cell in cells.items()}
+            continue
+        for column in label_columns:
+            held = grid.get(origin.get((row, column), (row, column)))
+            if get_column_letter(column) not in cells and held and held.text.strip():
+                cells[get_column_letter(column)] = held
+        rows[row] = cells
+    return rows, headings
+
+
 def layout(sheet: Sheet) -> Layout | None:
-    """The sheet's table, or None when no column holds two or more numbers."""
+    """The sheet's table, or None when no column holds mostly numbers."""
     grid = {position(cell): cell for row in sheet.rows for cell in row}
-    numeric = [key for key, cell in grid.items() if is_number(cell)]
+    numeric = {key for key, cell in grid.items() if is_number(cell)}
     counts: dict[int, int] = {}
     for _, column in numeric:
         counts[column] = counts.get(column, 0) + 1
-    candidates = sorted(column for column, count in counts.items() if count >= 2)
+    candidates = {column for column, count in counts.items() if count >= 2}
     if not candidates:
         return None
     data_rows = sorted({row for row, column in numeric if column in candidates})
@@ -101,16 +176,12 @@ def layout(sheet: Sheet) -> Layout | None:
             words[column] = words.get(column, 0) + 1
     # A column of mostly numbers holds values; any other column with text in the data identifies
     # rows. Numeric codes count as values here, and the model's confirmation can relabel them.
-    value_columns = [column for column in candidates if counts[column] >= words.get(column, 0)]
+    value_columns = sorted(c for c in candidates if counts[c] >= words.get(c, 0))
+    if not value_columns:
+        return None
     first_value, last_value = value_columns[0], value_columns[-1]
-    header_rows = sorted(
-        {row for row, column in texted if row < first and first_value <= column <= last_value}
-    )
-    label_columns = sorted(
-        column
-        for column in {c for row, c in texted if first <= row <= last}
-        if column not in value_columns and column <= last_value
-    )
+    header_rows = _header_rows(texted, first, range(first_value, last_value + 1))
+    label_columns = _label_columns(texted, first, last, value_columns)
     origin = _merged_origin(sheet)
     top = header_rows[0] if header_rows else first
     title = [grid[key].text.strip() for key in sorted(texted) if key[0] < top]
@@ -124,25 +195,13 @@ def layout(sheet: Sheet) -> Layout | None:
         get_column_letter(column): _header_path(grid, origin, header_rows, column, first_value)
         for column in value_columns
     }
-    rows: dict[int, dict[str, Cell]] = {}
-    headings: dict[int, dict[str, str]] = {}
     after_header = (header_rows[-1] if header_rows else first - 1) + 1
-    for row in range(after_header, last + 1):
-        cells = {
-            get_column_letter(column): grid[(row, column)]
-            for column in [*label_columns, *value_columns]
-            if (row, column) in grid and grid[(row, column)].text.strip()
-        }
-        if not cells:
-            continue
-        if any(letter in values for letter in cells):
-            rows[row] = cells
-        else:
-            headings[row] = {letter: cell.text.strip() for letter, cell in cells.items()}
+    rows, headings = _rows(grid, origin, range(after_header, last + 1), label_columns, values)
+    kept = {*label_columns, *value_columns}
     notes = [
         grid[key].text.strip()
         for key in sorted(texted)
-        if key[0] > last or (key[0] >= first and key[1] > last_value)
+        if key[0] > last or (key[0] >= first and key[1] > last_value and key[1] not in kept)
     ]
     return Layout(
         worksheet=sheet.name,
@@ -156,4 +215,25 @@ def layout(sheet: Sheet) -> Layout | None:
         headings=headings,
         rows=rows,
         notes=notes,
+    )
+
+
+def promoted(found: Layout, rows: list[int]) -> Layout:
+    """The layout with its first data rows read as header rows: rows that name the columns with
+    numbers, such as years, which the cell types alone can't tell from data."""
+    if not rows:
+        return found
+
+    def header(letter: str, current: str) -> str:
+        texts = [found.rows[row][letter].text.strip() for row in rows if letter in found.rows[row]]
+        return " / ".join(part for part in [current, *texts] if part)
+
+    return replace(
+        found,
+        header_rows=sorted({*found.header_rows, *rows}),
+        first_row=max(rows) + 1,
+        labels={letter: header(letter, text) for letter, text in found.labels.items()},
+        values={letter: header(letter, text) for letter, text in found.values.items()},
+        rows={row: cells for row, cells in found.rows.items() if row not in rows},
+        headings={row: cells for row, cells in found.headings.items() if row > max(rows)},
     )

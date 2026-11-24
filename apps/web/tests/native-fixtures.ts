@@ -15,7 +15,7 @@ export const code = {
 };
 export const activity: ActivityMessage = { id: "call-native-activity", role: "activity", activityType: "open-generative-ui", content: { initialHeight: code.initialHeight, generating: false, css: code.css, cssComplete: true, html: [code.html], htmlComplete: true, jsFunctions: code.jsFunctions, jsFunctionsComplete: true, jsExpressions: code.jsExpressions, jsExpressionsComplete: true } };
 export function visualization(): Visualization {
-  return { id: answerId, title: "Revenue", activities: [structuredClone(activity)], view: { state: {} }, revision: 1, updated_at: date,
+  return { id: answerId, title: "Revenue", activities: [structuredClone(activity)], view: { state: {} }, revision: 1, updated_at: date, read_only: false,
     citations: [{ n: 1, document_id: "document", filename: "Report.pdf", page_start: 1, page_end: 1, snippet: "Revenue 2023: 1200 USD; 2024: 1400 USD.", document_status: "indexed" }] };
 }
 export function answer(): Message {

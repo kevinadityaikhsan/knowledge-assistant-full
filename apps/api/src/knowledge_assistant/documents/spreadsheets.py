@@ -353,6 +353,18 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
     )
 
 
+# CSV text that is plainly a number: no grouping, sign other than minus, or leading zero, so
+# codes such as 007 and amounts such as 1,234 stay text.
+CSV_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
+
+
+def _csv_value(text: str) -> object:
+    """A CSV cell's value: the number it plainly writes, otherwise its text."""
+    if not CSV_NUMBER.fullmatch(text):
+        return text
+    return float(text) if "." in text else int(text)
+
+
 def _csv(data: bytes) -> list[Sheet]:
     text = data.decode("utf-8-sig")
     try:
@@ -366,7 +378,7 @@ def _csv(data: bytes) -> list[Sheet]:
         if scanned > MAX_SCAN_CELLS or len(row) > 16384:
             raise invalid("The CSV exceeds the row/column parsing limit.")
         cells = [
-            Cell(f"{get_column_letter(col)}{number}", value, value)
+            Cell(f"{get_column_letter(col)}{number}", _csv_value(value), value)
             for col, value in enumerate(row, 1)
             if value != ""
         ]

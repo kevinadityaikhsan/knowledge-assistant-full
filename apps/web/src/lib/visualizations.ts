@@ -28,13 +28,15 @@ export interface VisualizationVersion {
 export interface VisualizationVersionPage {
   items: VisualizationVersion[];
   has_more: boolean;
+  /** The chat the family belongs to. */
+  chatroom_id: string;
 }
 
 export interface Visualization {
   id: string;
   title: string;
   activities: ActivityMessage[];
-  read_only?: boolean;
+  read_only: boolean;
   view: { state: Record<string, ControlState> };
   revision: number;
   updated_at: string;

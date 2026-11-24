@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
 import type { VisualizationFamilyPage } from "@/lib/visualizations";
 import { queryKeys } from "@/lib/query-keys";
 
-function RoomViews({ roomId, active }: { roomId: string; active: boolean }) {
+/** A chat's views; one of the chat already shown opens in place of the current history entry. */
+function RoomViews({ roomId, active, current }: { roomId: string; active: boolean; current: boolean }) {
   const query = useInfiniteQuery({
     queryKey: queryKeys.visualizations.room(roomId),
     queryFn: ({ pageParam }) => api<VisualizationFamilyPage>(`/chatrooms/${roomId}/visualizations?${new URLSearchParams({ limit: "30", ...(pageParam ? { before: pageParam } : {}) })}`),
@@ -29,7 +30,7 @@ function RoomViews({ roomId, active }: { roomId: string; active: boolean }) {
     {!query.isLoading && !query.error && items.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">No visualizations in this chat.</p>}
     <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
       {items.map((item) => <li key={item.id} className="min-w-0">
-        <Link href={`/chat/${roomId}?view=${encodeURIComponent(item.id)}`} scroll={false} prefetch={false} className="flex min-w-0 gap-2 rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <Link href={`/chat/${roomId}?view=${encodeURIComponent(item.id)}`} replace={current} scroll={false} prefetch={false} className="flex min-w-0 gap-2 rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
           <ChartNoAxesCombined aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
           <span className="grid min-w-0 flex-1 gap-1"><span className="line-clamp-2 leading-snug">{item.title}</span><span className="text-xs text-muted-foreground">{formatRelative(item.created_at)}</span></span>
         </Link>
@@ -47,7 +48,7 @@ export function VisualizationChat({ room, selected, active }: { room: Chatroom; 
       <span className="min-w-0 flex-1 truncate">{room.title}</span>
     </button>
     <div id={`room-views-${room.id}`} hidden={!expanded} className="my-1 ml-3 border-l pl-1">
-      {expanded && <RoomViews roomId={room.id} active={active} />}
+      {expanded && <RoomViews roomId={room.id} active={active} current={selected} />}
     </div>
   </li>;
 }

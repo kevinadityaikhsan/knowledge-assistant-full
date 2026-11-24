@@ -38,7 +38,7 @@ REVIEW_QUESTIONS = {
     "evidence_sufficient": {
         "type": "noul",
         "instructions": (
-            "Do the numbered excerpts contain enough relevant facts to answer latest_message "
+            "Do the excerpts contain enough relevant facts to answer latest_message "
             "as resolved by necessary conversation context? A shared department or keyword "
             "alone is insufficient. Missing central steps, values or conditions need another "
             "search; minor omissions may be acknowledged in an otherwise supported answer. "
@@ -83,8 +83,14 @@ REVIEW_QUESTIONS = {
 class SearchQuery(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    question: str = Field(min_length=1, max_length=2000)
-    keywords: list[str] = Field(max_length=8)
+    question: str = Field(
+        min_length=1,
+        max_length=2000,
+        description="The current request as a standalone search question in its language.",
+    )
+    keywords: list[str] = Field(
+        max_length=8, description="Specific names, terms or synonyms that would find the answer."
+    )
 
 
 class VisualEffort(BaseModel):

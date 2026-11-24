@@ -407,7 +407,7 @@ async def answer_data(
         )
         user_message_id = str(inserted.inserted_id)
         run.user_message_id = user_message_id
-        yield {"event": "accepted", "data": {"user_message_id": user_message_id}}
+        yield accepted(user_message_id)
         canned = guard.format_problem(question) or await guard.repeat_problem(
             chatroom["_id"], question, variant
         )
@@ -458,8 +458,7 @@ async def answer_data(
             await _after_answer(run, chatroom, user, message_id, variant)
         finally:
             CHAT_STREAMS.dec()
-    done = {"user_message_id": user_message_id, "message_id": message_id, "status": run.status}
-    yield {"event": "done", "data": done}
+    yield finished(user_message_id, message_id, run.status)
 
 
 async def _live(chatroom_id: ObjectId) -> bool:
@@ -487,6 +486,17 @@ async def _after_answer(
         # run.answer is the answer as reviewers read it, with its view source once.
         checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
         _in_background(checked)
+
+
+def accepted(user_message_id: str) -> dict:
+    """The event that names the saved question an answer is for."""
+    return {"event": "accepted", "data": {"user_message_id": user_message_id}}
+
+
+def finished(user_message_id: str, message_id: str, status: str) -> dict:
+    """The event that ends an answer, live or replayed: its question, its answer and status."""
+    data = {"user_message_id": user_message_id, "message_id": message_id, "status": status}
+    return {"event": "done", "data": data}
 
 
 async def answer_events(

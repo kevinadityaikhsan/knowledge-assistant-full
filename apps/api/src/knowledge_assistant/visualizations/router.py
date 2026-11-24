@@ -93,7 +93,8 @@ async def list_visuals(
 
 @router.get("/messages/{message_id}/visualization/versions")
 async def list_versions(message_id: str, user: CurrentUser) -> dict:
-    """Every version in the view's family, newest first, up to MAX_VERSIONS."""
+    """Every version in the view's family, newest first, up to MAX_VERSIONS, and the chat they
+    belong to."""
     message, room = await service.owned_message(message_id, user, with_sources=False)
     if not message.get("visualization", {}).get("activities"):
         raise not_found()
@@ -117,6 +118,7 @@ async def list_versions(message_id: str, user: CurrentUser) -> dict:
             for item in found[:MAX_VERSIONS]
         ],
         "has_more": len(found) > MAX_VERSIONS,
+        "chatroom_id": str(room["_id"]),
     }
 
 
