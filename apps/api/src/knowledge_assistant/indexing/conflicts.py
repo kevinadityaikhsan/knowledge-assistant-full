@@ -1,9 +1,4 @@
-"""Possible conflicts between documents: two active documents of a space state a rule with the same
-relation, about the same entity or in near-identical words, and a model judges whether the two
-statements contradict each other.
-Indexing checks a new document against the others; this module's command checks every space:
-    python -m knowledge_assistant.indexing.conflicts [--space default]
-"""
+"""Contradictions between a space's documents, also checked by running this module as a command."""
 
 import argparse
 import asyncio
@@ -29,12 +24,11 @@ logger = logging.getLogger(__name__)
 
 PAIRS_PER_CALL = 15
 MAX_PAIRS = 120
-# Statements this close in meaning are about the same rule even when their subjects are named
-# differently, such as "claims" and "expense claims".
+# Statements this close in meaning state one rule even when their subjects are named differently.
 SIMILAR = 0.85
-# Nearest statements searched per fact; the fact itself and its own document's facts are among them.
+# Nearest statements searched per fact, including the fact itself and its own document's facts.
 NEAR = 20
-# Relations that state a rule; values in tables and loose links differ between documents by design.
+# Relations that state a rule, since table values and loose links differ between documents.
 RULES = [
     "approves",
     "requires",
@@ -51,8 +45,7 @@ PAIR = """e {.id, .name} AS entity,
        b {.id, .predicate, .statement, .quote} AS second,
        {document_id: cb.document_id, filename: cb.filename, page: cb.page_start} AS second_source"""
 
-# Without a document, each pair comes once: its first fact from the document with the lower id.
-# A document being indexed is checked before its facts are published, so its side may be inactive.
+# Each pair comes once, its first fact from the lower document id, and may be still inactive.
 FIRST_SIDE = """a.predicate IN $rules
   AND (($document_id IS NULL AND ca:Chunk) OR ca.document_id = $document_id)"""
 
@@ -186,9 +179,7 @@ async def find_conflicts(
     *,
     replace_open: bool = False,
 ) -> int:
-    """Judges the candidate pairs of a space, or those involving one document but not the
-    documents in `exclude`, and stores the contradictions; a conflict an admin dismissed stays
-    dismissed. Returns how many were found."""
+    """Judges and stores the contradictions of a space, or of one document, and counts them."""
     started = now()
     params = {
         "space_id": space_id,
@@ -239,8 +230,7 @@ async def find_conflicts(
 
 
 async def _unstated(space_id: str, before: datetime) -> set[str]:
-    """Open conflicts found before `before` with a statement the graph no longer holds, such as
-    one a rebuild reworded. Conflicts this run did not review keep their verdict otherwise."""
+    """Open conflicts found before `before` whose statement the graph no longer holds."""
     found = await conflicts.find(
         {"space_id": space_id, "status": "open", "found_at": {"$lt": before}},
         {"key": 1, "statements": 1},
@@ -255,7 +245,7 @@ async def _unstated(space_id: str, before: datetime) -> set[str]:
 
 
 async def check_new_document(document: dict, older: list[dict], tracker: UsageTracker) -> None:
-    """Checks the space's other active documents; the caller records optional failures."""
+    """Checks a new document against the space's other active documents."""
     older_ids = [str(version["_id"]) for version in older]
     await find_conflicts(document["space_id"], str(document["_id"]), tracker, older_ids)
 

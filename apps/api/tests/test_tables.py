@@ -1,5 +1,4 @@
-"""Spreadsheet tables: layout, confirmed structure, the stored database, the SQL sandbox and the
-query loop, on the public absence workbook."""
+"""Spreadsheet tables from layout to the query loop, on the public absence workbook."""
 
 import time
 from pathlib import Path
@@ -29,8 +28,7 @@ def sheets() -> dict[str, spreadsheets.Sheet]:
 
 
 def regions(sheets: dict) -> Table:
-    """Table 9 as a confirmed structure would describe it: codes are labels, and each region
-    row heads its local authorities and totals them."""
+    """Table 9 as a confirmed structure describes it, with region rows heading their authorities."""
     found = layout(sheets["Table 9"])
     columns = [
         Column(c.letter, c.name, c.header, "label" if c.letter == "C" else c.kind, c.unit)
@@ -73,7 +71,7 @@ def test_sql_answers_grouped_and_ranked_questions_from_the_stored_table(sheets: 
             f"SELECT row_group, count(*) AS n FROM a1 WHERE row_kind = 'data' "
             f'AND CAST("{pct}_shown" AS DOUBLE) >= 13 GROUP BY row_group ORDER BY n DESC, row_group'
         )
-        # Group labels keep the sheet's footnote markers; the card lists them as written.
+        # Group labels keep the sheet's footnote markers as the card lists them.
         assert counted["rows"][:2] == [["NORTH EAST (5)", 4], ["YORKSHIRE AND THE HUMBER (5)", 4]]
         top = workspace.run(
             f'SELECT "{name}", "{pct}_shown" FROM a1 WHERE row_group = \'NORTH EAST (5)\' '
@@ -243,7 +241,7 @@ async def test_an_unreadable_tables_file_becomes_a_stated_error(
 
 
 def grid(rows: list[list[object]], name: str = "Sheet") -> spreadsheets.Sheet:
-    """A sheet from values by row, starting at A1; None leaves a cell empty."""
+    """A sheet from values by row starting at A1, where None leaves a cell empty."""
     return spreadsheets.Sheet(
         name,
         1,
@@ -481,7 +479,7 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     passages = spreadsheets.chunks([table9, sheets["Table 1.1"]], {"Table 9"})
     queried = [p for p in passages if p["worksheet"] == "Table 9"]
     assert len(queried) == 1 and queried[0]["cell_range"] == table9.cell_range
-    # Titles and footnotes are searchable; the authorities' rows are not.
+    # Titles and footnotes are searchable, but the authorities' rows are not.
     assert "Rows:" not in queried[0]["text"] and "2017/18" in queried[0]["text"]
     assert "Darlington" not in queried[0]["text"]
     assert len([p for p in passages if p["worksheet"] == "Table 1.1"]) >= 1

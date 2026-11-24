@@ -1,7 +1,4 @@
-/**
- * API client. The access token lives in memory only; the refresh token is an HttpOnly cookie
- * that the browser sends to /api/v1/auth on its own.
- */
+/** The API client, which keeps the access token in memory and the refresh token in a cookie. */
 
 export class ApiError extends Error {
   constructor(
@@ -42,8 +39,7 @@ export async function chatHeaders(): Promise<Record<string, string>> {
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
 }
 
-/** Whether the token expires within 30 seconds; a token without a readable expiry goes as it is,
- * and the API decides. */
+/** Whether the token expires within 30 seconds, leaving an unreadable expiry to the API. */
 function expiresSoon(token: string): boolean {
   try {
     const { exp } = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
@@ -53,8 +49,7 @@ function expiresSoon(token: string): boolean {
   }
 }
 
-/** Gets a new access token from the refresh cookie; concurrent callers share one request. A 401
- * ends the session; another failure keeps it for the next try. */
+/** Gets a new access token from the refresh cookie, in one request shared by every caller. */
 export function refreshAccessToken(): Promise<boolean> {
   refreshing ??= oneTabAtATime(async () => {
     if (loggedOut) return false;
@@ -77,8 +72,7 @@ export function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
-/** Ends the session after a refresh already in flight, so no rotated cookie outlives the logout. A
- * refresh asked for later waits behind the logout, which therefore never waits for it. */
+/** Ends the session after any refresh in flight, so no rotated cookie outlives the logout. */
 export function endSession(): Promise<void> {
   loggedOut = true;
   const inFlight = refreshing;
@@ -102,15 +96,13 @@ function endExpiredSession(error: ApiError): void {
   if (error.status === 401 && !["INVALID_CREDENTIALS", "TOKEN_EXPIRED"].includes(error.code)) sessionEnded?.();
 }
 
-/** The token for a request. One about to expire is renewed first, so requests around its expiry
- * share one renewal instead of failing together. */
+/** The token for a request, renewed first when it is about to expire. */
 async function requestToken(): Promise<string | null> {
   if (accessToken && expiresSoon(accessToken)) await refreshAccessToken();
   return accessToken;
 }
 
-/** Whether a request rejected for an expired `sent` token can go again: another request may have
- * renewed the token meanwhile, or a renewal now succeeds. */
+/** Whether a request rejected for an expired `sent` token can go again with a renewed one. */
 async function renewed(sent: string | null): Promise<boolean> {
   return (accessToken !== null && accessToken !== sent) || (await refreshAccessToken());
 }
@@ -130,8 +122,7 @@ export async function apiFetch(path: string, init: RequestInit = {}, retry = tru
   throw error;
 }
 
-/** The message for a chat run that failed before streaming. The chat runtime's HTTP errors carry
- * their status and error body; one that ends the session signs the app out. */
+/** The message for a chat run that failed before streaming, signing out on a session error. */
 export function runFailure(error: unknown): string {
   const { status, payload } = (error ?? {}) as { status?: unknown; payload?: unknown };
   if (typeof status !== "number") return "The connection was interrupted. Try again.";
@@ -162,7 +153,7 @@ export function remove(path: string): Promise<void> {
   return api<void>(path, { method: "DELETE" });
 }
 
-/** Uploads with XMLHttpRequest, which reports upload progress; `signal` cancels the upload. */
+/** Uploads with XMLHttpRequest, which reports progress and which `signal` cancels. */
 export async function upload<T>(
   path: string,
   form: FormData,

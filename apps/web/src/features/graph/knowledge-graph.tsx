@@ -12,8 +12,7 @@ import { GraphMode, GraphProps, Scene, SMALL_GRAPH, buildScene } from "@/feature
 import { LabelLayer } from "@/features/graph/label-layer";
 import { Captions, HoverCard, Controls } from "@/features/graph/overlays";
 
-/** A ring in the theme's ink marks the hovered or picked entity, in place of sigma's white hover
- * box; LabelLayer draws its label. */
+/** A ring in the theme's ink that marks the hovered or picked entity in place of sigma's box. */
 function hoverDrawer(color: string): NodeLabelDrawingFunction {
   return (context, data) => {
     context.beginPath();
@@ -44,8 +43,7 @@ function LoadGraph({ scene }: { scene: Scene }) {
   return null;
 }
 
-/** Settings that follow the view, applied to the running sigma instance. The container's own
- * settings stay fixed: changing them starts a new instance and WebGL context. */
+/** Settings that follow the view, applied to the running sigma instance. */
 function ViewSettings({ mode, palette, small, compact }: Pick<GraphProps, "mode" | "palette" | "compact"> & { small: boolean }) {
   const setSettings = useSetSettings();
   useEffect(() => setSettings(viewSettings(mode, palette, small, compact)), [setSettings, mode, palette, small, compact]);
@@ -146,8 +144,7 @@ export default function KnowledgeGraph(props: GraphProps) {
   );
   const [cursor, setCursor] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  // A new scene keeps the keyboard cursor only if it still shows it; loading a scene ends sigma's
-  // hover without a leave event, so the hovered entity clears.
+  // A new scene ends sigma's hover without a leave event, so the hovered entity clears here.
   const [shownScene, setShownScene] = useState(scene);
   if (scene !== shownScene) {
     setShownScene(scene);
@@ -155,7 +152,7 @@ export default function KnowledgeGraph(props: GraphProps) {
     setHovered(null);
   }
   const small = data.nodes.length <= SMALL_GRAPH;
-  // The container's settings stay fixed for the sigma instance; ViewSettings follows the view.
+  // The container's settings stay fixed, since changing them starts a new WebGL context.
   const [settings] = useState(() => ({
     // Labels are drawn by LabelLayer, which leaves out the ones that would overlap.
     renderLabels: false,

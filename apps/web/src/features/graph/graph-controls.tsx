@@ -20,8 +20,7 @@ export function legendHint(name: string, picked: boolean, only: Set<string>): st
   return only.size === 1 ? "Show every family again" : `Stop showing ${name}`;
 }
 
-/** The legend's families double as a filter: the picked families show alone, and with none picked
- * every family shows. */
+/** The legend, whose picked families show alone or all of them when none is picked. */
 export function Legend({ nodes, only, hubs, onPick }: {
   nodes: GraphNode[];
   only: Set<string>;
@@ -63,7 +62,7 @@ export function DocumentFilter({ spaceId, value, onChange }: {
 }) {
   const active = useQuery({
     queryKey: queryKeys.documents.list("graph-filter", spaceId),
-    // shortcut: the picker lists 100 active documents; use server search for larger spaces.
+    // shortcut: the picker lists 100 active documents, so use server search for larger spaces.
     queryFn: () => api<Page<KnowledgeDocument>>(documentsPath({ statuses: ["indexed"], space: spaceId, pageSize: 100 })),
   });
   const items = active.data?.items ?? [];

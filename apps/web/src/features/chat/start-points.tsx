@@ -32,12 +32,10 @@ function Card({ children, label, className }: { children: React.ReactNode; label
   );
 }
 
-/** Ways into a new chat: what each space holds and a fact worth knowing, then two questions the
- * documents answer, next to the question box; for a chat limited to documents, their questions, with
- * the summary of a single one. Phones leave the spaces' summaries out, so it all fits one screen. */
+/** Ways into a new chat from its spaces' summaries, facts and questions. */
 export function StartPoints({ spaces, scope, onAsk }: {
   spaces: SpaceId[];
-  /** The documents the chat is limited to; null for the whole of the spaces. */
+  /** The documents the chat is limited to, or null for the whole of the spaces. */
   scope: KnowledgeDocument[] | null;
   onAsk: (question: string) => void;
 }) {

@@ -190,7 +190,7 @@ test("the graph keyboard cursor survives its entity leaving a refreshed graph", 
   await canvas.focus();
   await canvas.press("ArrowDown");
   await expect(page.getByText(/^Long entity name number \d+, concept, \d+ facts$/)).toBeAttached();
-  // The cached graph goes stale after ten seconds; returning to the tab reads it again.
+  // The cached graph goes stale after ten seconds, so returning to the tab reads it again.
   refreshed = true;
   await page.waitForTimeout(10_500);
   const reread = page.waitForResponse((response) => response.url().includes("/spaces/finance/graph"));

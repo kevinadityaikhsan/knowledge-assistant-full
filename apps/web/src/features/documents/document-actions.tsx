@@ -13,8 +13,7 @@ import { ApiError, post, remove } from "@/lib/api";
 import { invalidateKnowledge } from "@/lib/query-keys";
 import type { KnowledgeDocument } from "@/lib/types";
 
-/** A document action and what to say once it succeeds. The mutation reports the outcome itself, so
- * the message shows even when the action closes the dialog that started it. */
+/** A document action that reports its own outcome, even after its dialog closes. */
 export function useDocumentAction(onDone?: () => void) {
   const queryClient = useQueryClient();
   return useMutation({

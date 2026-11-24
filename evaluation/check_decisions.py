@@ -1,9 +1,4 @@
-"""Check Jev decisions against labeled English/Indonesian cases through LiteLLM.
-
-Run in the API image with evaluation mounted at /evaluation:
-    python /evaluation/check_decisions.py --live
-This command consumes TypeSafe credits, billed to the API's LiteLLM key, and does not call OpenAI.
-"""
+"""Paid Jev decision checks on labeled cases, run in the API image with `--live`."""
 
 import argparse
 import asyncio

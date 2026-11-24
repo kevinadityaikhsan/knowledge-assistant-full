@@ -5,7 +5,7 @@ from knowledge_assistant.usage.totals import daily_limit
 
 
 def account_out(user: dict) -> dict:
-    """An account as admins manage it; a null limit uses the shared default."""
+    """An account as admins manage it."""
     return {
         **user_out(user),
         "is_active": user["is_active"],

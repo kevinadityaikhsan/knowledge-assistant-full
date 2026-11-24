@@ -16,8 +16,7 @@ GPT_6_1_TERRA = Price(input=1.00, cached_input=0.05, cache_write=1.25, output=5.
 GPT_6_LUNA = Price(input=0.10, cached_input=0.01, cache_write=0.125, output=0.50)
 JEV_1_14 = Price(input=0.042, cached_input=0.042, cache_write=0.042, output=0.00)
 
-# The model behind each alias in infra/litellm/config.yaml; Jev answers the System One tasks
-# (decisions.py).
+# The model behind each alias in infra/litellm/config.yaml, with Jev for System One tasks.
 PRICES: dict[str, Price] = {
     "chat": GPT_6_1_TERRA,
     "analyze": GPT_6_LUNA,
@@ -50,7 +49,7 @@ def cost_usd(
         + cache_write * price.cache_write
         + output_tokens * price.output
     )
-    # Preserve small per-call costs; rounding happens after request or stage totals accumulate.
+    # Small per-call costs are kept unrounded until request or stage totals accumulate.
     return total / 1_000_000
 
 

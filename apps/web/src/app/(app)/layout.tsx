@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Pages in this group export `instant = false`: they render in the browser once the session is
-// restored.
+// Pages in this group render in the browser once the session is restored.
 
 export default function SignedInLayout({ children }: { children: React.ReactNode }) {
   // The shell and pages read the URL, which is known only at request time.

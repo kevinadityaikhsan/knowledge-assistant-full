@@ -16,8 +16,7 @@ function Heading({ children }: { children: React.ReactNode }) {
   return <h2 className="text-xs font-medium text-muted-foreground">{children}</h2>;
 }
 
-/** Where to begin in a space: its documents, what links them, a fact worth knowing, and the most
- * connected entities, which also serve keyboard and screen-reader use. */
+/** Where to begin in a space, from its documents to its most connected entities. */
 export function StartHere({ spaceId, overview, nodes, documentId, onDocument, onOpen }: {
   spaceId: SpaceId;
   overview: SpaceOverview | undefined;

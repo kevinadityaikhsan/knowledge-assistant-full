@@ -1,4 +1,4 @@
-"""Chunks within each page, so every chunk cites exactly one page; long pages split with overlap."""
+"""Chunks within each page, so every chunk cites exactly one page."""
 
 import re
 from bisect import bisect_right
@@ -34,8 +34,7 @@ def chunk_pages(pages: list[str]) -> list[dict]:
         tables = list(TABLE.finditer(page))
         for piece in _splitter.create_documents([page]):
             text = piece.page_content
-            # A heading that opens the chunk names it; otherwise the nearest heading above does,
-            # which may sit on an earlier page.
+            # A chunk is named by its opening heading, or else the nearest heading above it.
             lead = piece.metadata["start_index"] + len(text) - len(text.lstrip())
             index = bisect_right(heading_starts, lead) - 1
             header = next((m["header"] for m in tables if m.start("rows") <= lead < m.end()), "")

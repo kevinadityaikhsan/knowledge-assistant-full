@@ -36,7 +36,7 @@ export function useUserActions({ user, onPassword }: UserProps) {
   return { update, reset };
 }
 
-/** Resets another account's password after a confirmation; admins change their own on the account page. */
+/** Resets another account's password after a confirmation. */
 export function ResetPassword({ user, isSelf, reset, className, variant }: Pick<UserProps, "user" | "isSelf"> & Pick<ReturnType<typeof useUserActions>, "reset"> & {
   className?: string;
   variant: "ghost" | "outline";

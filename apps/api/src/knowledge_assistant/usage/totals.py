@@ -40,8 +40,7 @@ async def usage_today(user_id: ObjectId) -> dict:
 
 
 def daily_limit(user: dict) -> float | None:
-    """The account's daily cost limit in USD: none for an admin, otherwise its own limit or the
-    shared default."""
+    """The account's daily cost limit in USD, which is None for an admin."""
     if user["role"] == "admin":
         return None
     own = user["daily_cost_limit_usd"]

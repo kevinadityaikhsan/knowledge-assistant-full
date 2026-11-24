@@ -70,8 +70,7 @@ export function labelBox(side: LabelSide, x: number, y: number, size: number, wi
   return { left: x + size + LABEL_GAP, top: y - height / 2, right: x + size + LABEL_GAP + width, bottom: y + height / 2 };
 }
 
-/** Draw priority labels on an overlay canvas, omitting overlaps and clipping near nodes.
- * Background halos keep text readable over graph elements. */
+/** Draws priority labels with halos on an overlay canvas, omitting overlaps near nodes. */
 export function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalette; font: string; avoidNodes: boolean }) {
   const sigma = useSigma();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -116,7 +115,7 @@ export function LabelLayer({ palette, font, avoidNodes }: { palette: GraphPalett
       context.strokeStyle = palette.halo;
       context.fillStyle = palette.label;
       context.textBaseline = "middle";
-      /** The label, cut to fit if need be, on one side of its node; null where it can't go. */
+      /** The label cut to fit on one side of its node, or null where it can't go. */
       const spot = ({ node, x, y, size, forced, label }: (typeof candidates)[number], side: LabelSide) => {
         let textWidth = widths.get(label) ?? context.measureText(label).width;
         widths.set(label, textWidth);

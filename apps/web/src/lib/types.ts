@@ -23,7 +23,7 @@ export interface User {
 /** An account as admins manage it. */
 export interface Account extends User {
   is_active: boolean;
-  /** The account's own daily cost limit; null uses the shared default. */
+  /** The account's own daily cost limit, where null is the shared default. */
   daily_cost_limit_usd: number | null;
 }
 
@@ -68,7 +68,7 @@ export interface Chatroom {
   title: string;
   section_id: string | null;
   space_ids: SpaceId[];
-  /** Documents the answers are limited to; empty for the whole of the spaces. */
+  /** Documents the answers are limited to, or empty for the whole of the spaces. */
   documents: { id: string; filename: string; space_id: SpaceId }[];
   usage: Usage;
   created_at: string;
@@ -160,7 +160,7 @@ export interface Stage {
   attempt: number;
   started_at: string;
   duration_ms: number;
-  /** Why the stage failed; null for a stage that finished. */
+  /** Why the stage failed, or null for a stage that finished. */
   error: string | null;
   input_tokens?: number;
   output_tokens?: number;
@@ -334,7 +334,7 @@ export interface Fact {
 }
 
 export interface FactPath {
-  /** The entities in order; facts[i] links entities[i] and entities[i + 1]. */
+  /** The entities in order, where facts[i] links entities[i] and entities[i + 1]. */
   entities: EntityRef[];
   facts: Fact[];
 }

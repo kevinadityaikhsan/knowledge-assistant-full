@@ -2,8 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-// Features in dependency order: each may import the ones before it, never the ones after, so the
-// feature graph stays acyclic. Shared code in src/components and src/lib imports no feature.
+// Features in dependency order, each importing only the ones before it.
 const FEATURES = ["auth", "account", "memories", "graph", "documents", "chat", "admin"];
 
 // Code in another folder comes through @/, so the boundaries below see every import.

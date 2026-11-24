@@ -1,10 +1,4 @@
-"""Read-only SQL over a question's tables: a DuckDB connection that holds only those tables.
-
-The offered tables are copied into the connection's memory and their files removed before it is
-locked; after that it holds no other table and no file path, reads no file, reaches no network,
-can't change its own settings and runs one SELECT at a time within memory, time, row and size
-limits. The SQL comes from the model, so the limits guard against its mistakes.
-"""
+"""Read-only SQL in a locked in-memory DuckDB connection holding only a question's tables."""
 
 import math
 import os
@@ -14,17 +8,16 @@ from dataclasses import dataclass
 
 import duckdb
 
-# shortcut: one thread and 256 MB per question's connection; raise both if tables grow beyond
-# what the 250,000-cell workbook limit allows.
+# shortcut: one thread and 256 MB per connection suit the 250,000-cell limit, so raise both with it.
 MEMORY_LIMIT = "256MB"
 SECONDS = 5
 MAX_RESULT_ROWS = 100
-# Characters of one text value in a result; longer text is cut, so a result stays small.
+# Characters of one text value in a result, beyond which it is cut.
 MAX_TEXT = 500
 
 
 class QueryError(ValueError):
-    """A query the sandbox refused or that failed; its message goes back to the model."""
+    """A refused or failed query, whose message goes back to the model."""
 
 
 @dataclass
@@ -73,8 +66,7 @@ class Workspace:
             raise
 
     def run(self, sql: str) -> dict:
-        """The query's columns, up to MAX_RESULT_ROWS rows, whether more rows were left out, and
-        the aliases of the tables it read, as DuckDB's parser names them."""
+        """The query's columns, rows, truncation and the aliases DuckDB's parser finds in it."""
         try:
             statements = self.connection.extract_statements(sql)
             tables = {name.lower() for name in self.connection.get_table_names(sql)}

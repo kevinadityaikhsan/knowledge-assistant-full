@@ -4,7 +4,7 @@ export async function createWordDocument(snapshot: string, title: string): Promi
   const image = new Image();
   image.src = snapshot;
   await image.decode();
-  // The capture is at most 8,000 by 24,000 pixels and 16 megapixels; anything else is not one.
+  // A capture is at most 8,000 by 24,000 pixels and 16 megapixels.
   const { naturalWidth, naturalHeight } = image;
   if (!naturalWidth || !naturalHeight || naturalWidth > 8000 || naturalHeight > 24_000 || naturalWidth * naturalHeight > 16_000_000) {
     throw new Error("This visualization could not be downloaded as a document.");

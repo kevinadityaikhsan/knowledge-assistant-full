@@ -2,16 +2,7 @@
 # requires-python = ">=3.13"
 # dependencies = ["mlflow-skinny==3.18.0", "pandas==2.3.3", "httpx==0.28.1"]
 # ///
-"""Runs the golden set against the running stack and records the scores in MLflow.
-
-Corpus documents that their space doesn't hold yet are uploaded and indexed first. Questions go
-through the public API as an evaluation user, exactly as the web app sends them. Each answer uses
-the reasoning effort the router chooses, or the one given with --effort. The judge model is the
-LiteLLM `judge` alias.
-
-Run with the app and the observability profile up:
-    uv run evaluation/run.py [--effort low|medium|high] [--reindex]
-"""
+"""Runs the golden set through the public API and records the scores in MLflow."""
 
 import argparse
 import json
@@ -212,7 +203,7 @@ def _cited(citations: list[dict], source: dict) -> bool:
 
 @scorer
 def cites_expected_pages(outputs: dict, expectations: dict) -> Feedback:
-    """Required evidence is cited; optional sources support context in uncovered answers."""
+    """Whether the required evidence is cited, with optional sources allowed as context."""
     citations = outputs["citations"]
     pages = "; ".join(f"{c['filename']} p. {c['page_start']}" for c in citations)
     if "sources" not in expectations:

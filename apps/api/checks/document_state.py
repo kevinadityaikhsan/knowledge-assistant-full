@@ -1,8 +1,4 @@
-"""No-inference service checks using an isolated Mongo database and graph namespace.
-
-Run in the API image with apps/api mounted at /verify and PYTHONPATH=/verify/src:
-    python /verify/checks/document_state.py
-"""
+"""Isolated no-inference service checks, run in the API image as checks/document_state.py."""
 
 import asyncio
 import copy
@@ -15,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-# Settings and clients load on import; select the isolated database and mock models first.
+# Settings load on import, so the isolated database and mock models are selected first.
 os.environ["MONGODB_DB"] = f"knowledge_check_{uuid.uuid4().hex}"
 os.environ["LLM_MODE"] = "mock"
 

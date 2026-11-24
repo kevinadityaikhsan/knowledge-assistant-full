@@ -94,8 +94,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     following.current = false;
   }, [rememberPosition]);
   const ordered = useMemo(() => (messages.data?.pages ?? []).flatMap((page) => page.items).reverse(), [messages.data]);
-  // The newest loaded version of each family is its current view; history loads newest first,
-  // so a family's newer versions are always loaded before its older ones.
+  // The newest loaded version of each family is current, since history loads newest first.
   const currentViews = useMemo(() => {
     const families = new Set<string>();
     const current = new Set<string>();
@@ -277,7 +276,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     const question = takeFirstQuestion(chatroom.id);
     if (!question) return;
     queueMicrotask(() => void send(question.question, undefined, undefined, question.visualize));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- consume once per room; send changes on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per room, as send changes.
   }, [chatroom.id, messages.data, isReady]);
 
   return (

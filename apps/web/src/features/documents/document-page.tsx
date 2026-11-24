@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
 
 const ORDER = Object.keys(RELATIONS);
-// Relations that state rules open by default; values from tables and loose links stay folded.
+// Relations folded by default, so the ones that state rules open first.
 const FOLDED = ["has_value", "part_of", "uses", "related_to"];
 const ENTITIES_SHOWN = 24;
 const KINDS: Record<DocumentChange["kind"], { label: string; className: string }> = {
@@ -74,7 +74,7 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
   );
 }
 
-/** The document's facts, grouped by relation; the rules open, the long tail folded. */
+/** The document's facts grouped by relation, with rules open and the long tail folded. */
 function Facts({ document, facts }: { document: KnowledgeDocument; facts: Fact[] }) {
   const groups = new Map<string, Fact[]>();
   for (const fact of facts) groups.set(fact.predicate, [...(groups.get(fact.predicate) ?? []), fact]);

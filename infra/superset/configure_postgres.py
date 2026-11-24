@@ -35,7 +35,7 @@ VIEWS = {
         "metrics": ("latest_metrics", "run_uuid, key, value, timestamp, step"),
     },
     "mem0": {
-        # Paths name accounts, memories and entities; the view keeps their shape alone.
+        # Paths name accounts, memories and entities, so the view keeps their shape alone.
         "requests": (
             "request_logs",
             (
@@ -88,8 +88,7 @@ def prepare_views(database: str) -> None:
         for name, (table, columns) in VIEWS[database].items():
             cursor.execute("SELECT to_regclass(%s)", (f'public."{table}"',))
             if cursor.fetchone()[0] is not None:
-                # Replaced inside this transaction, so readers never see the view missing and
-                # its columns can change type.
+                # Replaced in one transaction, so readers never see the view missing.
                 cursor.execute(
                     sql.SQL("DROP VIEW IF EXISTS analytics.{}").format(sql.Identifier(name))
                 )

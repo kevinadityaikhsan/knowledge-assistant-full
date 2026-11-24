@@ -219,7 +219,7 @@ for (const width of [390, 1440]) {
       parts: [{ type: "activity", id: current.activities[0].id }] };
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [latest, answer()], has_more: false } }));
     await page.route(`**/api/v1/messages/${currentId}/visualization`, (route) => route.fulfill({ json: current }));
-    // The listing shows one entry per family; the family's versions come from its own endpoint.
+    // The listing shows one entry per family, whose versions come from their own endpoint.
     await page.route(`**/api/v1/chatrooms/${roomId}/visualizations?**`, (route) => route.fulfill({ json: { items: [
       { id: independentId, root_id: independentId, title: "Separate operating costs view", created_at: current.updated_at, versions: 1 },
       { id: currentId, root_id: answerId, title: current.title, created_at: current.updated_at, versions: 2 },
@@ -466,7 +466,7 @@ test("a selection saved in the full-screen viewer keeps the viewer's own view in
   const frame = await viewer.locator("iframe").elementHandle();
   await viewer.frameLocator("iframe").getByLabel("Period").selectOption("2024");
   await expect.poll(saved.patches).toBe(1);
-  // The saved revision reaches the cache right after the save; give a remount time to happen.
+  // The saved revision reaches the cache right after the save, so a remount gets time to show.
   await page.waitForTimeout(1000);
   expect(await frame?.evaluate((element) => element.isConnected)).toBe(true);
   await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1400 USD");

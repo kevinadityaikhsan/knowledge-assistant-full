@@ -39,7 +39,7 @@ router = APIRouter(tags=["users"])
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 Role = Literal["user", "admin"]
-# An account's own daily cost limit in USD, a JSON number; null uses the shared default.
+# An account's own daily cost limit in USD as a JSON number, where null is the shared default.
 DailyLimit = Annotated[
     float,
     Field(strict=True, ge=0, le=1000, allow_inf_nan=False),
@@ -140,14 +140,13 @@ async def change_password(
         "must_change_password": False,
         "updated_at": now(),
     }
-    # The write applies only to the password this request was checked against, so a reset that
-    # lands meanwhile wins.
+    # The write applies only to the checked password, so a reset that lands meanwhile wins.
     written = await users.update_one(
         {"_id": user["_id"], "password_changed_at": user["password_changed_at"]}, {"$set": changed}
     )
     if not written.matched_count:
         raise ApiError(401, "SESSION_EXPIRED", "Your password was just reset. Log in again.")
-    # Every session ends with the old password; this browser gets a new one.
+    # Every session ends with the old password, and this browser gets a new one.
     await revoke_sessions(user["_id"])
     await start_session({**user, **changed}, response)
 
@@ -215,9 +214,7 @@ async def update_user(user_id: str, body: UserUpdate, admin: AdminUser) -> dict:
 
 
 async def _disable_or_demote(user: dict, admin: dict, changes: dict) -> dict:
-    """Disables or demotes an account, decided on the account as it is under the admin lock; an
-    admin loses the role only while another active admin remains. Admin changes take one lock, so
-    two admins demoting each other at once leave one."""
+    """Disables or demotes an account under the admin lock, always keeping one active admin."""
     async with redis.lock("users:admin-roles", timeout=10, blocking_timeout=10):
         user = await _find_user(str(user["_id"]))
         if user["role"] == "admin":

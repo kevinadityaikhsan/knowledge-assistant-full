@@ -79,7 +79,7 @@ def test_native_values_formats_caches_merges_and_hidden_content() -> None:
 def test_csv_preserves_identifiers_empty_cells_quotes_and_missing_markers() -> None:
     sheet = native.read(b'\xef\xbb\xbfCode;Value;Note\n0012;0;"two\nlines"\n0013;;NA\n', "csv")[0]
     cells = {c.coordinate: c for row in sheet.rows for c in row}
-    # A plain number is a number; a code with a leading zero stays text.
+    # A plain number is a number, while a code with a leading zero stays text.
     assert cells["A2"].value == "0012" and cells["B2"].value == 0 and cells["B2"].text == "0"
     assert cells["C2"].text == "two\nlines"
     assert "B3" not in cells and cells["C3"].value == "NA"

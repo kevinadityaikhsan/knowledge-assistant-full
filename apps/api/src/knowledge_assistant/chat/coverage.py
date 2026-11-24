@@ -33,7 +33,7 @@ class Coverage(BaseModel):
 async def check_coverage(
     chatroom_id: ObjectId, message_id: ObjectId, question: str, answer: str
 ) -> None:
-    """Stores the coverage on the answer; a failure only leaves it unset."""
+    """Stores the coverage on the answer, which a failed check leaves unset."""
     tracker = UsageTracker()
     try:
         model = chat_model("coverage").with_structured_output(Coverage, method="json_schema")

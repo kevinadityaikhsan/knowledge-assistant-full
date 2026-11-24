@@ -15,7 +15,7 @@ import {
 import { createElement, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-/** The icon inside each entity type's nodes, so types differ by more than colour; `hub` marks a document. */
+/** The icon inside each entity type's nodes, so types differ by more than colour. */
 const TYPE_ICONS: Record<string, LucideIcon> = {
   role: UserRound,
   department: Building2,

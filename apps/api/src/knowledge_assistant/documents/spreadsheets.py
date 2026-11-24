@@ -127,7 +127,7 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                 if not relation.get("Type", "").endswith("/table"):
                     continue
                 target = relation.get("Target", "")
-                # An absolute target starts at the package root; a relative one at the sheet.
+                # An absolute target starts at the package root and a relative one at the sheet.
                 base = "" if target.startswith("/") else "xl/worksheets"
                 path = posixpath.normpath(posixpath.join(base, target.lstrip("/")))
                 if not path.startswith("xl/tables/") or path in claimed:
@@ -353,8 +353,7 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
     )
 
 
-# CSV text that is plainly a number: no grouping, sign other than minus, or leading zero, so
-# codes such as 007 and amounts such as 1,234 stay text.
+# CSV text that is plainly a number, so codes such as 007 and amounts such as 1,234 stay text.
 CSV_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
 
 
@@ -437,9 +436,7 @@ def sheet_context(sheet: Sheet) -> str:
 
 
 def chunks(sheets: list[Sheet], queried: set[str] = frozenset()) -> list[dict]:
-    """The passages a workbook adds to search: each worksheet's rows in groups, except for the
-    worksheets in `queried`, whose data is queried as a table; those add one passage of their
-    opening rows and footnotes, where titles, definitions and caveats are written."""
+    """The workbook's search passages, with one context passage for each worksheet in `queried`."""
     result = []
     total = 0
     for sheet in sheets:

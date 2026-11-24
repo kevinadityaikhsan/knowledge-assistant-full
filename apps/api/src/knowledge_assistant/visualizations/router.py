@@ -42,8 +42,7 @@ async def list_visuals(
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     before: str | None = None,
 ) -> dict:
-    """The chat's view families, newest version first: each with its latest version and its
-    count. `before` is the latest version of the last family on the previous page."""
+    """The chat's view families with their latest version and count, newest first."""
     room = await get_owned_chatroom(chatroom_id, user)
     query = _views(room, user)
     later: dict = {}
@@ -93,8 +92,7 @@ async def list_visuals(
 
 @router.get("/messages/{message_id}/visualization/versions")
 async def list_versions(message_id: str, user: CurrentUser) -> dict:
-    """Every version in the view's family, newest first, up to MAX_VERSIONS, and the chat they
-    belong to."""
+    """Up to MAX_VERSIONS versions of the view's family, newest first, and their chat."""
     message, room = await service.owned_message(message_id, user, with_sources=False)
     if not message.get("visualization", {}).get("activities"):
         raise not_found()

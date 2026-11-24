@@ -18,7 +18,7 @@ def chatroom_out(chatroom: dict) -> dict:
     }
 
 
-# The stored fields message_out() reads; history reads exactly these, so the two stay one list.
+# The stored fields message_out() reads, which history reads exactly.
 MESSAGE_FIELDS = (
     "chatroom_id",
     "role",

@@ -68,7 +68,7 @@ export function IndexingStages({ document }: { document: KnowledgeDocument }) {
   );
 }
 
-/** Each change groups its status, actor, timestamp and note; the newest change comes first. */
+/** Status changes with their actor, timestamp and note, newest first. */
 export function StatusTimeline({ document }: { document: KnowledgeDocument }) {
   const entries = [...document.status_history].reverse();
   return (

@@ -1,9 +1,4 @@
-"""Chat titles written by a small model from the user's questions, refreshed as the chat grows.
-
-A title is written at turns 1, 2, 4, 8, …, so its cost grows with the logarithm of the chat's
-length. The model reads only the questions, never the answers, and keeps the current title when it
-still fits. A title the user set stays.
-"""
+"""Chat titles a small model writes from the user's questions at turns 1, 2, 4, 8 and so on."""
 
 import json
 

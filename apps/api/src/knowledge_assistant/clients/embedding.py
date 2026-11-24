@@ -12,7 +12,7 @@ from knowledge_assistant.settings import settings
 
 QUERY_CACHE_SIZE = 1024
 REQUEST_TIMEOUT = 300
-# Inputs per request, the embedding service's limit; longer lists go in several requests.
+# The embedding service's limit of inputs per request, beyond which lists are split.
 MAX_INPUTS = 64
 
 _client = httpx.AsyncClient(base_url=settings.embedding_url, timeout=REQUEST_TIMEOUT)
@@ -73,7 +73,7 @@ async def _query_vectors(inputs: list[str]) -> dict[str, array]:
 async def embed(
     kind: Literal["query", "document"], inputs: list[str], titles: list[str] | None = None
 ) -> list[list[float]]:
-    """Vectors in the order of `inputs`; queries come from the cache when they were seen."""
+    """Vectors in the order of `inputs`, with queries seen before taken from the cache."""
     if kind == "document" or titles:
         return await _vectors(kind, inputs, titles)
     vectors = {text: _queries[text] for text in inputs if text in _queries}

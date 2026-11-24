@@ -37,7 +37,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def reading(endpoint: Callable) -> Callable:
-    """Runs an upstream read on the runtime's reader threads; its HTTP errors pass through."""
+    """Runs an upstream read on the runtime's reader threads, passing its HTTP errors through."""
 
     @wraps(endpoint)
     async def execute(**kwargs: object) -> object:

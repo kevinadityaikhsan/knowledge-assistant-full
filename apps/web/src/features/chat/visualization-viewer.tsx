@@ -27,7 +27,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
     // A version saved since the family was read must be in it, so each opening reads it again.
     refetchOnMount: "always",
   });
-  // The server states the family's chat; a view from another chat is unavailable here.
+  // The server states the family's chat, so a view from another chat is unavailable here.
   const here = history.data?.chatroom_id === roomId;
   const family = here ? history.data?.items : [];
   const detail = useQuery({
@@ -36,7 +36,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
     enabled: here && !!family?.length,
     refetchOnWindowFocus: "always",
   });
-  // The chat may hold this view's detail already; only a view of this chat is shown.
+  // Only a view of this chat is shown, even when the chat already holds its detail.
   const visual = here && family?.length ? detail.data : undefined;
   const active = visual?.activities.find((item) => item.id === activityId) ?? visual?.activities[0];
   useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);

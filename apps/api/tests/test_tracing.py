@@ -1,5 +1,4 @@
-"""Tracing turns on once the tracking server answers, and model-call spans carry the cost the app
-bills, which MLflow sums into the trace."""
+"""Tracing turns on once the server answers, and model-call spans carry the billed cost."""
 
 from unittest.mock import MagicMock
 

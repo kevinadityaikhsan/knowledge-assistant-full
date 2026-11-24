@@ -10,7 +10,7 @@ from knowledge_assistant.tables.structure import Table, records
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
 SAMPLE_ROWS = 3
-# Characters of one header, sample value or note on a card; a card stays small in MongoDB.
+# Characters of one header or sample value on a card, keeping cards small in MongoDB.
 CARD_CHARS = 200
 NOTE_CHARS = 500
 # Characters of a card's text for the search that finds tables by meaning.
@@ -56,8 +56,7 @@ def database(tables: list[Table]) -> bytes:
 
 
 def phrase(text: str) -> str:
-    """Text as lowercase words without footnote markers such as "(5)", the form in which
-    questions and label values are compared."""
+    """Text as lowercase words without footnote markers, as questions and labels are compared."""
     return " ".join(re.findall(r"\w+", re.sub(r"\([0-9]+\)", " ", text).casefold()))
 
 

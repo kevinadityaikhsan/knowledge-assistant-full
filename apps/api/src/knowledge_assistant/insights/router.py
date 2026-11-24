@@ -19,7 +19,7 @@ router = APIRouter(prefix="/insights", tags=["insights"])
 
 SCANNED = 500
 QUESTION_FIELDS = {"standalone": 1, "question": 1, "created_at": 1, "space_ids": 1}
-# Gaps the documents could fill come first; questions outside the spaces last.
+# Gaps the documents could fill come first and questions outside the spaces last.
 KIND_ORDER = {"none": 0, "partial": 1, "outside": 2}
 Days = Annotated[int, Query(ge=1, le=365)]
 
@@ -46,8 +46,7 @@ def _gap_kind(message: dict) -> str:
 async def knowledge_gaps(
     _: AdminUser, space_id: SpaceId | None = None, days: Days = 30
 ) -> list[dict]:
-    """Questions the documents covered in part or not at all, and questions outside the spaces;
-    a question asked again counts once more, the most asked first."""
+    """Questions covered in part, not at all, or outside the spaces, most asked first."""
     match = _since(days, space_id) | {
         "$or": [{"coverage.level": {"$in": ["partial", "none"]}}, {"status": "refused"}],
         "guarded": {"$ne": True},

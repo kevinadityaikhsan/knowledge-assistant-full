@@ -1,15 +1,13 @@
 import { useTheme } from "next-themes";
 
-/**
- * Entity types use two color families plus gray for concepts across the graph canvas and lists.
- */
+/** Entity types in two color families, with gray for concepts. */
 export const FAMILIES = [
   { id: "people", label: "People", types: ["role", "department"] },
   { id: "procedures", label: "Procedures and documents", types: ["process", "policy", "form", "document", "system"] },
   { id: "other", label: "Concepts", types: ["concept"] },
 ] as const;
 
-// `halo` matches the card surface around labels; `dim` fades unrelated entities.
+// `halo` matches the card surface around labels, and `dim` fades unrelated entities.
 const PALETTES = {
   light: {
     people: "#2a78d6",

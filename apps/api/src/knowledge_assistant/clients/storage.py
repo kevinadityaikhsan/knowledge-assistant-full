@@ -47,7 +47,6 @@ async def ensure_bucket() -> None:
 
 
 async def put_file(document_id: str, kind: Kind, data: bytes) -> None:
-    """Stores one of a document's files; the tables file is one DuckDB database."""
     await asyncio.to_thread(
         s3.put_object,
         Bucket=settings.s3_bucket,
@@ -64,8 +63,7 @@ async def get_file(document_id: str, kind: Kind) -> bytes:
 
 @asynccontextmanager
 async def open_file(document_id: str, kind: Kind) -> AsyncIterator[dict]:
-    """The stored file's response, whose body is closed on exit and also when the open is
-    cancelled."""
+    """The stored file's response, whose body is closed on exit or a cancelled open."""
     opening = asyncio.create_task(
         asyncio.to_thread(s3.get_object, Bucket=settings.s3_bucket, Key=key(document_id, kind))
     )

@@ -7,7 +7,7 @@ from bson import ObjectId
 from knowledge_assistant.clients.redis import redis
 
 MAX_CHARS = 2000
-# Answers to the same request within the window; the next arrival gets the canned reply.
+# Answers to the same request within the window before the next one gets the canned reply.
 REPEAT_LIMIT = 2
 REPEAT_WINDOW_SECONDS = 600
 
@@ -32,8 +32,7 @@ def format_problem(text: str) -> str | None:
 def variant(
     effort_override: str | None, visualization_requested: bool, scope: list[str], view: str
 ) -> str:
-    """The request options, the chat's scope and the selected view; a question asked again with
-    any of them changed counts apart."""
+    """The request options, chat scope and selected view that tell a repeated question apart."""
     output = "view" if visualization_requested else "text"
     return f"{effort_override or 'auto'}:{output}:{view}:{','.join(sorted(scope))}"
 
@@ -44,14 +43,13 @@ def _key(chatroom_id: ObjectId, text: str, variant: str) -> str:
 
 
 async def repeat_problem(chatroom_id: ObjectId, text: str, variant: str) -> str | None:
-    """Returns the canned reply once the same request was answered REPEAT_LIMIT times within the
-    window."""
+    """The canned reply once the same request was answered REPEAT_LIMIT times within the window."""
     count = await redis.get(_key(chatroom_id, text, variant))
     return REPEATED_REPLY if count is not None and int(count) >= REPEAT_LIMIT else None
 
 
 async def record_answer(chatroom_id: ObjectId, text: str, variant: str) -> None:
-    """Counts a request the model answered or refused; a failed attempt stays uncounted."""
+    """Counts a request the model answered or refused, leaving a failed attempt uncounted."""
     key = _key(chatroom_id, text, variant)
     async with redis.pipeline(transaction=True) as pipe:
         await pipe.incr(key).expire(key, REPEAT_WINDOW_SECONDS, nx=True).execute()

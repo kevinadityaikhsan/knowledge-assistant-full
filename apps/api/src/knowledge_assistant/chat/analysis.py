@@ -37,16 +37,14 @@ VISUALIZATION_EFFORT_CRITERIA = {
         "interaction and code verification; a short question can require a complex interface."
     ),
 }
-# The table step runs from this probability: a missed table question loses its figures, while
-# an unneeded run costs one query loop.
+# The table step runs from a low probability because a missed table question loses its figures.
 TABLE_DATA = 0.30
-# The presentation question's opening; analysis and evidence review each add their basis.
+# The presentation question's opening, which analysis and evidence review each extend.
 PRESENTATION = (
     "Choose the presentation for latest_message in context, even when the user does not mention "
     "visualization. visualization_requested is the user's preference for this answer."
 )
-# Each decision has one definition: Jev receives the question, and the fallback analysis receives
-# the same instructions and criteria as the field's description.
+# Jev asks each question, and the fallback analysis gets the same text as field descriptions.
 QUESTIONS = {
     "in_scope": {
         "type": "noul",

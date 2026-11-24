@@ -22,8 +22,7 @@ function sessionCache(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: 1 } } });
 }
 
-/** Holds the session and its query cache. Each sign-in and sign-out starts a new cache, so a
- * request that finishes after a session ends writes into a discarded one. */
+/** Holds the session with a query cache that each sign-in and sign-out replaces. */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [queryClient, setQueryClient] = useState(sessionCache);
@@ -45,8 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => onSessionEnded(null);
   }, [queryClient]);
 
-  // A page load starts signed out in memory; the refresh cookie restores the session unless a login
-  // already settled it. Without a connection the session can't be checked, so the login page shows.
+  // The refresh cookie restores the session on load unless a login already settled it.
   useEffect(() => {
     const settle = (ok: boolean) => setStatus((current) => (current === "loading" ? (ok ? "signed-in" : "signed-out") : current));
     refreshAccessToken().then(settle, () => settle(false));

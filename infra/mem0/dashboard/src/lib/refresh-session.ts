@@ -14,7 +14,7 @@ function digest(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** Makes room for one more rotation; a rotation still in flight is never dropped. */
+/** Makes room for one more rotation without dropping one still in flight. */
 function evict() {
   if (rotations.size < 128) return;
   for (const [key, entry] of rotations) {

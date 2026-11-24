@@ -1,9 +1,4 @@
-"""Indexing worker: claims queued documents from MongoDB, one at a time, and indexes them.
-
-The `documents` collection is the queue: a claim atomically changes `queued` to `processing`.
-Heartbeats record claim liveness. Maintenance requeues abandoned claims, completes cleanup,
-retries search-state synchronization and entity repair, and retires confirmed predecessors.
-"""
+"""The indexing worker, which claims queued documents one at a time and maintains the rest."""
 
 import asyncio
 import logging
@@ -73,10 +68,8 @@ async def claim() -> dict | None:
 
 
 async def heartbeat(document_id: ObjectId) -> None:
-    """Shows that the claim on a document is alive while it is indexed; a failed write is retried
-    at the next beat."""
-    # shortcut: a stalled call keeps its claim until the call's timeout, and the progress gauge
-    # makes it visible to alerts; add a watchdog that aborts stalled stages for unattended use.
+    """Shows that the claim on a document is alive while it is indexed."""
+    # shortcut: a stalled call holds its claim until it times out, so add a watchdog if unattended.
     while True:
         await asyncio.sleep(HEARTBEAT_SECONDS)
         try:
@@ -90,7 +83,7 @@ async def heartbeat(document_id: ObjectId) -> None:
 
 async def requeue_abandoned() -> None:
     """Requeue expired claims, or fail those that exhausted their attempts."""
-    # shortcut: claims lack ownership tokens; add claim-ID checks before increasing worker count.
+    # shortcut: claims lack ownership tokens, so add claim checks before running more workers.
     cutoff = now() - ABANDONED_AFTER
     stale = {
         "status": "processing",
@@ -122,8 +115,7 @@ async def requeue_abandoned() -> None:
 
 
 async def finish_cleanup() -> None:
-    """Finishes removing what retired documents left in the graph and in storage, and what
-    unfinished indexing attempts left in the graph."""
+    """Finishes removing what retired documents and unfinished attempts left behind."""
     async for document in documents.find({"cleanup_pending": True}, {"_id": 1}):
         try:
             await clean_up(document["_id"])
@@ -274,7 +266,7 @@ async def hourly() -> None:
 
 
 async def index_next() -> bool:
-    """Indexes the oldest queued document; False when the queue is empty."""
+    """Indexes the oldest queued document, returning False when the queue is empty."""
     DOCUMENTS_QUEUED.set(await documents.count_documents({"status": "queued"}))
     document = await claim()
     if document is None:
@@ -300,7 +292,7 @@ async def run() -> None:
     maintained = hourly_at = 0.0
     while True:
         INDEXING_PROGRESS.set_to_current_time()
-        # A store that fails briefly costs one poll; the loop and its maintenance carry on.
+        # A store that fails briefly costs one poll while the loop carries on.
         try:
             if time.monotonic() - hourly_at > 3600:
                 await hourly()

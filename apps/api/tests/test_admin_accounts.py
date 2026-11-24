@@ -63,7 +63,7 @@ async def test_two_admins_demoting_each_other_at_once_keep_one_admin(
 async def test_a_disable_decides_on_the_account_as_it_is_under_the_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Read as a regular account; meanwhile it became the admin and demoted the acting one.
+    # Read as a regular account, it meanwhile became the admin and demoted the acting one.
     acting = {"_id": ObjectId(), "role": "user", "is_active": True}
     target = {"_id": ObjectId(), "role": "admin", "is_active": True}
     users = admin_accounts(monkeypatch, [acting, target])
@@ -144,7 +144,7 @@ async def test_an_admin_sets_an_accounts_limit_and_null_restores_the_default(
         out["daily_cost_limit_usd"] == 3
         and users.accounts[account["_id"]]["daily_cost_limit_usd"] == 3
     )
-    # Another change leaves the limit as it is; an explicit null restores the default.
+    # Another change keeps the limit, and an explicit null restores the default.
     await router.update_user(str(account["_id"]), router.UserUpdate(name="Eval"), admin)
     assert users.accounts[account["_id"]]["daily_cost_limit_usd"] == 3
     body = router.UserUpdate.model_validate({"daily_cost_limit_usd": None})

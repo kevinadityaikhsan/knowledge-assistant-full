@@ -31,7 +31,7 @@ export function EntityChip({ entity, onOpen, href, className }: {
   );
 }
 
-/** A page of a document already named beside it; opens the PDF there. */
+/** A page of a document named beside it, which opens the PDF there. */
 export function PageChip({ documentId, filename, page }: { documentId: string; filename: string; page: number }) {
   const view = useDocumentViewer();
   return (
@@ -42,7 +42,7 @@ export function PageChip({ documentId, filename, page }: { documentId: string; f
   );
 }
 
-/** The document and page a fact comes from; opens the PDF there. */
+/** The document and page a fact comes from, which opens the PDF there. */
 export function SourceChip({ documentId, filename, page }: { documentId: string; filename: string; page: number }) {
   const view = useDocumentViewer();
   return (

@@ -29,7 +29,7 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
   const capturing = useRef(false);
   const [height, setHeight] = useState(initialHeight);
   const [flowHeight, setFlowHeight] = useState(360);
-  // Adjusting an expanded view closes it first; the question box takes focus once the page is back.
+  // Adjusting an expanded view closes it first, then the question box takes focus.
   const afterClose = useRef<(() => void) | null>(null);
   const cacheId = useId();
   const retained = useRetainedView(cacheId, active || expanded);

@@ -39,7 +39,7 @@ class ChoiceAnswer(BaseModel):
             raise ValueError("Choice probabilities must sum to one")
         if self.probabilities[self.choice] < max(self.probabilities.values()):
             raise ValueError("Selected choice must have the highest probability")
-        # Confidence normalizes the top probability; both reported values can be rounded.
+        # Confidence normalizes the top probability, and both reported values may be rounded.
         count = len(self.probabilities)
         expected_confidence = (self.probabilities[self.choice] - 1 / count) / (1 - 1 / count)
         rounding = 0.005 / (1 - 1 / count) + 0.005 + 1e-9
@@ -73,7 +73,7 @@ class DecisionResult(BaseModel):
 
 
 async def _request(payload: dict) -> dict:
-    """LiteLLM retries rate limits and server errors; a slow answer falls back after 10 s."""
+    """A decision request, which LiteLLM retries and which falls back after 10 seconds."""
     response = await http_client(settings.llm_mode).post(
         f"{settings.litellm_url}/v1/systemone",
         json=payload,

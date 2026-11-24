@@ -72,8 +72,7 @@ test("an answer saved after its run was cut off shows once it is saved", async (
     status: "failed", user_message_id: "question", created_at: new Date().toISOString() };
   let history: unknown[] = [];
   await conversation(page, (route) => {
-    // The API saves the question when the run starts and the answer after the reads that follow
-    // the run's end.
+    // The API saves the question when the run starts and the answer after later reads.
     history = [asked];
     setTimeout(() => { history = [answer, asked]; }, 4000);
     return route.fulfill({ contentType: "text/event-stream", body: aguiStream("The finance lead", false) });

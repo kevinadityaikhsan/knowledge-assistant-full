@@ -19,11 +19,11 @@ logger = logging.getLogger(__name__)
 
 WORKER = {"user_id": None, "name": "worker"}
 PDF_STATUSES = ("pending_review", "queued", "processing", "indexed", "inactive", "failed")
-# Indexed documents, searchable or not; a new version with the same name replaces them.
+# Indexed documents, searchable or not, which a new version with the same name replaces.
 KNOWLEDGE_STATUSES = ("indexed", "inactive")
 # Documents whose graph data is in use or being written.
 GRAPH_STATUSES = ("processing", *KNOWLEDGE_STATUSES)
-# Every user sees these; the rest of an upload's life is for its uploader and the admins.
+# The statuses every user sees, while other stages are for the uploader and the admins.
 SHARED_STATUSES = (*KNOWLEDGE_STATUSES, "replaced")
 
 
@@ -47,7 +47,7 @@ def visible_to(user: dict) -> dict:
 
 
 async def get_visible_document(document_id: str, user: dict) -> dict:
-    """A document the user may see; another user's unshared upload is not found."""
+    """A document the user may see, so another user's unshared upload is not found."""
     document = await get_document(document_id)
     if not can_see(user, document):
         raise not_found()
@@ -218,8 +218,7 @@ async def retire(
     note: str | None = None,
     extra: dict | None = None,
 ) -> dict:
-    """Moves a document to a final status, then removes graph data and files; the record stays.
-    A removal that fails stays marked, and the worker finishes it."""
+    """Moves a document to a final status and removes its graph data and files."""
     marked = {**(extra or {}), "cleanup_pending": True, "search_sync_pending": False}
     updated = await change_status(document, allowed_from, status, by, note, marked)
     try:
@@ -272,9 +271,7 @@ async def clean_up(document_id: ObjectId) -> None:
 
 
 async def clean_graph(document_id: ObjectId) -> None:
-    """Removes the graph data and conflicts that an unfinished indexing attempt left; the files
-    stay for a retry. Callers mark the document `graph_cleanup_pending` first, so a failure is
-    retried."""
+    """Removes the graph data and conflicts an unfinished indexing attempt left."""
     await remove_document(str(document_id))
     await conflicts.delete_many({"document_ids": str(document_id)})
     await documents.update_one({"_id": document_id}, {"$unset": {"graph_cleanup_pending": ""}})

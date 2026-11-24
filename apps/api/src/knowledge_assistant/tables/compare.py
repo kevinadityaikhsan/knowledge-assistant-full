@@ -1,10 +1,4 @@
-"""What changed in a workbook's tables between two versions, compared in code value by value.
-
-Both versions' original files are read again and laid out the same deterministic way, so the
-comparison follows the source and never a model's reading of it. Tables are matched by
-worksheet, rows by their labels (with the headings carried down to them), and values by column
-header. Tables whose rows read as text are compared as passages instead.
-"""
+"""Changes between two versions of a workbook's tables, compared in code from both originals."""
 
 import asyncio
 from collections import Counter
@@ -14,7 +8,7 @@ from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.tables.layout import layout, reads_as_text
 from knowledge_assistant.tables.structure import Table, derived, records
 
-# Table changes listed for one version; one closing item counts the rest.
+# Table changes listed for one version, after which one closing item counts the rest.
 MAX_CHANGES = 100
 # Characters of an added or removed row's values in its change.
 ROW_CHARS = 300
@@ -23,8 +17,7 @@ Rows = dict[tuple, dict[str, str]]
 
 
 def _tables(sheets: list[spreadsheets.Sheet]) -> dict[str, tuple[int, str, Rows]]:
-    """Each queried worksheet's page, title and rows: keyed by their labels, with the shown
-    values by header. Rows with the same labels are told apart by their order."""
+    """Each queried worksheet's page, title and shown values by header, keyed by row labels."""
     found = {}
     for sheet in sheets:
         laid = layout(sheet)
@@ -78,8 +71,7 @@ def _row_changes(worksheet: str, page: int, before: Rows, after: Rows) -> list[d
 
 
 def changes(old: list[spreadsheets.Sheet], new: list[spreadsheets.Sheet]) -> list[dict]:
-    """The added, removed and changed tables, rows and values from the old version's worksheets
-    to the new one's, at most MAX_CHANGES and then a count of the rest."""
+    """The added, removed and changed tables, rows and values from the old worksheets to the new."""
     before, after = _tables(old), _tables(new)
     items = []
     for worksheet, (page, title, _) in after.items():
@@ -101,8 +93,7 @@ def changes(old: list[spreadsheets.Sheet], new: list[spreadsheets.Sheet]) -> lis
 
 
 async def table_changes(previous: dict, document: dict) -> list[dict]:
-    """The table changes between two versions' original spreadsheets; none unless both are
-    spreadsheets."""
+    """The table changes between two versions when both are spreadsheets."""
     formats = (previous.get("source_format"), document.get("source_format"))
     if not all(kind in spreadsheets.FORMATS for kind in formats):
         return []

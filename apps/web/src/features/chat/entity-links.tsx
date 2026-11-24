@@ -15,7 +15,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 const MAX_LINKS = 8;
 const ENTITY_HREF = "#entity-";
-// Names linked in answers: two words or more, or a code such as EC-01; single common words stay text.
+// Names linked in answers have two words or more, or a code such as EC-01.
 const MIN_CHARS = 5;
 const MAX_CHARS = 60;
 
@@ -52,7 +52,7 @@ function buildMatcher(targets: EntityTarget[]): EntityMatcher | null {
   };
 }
 
-/** Builds the matcher once every space's entities are in; TanStack keeps it while they stay. */
+/** Builds the matcher once every space's entities are in, keeping it while they stay. */
 function combineMatcher(results: UseQueryResult<EntityTarget[]>[]): EntityMatcher | null {
   return results.every((result) => result.data) ? buildMatcher(results.flatMap((result) => result.data ?? [])) : null;
 }
@@ -116,7 +116,7 @@ export function isEntityHref(href: string | undefined): boolean {
   return href?.startsWith(ENTITY_HREF) ?? false;
 }
 
-/** An entity named in an answer: a click opens it in the graph; hover or a tap shows what it is. */
+/** An entity named in an answer, which a click opens in the graph. */
 export function EntityLink({ target, children }: { target: EntityTarget; children: React.ReactNode }) {
   const router = useRouter();
   const href = `/graph/${target.space}?${new URLSearchParams({ entity: target.id, view: "map" })}`;

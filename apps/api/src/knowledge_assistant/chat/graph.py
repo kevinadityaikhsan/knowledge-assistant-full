@@ -1,10 +1,4 @@
-"""Chat graph: analyze a request, manage saved memory, or answer from document evidence.
-
-Sources are passages for questions about what the documents say, and the document catalog for
-questions about which documents exist. The analysis reads the conversation memory and sets the
-reasoning effort of the answer; a request can set the effort instead. Nodes report progress as
-custom stream events {"event": ..., "data": ...} and return state; the caller saves the result.
-"""
+"""The chat graph that answers from document evidence, the document catalog or saved memory."""
 
 import logging
 from collections import Counter
@@ -129,7 +123,7 @@ async def analyze(state: ChatState) -> dict:
         and analysis.visualization_action == "none"
     ):
         analysis = analysis.model_copy(update={"visualization_action": "create"})
-    # Only a knowledge answer edits a view; another intent's view is a new one.
+    # Only a knowledge answer edits a view, so another intent's view is a new one.
     if analysis.visualization_action == "edit" and analysis.intent != "knowledge":
         analysis = analysis.model_copy(update={"visualization_action": "create"})
     result: dict = {"analysis": analysis}
@@ -156,8 +150,7 @@ async def analyze(state: ChatState) -> dict:
 
 
 async def edited_view(state: ChatState, analysis: Analysis) -> dict:
-    """The saved view an edit changes: the selected one, or the chat's latest. Without one, the
-    answer creates a view."""
+    """The saved view an edit changes, which is the selected one or else the chat's latest."""
     context = state.get("visualization_context") or await visuals.context(
         {
             "_id": state["chatroom_id"],

@@ -1,11 +1,4 @@
-"""A table's confirmed structure: column names, kinds and units, and its header, group and total
-rows.
-
-The model confirms what cell positions can't settle once per table, when the document is
-indexed: which numeric columns are codes, which top rows name the columns with numbers such as
-years, which rows head a group or total the rows above, and names a query can use. A
-confirmation that doesn't fit the layout falls back to names derived from the headers.
-"""
+"""A table's structure as the model confirms it once per table, or as its headers derive it."""
 
 import json
 import logging
@@ -24,9 +17,9 @@ logger = logging.getLogger(__name__)
 
 # Columns every stored table has besides its own.
 RESERVED = {"_row", "row_kind", "row_group"}
-# The widest table the model confirms; a wider one keeps the names derived from its headers.
+# The widest table the model confirms, beyond which header-derived names stand.
 MAX_COLUMNS = 200
-# A layout description stays within the model's input budget; a longer table shows both ends.
+# Rows a layout description lists, showing both ends of a longer table.
 MAX_LISTED_ROWS = 1000
 # The top rows listed with every value, where header rows written as numbers appear.
 FULL_ROWS = 3
@@ -186,8 +179,7 @@ def _checked(structure: Structure, layout: Layout) -> list[Column]:
 
 
 async def confirm(layout: Layout, tracker: UsageTracker) -> Table:
-    """The table with the model's confirmed structure; one correction is allowed, then the
-    names derived from the headers stand. A table wider than MAX_COLUMNS keeps them at once."""
+    """The table with the model's structure, or header-derived names after a failed correction."""
     if len(layout.labels) + len(layout.values) > MAX_COLUMNS:
         return _fallback(layout)
     model = chat_model("analyze").with_structured_output(Structure, method="json_schema")
@@ -225,9 +217,7 @@ def _fallback(layout: Layout) -> Table:
 
 
 def records(table: Table) -> list[dict]:
-    """The table's rows in the order of its columns: labels carried down from the headings and
-    group rows above them, the values as numbers, and each value as the sheet displays it. A
-    total row belongs to no group."""
+    """The table's rows in column order, with carried labels, numbers and displayed values."""
     layout = table.layout
     labels = [column for column in table.columns if column.kind == "label"]
     order = sorted([*layout.rows, *layout.headings])

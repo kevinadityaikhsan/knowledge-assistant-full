@@ -1,6 +1,4 @@
-"""Indexing pipeline for one claimed document. Each stage records its timing, tokens and cost,
-also when it fails. The document's graph data is written unsearchable and published when it is
-marked indexed."""
+"""The indexing pipeline for one claimed document, stage by stage."""
 
 import asyncio
 import logging
@@ -53,8 +51,7 @@ async def run_stage[T](
     total: int | None,
     work: Callable[[UsageTracker, Progress], Awaitable[T]],
 ) -> T:
-    """Runs one stage, showing its progress and recording duration and usage on the document; a
-    stage that fails is recorded with its error and the usage its finished calls returned."""
+    """Runs one stage and records its progress, duration, usage and any error on the document."""
     document_id: ObjectId = document["_id"]
     progress_value = {"done": 0, "total": total} if total else None
     await documents.update_one(
@@ -111,8 +108,7 @@ async def run_optional_stage(
 
 
 async def _finalize(document: dict, older: list[dict]) -> None:
-    """Publishes this document's graph data and marks it indexed, then retires the older versions
-    with the same name, so a failure never leaves the name without a working version."""
+    """Publishes the document before retiring older versions, so its name always has one."""
     await set_searchable(str(document["_id"]), True)
     finished = now()
     started = document["processing"]["started_at"]
@@ -167,7 +163,7 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         if len(parsed) != document["page_count"]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
         layouts.extend(await asyncio.to_thread(lambda: [f for s in parsed if (f := layout(s))]))
-        # A table's rows are queried with SQL; only rows that read as text are also searched.
+        # Table rows are queried with SQL and searched only when they read as text.
         queried = {found.worksheet for found in layouts if not reads_as_text(found)}
         return await asyncio.to_thread(spreadsheets.chunks, parsed, queried)
 
@@ -242,8 +238,7 @@ async def index_document(document: dict) -> None:
 
 
 async def _review_and_finalize(document: dict, chunks: list[dict]) -> None:
-    """What changed since the version this one replaces, conflicts with the space's other
-    documents, then the switch to the new version."""
+    """Compares the replaced version, checks conflicts, then switches to the new version."""
     older = await confirmed_versions(document)
 
     async def compare_stage(tracker: UsageTracker, _: Progress) -> None:

@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-/** TanStack Query keys. Each key starts with the resource it holds, so invalidating that prefix
- * refreshes every view of the resource. */
+/** TanStack Query keys, each starting with its resource so one prefix refreshes every view. */
 export const queryKeys = {
   me: ["me"],
   spaces: ["spaces"],
@@ -50,8 +49,7 @@ export const queryKeys = {
   },
 };
 
-/** Refreshes everything a document change alters: document lists and counts, the knowledge
- * graph, insights, the cited documents' states in answers and views, and the account's quota. */
+/** Refreshes everything a document change alters, from document lists to the account's quota. */
 export function invalidateKnowledge(client: QueryClient): Promise<unknown> {
   return Promise.all(
     [queryKeys.documents.all, queryKeys.spaces, queryKeys.knowledge.all, queryKeys.insights.all,

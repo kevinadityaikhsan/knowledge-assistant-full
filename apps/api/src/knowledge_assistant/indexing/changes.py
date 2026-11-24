@@ -1,6 +1,4 @@
-"""What changed in a new version of a document: the sentences whose wording differs from the version
-it replaces, found in code, then read by a model that keeps the changes in meaning. Every quote it
-returns must appear in the passage it came from."""
+"""The changes in meaning between two versions of a document, with quotes checked in code."""
 
 import difflib
 import json
@@ -58,8 +56,7 @@ def sentences(chunks: list[dict]) -> list[tuple[str, int]]:
 
 
 def differing(old: list[tuple[str, int]], new: list[tuple[str, int]]) -> list[dict]:
-    """Runs of sentences that differ: what the previous version said, what the new one says, and
-    the page of the new version they sit on."""
+    """Runs of differing sentences, with both versions' wording and the new version's page."""
     matcher = difflib.SequenceMatcher(
         a=[text for text, _ in old], b=[text for text, _ in new], autojunk=False
     )
@@ -107,7 +104,7 @@ def checked(changes: Changes, passages: list[dict]) -> list[dict]:
 async def compare(
     old_chunks: list[dict], new_chunks: list[dict], tracker: UsageTracker
 ) -> list[dict]:
-    """The changes in meaning from the old chunks to the new; none when the wording is the same."""
+    """The changes in meaning from the old chunks to the new."""
     passages = differing(sentences(old_chunks), sentences(new_chunks))
     if not passages:
         return []
@@ -130,9 +127,7 @@ async def compare(
 async def write_changes(
     document: dict, previous: dict, chunks: list[dict], tracker: UsageTracker
 ) -> None:
-    """Stores what changed since `previous`: the meaning of its passages, reviewed by the model,
-    and its tables' values, compared in code. The caller records optional failures. A previous
-    version removed meanwhile leaves nothing to compare."""
+    """Stores what changed since `previous` in its passages and its tables' values."""
     old_chunks = await document_chunks(str(previous["_id"]))
     if not old_chunks:
         return

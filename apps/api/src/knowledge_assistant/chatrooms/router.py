@@ -165,7 +165,7 @@ def scope_conflict() -> ApiError:
 async def update_chatroom(chatroom_id: str, body: ChatroomUpdate, user: CurrentUser) -> dict:
     chatroom = await get_owned_chatroom(chatroom_id, user)
     changes = await room_changes(body, user)
-    # A chat limited to documents searches their spaces; its spaces change with its documents.
+    # A chat limited to documents searches their spaces, which change with its documents.
     spaces_only = "space_ids" in changes and "documents" not in changes
     if spaces_only and chatroom["documents"]:
         raise scope_conflict()

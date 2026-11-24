@@ -16,8 +16,7 @@ CONCURRENCY = 4
 
 
 async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTracker) -> int:
-    """Stores the tables of the document's worksheet layouts and their cards, and returns how
-    many it has; a document without tables stores an empty card list and no file."""
+    """Stores the tables of the worksheet layouts with their cards, and returns how many."""
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def confirmed(item: Layout) -> Table:

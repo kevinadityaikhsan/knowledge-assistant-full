@@ -100,7 +100,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
       if (current.saving) return current.saving;
       if (!current.visual || !current.dirty) return;
       const sibling = [...entries.current.values()].find((other) => other !== current && other.visual?.id === current.visual?.id && other.saving);
-      // A sibling's failed save has already restored its settings; this one still saves its own.
+      // A sibling's failed save restored its settings, and this one still saves its own.
       if (sibling?.saving) { await sibling.saving.catch(() => undefined); return save(id); }
       current.saving = (async () => {
         while (current.dirty && current.visual) {
@@ -115,8 +115,7 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         current.dirty = false;
         const saved = current.visual && await api<Visualization>(`/messages/${current.visual.id}/visualization`).catch(() => null);
         if (saved) {
-          // Every activity of the view saves against the revision just read, and a settled one
-          // shows its saved settings.
+          // Every activity saves against the revision just read, and a settled one shows it.
           for (const [otherId, other] of entries.current) {
             if (other.visual?.id !== saved.id) continue;
             other.visual = { id: saved.id, revision: saved.revision };

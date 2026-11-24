@@ -29,8 +29,7 @@ export function ChatPage() {
   const selectedId = chatroomId?.[0];
   const router = useRouter();
   const searchParams = useSearchParams();
-  // A link that fills in a question, a space or a document starts the page afresh: the page stays
-  // mounted while hidden, so its state would otherwise outlive the visit.
+  // A filling link starts the page afresh, since the hidden page stays mounted.
   const link = ["q", "space", "document"].map((name) => searchParams.get(name) ?? "").join("|");
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<Chatroom | null>(null);
@@ -62,7 +61,7 @@ export function ChatPage() {
     onSuccess: async (_, chatroom) => {
       setDeleting(null);
       setForgetMemories(false);
-      // Deleting the open chat leaves it; a deleted chat elsewhere leaves the cache.
+      // Deleting the open chat leaves it, and a chat deleted elsewhere leaves the cache.
       if (chatroom.id === selectedId) router.push("/chat");
       else queryClient.removeQueries({ queryKey: queryKeys.chatrooms.detail(chatroom.id) });
       await Promise.all([queryKeys.chatrooms.lists, queryKeys.me, queryKeys.personalMemories.all]

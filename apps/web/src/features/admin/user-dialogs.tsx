@@ -26,7 +26,7 @@ export function copy(password: string, field: HTMLInputElement | null) {
   );
 }
 
-/** Shows a temporary password once; it can't be retrieved again. */
+/** Shows a temporary password once, since it can't be retrieved again. */
 export function PasswordDialog({ password, onClose }: { password: string | null; onClose: () => void }) {
   const field = useRef<HTMLInputElement>(null);
   return (
@@ -53,8 +53,7 @@ export function PasswordDialog({ password, onClose }: { password: string | null;
 
 const AMOUNT = /^\d+(?:\.\d+)?$/;
 
-/** A limit field's value as the API takes it: null for empty, the shared default; undefined for
- * text that is not an amount from 0 to 1000. */
+/** A limit field's value for the API, null when empty and undefined when not an amount. */
 function limitValue(text: string): number | null | undefined {
   const trimmed = text.trim();
   if (trimmed === "") return null;
@@ -62,7 +61,7 @@ function limitValue(text: string): number | null | undefined {
   return AMOUNT.test(trimmed) && amount <= 1000 ? amount : undefined;
 }
 
-/** The daily cost limit input; empty uses the shared default. */
+/** The daily cost limit input, where empty means the shared default. */
 function LimitInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   const invalid = limitValue(value) === undefined;
   return (
@@ -79,7 +78,7 @@ function LimitInput({ id, value, onChange }: { id: string; value: string; onChan
   );
 }
 
-/** Sets another account's own daily cost limit; admins have none. */
+/** Sets a non-admin account's own daily cost limit. */
 export function DailyLimitDialog({ user, update, className, variant }: {
   user: AdminUser;
   update: ReturnType<typeof useUserActions>["update"];

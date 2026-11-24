@@ -27,7 +27,7 @@ class UiCode(BaseModel):
         return self
 
 
-# The interactive-answer tool the answer model may call; the web app renders its calls.
+# The interactive-answer tool the answer model may call and the web app renders.
 UI_TOOL = {
     "name": "generateSandboxedUi",
     "description": (

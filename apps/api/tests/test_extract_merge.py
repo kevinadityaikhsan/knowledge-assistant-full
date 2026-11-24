@@ -110,7 +110,7 @@ def test_check_keeps_what_the_chunk_shows() -> None:
         ("expense claim", "has_deadline", None, "within 14 calendar days after returning"),
         ("manager", "has_limit", None, "600,000 IDR/day"),
         ("manager", "approves", "expense claim", None),
-        # Only a role or a department approves; another subject relates instead.
+        # Only a role or a department approves, so another subject relates instead.
         ("expense claim", "related_to", "manager", None),
     }
 

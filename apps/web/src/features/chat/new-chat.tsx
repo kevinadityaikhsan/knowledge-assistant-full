@@ -27,8 +27,7 @@ export function loadedDocuments(results: UseQueryResult<KnowledgeDocument>[]): K
   return results.flatMap((result) => (result.data ? [result.data] : []));
 }
 
-/** The start page: the first question creates the chat. A link may fill in the question and the
- * space, or limit the chat to one document; the documents can be chosen here too. */
+/** The start page, where the first question creates the chat. */
 export function NewChat({ onCreate }: {
   onCreate: (spaces: SpaceId[], question: string, documentIds: string[], visualize: boolean) => Promise<unknown>;
 }) {
@@ -41,7 +40,7 @@ export function NewChat({ onCreate }: {
     queryFn: () => api<KnowledgeDocument>(`/documents/${linkedId}`),
     enabled: linkedId !== null && picked === null,
   });
-  // The documents chosen on this page; until a choice, the active document the link names.
+  // The documents chosen on this page, or else the active document the link names.
   const documents: ScopeDocument[] = picked ?? (linked.data?.status === "indexed" ? [linked.data] : []);
   const needsLinked = linkedId !== null && picked === null;
   const scopeBlocked = needsLinked && (!linked.data || linked.data.status !== "indexed" || linked.isError);
@@ -66,8 +65,7 @@ export function NewChat({ onCreate }: {
     onCreate(spaces, text.trim(), documents.map((doc) => doc.id), visualize).catch(() => setSending(false));
   }
 
-  // The frame of an open chat: the ways in fill the space above the question box at the bottom, and
-  // the first question and its answer take their place.
+  // The ways in fill the space above the question box until the first question replaces them.
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex flex-1 flex-col overflow-y-auto">

@@ -343,7 +343,7 @@ async def test_a_saved_answer_names_its_question_and_its_view_family(
     room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
     run = stream.AnswerRun(room, {"_id": ObjectId()}, "Show revenue", None)
     run.status, run.user_message_id = "completed", "question-id"
-    # An edit carries its parent's family root; a new view has none until it is saved.
+    # An edit carries its parent's family root, while a new view has none until saved.
     run.visual = {
         "visualization": {"activities": []},
         "visualization_root_id": "root" if edit else None,

@@ -5,18 +5,7 @@
 #     "pandas==2.3.3", "pypdf==6.20.0",
 # ]
 # ///
-"""Scores the knowledge graph of the public corpus against evaluation/kg_golden.json.
-
-The `judge` alias decides which gold facts the graph holds (recall) and which of the graph's facts
-the original document supports (precision). Original PDF text supplies independent evidence;
-gold fact references use physical PDF page numbers.
-Entity checks come from the graph: name pairs that must be one entity or must stay apart, and
-entities that must link documents. Structure counts cover every space. Results go to the MLflow
-experiment `knowledge-assistant-kg`.
-
-Run with the app and the observability profile up:
-    uv run evaluation/kg_eval.py [--label NAME] [--check-judge]
-"""
+"""Scores the corpus knowledge graph against kg_golden.json, run with `uv run` and the stack up."""
 
 import argparse
 import json
@@ -97,8 +86,7 @@ def render_fact(row: dict) -> str:
 
 
 def load_graph(session: Session, files: list[str], spaces: list[str]) -> dict:
-    """The graph's statements per sample document in the corpus spaces, every entity, and fact
-    counts per space."""
+    """The graph's statements per sample document, every entity, and fact counts per space."""
     statements: dict[str, list[str]] = defaultdict(list)
     knowledge: dict[str, list[str]] = defaultdict(list)
     for row in session.run(FACTS, files=files, spaces=spaces).data():
@@ -203,8 +191,7 @@ def precision(client: httpx.Client, texts: dict[str, str], graph: dict) -> tuple
 
 
 def judge_agreement(client: httpx.Client, texts: dict[str, str], golden: dict) -> float:
-    """Share of known labels the precision judge reproduces: gold facts are supported, the
-    deliberately wrong statements are not."""
+    """The share of known labels the precision judge reproduces."""
     right = total = 0
     for document in {item["document"] for item in golden["wrong"]}:
         true = [f["fact"] for f in golden["facts"] if f["document"] == document]
@@ -230,8 +217,7 @@ def resolve(entities: list[dict], space: str, name: str) -> set[str]:
 
 
 def identity(entities: list[dict], golden: dict) -> dict[str, float]:
-    """Merged pairs, pairs kept apart and linked documents, each over the checks whose names the
-    graph holds."""
+    """Merged pairs, pairs kept apart and linked documents over the checks the graph names."""
     same = [[resolve(entities, item["space"], n) for n in item["names"]] for item in golden["same"]]
     same_found = [ids for ids in same if all(ids)]
     distinct = [

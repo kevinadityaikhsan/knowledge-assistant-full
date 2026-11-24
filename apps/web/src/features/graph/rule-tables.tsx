@@ -179,8 +179,7 @@ function useRuleFacts(spaceId: SpaceId, kind: TableKind, documentId: string | nu
   });
 }
 
-/** The tables' filter and how many facts it leaves, for the toolbar above the tables, so the
- * tables' column headers can stay pinned at the top while their rows scroll. */
+/** The tables' filter and its fact count, in the toolbar so the column headers stay pinned. */
 export function RuleFilter({ spaceId, documentId, kind, value, onChange, className }: {
   spaceId: SpaceId;
   documentId: string | null;

@@ -7,8 +7,7 @@ import type { FactPath, GraphEdge, GraphNode } from "@/lib/types";
 export type Point = { x: number; y: number };
 type Side = "left" | "right";
 
-/** Text over the canvas: a relation's heading above its group in the lanes, or a relation's name
- * at the middle of an edge on a path. */
+/** Text over the canvas, naming a relation above its lane group or at the middle of a path edge. */
 export interface Caption extends Point {
   label: string;
   kind: "header" | "edge";
@@ -36,7 +35,7 @@ export function spiral(index: number): Point {
   return { x: Math.sqrt(index) * Math.cos(index * GOLDEN_ANGLE), y: Math.sqrt(index) * Math.sin(index * GOLDEN_ANGLE) };
 }
 
-/** Documents as hubs with their entities around them; entities two documents share settle between. */
+/** Documents as hubs with their entities around them, and shared entities between them. */
 export function hubMap(graph: Graph): void {
   if (graph.order < 2) return;
   forceAtlas2.assign(graph, {
@@ -132,8 +131,7 @@ function outerColumns(nodes: GraphNode[], edges: GraphEdge[], positions: Map<str
   outer.filter((node) => !positions.has(node.id)).forEach((node, index) => positions.set(node.id, { x: 0, y: -2 - index * ROW }));
 }
 
-/** Lanes around the focus: entities whose facts point at it on the left, those it points at on
- * the right, each side grouped by relation; entities one step further out beside their neighbour. */
+/** Lanes around the focus, incoming facts on the left and outgoing ones on the right. */
 export function lanes(nodes: GraphNode[], edges: GraphEdge[], focus: string): { positions: Map<string, Point>; headers: Caption[] } {
   const positions = new Map<string, Point>([[focus, { x: 0, y: 0 }]]);
   const headers: Caption[] = [];
@@ -145,8 +143,7 @@ export function lanes(nodes: GraphNode[], edges: GraphEdge[], focus: string): { 
   return { positions, headers };
 }
 
-/** Each path top to bottom, side by side, the two ends shared above and below them; every fact's
- * relation named at the middle of its edge. */
+/** Each path top to bottom and side by side, sharing the two ends above and below them. */
 export function pathColumns(paths: FactPath[]): { positions: Map<string, Point>; captions: Caption[] } {
   const positions = new Map<string, Point>();
   const centre = ((paths.length - 1) * PATH_COLUMN) / 2;

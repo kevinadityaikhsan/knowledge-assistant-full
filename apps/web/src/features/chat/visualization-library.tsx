@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import type { VisualizationFamilyPage } from "@/lib/visualizations";
 import { queryKeys } from "@/lib/query-keys";
 
-/** A chat's views; one of the chat already shown opens in place of the current history entry. */
+/** A chat's views, where one of the chat already shown replaces the current history entry. */
 function RoomViews({ roomId, active, current }: { roomId: string; active: boolean; current: boolean }) {
   const query = useInfiniteQuery({
     queryKey: queryKeys.visualizations.room(roomId),

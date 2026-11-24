@@ -1,6 +1,4 @@
-"""Hybrid retrieval in the enabled spaces: chunk vectors, full-text, the facts closest to the
-question, and the facts about the entities its keywords name. A chat about chosen documents
-ranks their passages alone, by exact similarity, which is cheap for a handful of documents."""
+"""Hybrid retrieval over chunk vectors, full text, close facts and the named entities' facts."""
 
 from bson import ObjectId
 
@@ -68,8 +66,7 @@ RETURN {CHUNK_FIELDS}
 ORDER BY entities DESC
 LIMIT $k"""
 
-# A chat limited to a few documents ranks the entities those documents state facts about, so
-# entities of other documents can't take every place.
+# A chat limited to documents ranks their own entities, so others can't take every place.
 SCOPED_GRAPH_QUERY = f"""MATCH (s:Chunk)-[:STATES]->(:Fact)-[:SUBJECT|OBJECT]->(e:Entity)
 WHERE s.document_id IN $document_ids AND s.space_id IN $space_ids AND e.embedding IS NOT NULL
 WITH DISTINCT e
@@ -86,7 +83,7 @@ LIMIT $k"""
 async def rankings(
     question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
 ) -> dict[str, list]:
-    """Each retrieval method's chunks, best first; the methods run concurrently."""
+    """Each retrieval method's chunks, best first, from methods run concurrently."""
     vectors = await embed("query", [question, ", ".join(keywords)] if keywords else [question])
     params = {
         "space_ids": space_ids,
@@ -120,8 +117,7 @@ async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:
 async def search(
     question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
 ) -> list[dict]:
-    """Returns up to MAX_SOURCES chunks of indexed documents, best first. The graph can briefly
-    hold a document that is not indexed, while it is being published or retired."""
+    """Up to MAX_SOURCES chunks of documents MongoDB holds as indexed, best first."""
     with tracing.retrieval_trace(question) as span:
         found = list((await rankings(question, keywords, space_ids, document_ids)).values())
         usable = await indexed(

@@ -1,10 +1,4 @@
-"""Spreadsheet evidence for an answer: the model queries the in-scope tables with read-only SQL.
-
-The question's candidate tables are the in-scope ones whose schema cards best match it, and
-those it names. The model sees their cards, never their rows, and calls `DescribeTable` and
-`RunSql` until the results answer the question. Each query that ran becomes a source citing
-the tables DuckDB's parser found in it.
-"""
+"""Spreadsheet evidence for an answer from read-only SQL the model runs over in-scope tables."""
 
 import asyncio
 import json
@@ -75,8 +69,7 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 
 def names(question: str, name: str) -> bool:
-    """Whether the question names this worksheet or title as a whole: "Table 1" is not named by
-    "Table 1.1" or "Table 10", and an empty or one-letter name is never named."""
+    """Whether the question names this worksheet or title as a whole word sequence."""
     name = name.strip().lower()
     if len(name) < MIN_NAME_CHARS:
         return False
@@ -91,8 +84,7 @@ def mentions(question: str, values: list[str]) -> bool:
 
 
 async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]]:
-    """The (document, card) pairs to offer: tables the question names, then those with a row it
-    names, then those whose cards are closest in meaning, up to MAX_TABLES."""
+    """Up to MAX_TABLES tables, named ones first, then those with a named row, then the closest."""
     pairs = [(document, card) for document in found for card in document.get("tables", [])]
     if not pairs:
         return []
@@ -146,8 +138,7 @@ def _source(document: dict, card: dict, sql: str, result: dict) -> dict:
 
 
 async def _call(call: dict, offered: dict, workspace: Workspace) -> tuple[str, list[dict], bool]:
-    """A tool's reply to the model, the sources of a query that ran, and whether the call was a
-    query that failed."""
+    """A tool's reply, the sources of a query that ran, and whether the call failed."""
     try:
         if call["name"] == "DescribeTable":
             alias = DescribeTable.model_validate(call["args"]).alias
@@ -183,7 +174,7 @@ async def _loop(question: str, offered: dict, workspace: Workspace) -> tuple[lis
         messages.append(reply)
         if not reply.tool_calls and not reply.invalid_tool_calls:
             break
-        # Calls past the budget are not run; the loop ends with the sources gathered so far.
+        # Calls past the budget are not run, and the loop ends with the sources gathered.
         for call in reply.tool_calls[: MAX_CALLS - calls]:
             content, added, broke = await _call(call, offered, workspace)
             failed += broke
@@ -200,8 +191,7 @@ async def _loop(question: str, offered: dict, workspace: Workspace) -> tuple[lis
 
 
 async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | None]:
-    """The sources with the table evidence the question needs added, and an error to state when
-    the tables could not be queried."""
+    """The sources with the question's table evidence added, and any error to state."""
     query: dict = {
         "status": "indexed",
         "tables.0": {"$exists": True},

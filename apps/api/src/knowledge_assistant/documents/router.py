@@ -138,7 +138,7 @@ def _new_document(
 
 
 async def _check_upload_slots(user: dict) -> None:
-    # shortcut: counts precede conversion; concurrent uploads need atomic slot reservations.
+    # shortcut: slots are counted before conversion, so concurrent uploads need atomic reservations.
     if await pending_uploads(user["_id"]) >= settings.max_pending_uploads:
         raise ApiError(
             409,
@@ -334,7 +334,7 @@ async def _set_active(document_id: str, admin: dict, active: bool) -> dict:
 
 @router.post("/documents/{document_id}/deactivate")
 async def deactivate(document_id: str, admin: AdminUser) -> dict:
-    """Keeps an indexed document out of answers and the graph view; its knowledge stays stored."""
+    """Keeps an indexed document out of answers and the graph view while its knowledge stays."""
     return await _set_active(document_id, admin, active=False)
 
 
@@ -345,7 +345,7 @@ async def activate(document_id: str, admin: AdminUser) -> dict:
 
 @router.delete("/documents/{document_id}", status_code=204)
 async def delete(document_id: str, user: CurrentUser) -> None:
-    """Admins delete any document; uploaders withdraw their own while it waits for review."""
+    """Deletes any document for an admin, or withdraws an uploader's own while in review."""
     document = await get_visible_document(document_id, user)
     if user["role"] == "admin":
         allowed = ("pending_review", "queued", "indexed", "inactive", "failed")
@@ -397,7 +397,7 @@ class DocumentFileResponse(StreamingResponse):
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Streams the stored file; one removed since the link was issued is gone (410)."""
+        """Streams the stored file, or answers 410 when it was removed since the link was issued."""
         async with AsyncExitStack() as stack:
             try:
                 source = await stack.enter_async_context(

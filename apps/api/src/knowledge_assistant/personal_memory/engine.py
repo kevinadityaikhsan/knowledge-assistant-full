@@ -77,8 +77,7 @@ class SharedEmbedding:
 
 
 class MemoryModel:
-    """Mem0's model, which it calls only to extract memories from a new message. The request
-    carries the application's extraction rules in place of Mem0's and Mem0's sections as data."""
+    """Mem0's extraction model, answering with the application's rules in place of Mem0's."""
 
     def __init__(self) -> None:
         self.tracker = UsageTracker()
@@ -108,8 +107,7 @@ class MemoryModel:
 
 
 class History(SQLiteManager):
-    """Memory change history. Extraction reads one message at a time, so earlier messages are
-    neither kept nor reused as context."""
+    """Memory change history without stored messages, since extraction reads one at a time."""
 
     def save_messages(self, messages: list[dict], session_scope: str) -> None:
         return None
@@ -161,8 +159,7 @@ class MemoryEngine(Memory):
         self.api_version = self.config.version
         self.custom_instructions = None
         self.reranker = None
-        # The entity store exists from the start, so a deletion after a restart also removes the
-        # memory from it; it shares the lexical encoder and its cache.
+        # The entity store exists from the start, so a deletion after a restart also reaches it.
         self._entity_store = None
         self.entity_store._bm25_encoder = self.vector_store._bm25_encoder
 
@@ -173,9 +170,7 @@ class MemoryEngine(Memory):
     def remember(
         self, text: str, user_id: str, source: str, room_id: str | None, infer: bool
     ) -> list[dict]:
-        # Memories are scoped to the account alone, so extraction sees its saved memories. The
-        # model reads the message as JSON, whose escaped lines can't pose as Mem0's sections; an
-        # explicit save stores the text as written.
+        # The model reads a message as JSON, whose escaped lines can't pose as Mem0's sections.
         content = json.dumps({"message": text}, ensure_ascii=False) if infer else text
         with tracing.memory_trace(user_id, source):
             result = self.add(

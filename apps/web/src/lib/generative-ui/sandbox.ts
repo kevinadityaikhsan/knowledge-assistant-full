@@ -21,11 +21,10 @@ function colors() {
 
 type Sandbox = ReturnType<typeof Native.create>;
 
-// A view can unmount while its preview streams, before the renderer destroys the preview, so a
-// sweep destroys sandboxes whose frame has left the page.
+// A sweep destroys sandboxes whose frame left the page before the renderer destroyed them.
 const live = new Set<Sandbox>();
 let sweeper: number | undefined;
-// Captures in progress per sandbox; destroying the sandbox ends them at once.
+// Captures in progress per sandbox, which destroying the sandbox ends at once.
 const captures = new WeakMap<Sandbox, Set<() => void>>();
 
 export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): Promise<string> {
@@ -34,8 +33,7 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
   const asset = new URL("/visualization-assets/html-to-image.js", window.location.origin).href;
   // The ID only pairs a reply with its request.
   const requestId = newId();
-  // The capture is registered and timed from the start, so a sandbox destroyed or stalled before
-  // its frame loads ends it too.
+  // The capture is registered and timed from the start, so a frame that never loads ends it.
   return new Promise((resolve, reject) => {
     const pending = captures.get(sandbox) ?? new Set();
     captures.set(sandbox, pending);

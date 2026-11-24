@@ -1,8 +1,4 @@
-"""One chat answer as Server-Sent Events: guard, graph run, citations, and saving the result.
-
-The graph prepares token-budgeted conversation context and writes the answer; due titles run
-alongside it. Saved-memory learning and coverage classification run after the answer is saved.
-"""
+"""One chat answer as Server-Sent Events, from the guard through the graph run to saving it."""
 
 import asyncio
 import contextvars
@@ -41,7 +37,7 @@ TITLE_WAIT_SECONDS = 5
 
 
 def failure(error: Exception) -> dict:
-    """The `error` event for a failed answer; a spent LLM budget gets its own code."""
+    """The `error` event for a failed answer, with its own code for a spent LLM budget."""
     if is_budget_error(error):
         return {
             "code": "LLM_BUDGET_EXCEEDED",
@@ -66,8 +62,7 @@ def _in_background(work: object) -> None:
 
 
 async def drain_background(timeout: float) -> None:
-    """Waits up to `timeout` for follow-up work, such as coverage checks, including work it
-    starts meanwhile; whatever is left then is cancelled."""
+    """Waits up to `timeout` for follow-up work, including new work, then cancels the rest."""
     with suppress(TimeoutError):
         async with asyncio.timeout(timeout):
             while _background:
@@ -92,8 +87,7 @@ async def _title(task: asyncio.Task | None) -> str | None:
 async def _locked_events(
     events: AsyncIterator[dict], keeper: asyncio.Task[None]
 ) -> AsyncIterator[dict]:
-    # Every step runs in one context, so what a step enters, such as the answer's trace span,
-    # the later steps still see.
+    # Every step runs in one context, so later steps see what earlier ones entered.
     context = contextvars.copy_context()
     async with aclosing(events):
         while True:
@@ -201,7 +195,7 @@ class AnswerRun:
                 elif mode == "values":
                     final = chunk
             analysis = final.get("analysis")
-            # Judges score completed answers; groundedness needs a search, so knowledge intent.
+            # Judges score completed knowledge answers, whose groundedness a search supports.
             tracing.tag_trace(
                 {
                     "status": final.get("status", "failed"),
@@ -225,7 +219,7 @@ class AnswerRun:
             self.learn_memory = analysis.learn_memory and analysis.memory_action == "none"
 
     async def next_questions(self, citations: list[dict]) -> list[str]:
-        """Questions to ask next, from the cited documents; none when picking them fails."""
+        """Questions to ask next from the cited documents, or none when picking them fails."""
         if self.status != "completed" or not citations:
             return []
         try:
@@ -243,8 +237,7 @@ class AnswerRun:
             return []
 
     async def check_visual(self) -> None:
-        """Keeps the generated view only while the room still allows every document it shows. A
-        room deleted meanwhile keeps its scope, so the answer and its usage are still saved."""
+        """Keeps the generated view only while the room still allows every document it shows."""
         if self.status != "completed" or not self.visualization:
             return
         room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
@@ -263,14 +256,14 @@ class AnswerRun:
             "visualization_parent_activity_id": self.activity_target
             if self.visualization_target
             else None,
-            # An edit joins its parent's family; a new view starts its own, named after itself.
+            # An edit joins its parent's family, and a new view starts its own.
             "visualization_root_id": self.visualization_context["root_id"]
             if self.visualization_target and self.visualization_context
             else None,
         }
 
     def citations(self) -> list[dict]:
-        """The sources the text cites; a kept view shows, and so cites, every source."""
+        """The sources the text cites, which are all of them when a view is kept."""
         if self.visual.get("visualization"):
             return build_citations(
                 " ".join(f"[{n}]" for n in range(1, len(self.sources) + 1)), self.sources
@@ -372,9 +365,7 @@ async def answer_data(
     visualization_requested: bool = False,
     visualization_context: dict | None = None,
 ) -> AsyncIterator[dict]:
-    """Streams status, token, citations, done (or error) events for one question, holding the
-    chatroom's answer lock (`lock`, its token) until the answer is saved. The caller validates
-    the selected view and passes its `visualization_context`."""
+    """Streams one answer's events, holding the chat's answer lock until the answer is saved."""
     run = AnswerRun(chatroom, user, question, effort_override)
     run.request = {
         "visualization_id": visualization_target,
@@ -470,8 +461,7 @@ async def _live(chatroom_id: ObjectId) -> bool:
 async def _after_answer(
     run: AnswerRun, chatroom: dict, user: dict, message_id: str, variant: str
 ) -> None:
-    """Counts a question the model answered or refused, schedules saved-memory learning and
-    checks coverage; a failed turn or a canned reply counts as nothing."""
+    """Counts an answered or refused question, then schedules memory learning and coverage."""
     if run.status == "failed" or run.canned:
         return
     try:

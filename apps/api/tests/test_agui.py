@@ -234,8 +234,7 @@ async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
     )
     encoded = "".join([item async for item in response.body_iterator])
     assert "Supported answer" in encoded and "RUN_FINISHED" in encoded
-    # A replay names the saved question on accepted, on done and in the run's result, as a live
-    # answer does.
+    # A replay names the saved question on accepted, on done and in the run's result.
     assert encoded.count('"user_message_id":"question-id"') == 3
     assert ("ACTIVITY_SNAPSHOT" in encoded) is eligible
     assert find.call_args.args[0]["user_id"] == owner

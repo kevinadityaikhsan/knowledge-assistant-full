@@ -84,7 +84,7 @@ numbered evidence. Retain selections that still apply and return a complete revi
 
 
 async def guidance() -> str:
-    """The cached design guidance, fetched once per process; empty while it is unavailable."""
+    """The design guidance fetched once per process, or empty while it is unavailable."""
     global _guidance, _failed_at
     if _guidance is None and time.monotonic() - _failed_at < RETRY_SECONDS:
         return ""

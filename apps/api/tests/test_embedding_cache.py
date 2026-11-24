@@ -1,4 +1,4 @@
-"""Query vectors are cached by text, least recently used out first; documents never are."""
+"""Query vectors are cached by text, least recently used out first, unlike documents."""
 
 import asyncio
 import json

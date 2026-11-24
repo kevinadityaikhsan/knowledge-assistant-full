@@ -23,8 +23,7 @@ const MARKDOWN = cn(
   "[&_th]:bg-muted [&_th]:px-2 [&_th]:py-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1",
 );
 
-/** Answer text as Markdown: [n] markers become citations that preview their passage, and with a
- * matcher the first mention of each entity links to the graph. */
+/** Answer Markdown whose [n] markers become citations and whose entities link to the graph. */
 export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations, entities = null }: {
   content: string;
   citations: Citation[];

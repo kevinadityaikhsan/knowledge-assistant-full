@@ -25,7 +25,7 @@ function createMcpServer() {
 const app = new Hono();
 app.use("/mcp", bodyLimit({ maxSize: 1_000_000 }));
 app.get("/health", (c) => c.json({ status: "ok" }));
-// Stateless JSON-RPC over POST; there is no event stream to open with GET.
+// Stateless JSON-RPC over POST, with no event stream to open with GET.
 app.all("/mcp", async (c) => {
   if (c.req.method !== "POST") return c.text("Method not allowed", 405, { Allow: "POST" });
   if (c.req.header("origin")) return c.text("Browser connections are not supported", 403);

@@ -1,8 +1,4 @@
-"""Where a worksheet's table sits: header rows, label and value columns, group headings, notes.
-
-The layout is read from cell positions and types alone; the model later confirms names, units,
-total or group rows and header rows written as numbers (see `structure`).
-"""
+"""Where a worksheet's table sits, read from cell positions and types alone."""
 
 import math
 import re
@@ -17,8 +13,7 @@ from knowledge_assistant.documents.spreadsheets import Cell, Sheet
 ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
 # The share of the fullest data row's numeric columns a row must fill to be a data row.
 DATA_ROW_SHARE = 0.25
-# Mean characters of a label column's cells from which a table's rows read as text: free-text
-# rules or descriptions beside their figures, which search by meaning finds as well as SQL.
+# Mean characters of a label column's cells from which a table's rows read as text.
 TEXT_LABEL_CHARS = 40
 
 
@@ -54,7 +49,7 @@ def position(cell: Cell) -> tuple[int, int]:
 
 
 def is_number(cell: Cell) -> bool:
-    """A finite number the sheet holds as one; error cells and booleans are not."""
+    """Whether the cell holds a finite number, which an error cell or boolean is not."""
     value = cell.value
     return (
         cell.error is None
@@ -65,8 +60,7 @@ def is_number(cell: Cell) -> bool:
 
 
 def _data_rows(numeric: set[tuple[int, int]], candidates: set[int]) -> list[int]:
-    """The rows of the table's data: those with numbers in at least DATA_ROW_SHARE of the
-    columns the fullest row fills, so a stray number below or beside the table is not data."""
+    """The rows filling at least DATA_ROW_SHARE of the fullest row's numeric columns."""
     per_row = Counter(row for row, column in numeric if column in candidates)
     if not per_row:
         return []
@@ -100,8 +94,7 @@ def _header_path(
     column: int,
     first_value: int,
 ) -> str:
-    """A value column's header: each header row's text from the top, where a heading over
-    several columns (merged, or written once at its leftmost column) applies to each of them."""
+    """A value column's header path, where a heading over several columns applies to each."""
     parts = []
     for depth, row in enumerate(header_rows):
         cell = grid.get(origin.get((row, column), (row, column)))
@@ -117,9 +110,7 @@ def _header_path(
 
 
 def _header_rows(texted: set[tuple[int, int]], first: int, span: range) -> list[int]:
-    """The rows above the data with text over the value columns, past any rows directly above
-    the data without such text (blank, or headings in label columns); the next row without such
-    text ends them, so a title set apart from the table is not a header."""
+    """The contiguous rows with text over the value columns just above the data."""
 
     def over_values(row: int) -> bool:
         return any((row, column) in texted for column in span)
@@ -137,9 +128,7 @@ def _header_rows(texted: set[tuple[int, int]], first: int, span: range) -> list[
 def _label_columns(
     texted: set[tuple[int, int]], first: int, last: int, value_columns: list[int]
 ) -> list[int]:
-    """Columns with text in the data rows that are not value columns. Left of the last value
-    column any such column identifies rows; right of it, only one with text in at least half the
-    data rows does, and the rest are notes."""
+    """Text columns left of the values, and those right of them filling half the data rows."""
     counts: dict[int, int] = {}
     for row, column in texted:
         if first <= row <= last and column not in value_columns:
@@ -159,8 +148,7 @@ def _rows(
     label_columns: list[int],
     values: dict[str, str],
 ) -> tuple[dict[int, dict[str, Cell]], dict[int, dict[str, str]]]:
-    """The data rows' cells by column letter, and the rows holding only labels, which head the
-    rows below them. A label merged down over several data rows applies to each of them."""
+    """The data rows' cells by column letter, and the label-only heading rows."""
     value_columns = [column_index_from_string(letter) for letter in values]
     rows: dict[int, dict[str, Cell]] = {}
     headings: dict[int, dict[str, str]] = {}
@@ -201,8 +189,7 @@ def layout(sheet: Sheet) -> Layout | None:
     for row, column in texted:
         if first <= row <= last and (row, column) not in numeric:
             words[column] = words.get(column, 0) + 1
-    # A column of mostly numbers holds values; any other column with text in the data identifies
-    # rows. Numeric codes count as values here, and the model's confirmation can relabel them.
+    # A column of mostly numbers holds values, which the model's confirmation can relabel.
     value_columns = sorted(c for c in candidates if inside[c] >= 2 and inside[c] >= words.get(c, 0))
     if not value_columns:
         return None
@@ -258,8 +245,7 @@ def reads_as_text(found: Layout) -> bool:
 
 
 def promoted(found: Layout, rows: list[int]) -> Layout:
-    """The layout with its first data rows read as header rows: rows that name the columns with
-    numbers, such as years, which the cell types alone can't tell from data."""
+    """The layout with its first data rows read as header rows, such as years written as numbers."""
     if not rows:
         return found
 

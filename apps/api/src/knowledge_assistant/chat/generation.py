@@ -49,8 +49,7 @@ class ToolStream:
 
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list[dict]]:
-    """The system prompt and tools for the answer; the interactive-answer tool needs a client that
-    renders it, sources and a visual decision."""
+    """The system prompt and tools, with the interactive-answer tool only where it can be used."""
     visual_intent = state["analysis"].visualization_action != "none"
     usable = state.get("ui_available") and state.get("sources") and visual_intent
     tools = [UI_TOOL] if usable else []
@@ -79,8 +78,7 @@ def _answer_context(state: dict, context: dict | None, include_visual: bool) -> 
         "resolved_question": state["analysis"].question,
     }
     if previous := state.get("visualization_context"):
-        # Every answer sees the selected view's settings; only an answer that can edit the view
-        # gets its source.
+        # Every answer sees the view's settings, and only one that can edit it sees its source.
         task["selected_visual"] = {"controls": previous["visualization"].get("view", {})}
         if include_visual:
             task["selected_visual"]["source"] = json.dumps(

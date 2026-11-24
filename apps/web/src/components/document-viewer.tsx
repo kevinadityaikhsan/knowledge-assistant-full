@@ -38,11 +38,7 @@ function fileLink(documentId: string, page: number) {
   return api<{ url: string }>(`/documents/${documentId}/file-link?page=${page}`);
 }
 
-/**
- * Opens the PDF in a new tab. The tab opens synchronously on click, so popup blockers allow it,
- * and gets its short-lived URL once the API answers. A blocked tab leaves a button that opens the
- * link from a click of its own.
- */
+/** Opens the PDF in a tab opened at once on click, so popup blockers allow it. */
 async function openInNewTab(documentId: string, page: number) {
   const tab = window.open("about:blank", "_blank");
   try {

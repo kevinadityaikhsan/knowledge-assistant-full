@@ -56,7 +56,7 @@ function ProcessingItem({ document, onOpen }: { document: KnowledgeDocument; onO
   );
 }
 
-/** A compact line while documents are queued or processing; opens a dialog with each one. */
+/** A compact line while documents are queued or processing, opening a dialog of them. */
 export function ProcessingStrip({ space, onOpen }: { space: SpaceId | null; onOpen: (id: string) => void }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);

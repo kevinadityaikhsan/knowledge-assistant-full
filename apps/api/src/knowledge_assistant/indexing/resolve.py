@@ -1,11 +1,4 @@
-"""Entity resolution: which entities of a new document are entities the space already holds.
-
-A shared identity key (canonical name or code, of the name or an alias) joins entities directly.
-Names that only look alike go to a judge: the nearest names of the same type, within the document
-and in the space, are paired, and every pair the `merge` alias calls the same thing is merged.
-Similarity alone can't decide, since opposites such as "before tax" and "after tax" score as high
-as translations.
-"""
+"""Which entities of a new document are ones the space holds, by identity key or a judge."""
 
 import asyncio
 import re
@@ -20,7 +13,7 @@ from knowledge_assistant.knowledge.identity import entity_id
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
-# Similarity selects candidates; the identity judge decides whether they can merge.
+# Similarity selects candidates, and the identity judge decides whether they merge.
 CANDIDATE_SIMILARITY = 0.78
 NEIGHBOURS = 3
 PAIRS_PER_CALL = 40
@@ -197,7 +190,7 @@ def _meet(groups: list[dict]) -> dict[str, str]:
 
 
 async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> dict[str, str]:
-    """Maps each group's key to the id of the entity it joins. Groups need embeddings."""
+    """Maps each embedded group's key to the id of the entity it joins."""
     by_key = {item["key"]: item for item in groups}
     parent = _meet(groups)
     existing = await _known(groups, space_id, parent)

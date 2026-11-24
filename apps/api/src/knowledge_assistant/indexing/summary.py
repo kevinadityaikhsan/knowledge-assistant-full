@@ -15,8 +15,7 @@ MIN_PAGE_CHARS = 300
 
 
 def excerpt(page_texts: list[str]) -> str:
-    """The opening of every page, so the description covers the whole document: EXCERPT_CHARS
-    shared out among the pages, and at least MIN_PAGE_CHARS of each."""
+    """The opening of every page, sharing EXCERPT_CHARS with at least MIN_PAGE_CHARS each."""
     budget = max(MIN_PAGE_CHARS, EXCERPT_CHARS // max(1, len(page_texts)))
     return "\n\n".join(text[:budget] for text in page_texts)
 

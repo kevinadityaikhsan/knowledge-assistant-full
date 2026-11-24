@@ -1,5 +1,4 @@
-"""MLflow tracing of LangChain and LangGraph runs, on while a tracking server is configured and
-once it answers."""
+"""MLflow tracing of LangChain and LangGraph runs while a tracking server answers."""
 
 import logging
 import threading
@@ -35,8 +34,7 @@ def decision_trace(payload: dict) -> Iterator[LiveSpan | None]:
 
 
 def price_span(span: LiveSpan) -> None:
-    """Prices a model call by its alias, as the app bills it. MLflow keeps a cost a span carries
-    and sums it into the trace; it can't price an alias name itself."""
+    """Prices a model call by its alias as the app bills it, since MLflow can't price an alias."""
     alias = span.get_attribute(SpanAttributeKey.MODEL)
     usage = span.get_attribute(SpanAttributeKey.CHAT_USAGE)
     if alias not in PRICES or not usage:
@@ -63,8 +61,7 @@ def _reachable(uri: str) -> bool:
 
 
 def connect(uri: str) -> None:
-    """Turns tracing on once the tracking server answers, which may be after this process
-    started; until then nothing is traced."""
+    """Turns tracing on once the tracking server answers, which may be after startup."""
     global enabled
     while True:
         try:
@@ -92,8 +89,7 @@ def setup() -> None:
 
 @contextmanager
 def chat_trace(question: str, tags: dict[str, str]) -> Iterator[LiveSpan | None]:
-    """Wraps one answer in a root span so its graph and LLM spans share one tagged trace. The
-    span's input and output are the trace's request and response, which judges read."""
+    """Wraps one answer in a root span whose input and output judges read as the trace's own."""
     if not enabled:
         yield None
         return
@@ -105,8 +101,7 @@ def chat_trace(question: str, tags: dict[str, str]) -> Iterator[LiveSpan | None]
 
 @contextmanager
 def retrieval_trace(question: str) -> Iterator[LiveSpan | None]:
-    """A retriever span around one search; its passages are the evidence judges hold an answer
-    to."""
+    """A retriever span around one search, whose passages judges hold an answer to."""
     if not enabled:
         yield None
         return

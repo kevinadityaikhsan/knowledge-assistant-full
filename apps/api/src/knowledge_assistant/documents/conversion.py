@@ -20,7 +20,7 @@ JPEG = b"\xff\xd8\xff"
 ZIP = b"PK\x03\x04"
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
-# Expected leading bytes per extension; a CSV is checked as UTF-8 text.
+# Expected leading bytes per extension, with a CSV checked as UTF-8 text instead.
 SIGNATURES: dict[str, bytes | None] = {
     "pdf": PDF,
     "png": PNG,
@@ -39,8 +39,7 @@ SPREADSHEETS = {"csv", "xls", "xlsx"}
 
 
 def clean_filename(filename: str) -> str:
-    """The name without folders or control characters, at most 200 characters; a long name keeps
-    its extension."""
+    """The name without folders or control characters, cut to 200 characters with its extension."""
     name = PurePath(filename.replace("\\", "/")).name
     name = "".join(c for c in name if unicodedata.category(c)[0] != "C").strip()
     path = PurePath(name)

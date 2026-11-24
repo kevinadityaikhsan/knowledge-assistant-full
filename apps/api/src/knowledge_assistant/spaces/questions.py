@@ -1,5 +1,4 @@
-"""Picking from the questions the documents answer: starting points for a space, the questions
-about an entity, and the next questions after an answer, in the language of the user's chat."""
+"""Picks from the questions the documents answer, in the language of the user's chat."""
 
 import random
 import re
@@ -60,8 +59,7 @@ async def about_entity(
 def rank_next(
     found: list[dict], cited: list[str], mentioned: set[str], asked: list[str], language: str
 ) -> list[str]:
-    """The cited documents' questions about the passages' entities first, in citation order,
-    leaving out what the chat already asked."""
+    """The cited documents' questions in citation order, without those the chat already asked."""
     seen = {normalise(sentence) for sentence in asked}
     order = {document_id: index for index, document_id in enumerate(cited)}
     candidates = []
