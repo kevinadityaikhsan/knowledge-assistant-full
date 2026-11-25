@@ -78,6 +78,9 @@ class StreamRun:
             raise ValueError("save failed")
         return str(ObjectId())
 
+    def figure_events(self) -> list[dict]:
+        return []
+
 
 async def test_concurrent_creations_have_no_chat_count_limit(
     monkeypatch: pytest.MonkeyPatch,

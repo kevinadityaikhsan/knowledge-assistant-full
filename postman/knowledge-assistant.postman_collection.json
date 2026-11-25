@@ -4152,10 +4152,10 @@
                 "run"
               ]
             },
-            "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool is accepted, and the client's context is accepted within the 300,000-character input limit but never reaches a prompt. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id and the strict boolean visualization_requested. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
+            "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool is accepted, and the client's context is accepted within the 300,000-character input limit but never reaches a prompt. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id, the strict boolean visualization_requested and renderers, a list whose only allowed value is knowledge-figure. A client that declares it may receive a bar figure: an ACTIVITY_SNAPSHOT with pending content where the call starts, then one with the same messageId and the figure's content after the answer is saved. Figure calls run on the server and are never acknowledged. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false\n  }\n}",
+              "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false,\n    \"renderers\": [\n      \"knowledge-figure\"\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4184,7 +4184,7 @@
                     "run"
                   ]
                 },
-                "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool and bounded design context are accepted. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id and the strict boolean visualization_requested. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
+                "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool and bounded design context are accepted. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id, the strict boolean visualization_requested and renderers, a list whose only allowed value is knowledge-figure. A client that declares it may receive a bar figure: an ACTIVITY_SNAPSHOT with pending content where the call starts, then one with the same messageId and the figure's content after the answer is saved. Figure calls run on the server and are never acknowledged. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false\n  }\n}",
@@ -8516,7 +8516,7 @@
                 "visualization"
               ]
             },
-            "description": "Read native open-generative-ui activities on an owned assistant message in an active room. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain native open-generative-ui activities."
+            "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure bar figures, whose labels, values, displayed text and cells come from a query result. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
           },
           "response": [
             {
@@ -8535,7 +8535,7 @@
                     "visualization"
                   ]
                 },
-                "description": "Read native open-generative-ui activities on an owned assistant message in an active room. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain native open-generative-ui activities."
+                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure bar figures, whose labels, values, displayed text and cells come from a query result. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
               },
               "status": "OK",
               "code": 200,
@@ -8548,6 +8548,36 @@
               ],
               "cookie": [],
               "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Revenue comparison\",\n  \"revision\": 1,\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [\n    {\n      \"id\": \"call-activity\",\n      \"role\": \"activity\",\n      \"activityType\": \"open-generative-ui\",\n      \"content\": {\n        \"initialHeight\": 180,\n        \"css\": \"body { margin: 0; padding: 16px; }\",\n        \"cssComplete\": true,\n        \"html\": [\n          \"<head></head><body><p>Revenue: USD 1,200.50 in 2023; USD 1,400.75 in 2024. [1]</p></body>\"\n        ],\n        \"htmlComplete\": true,\n        \"jsFunctions\": \"\",\n        \"jsFunctionsComplete\": true,\n        \"jsExpressions\": [],\n        \"jsExpressionsComplete\": true,\n        \"generating\": false\n      }\n    }\n  ],\n  \"view\": {\n    \"state\": {}\n  },\n  \"citations\": [\n    {\n      \"n\": 1,\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Report.pdf\",\n      \"page_start\": 2,\n      \"page_end\": 2,\n      \"snippet\": \"Revenue in USD: 2023 1,200.50; 2024 1,400.75.\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": false\n}"
+            },
+            {
+              "name": "Bar figure",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/messages/{{message_id}}/visualization",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "messages",
+                    "{{message_id}}",
+                    "visualization"
+                  ]
+                },
+                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure bar figures, whose labels, values, displayed text and cells come from a query result. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Overall absence, 2018/19 by School type\",\n  \"revision\": 1,\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [\n    {\n      \"id\": \"call-figure-activity\",\n      \"role\": \"activity\",\n      \"activityType\": \"knowledge-figure\",\n      \"content\": {\n        \"kind\": \"bar\",\n        \"status\": \"ready\",\n        \"title\": \"Overall absence, 2018/19 by School type\",\n        \"category\": \"School type\",\n        \"source\": {\n          \"n\": 2,\n          \"document\": \"Pupil absence tables - England 2018-2019.xlsx\",\n          \"worksheet\": \"Table 1.1\"\n        },\n        \"categories\": [\n          {\n            \"label\": \"State-funded primary schools\",\n            \"row\": 28\n          },\n          {\n            \"label\": \"State-funded secondary schools\",\n            \"row\": 39\n          },\n          {\n            \"label\": \"Special schools\",\n            \"row\": 50\n          }\n        ],\n        \"series\": [\n          {\n            \"name\": \"Overall absence, 2018/19\",\n            \"values\": [\n              4.02882,\n              5.4899,\n              10.1274\n            ],\n            \"shown\": [\n              \"4.0\",\n              \"5.5\",\n              \"10.1\"\n            ],\n            \"cells\": [\n              \"I28\",\n              \"I39\",\n              \"I50\"\n            ]\n          }\n        ],\n        \"order\": null,\n        \"caveats\": []\n      }\n    }\n  ],\n  \"view\": {\n    \"state\": {}\n  },\n  \"citations\": [\n    {\n      \"n\": 2,\n      \"document_id\": \"6706a011c2b1a4d3e5f60703\",\n      \"filename\": \"Pupil absence tables - England 2018-2019.xlsx\",\n      \"page_start\": 2,\n      \"page_end\": 2,\n      \"worksheet\": \"Table 1.1\",\n      \"cell_range\": \"B10:I52\",\n      \"snippet\": \"Verified SQL over the native workbook\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": false\n}"
             },
             {
               "name": "Read-only source summary",
@@ -8565,7 +8595,7 @@
                     "visualization"
                   ]
                 },
-                "description": "Read native open-generative-ui activities on an owned assistant message in an active room. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain native open-generative-ui activities."
+                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure bar figures, whose labels, values, displayed text and cells come from a query result. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
               },
               "status": "OK",
               "code": 200,
@@ -8595,7 +8625,7 @@
                     "visualization"
                   ]
                 },
-                "description": "Read native open-generative-ui activities on an owned assistant message in an active room. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain native open-generative-ui activities."
+                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure bar figures, whose labels, values, displayed text and cells come from a query result. Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
               },
               "status": "Not Found",
               "code": 404,

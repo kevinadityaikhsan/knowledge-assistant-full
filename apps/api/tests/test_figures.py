@@ -1,0 +1,328 @@
+"""Server-bound bar figures: binding, refusals, delivery order and storage."""
+
+import json
+import os
+from collections.abc import AsyncIterator
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Self
+from unittest.mock import AsyncMock
+
+import pytest
+from bson import ObjectId
+from langchain_core.messages import AIMessageChunk
+
+from knowledge_assistant.chat import generation, stream
+from knowledge_assistant.visualizations import figures
+from knowledge_assistant.visualizations.capabilities import BAR, SANDBOX
+from knowledge_assistant.visualizations.figures import FigureRefused, bar
+from knowledge_assistant.visualizations.models import VisualizationOut
+
+FIXTURE = Path(__file__).resolve().parents[2] / "web" / "tests" / "figure-bar.json"
+RESULT = {
+    "filename": "Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 1.1",
+    "columns": [
+        {"name": "row_group", "kind": "label", "header": "School type", "letter": None},
+        {"name": "rate", "kind": "value", "header": "Overall absence, 2018/19", "letter": "I"},
+        {"name": "rate_shown", "kind": "shown", "header": "", "letter": "I"},
+        {"name": "_row", "kind": "row", "header": "", "letter": None},
+        {"name": "note", "kind": "other", "header": "Note", "letter": None},
+    ],
+    "rows": [
+        ["State-funded primary schools", 4.02882, "4.0", 28, "a"],
+        ["State-funded secondary schools", 5.4899, "5.5", 39, "b"],
+        ["Special schools", 10.1274, "10.1", 50, "c"],
+    ],
+    "truncated": False,
+}
+PROSE = {
+    "document_id": "d1",
+    "filename": "Guide.pdf",
+    "chunk_id": "c1",
+    "page_start": 1,
+    "page_end": 1,
+    "text": "x",
+}
+TABLE = {
+    "document_id": "d2",
+    "filename": RESULT["filename"],
+    "chunk_id": None,
+    "page_start": 1,
+    "page_end": 1,
+    "worksheet": "Table 1.1",
+    "cell_range": "B10:I52",
+    "text": "Verified SQL over the native workbook",
+    "result_key": "q1",
+}
+CALL = {"source": 2, "category": "row_group", "values": ["rate"]}
+
+
+def figure(arguments: dict | None = None, result: dict | None = None) -> dict:
+    return bar(arguments or CALL, [PROSE, TABLE], {"q1": result or RESULT})
+
+
+def test_values_labels_and_cells_come_from_the_same_result_rows() -> None:
+    content = figure()
+    assert [item["label"] for item in content["categories"]] == [
+        "State-funded primary schools",
+        "State-funded secondary schools",
+        "Special schools",
+    ]
+    [series] = content["series"]
+    assert series["shown"] == ["4.0", "5.5", "10.1"]
+    assert series["values"] == [4.02882, 5.4899, 10.1274]
+    assert series["cells"] == ["I28", "I39", "I50"]
+    assert content["title"] == "Overall absence, 2018/19 by School type"
+    assert content["source"] == {"n": 2, "document": RESULT["filename"], "worksheet": "Table 1.1"}
+    assert content["order"] is None and content["caveats"] == []
+
+
+def test_the_shared_browser_fixture_is_the_materializer_output() -> None:
+    content = figure()
+    if os.environ.get("UPDATE_FIXTURES"):
+        FIXTURE.write_text(json.dumps(content, indent=2) + "\n", "utf-8", newline="\n")
+    assert json.loads(FIXTURE.read_text(encoding="utf-8")) == content
+
+
+@pytest.mark.parametrize(
+    ("arguments", "reason"),
+    [
+        ({**CALL, "source": 1}, "not a query result"),
+        ({**CALL, "source": 9}, "not a query result"),
+        ({**CALL, "category": "rate"}, "label column"),
+        ({**CALL, "values": ["note"]}, "stored value column"),
+        ({**CALL, "values": ["rate", "rate"]}, "appears once"),
+        ({**CALL, "order": "note"}, "sort"),
+        ({**CALL, "extra": 1}, "incomplete"),
+    ],
+)
+def test_calls_the_evidence_cannot_support_are_refused(arguments: dict, reason: str) -> None:
+    with pytest.raises(FigureRefused, match=reason):
+        figure(arguments)
+
+
+def drop_row_numbers(result: dict) -> None:
+    del result["columns"][3]
+    for row in result["rows"]:
+        del row[3]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        drop_row_numbers,
+        lambda result: result["rows"][0].__setitem__(2, None),
+        lambda result: result["rows"][0].__setitem__(1, "4.0"),
+        lambda result: result["rows"][0].__setitem__(3, "28"),
+        lambda result: result["rows"].clear(),
+    ],
+)
+def test_results_without_rows_displayed_text_or_numbers_are_refused(change: object) -> None:
+    result = deepcopy(RESULT)
+    change(result)
+    with pytest.raises(FigureRefused):
+        figure(result=result)
+
+
+def test_totals_and_hidden_rows_stay_out_with_a_caveat() -> None:
+    result = {**deepcopy(RESULT), "row_meta": {"39": {"kind": "total"}, "50": {"hidden": True}}}
+    content = figure(result=result)
+    assert [item["row"] for item in content["categories"]] == [28]
+    assert content["caveats"] == ["Total, subtotal and hidden rows are left out."]
+
+
+def test_missing_values_keep_their_bar_without_a_cell() -> None:
+    result = deepcopy(RESULT)
+    result["rows"][1][1:3] = [None, None]
+    [series] = figure(result=result)["series"]
+    assert series["values"][1] is None and series["cells"] == ["I28", None, "I50"]
+
+
+def test_truncated_results_and_oversized_figures() -> None:
+    assert figure(result={**RESULT, "truncated": True, "limit": 3})["caveats"] == [
+        "The result has more rows than the figure shows.",
+        "The query keeps 3 rows.",
+    ]
+    many = {**deepcopy(RESULT), "rows": [[f"Group {n}", n, str(n), n, ""] for n in range(101)]}
+    with pytest.raises(FigureRefused, match="at most 100"):
+        figure(result=many)
+
+
+def test_a_figure_call_sends_a_placeholder_and_keeps_its_arguments_on_the_server() -> None:
+    events: list[dict] = []
+    tools = generation.ToolStream(events.append, [BAR, SANDBOX])
+    tools.append({"name": "showBarFigure", "id": "fig", "index": 0, "args": '{"source": 2'})
+    tools.append({"index": 0, "args": ', "category": "row_group"}'})
+    tools.append({"name": "generateSandboxedUi", "id": "ui", "index": 1, "args": "{}"})
+    assert [event["data"]["type"] for event in events] == ["ACTIVITY_SNAPSHOT"]
+    assert events[0]["data"]["messageId"] == "fig-activity"
+    assert events[0]["data"]["content"] == figures.pending()
+    assert tools.calls[1]["dropped"] is True
+    with pytest.raises(ValueError, match="size limit"):
+        tools.append({"index": 0, "args": "x" * figures.MAX_CALL_CHARS})
+
+
+def test_a_visual_call_after_the_first_never_reaches_the_browser() -> None:
+    events: list[dict] = []
+    tools = generation.ToolStream(events.append, [BAR, SANDBOX])
+    tools.append({"name": "generateSandboxedUi", "id": "ui", "index": 0, "args": "{}"})
+    tools.append({"name": "showBarFigure", "id": "fig", "index": 1, "args": "{}"})
+    assert [event["data"]["type"] for event in events] == ["TOOL_CALL_START", "TOOL_CALL_ARGS"]
+
+
+class Model:
+    """A chat model that records its tools and streams prose, then one figure call."""
+
+    def __init__(self, calls: list) -> None:
+        self.calls = calls
+
+    def bind_tools(self, tools: list, **options: object) -> Self:
+        self.calls.append(tools)
+        return self
+
+    async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
+        self.calls.append(prompt)
+        yield AIMessageChunk(content="Special schools have the highest rate [2].")
+        part = {"name": "showBarFigure", "id": "fig", "index": 0, "args": json.dumps(CALL)}
+        yield AIMessageChunk(content="", tool_call_chunks=[part])
+
+
+def answer_state(renderers: list[str]) -> dict:
+    return {
+        "question": "Compare absence by school type",
+        "analysis": SimpleNamespace(
+            question="Compare absence", visualization_action="create", visualization_effort="high"
+        ),
+        "sources": [PROSE, TABLE],
+        "query_results": {"q1": RESULT},
+        "renderers": renderers,
+    }
+
+
+async def test_a_run_offers_the_figure_only_to_a_client_that_draws_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list = []
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Model(calls))
+    events: list[dict] = []
+    result = await generation.respond(
+        answer_state(["knowledge-figure"]), "Answer.", "low", events.append
+    )
+    assert calls[0] == [BAR.tool] and "showBarFigure draws" in calls[1][0][1]
+    assert result["tool_call_ids"] == [] and result["reasoning_effort"] == "low"
+    [activity] = result["visualization"]["activities"]
+    assert activity["id"] == "fig-activity" and activity["content"]["status"] == "ready"
+    assert activity["content"]["series"][0]["cells"] == ["I28", "I39", "I50"]
+    assert [event["data"].get("type") for event in events if event["event"] == "protocol"] == [
+        "ACTIVITY_SNAPSHOT"
+    ]
+
+    class Prose:
+        async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
+            yield AIMessageChunk(content="Prose only.")
+
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Prose())
+    plain = await generation.respond(answer_state([]), "Answer.", "low", lambda _: None)
+    assert plain["visualization"] is None
+
+
+async def test_the_figure_keeps_its_place_and_arrives_after_the_save(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
+    saved: list[dict] = []
+    monkeypatch.setattr(
+        stream,
+        "messages",
+        SimpleNamespace(insert_one=AsyncMock(side_effect=lambda item: saved.append(item))),
+    )
+    monkeypatch.setattr(
+        stream,
+        "chatrooms",
+        SimpleNamespace(find_one=AsyncMock(return_value=room), update_one=AsyncMock()),
+    )
+    active = AsyncMock(side_effect=lambda message, _: message["visualization_sources"])
+    monkeypatch.setattr(stream.visuals, "active_sources", active)
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "Compare absence", None)
+    run.status = "completed"
+    run.token("Special schools are highest.")
+    placeholder = {"type": "ACTIVITY_SNAPSHOT", "messageId": "fig-activity"}
+    run.body_parts.append({"type": "activity", "id": "fig-activity"})
+    run.placeholders.append(placeholder["messageId"])
+    run.token(" See [2].")
+    content = figure()
+    run.sources = [PROSE, TABLE]
+    run.visualization = {
+        "title": "Absence",
+        "activities": [
+            {
+                "id": "fig-activity",
+                "role": "activity",
+                "activityType": figures.FIGURE_TYPE,
+                "content": content,
+            }
+        ],
+        "view": {"state": {}},
+    }
+    await run.check_visual()
+    assert [source["n"] for source in run.visual["visualization_sources"]] == [2]
+    assert run.figure_events()[0]["data"]["content"] == content
+    await run.save(None)
+    [message] = saved
+    assert [part["type"] for part in message["parts"]] == ["text", "activity", "text"]
+    assert [citation["n"] for citation in message["citations"]] == [2]
+    assert "query_results" not in json.dumps(message, default=str)
+    assert "4.02882" in json.dumps(message["visualization"])
+
+
+async def test_a_refused_figure_keeps_the_prose_and_ends_its_placeholder() -> None:
+    room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "Compare absence", None)
+    run.status = "completed"
+    run.token("Special schools are highest [2].")
+    run.placeholders.append("fig-activity")
+    run.visualization = {
+        "activities": [
+            {
+                "id": "fig-activity",
+                "role": "activity",
+                "activityType": figures.FIGURE_TYPE,
+                "content": figures.refused("Source 2 is not a query result."),
+            }
+        ]
+    }
+    await run.check_visual()
+    assert run.visualization is None
+    assert run.visual == {"visualization_error": "Source 2 is not a query result."}
+    [event] = run.figure_events()
+    assert event["data"]["content"]["status"] == "refused"
+
+
+def test_the_saved_view_response_types_figure_activities() -> None:
+    view = {
+        "id": "m",
+        "title": "Absence",
+        "activities": [
+            {
+                "id": "fig-activity",
+                "role": "activity",
+                "activityType": figures.FIGURE_TYPE,
+                "content": figure(),
+            }
+        ],
+        "read_only": False,
+        "view": {"state": {}},
+        "revision": 1,
+        "updated_at": "2026-11-25T00:00:00Z",
+        "citations": [],
+        "visualization_sources": [TABLE],
+    }
+    shown = VisualizationOut.model_validate(view).model_dump()
+    assert "visualization_sources" not in shown
+    assert shown["activities"][0]["content"]["series"][0]["cells"] == ["I28", "I39", "I50"]
+    with pytest.raises(ValueError):
+        VisualizationOut.model_validate(
+            {**view, "activities": [{**view["activities"][0], "activityType": "custom"}]}
+        )

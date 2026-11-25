@@ -13,7 +13,7 @@ from bson import ObjectId
 
 from knowledge_assistant import tracing
 from knowledge_assistant.chat import guard
-from knowledge_assistant.chat.citations import build_citations, drop_invalid_markers
+from knowledge_assistant.chat.citations import MARKER, build_citations, drop_invalid_markers
 from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
 from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
@@ -28,7 +28,9 @@ from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
+from knowledge_assistant.visualizations import figures
 from knowledge_assistant.visualizations import service as visuals
+from knowledge_assistant.visualizations.figures import FIGURE_TYPE
 from knowledge_assistant.visualizations.generate import answer_for_review, evidence
 
 logger = logging.getLogger(__name__)
@@ -121,7 +123,10 @@ class AnswerRun:
         self.first_token_at: float | None = None
         self.parts: list[str] = []
         self.body_parts: list[dict] = []
+        # Figure activities shown as placeholders, which get their content once the answer is saved.
+        self.placeholders: list[str] = []
         self.ui_available = False
+        self.renderers: list[str] = []
         self.tool_call_ids: list[str] = []
         self.run_id: str | None = None
         self.user_message_id: str | None = None
@@ -167,6 +172,7 @@ class AnswerRun:
             "chatroom_id": str(self.chatroom["_id"]),
             "saved_memories": saved,
             "ui_available": self.ui_available,
+            "renderers": self.renderers,
             "visualization_target": self.visualization_target,
             "visualization_context": self.visualization_context,
         }
@@ -191,6 +197,13 @@ class AnswerRun:
                         self.body_parts.append(
                             {"type": "activity", "id": chunk["data"]["toolCallId"] + "-activity"}
                         )
+                    elif chunk["event"] == "protocol" and chunk["data"]["type"] == (
+                        "ACTIVITY_SNAPSHOT"
+                    ):
+                        # A figure's placeholder holds its place in the answer's order.
+                        activity_id = chunk["data"]["messageId"]
+                        self.body_parts.append({"type": "activity", "id": activity_id})
+                        self.placeholders.append(activity_id)
                     yield chunk
                 elif mode == "values":
                     final = chunk
@@ -240,9 +253,26 @@ class AnswerRun:
         """Keeps the generated view only while the room still allows every document it shows."""
         if self.status != "completed" or not self.visualization:
             return
+        figure = next(
+            (
+                item
+                for item in self.visualization.get("activities", [])
+                if item["activityType"] == FIGURE_TYPE
+            ),
+            None,
+        )
+        if figure and figure["content"]["status"] != "ready":
+            self.visualization = None
+            self.visual = {"visualization_error": figure["content"].get("note")}
+            return
         # A room deleted meanwhile still matches, so its answer and usage are saved.
         room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
         sources = evidence(self.sources)
+        if figure:
+            # A figure keeps the sources it draws and the prose cites, so others can be withdrawn.
+            used = {int(n) for n in MARKER.findall("".join(self.parts))}
+            used.add(figure["content"]["source"]["n"])
+            sources = [source for source in sources if source["n"] in used]
         if (
             room is None
             or await visuals.active_sources({"visualization_sources": sources}, room) != sources
@@ -264,12 +294,32 @@ class AnswerRun:
         }
 
     def citations(self) -> list[dict]:
-        """The sources the text cites, which are all of them when a view is kept."""
+        """The sources the text cites, or those a kept view shows."""
         if self.visual.get("visualization"):
-            return build_citations(
-                " ".join(f"[{n}]" for n in range(1, len(self.sources) + 1)), self.sources
-            )
+            shown = self.visual.get("visualization_sources", [])
+            return build_citations(" ".join(f"[{source['n']}]" for source in shown), self.sources)
         return build_citations("".join(self.parts), self.sources)
+
+    def figure_events(self) -> list[dict]:
+        """Each figure placeholder's final snapshot, sent once the answer is saved."""
+        kept = {
+            item["id"]: item for item in self.visual.get("visualization", {}).get("activities", [])
+        }
+        note = self.visual.get("visualization_error") or "The figure could not be drawn."
+        return [
+            {
+                "event": "protocol",
+                "data": {
+                    "type": "ACTIVITY_SNAPSHOT",
+                    "messageId": activity_id,
+                    "activityType": FIGURE_TYPE,
+                    "content": kept[activity_id]["content"]
+                    if activity_id in kept
+                    else figures.refused(note),
+                },
+            }
+            for activity_id in self.placeholders
+        ]
 
     async def save(self, title: str | None) -> str:
         if self.status != "completed":
@@ -365,6 +415,7 @@ async def answer_data(
     activity_target: str | None = None,
     visualization_requested: bool = False,
     visualization_context: dict | None = None,
+    renderers: list[str] | None = None,
 ) -> AsyncIterator[dict]:
     """Streams one answer's events, holding the chat's answer lock until the answer is saved."""
     run = AnswerRun(chatroom, user, question, effort_override)
@@ -377,6 +428,7 @@ async def answer_data(
     run.activity_target = activity_target
     run.visualization_context = visualization_context
     run.ui_available = ui_available
+    run.renderers = renderers or []
     run.run_id = run_id
     run.visualization_requested = visualization_requested
     scope = [*chatroom["space_ids"], *(d["id"] for d in chatroom.get("documents", []))]
@@ -450,6 +502,8 @@ async def answer_data(
             await _after_answer(run, chatroom, user, message_id, variant)
         finally:
             CHAT_STREAMS.dec()
+    for event in run.figure_events():
+        yield event
     yield finished(user_message_id, message_id, run.status)
 
 

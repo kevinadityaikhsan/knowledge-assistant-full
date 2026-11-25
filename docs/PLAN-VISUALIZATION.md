@@ -27,7 +27,7 @@ The presentation, capability and testing patterns come from [CopilotKit/OpenBot]
   - Only then does it send a second `ACTIVITY_SNAPSHOT` with the same `messageId` and the figure's content, before the completion event.
   - A refused materialization or a failed source check ends the placeholder as a one-line status, and the prose stays.
 - **One visual per answer.**
-  - The first visual call to start is the answer's visual. A later call is never sent to the browser, and the answer notes that it was dropped.
+  - The first visual call to start is the answer's visual. A later call is never sent to the browser, and the API logs that it was dropped.
   - `ToolStream` in [generation.py](../apps/api/src/knowledge_assistant/chat/generation.py) accepts up to three calls today.
   - Only a sandbox call that reached the browser enters `tool_call_ids`, which the acknowledgment handler in [router.py](../apps/api/src/knowledge_assistant/chat/router.py) matches exactly against the browser's tool results.
 - **Declared renderers.** The browser lists the activity types it draws in the run's forwarded properties, checked against an allowlist. The `generateSandboxedUi` client tool declares the sandbox, and the plain SSE route receives prose.
@@ -120,7 +120,7 @@ A choice in the Jev analysis ([analysis.py](../apps/api/src/knowledge_assistant/
   - every category of the result, with cell references and citation numbers;
   - its series, with raw values and displayed text;
   - its presentation settings: the ordering and the categories shown.
-- **Bounds.** 100 categories by 6 series and 32 KB, and one visual per answer. The saved content is the figure's only persisted copy of its data.
+- **Bounds.** 100 categories by 5 series, one per chart colour token, and 32 KB, and one visual per answer. The saved content is the figure's only persisted copy of its data.
 - **Light listings.** The room's visualization list and a view's version list project figure content out (S4-1 and S4-2 in [STRUCTURE.md](STRUCTURE.md)).
 - **Typed response.** `GET /messages/{id}/visualization` gets a response model for sandbox content, figure content and the read-only shape with activities withheld. It is checked against the fixture the browser test renders, and the Postman collection changes with it.
 

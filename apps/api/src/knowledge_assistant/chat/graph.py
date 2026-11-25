@@ -64,6 +64,10 @@ class ChatState(TypedDict, total=False):
     visualization: dict | None
     # The client renders interactive answers.
     ui_available: bool
+    # The activity types the client draws natively, from an allowlist.
+    renderers: list[str]
+    # Typed query results for the run, keyed by the result key their numbered source carries.
+    query_results: dict[str, dict]
     tool_call_ids: list[str]
 
 

@@ -13,7 +13,7 @@ from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.visualizations import service
-from knowledge_assistant.visualizations.models import ControlState
+from knowledge_assistant.visualizations.models import ControlState, VisualizationOut
 
 router = APIRouter(tags=["visualizations"])
 
@@ -121,7 +121,7 @@ async def list_versions(message_id: str, user: CurrentUser) -> dict:
 
 
 @router.get("/messages/{message_id}/visualization")
-async def read_visual(message_id: str, user: CurrentUser) -> dict:
+async def read_visual(message_id: str, user: CurrentUser) -> VisualizationOut:
     message, room = await service.owned_message(message_id, user)
     visual = message.get("visualization")
     if visual and visual.get("activities"):
@@ -129,7 +129,7 @@ async def read_visual(message_id: str, user: CurrentUser) -> dict:
         if await service.active_sources(message, room) != sources:
             visual = {**visual, "activities": [], "read_only": True}
             message = {**message, "visualization": visual}
-    return await service.representation(message)
+    return VisualizationOut.model_validate(await service.representation(message))
 
 
 @router.patch("/messages/{message_id}/visualization")

@@ -1,0 +1,110 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import sharp from "sharp";
+import type { ActivityMessage } from "@ag-ui/core";
+import { mockApi, mockRooms } from "./fixtures";
+import { answerId, date, room, roomId } from "./native-fixtures";
+import type { BarFigure } from "../src/lib/figures";
+import type { Message } from "../src/lib/types";
+import type { Visualization } from "../src/lib/visualizations";
+
+// The bar figure the API materializer produces for Table 1.1, which an API test keeps current.
+const figure: BarFigure = JSON.parse(readFileSync(join(__dirname, "figure-bar.json"), "utf8"));
+const activity: ActivityMessage = { id: "fig-activity", role: "activity", activityType: "knowledge-figure", content: figure };
+const prose = "Special schools have the highest absence rate. [2]";
+const citations = [{ n: 2, document_id: "workbook", filename: figure.source.document, page_start: 2, page_end: 2, worksheet: "Table 1.1", cell_range: "B10:I52", snippet: "Verified SQL over the native workbook", document_status: "indexed" as const }];
+
+function savedAnswer(): Message {
+  return { id: answerId, chatroom_id: roomId, role: "assistant", content: prose, created_at: date, status: "completed", visualization_id: answerId, visualization_root_id: answerId,
+    user_message_id: "question", citations, parts: [{ type: "text", id: "text", text: prose }, { type: "activity", id: activity.id }], usage: { cost_usd: 0.01, input_tokens: 100, output_tokens: 100 }, reasoning_effort: "low" };
+}
+
+async function savedFigure(page: Page) {
+  await mockApi(page);
+  await mockRooms(page, [room]);
+  const visual: Visualization = { id: answerId, title: figure.title, activities: [structuredClone(activity)], view: { state: {} }, revision: 1, updated_at: date, read_only: false, citations };
+  const patches: unknown[] = [];
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [savedAnswer()], has_more: false } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
+    if (route.request().method() !== "PATCH") return route.fulfill({ json: visual });
+    const body = route.request().postDataJSON();
+    patches.push(body);
+    visual.view.state[body.activity_id] = body.state;
+    visual.revision++;
+    return route.fulfill({ json: { id: visual.id, revision: visual.revision, view: visual.view, updated_at: date } });
+  });
+  return patches;
+}
+
+for (const width of [390, 1440]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`a saved bar figure shows the workbook's text at ${width} px in ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await savedFigure(page);
+      await page.goto(`/chat/${roomId}`);
+      const shown = page.locator(`[data-figure="${activity.id}"]`);
+      await expect(shown.getByText(figure.title)).toBeVisible();
+      await expect(shown.getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0/, /State-funded secondary schools\s*5\.5/, /Special schools\s*10\.1/]);
+      await expect(shown).toContainText(`Source [2] · ${figure.source.document} · Table 1.1`);
+      const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+    });
+  }
+}
+
+test("sorting and the table view save as settings and show each value's cell", async ({ page }) => {
+  const patches = await savedFigure(page);
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator(`[data-figure="${activity.id}"]`);
+  await page.getByRole("button", { name: "Largest first" }).click();
+  await expect(shown.getByRole("listitem").first()).toContainText("Special schools");
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  const table = shown.getByRole("table");
+  await expect(table.getByRole("row")).toHaveText([/School type/, /Special schools\s*10\.1\s*I50/, /State-funded secondary schools\s*5\.5\s*I39/, /State-funded primary schools\s*4\.0\s*I28/]);
+  await expect.poll(() => patches.length).toBe(2);
+  expect(patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { sort: "largest", view: "table" } });
+});
+
+test("the figure downloads as a readable PNG of the figure alone", async ({ page }, info) => {
+  await savedFigure(page);
+  await page.goto(`/chat/${roomId}`);
+  await page.getByRole("button", { name: "Download", exact: true }).hover();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "img", exact: true }).click()]);
+  expect(file.suggestedFilename()).toBe(`${figure.title.replace(/[^\p{L}\p{N} -]+/gu, " ").slice(0, 80).trim()}.png`);
+  const path = info.outputPath(file.suggestedFilename());
+  await file.saveAs(path);
+  const image = await sharp(path).metadata();
+  expect(image.format).toBe("png");
+  expect(image.width).toBeGreaterThan(300);
+});
+
+test("a live figure holds its place, fills after the run commits it, and needs no acknowledgment", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", figure, gated: true } });
+  await mockApi(page);
+  await page.unroute("**/api/copilotkit");
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  await page.getByRole("textbox", { name: "Your question" }).fill("Compare absence by school type");
+  await page.getByRole("button", { name: "Send question" }).click();
+  const drawing = page.getByRole("status").filter({ hasText: "Drawing the figure" });
+  await expect(drawing).toBeVisible();
+  const order = async () => page.locator("[data-answer]").last().evaluate((answer) => {
+    const before = answer.querySelector("p")?.textContent ?? "";
+    const marks = [...answer.querySelectorAll("p, [role=status], figure")].map((node) => node.tagName === "FIGURE" || node.textContent?.includes("Drawing the figure") ? "figure" : node.textContent ?? "");
+    return { before, marks: marks.filter((mark) => mark === "figure" || mark.includes("highest") || mark.includes("lowest")) };
+  });
+  await expect.poll(async () => (await order()).marks.map((mark) => mark === "figure" ? "figure" : mark.includes("highest") ? "before" : "after")).toEqual(["before", "figure", "after"]);
+  await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
+  await expect(page.locator(`[data-figure="${activity.id}"]`).getByText(figure.title)).toBeVisible();
+  await expect(drawing).toHaveCount(0);
+  const status = await (await request.get(`http://127.0.0.1:3180/fixture/${roomId}`)).json();
+  expect(status.runs).toHaveLength(1);
+  expect(status.runs[0].forwardedProps.renderers).toEqual(["knowledge-figure"]);
+});
+
+test.afterEach(async ({ request }) => {
+  await request.post("/api/copilotkit", { headers: { Authorization: "Bearer fixture" }, data: { method: "agent/stop", params: { agentId: "default", threadId: roomId } } });
+});

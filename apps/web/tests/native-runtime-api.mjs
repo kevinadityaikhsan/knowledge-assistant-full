@@ -41,6 +41,21 @@ createServer(async (request, response) => {
   };
   if (input.messages.at(-1)?.role === "tool") return finish();
   event({ type: "CUSTOM", name: "accepted", value: { user_message_id: "question" } });
+  if (item.figure) {
+    const text = (id, delta) => {
+      event({ type: "TEXT_MESSAGE_START", messageId: id, role: "assistant" });
+      event({ type: "TEXT_MESSAGE_CONTENT", messageId: id, delta });
+      event({ type: "TEXT_MESSAGE_END", messageId: id });
+    };
+    const snapshot = (content) => event({ type: "ACTIVITY_SNAPSHOT", messageId: "fig-activity", activityType: "knowledge-figure", content });
+    text("before", "Special schools have the highest absence rate.");
+    snapshot({ kind: "bar", status: "pending" });
+    text("after", "Primary schools have the lowest rate. [2]");
+    const ready = () => { snapshot(item.figure); finish(); };
+    if (item.gated) item.release = ready;
+    else ready();
+    return;
+  }
   if (item.compacting) {
     event({ type: "CUSTOM", name: "status", value: { step: "compacting", estimated_tokens: 16042, threshold: 16000 } });
     await new Promise((resolve) => { item.release = resolve; });

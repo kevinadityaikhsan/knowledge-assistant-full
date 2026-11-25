@@ -31,6 +31,10 @@ interface RuntimeState {
   watch: (activityId: string, reload: () => void) => () => void;
   /** Starts the activity's mounted views again, so each shows the controls it holds now. */
   show: (activityId: string) => void;
+  /** The activity's control selections as last saved or set. */
+  read: (activityId: string) => ControlState;
+  /** Sets and saves the activity's control selections, without a model call. */
+  write: (activityId: string, state: ControlState) => Promise<void>;
 }
 const StateContext = createContext<RuntimeState | null>(null);
 const RenderContext = createContext<{
@@ -156,6 +160,13 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         }
       },
       show: (activityId) => reload(activityId),
+      read: (activityId) => entry(activityId).state,
+      write: async (activityId, next) => {
+        const current = entry(activityId);
+        current.state = scalarState.parse(next);
+        current.dirty = true;
+        await save(activityId);
+      },
       watch: (activityId, callback) => {
         const callbacks = watchers.current.get(activityId) ?? new Set();
         callbacks.add(callback);

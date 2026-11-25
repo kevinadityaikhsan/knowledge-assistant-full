@@ -1,0 +1,122 @@
+"use client";
+
+import type { ActivityMessage } from "@ag-ui/core";
+import { ArrowDownWideNarrow, ChartBar, Download, FileText, FileType, ImageIcon, ListOrdered, LoaderCircle, Maximize2, Pencil, Table2 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useViewState } from "@/features/chat/chat-runtime";
+import type { BarFigure, FigureContent } from "@/lib/figures";
+import type { DownloadFormat } from "@/lib/generative-ui/download";
+import type { ControlState } from "@/lib/visualizations";
+
+export function KnowledgeFigure({ activity, onFocus, onExpand }: { activity: ActivityMessage; onFocus?: () => void; onExpand?: () => void }) {
+  const content = activity.content as FigureContent;
+  if (content.status === "pending") {
+    return <div role="status" className="h-56 animate-pulse rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground motion-reduce:animate-none">Drawing the figure…</div>;
+  }
+  if (content.status === "refused") return <p role="status" className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">{content.note}</p>;
+  return <ReadyFigure id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
+}
+
+function ordered(figure: BarFigure, sort: string): number[] {
+  const rows = figure.categories.map((_, index) => index);
+  if (sort !== "largest") return rows;
+  const values = figure.series[figure.order ?? 0].values;
+  return rows.sort((a, b) => (values[b] ?? -Infinity) - (values[a] ?? -Infinity));
+}
+
+function ReadyFigure({ id, figure, onFocus, onExpand }: { id: string; figure: BarFigure; onFocus?: () => void; onExpand?: () => void }) {
+  const controls = useViewState();
+  const [state, setState] = useState<ControlState>(() => controls.read(id));
+  const [downloading, setDownloading] = useState(false);
+  const captured = useRef<HTMLElement>(null);
+  const titleId = useId();
+  useEffect(() => controls.watch(id, () => setState({ ...controls.read(id) })), [controls, id]);
+  const sort = typeof state.sort === "string" ? state.sort : figure.order === null ? "result" : "largest";
+  const table = state.view === "table";
+  const rows = ordered(figure, sort);
+  const values = figure.series.flatMap((item) => item.values.filter((value): value is number => value !== null));
+  const low = Math.min(0, ...values);
+  const span = Math.max(0, ...values) - low || 1;
+  const zero = (-low / span) * 100;
+  function change(next: ControlState) {
+    setState(next);
+    void controls.write(id, next).catch(() => undefined);
+  }
+  async function download(format: DownloadFormat) {
+    if (!captured.current || downloading) return;
+    setDownloading(true);
+    try {
+      const [{ toJpeg, toPng }, { downloadSnapshot }] = await Promise.all([import("html-to-image"), import("@/lib/generative-ui/download")]);
+      const options = { pixelRatio: 2, backgroundColor: getComputedStyle(document.body).backgroundColor };
+      const snapshot = format === "pdf" ? await toJpeg(captured.current, { ...options, quality: 0.95 }) : await toPng(captured.current, options);
+      await downloadSnapshot(snapshot, figure.title, format);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The figure could not be downloaded.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+  return <div className="min-w-0">
+    <figure ref={captured} aria-labelledby={titleId} className="grid gap-3 rounded-xl border bg-card p-4" data-figure={id}>
+      <figcaption className="grid gap-0.5">
+        <span id={titleId} className="text-sm font-semibold">{figure.title}</span>
+        <span className="text-xs text-muted-foreground">Source [{figure.source.n}] · {figure.source.document}{figure.source.worksheet ? ` · ${figure.source.worksheet}` : ""}</span>
+      </figcaption>
+      {figure.series.length > 1 && <ul aria-label="Series" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {figure.series.map((item, index) => <li key={item.name} className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-sm" style={{ backgroundColor: `var(--chart-${index + 1})` }} />{item.name}</li>)}
+      </ul>}
+      {table ? <div tabIndex={0} className="overflow-x-auto"><table className="w-full text-left text-sm">
+        <caption className="sr-only">{figure.title}</caption>
+        <thead><tr className="border-b text-xs text-muted-foreground"><th scope="col" className="py-1.5 pr-3 font-medium">{figure.category}</th>
+          {figure.series.map((item) => <th key={item.name} scope="col" className="py-1.5 pr-3 font-medium">{item.name}</th>)}</tr></thead>
+        <tbody>{rows.map((row) => <tr key={figure.categories[row].row} className="border-b last:border-0">
+          <th scope="row" className="py-1.5 pr-3 font-normal">{figure.categories[row].label}</th>
+          {figure.series.map((item) => <td key={item.name} className="py-1.5 pr-3 tabular-nums">{item.shown[row] ?? "Missing"}{item.cells[row] && <span className="ml-2 text-xs text-muted-foreground">{item.cells[row]}</span>}</td>)}
+        </tr>)}</tbody>
+      </table></div> : <ul className="grid gap-2.5" aria-label={figure.title}>
+        {rows.map((row) => <li key={figure.categories[row].row} className="grid gap-1 sm:grid-cols-[minmax(7rem,13rem)_1fr] sm:items-center sm:gap-3">
+          <span className="text-sm leading-snug wrap-anywhere">{figure.categories[row].label}</span>
+          <span className="grid gap-1">{figure.series.map((item, index) => {
+            const value = item.values[row];
+            const width = value === null ? 0 : (Math.abs(value) / span) * 100;
+            const start = value !== null && value < 0 ? zero - width : zero;
+            return <span key={item.name} className="grid grid-cols-[1fr_auto] items-center gap-2" title={item.cells[row] ? `${figure.source.worksheet} ${item.cells[row]}` : undefined}>
+              <span aria-hidden className="relative h-4 rounded-sm bg-muted">
+                <span className="absolute inset-y-0 w-px bg-border" style={{ left: `${zero}%` }} />
+                {value !== null && <span className="absolute inset-y-0 rounded-sm" style={{ left: `${start}%`, width: `${width}%`, backgroundColor: `var(--chart-${index + 1})` }} />}
+              </span>
+              <span className="min-w-12 text-right text-sm tabular-nums">{value === null ? <span className="text-muted-foreground">Missing</span> : item.shown[row]}
+                {figure.series.length > 1 && <span className="sr-only"> {item.name}</span>}
+                {item.cells[row] && <span className="sr-only">, cell {item.cells[row]}</span>}</span>
+            </span>;
+          })}</span>
+        </li>)}
+      </ul>}
+      {figure.caveats.length > 0 && <ul className="grid gap-0.5 text-xs text-muted-foreground">{figure.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}</ul>}
+    </figure>
+    <div role="group" aria-label="Figure controls" className="mt-1 flex flex-wrap justify-end gap-0.5 text-muted-foreground">
+      <Button size="xs" variant="ghost" aria-pressed={sort === "largest"} onClick={() => change({ ...state, sort: sort === "largest" ? "result" : "largest" })}>
+        {sort === "largest" ? <ListOrdered /> : <ArrowDownWideNarrow />} {sort === "largest" ? "Source order" : "Largest first"}
+      </Button>
+      <Button size="xs" variant="ghost" aria-pressed={table} onClick={() => change({ ...state, view: table ? "chart" : "table" })}>
+        {table ? <ChartBar /> : <Table2 />} {table ? "Chart" : "Table"}
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger openOnHover closeDelay={150} render={<Button size="xs" variant="ghost" disabled={downloading} />}>
+          {downloading ? <LoaderCircle className="animate-spin" /> : <Download />} {downloading ? "Downloading…" : "Download"}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-max min-w-0 p-1">
+          <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("pdf")}><FileType aria-hidden />pdf</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("png")}><ImageIcon aria-hidden />img</DropdownMenuItem>
+          <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("docx")}><FileText aria-hidden />doc</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {onFocus && <Button size="xs" variant="ghost" onClick={onFocus}><Pencil /> Adjust</Button>}
+      {onExpand && <Button size="icon-xs" variant="ghost" aria-label="Expand figure" title="Expand figure" onClick={onExpand}><Maximize2 /></Button>}
+    </div>
+  </div>;
+}

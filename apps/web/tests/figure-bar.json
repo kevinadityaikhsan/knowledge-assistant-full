@@ -1,0 +1,47 @@
+{
+  "kind": "bar",
+  "status": "ready",
+  "title": "Overall absence, 2018/19 by School type",
+  "category": "School type",
+  "source": {
+    "n": 2,
+    "document": "Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 1.1"
+  },
+  "categories": [
+    {
+      "label": "State-funded primary schools",
+      "row": 28
+    },
+    {
+      "label": "State-funded secondary schools",
+      "row": 39
+    },
+    {
+      "label": "Special schools",
+      "row": 50
+    }
+  ],
+  "series": [
+    {
+      "name": "Overall absence, 2018/19",
+      "values": [
+        4.02882,
+        5.4899,
+        10.1274
+      ],
+      "shown": [
+        "4.0",
+        "5.5",
+        "10.1"
+      ],
+      "cells": [
+        "I28",
+        "I39",
+        "I50"
+      ]
+    }
+  ],
+  "order": null,
+  "caveats": []
+}

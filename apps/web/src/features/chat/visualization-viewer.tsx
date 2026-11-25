@@ -8,7 +8,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useViewState } from "@/features/chat/chat-runtime";
+import { KnowledgeFigure } from "@/features/chat/knowledge-figure";
 import { NativeVisualization } from "@/features/chat/native-visualization";
+import { isFigure } from "@/lib/figures";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
@@ -62,7 +64,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           <Button variant="ghost" size="icon-sm" aria-label="Close expanded view" title="Back to chat" onClick={onClose}><ArrowLeft /></Button>
           <DialogTitle className="min-w-0 flex-1 truncate" title={family?.at(-1)?.title}>{family?.at(-1)?.title ?? "Visualization"}</DialogTitle>
           <DialogDescription className="sr-only">View the visualization and choose a saved version.</DialogDescription>
-          {family && family.length > 1 && <label className="flex w-full items-center gap-2 text-xs text-muted-foreground sm:w-auto">
+          {family && (family.length > 1 || unlisted) && <label className="flex w-full items-center gap-2 text-xs text-muted-foreground sm:w-auto">
             Version
             <select aria-label="Visualization version" className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm text-foreground" value={id} onChange={(event) => { setId(event.target.value); setActivityId(""); }}>
               {family.map((item, index) => <option key={item.id} value={item.id}>{`Version ${family.length - index}${index === 0 ? " (current)" : ""} - ${formatDate(item.created_at)}`}</option>)}
@@ -84,8 +86,10 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           {here && !!family?.length && detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
-          {active && <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
-            onFocus={current ? () => onAdjust(id, active.id) : undefined} />}
+          {active && (isFigure(active)
+            ? <KnowledgeFigure key={`${id}:${active.id}`} activity={active} onFocus={current ? () => onAdjust(id, active.id) : undefined} />
+            : <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
+              onFocus={current ? () => onAdjust(id, active.id) : undefined} />)}
         </div>
       </div>
     </DialogContent>

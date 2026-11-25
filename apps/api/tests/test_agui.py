@@ -100,6 +100,8 @@ def payload(**changes: object) -> dict:
         {"messages": []},
         {"forwardedProps": {"reasoning_effort": "unbounded"}},
         {"forwardedProps": {"visualization_requested": "yes"}},
+        {"forwardedProps": {"renderers": ["open-generative-ui"]}},
+        {"forwardedProps": {"renderers": "knowledge-figure"}},
         {"tools": [{"name": "delete_documents", "description": "x", "parameters": {}}]},
         {"messages": [{"id": "request", "role": "user", "content": "x" * 10001}]},
     ],
@@ -185,9 +187,10 @@ async def test_frontend_ack_is_owner_scoped_and_does_not_start_another_answer(
         assert "question-id" in response.text
 
 
+@pytest.mark.parametrize("kind", ["open-generative-ui", "knowledge-figure"])
 @pytest.mark.parametrize("eligible", [False, True])
 async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
-    monkeypatch: pytest.MonkeyPatch, eligible: bool
+    monkeypatch: pytest.MonkeyPatch, eligible: bool, kind: str
 ) -> None:
     owner, room_id = ObjectId(), ObjectId()
     room = {"_id": room_id}
@@ -213,7 +216,7 @@ async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
             "activities": [
                 {
                     "id": "ui",
-                    "activityType": "open-generative-ui",
+                    "activityType": kind,
                     "content": {"html": ["<p>Supported</p>"]},
                 }
             ]
@@ -237,6 +240,9 @@ async def test_saved_run_replays_without_budget_or_model_and_rechecks_sources(
     # A replay names the saved question on accepted, on done and in the run's result.
     assert encoded.count('"user_message_id":"question-id"') == 3
     assert ("ACTIVITY_SNAPSHOT" in encoded) is eligible
+    if eligible:
+        # The saved order of text and activity is the replayed order, for either kind.
+        assert encoded.index("Supported answer") < encoded.index(f'"activityType":"{kind}"')
     assert find.call_args.args[0]["user_id"] == owner
     budget.assert_not_awaited()
     lock.assert_not_awaited()
@@ -284,3 +290,17 @@ async def test_the_client_tool_only_says_ui_renders_and_its_text_never_reaches_a
     _ = [item async for item in response.body_iterator]
     assert True in answered["args"]
     assert injected not in json.dumps([str(value) for value in answered["args"]])
+
+
+async def test_declared_renderers_reach_the_answer_once_each(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    execute = AsyncMock(return_value=None)
+    monkeypatch.setattr(chat_router, "answer_response", execute)
+    props = {"renderers": ["knowledge-figure", "knowledge-figure"], "reasoning_effort": "low"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app()), base_url="http://test"
+    ) as client:
+        await client.post("/api/v1/agent/run", json=payload(forwardedProps=props))
+    assert execute.await_args.args[4] == ["knowledge-figure"]
+    assert execute.await_args.args[1].reasoning_effort == "low"

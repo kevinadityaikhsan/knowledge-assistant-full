@@ -497,7 +497,11 @@ test("a version older than the listed ones opens in the viewer", async ({ page }
   await page.goto(`/chat/${roomId}?view=${older}`);
   const viewer = page.getByRole("dialog");
   await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await expect(viewer.getByLabel("Visualization version")).toHaveCount(0);
+  // With one listed version, the opened older one still offers the switch to it.
+  const version = viewer.getByLabel("Visualization version");
+  await expect(version).toHaveValue(older);
+  await version.selectOption(answerId);
+  await expect(version).toHaveValue(answerId);
 });
 
 test("an older version stays selectable after switching to a listed one", async ({ page }) => {

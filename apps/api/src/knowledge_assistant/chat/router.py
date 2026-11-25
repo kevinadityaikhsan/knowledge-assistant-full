@@ -43,6 +43,8 @@ class RunOptions(BaseModel):
     visualization_id: str | None = Field(None, pattern=r"^[0-9a-f]{24}$")
     visualization_activity_id: str | None = Field(None, min_length=1, max_length=150)
     visualization_requested: StrictBool = False
+    # The activity types the browser draws natively, which only the allowlist can name.
+    renderers: list[Literal["knowledge-figure"]] = Field(default_factory=list, max_length=4)
 
 
 @router.post("/chatrooms/{chatroom_id}/messages")
@@ -82,14 +84,19 @@ async def run_agent(body: RunAgentInput, user: CurrentUser) -> StreamingResponse
                     "visualization_id",
                     "visualization_activity_id",
                     "visualization_requested",
+                    "renderers",
                 )
                 if key in props
             }
         )
-        message = MessageCreate(content=body.messages[-1].content, **options.model_dump())
+        message = MessageCreate(
+            content=body.messages[-1].content, **options.model_dump(exclude={"renderers"})
+        )
     except (TypeError, ValidationError):
         raise ApiError(422, "BAD_REQUEST", "The message or run options are invalid.") from None
-    return await answer_response(body.thread_id, message, user, body)
+    return await answer_response(
+        body.thread_id, message, user, body, sorted(set(options.renderers))
+    )
 
 
 async def acknowledge(body: RunAgentInput, user: dict) -> StreamingResponse:
@@ -123,7 +130,11 @@ async def acknowledge(body: RunAgentInput, user: dict) -> StreamingResponse:
 
 
 async def answer_response(
-    chatroom_id: str, body: MessageCreate, user: dict, run: RunAgentInput | None = None
+    chatroom_id: str,
+    body: MessageCreate,
+    user: dict,
+    run: RunAgentInput | None = None,
+    renderers: list[str] | None = None,
 ) -> StreamingResponse:
     chatroom = await get_owned_chatroom(chatroom_id, user)
     if body.visualization_activity_id and not body.visualization_id:
@@ -180,6 +191,7 @@ async def answer_response(
                 body.visualization_activity_id,
                 body.visualization_requested,
                 visual,
+                renderers,
             ),
             chatroom_id,
             run.run_id,

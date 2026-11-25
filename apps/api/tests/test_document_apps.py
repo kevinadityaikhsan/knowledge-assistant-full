@@ -11,6 +11,7 @@ from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation
 from knowledge_assistant.visualizations import apps
+from knowledge_assistant.visualizations.capabilities import SANDBOX
 from knowledge_assistant.visualizations.models import UI_TOOL, ControlState, UiCode
 
 
@@ -186,13 +187,15 @@ async def test_model_cannot_stream_an_unbound_visual_tool() -> None:
 @pytest.mark.parametrize("name", ["delete_document", "fetch"])
 def test_model_cannot_introduce_server_tools(name: str) -> None:
     with pytest.raises(ValueError, match="unsupported"):
-        generation.ToolStream(lambda _: None).append({"name": name, "id": "call", "args": "{}"})
+        generation.ToolStream(lambda _: None, [SANDBOX]).append(
+            {"name": name, "id": "call", "args": "{}"}
+        )
 
 
 def test_stream_code_limit_is_enforced_before_forwarding_excess_bytes() -> None:
     events = []
-    stream = generation.ToolStream(events.append)
-    with pytest.raises(ValueError, match="code limit"):
+    stream = generation.ToolStream(events.append, [SANDBOX])
+    with pytest.raises(ValueError, match="size limit"):
         stream.append({"name": "generateSandboxedUi", "id": "call", "args": "x" * 128001})
     assert len(events) == 1 and events[0]["data"]["type"] == "TOOL_CALL_START"
 
