@@ -183,9 +183,8 @@ The first case is the golden question `attendance-severe` ([golden.jsonl](../eva
    - an unavailable design server.
 3. **Prompt rules backed by cases.** Each rule has a decision, visualization or golden case that fails without it, and its reason in [prompt-quality.md](prompt-quality.md).
 4. **Guard tests on the new surfaces.** Figure code uses theme tokens only, and user-facing strings name no internal tool.
-5. **A coding-agent skill from real instances.** `add-figure-kind` is written after the matrix, from the two kinds built.
-6. **Typed client.** The web app's types come from FastAPI's OpenAPI schema once the responses are typed models, and Postman stays the runnable contract.
-7. **Streaming Markdown experiment.** Streamdown replaces react-markdown in the answer if citations, entity links and the image rule behave as today, and streamed tables stop jumping.
+5. **Typed client.** The web app's types come from FastAPI's OpenAPI schema once the responses are typed models, and Postman stays the runnable contract.
+6. **Streaming Markdown experiment.** Streamdown replaces react-markdown in the answer if citations, entity links and the image rule behave as today, and streamed tables stop jumping.
 
 ## 10. Delivery
 
@@ -248,7 +247,6 @@ The first case is the golden question `attendance-severe` ([golden.jsonl](../eva
 - *Work:*
   - a line figure when an ordered-series case shows its value, with missing periods drawn as gaps;
   - verified aggregate figures, when slice 2's boundary records call for them;
-  - the `add-figure-kind` skill;
   - recorded decisions on A2UI and the typed client.
 - *Gate:* each addition passes its case, and each decision is recorded with its evidence.
 
