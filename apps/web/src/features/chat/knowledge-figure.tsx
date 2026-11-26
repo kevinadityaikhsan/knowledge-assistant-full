@@ -1,15 +1,14 @@
 "use client";
 
 import type { ActivityMessage } from "@ag-ui/core";
-import { ArrowDownWideNarrow, ChartBar, Download, FileText, FileType, ImageIcon, ListOrdered, LoaderCircle, Maximize2, Pencil, Table2 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
+import { ArrowDownWideNarrow, ChartBar, ListFilter, ListOrdered, Maximize2, Table2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useViewState } from "@/features/chat/chat-runtime";
+import { FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
 import type { BarFigure, FigureContent } from "@/lib/figures";
-import type { DownloadFormat } from "@/lib/generative-ui/download";
 import type { ControlState } from "@/lib/visualizations";
 
 export function KnowledgeFigure({ activity, onFocus, onExpand }: { activity: ActivityMessage; onFocus?: () => void; onExpand?: () => void }) {
@@ -21,8 +20,16 @@ export function KnowledgeFigure({ activity, onFocus, onExpand }: { activity: Act
   return <ReadyFigure id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
 }
 
-function ordered(figure: BarFigure, sort: string): number[] {
-  const rows = figure.categories.map((_, index) => index);
+/** The worksheet rows of the categories shown: the reader's choice, then an edit's, then all. */
+function shownRows(figure: BarFigure, state: ControlState): Set<number> {
+  const all = figure.categories.map((item) => item.row);
+  const chosen = typeof state.rows === "string" ? state.rows.split(",").map(Number) : figure.selected ?? all;
+  const kept = all.filter((row) => chosen.includes(row));
+  return new Set(kept.length ? kept : all);
+}
+
+function ordered(figure: BarFigure, sort: string, shown: Set<number>): number[] {
+  const rows = figure.categories.map((_, index) => index).filter((index) => shown.has(figure.categories[index].row));
   if (sort !== "largest") return rows;
   const values = figure.series[figure.order ?? 0].values;
   return rows.sort((a, b) => (values[b] ?? -Infinity) - (values[a] ?? -Infinity));
@@ -31,36 +38,26 @@ function ordered(figure: BarFigure, sort: string): number[] {
 function ReadyFigure({ id, figure, onFocus, onExpand }: { id: string; figure: BarFigure; onFocus?: () => void; onExpand?: () => void }) {
   const controls = useViewState();
   const [state, setState] = useState<ControlState>(() => controls.read(id));
-  const [downloading, setDownloading] = useState(false);
-  const captured = useRef<HTMLElement>(null);
+  const { captured, busy: downloading, run: download } = useSnapshotDownload<HTMLElement>(figure.title);
   const titleId = useId();
   useEffect(() => controls.watch(id, () => setState({ ...controls.read(id) })), [controls, id]);
   const sort = typeof state.sort === "string" ? state.sort : figure.order === null ? "result" : "largest";
   const table = state.view === "table";
-  const rows = ordered(figure, sort);
-  const values = figure.series.flatMap((item) => item.values.filter((value): value is number => value !== null));
+  const shown = shownRows(figure, state);
+  const rows = ordered(figure, sort, shown);
+  const values = figure.series.flatMap((item) => rows.map((row) => item.values[row]).filter((value): value is number => value !== null));
   const low = Math.min(0, ...values);
   const span = Math.max(0, ...values) - low || 1;
   const zero = (-low / span) * 100;
+  function toggle(row: number) {
+    const next = new Set(shown);
+    if (next.has(row)) next.delete(row);
+    else next.add(row);
+    if (next.size) change({ ...state, rows: figure.categories.map((item) => item.row).filter((item) => next.has(item)).join(",") });
+  }
   function change(next: ControlState) {
     setState(next);
     void controls.write(id, next).catch(() => undefined);
-  }
-  async function download(format: DownloadFormat) {
-    if (!captured.current || downloading) return;
-    setDownloading(true);
-    try {
-      const [{ toJpeg, toPng }, { downloadSnapshot }] = await Promise.all([import("html-to-image"), import("@/lib/generative-ui/download")]);
-      const { offsetWidth: width, offsetHeight: height } = captured.current;
-      // Browsers refuse canvases much beyond 12 megapixels, so a tall figure exports at a lower ratio.
-      const options = { pixelRatio: Math.min(2, Math.sqrt(12_000_000 / (width * height))), backgroundColor: getComputedStyle(document.body).backgroundColor };
-      const snapshot = format === "pdf" ? await toJpeg(captured.current, { ...options, quality: 0.95 }) : await toPng(captured.current, options);
-      await downloadSnapshot(snapshot, figure.title, format);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "The figure could not be downloaded.");
-    } finally {
-      setDownloading(false);
-    }
   }
   return <div className="min-w-0">
     <figure ref={captured} aria-labelledby={titleId} className="grid gap-3 rounded-xl border bg-card p-4" data-figure={id}>
@@ -77,7 +74,7 @@ function ReadyFigure({ id, figure, onFocus, onExpand }: { id: string; figure: Ba
           {figure.series.map((item) => <th key={item.name} scope="col" className="py-1.5 pr-3 font-medium">{item.name}</th>)}</tr></thead>
         <tbody>{rows.map((row) => <tr key={figure.categories[row].row} className="border-b last:border-0">
           <th scope="row" className="py-1.5 pr-3 font-normal">{figure.categories[row].label}</th>
-          {figure.series.map((item) => <td key={item.name} className="py-1.5 pr-3 tabular-nums">{item.shown[row] ?? "Missing"}{item.cells[row] && <span className="ml-2 text-xs text-muted-foreground">{item.cells[row]}</span>}</td>)}
+          {figure.series.map((item) => <td key={item.name} className="py-1.5 pr-3 tabular-nums">{item.values[row] === null ? "Missing" : item.shown[row]}{item.cells[row] && <span className="ml-2 text-xs text-muted-foreground">{item.cells[row]}</span>}</td>)}
         </tr>)}</tbody>
       </table></div> : <ul className="grid gap-2.5" aria-label={figure.title}>
         {rows.map((row) => <li key={figure.categories[row].row} className="grid gap-1 sm:grid-cols-[minmax(7rem,13rem)_1fr] sm:items-center sm:gap-3">
@@ -98,27 +95,29 @@ function ReadyFigure({ id, figure, onFocus, onExpand }: { id: string; figure: Ba
           })}</span>
         </li>)}
       </ul>}
-      {figure.caveats.length > 0 && <ul className="grid gap-0.5 text-xs text-muted-foreground">{figure.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}</ul>}
+      {(figure.caveats.length > 0 || rows.length < figure.categories.length) && <ul className="grid gap-0.5 text-xs text-muted-foreground">
+        {rows.length < figure.categories.length && <li>Shows {rows.length} of {figure.categories.length} categories.</li>}
+        {figure.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}
+      </ul>}
     </figure>
-    <div role="group" aria-label="Figure controls" className="mt-1 flex flex-wrap justify-end gap-0.5 text-muted-foreground">
+    <FrameControls label="Figure controls" download={{ busy: downloading, run: download }} onAdjust={onFocus} own={<>
       <Button size="xs" variant="ghost" aria-pressed={sort === "largest"} onClick={() => change({ ...state, sort: sort === "largest" ? "result" : "largest" })}>
         {sort === "largest" ? <ListOrdered /> : <ArrowDownWideNarrow />} {sort === "largest" ? "Source order" : "Largest first"}
       </Button>
       <Button size="xs" variant="ghost" aria-pressed={table} onClick={() => change({ ...state, view: table ? "chart" : "table" })}>
         {table ? <ChartBar /> : <Table2 />} {table ? "Chart" : "Table"}
       </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger openOnHover closeDelay={150} render={<Button size="xs" variant="ghost" disabled={downloading} />}>
-          {downloading ? <LoaderCircle className="animate-spin" /> : <Download />} {downloading ? "Downloading…" : "Download"}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-max min-w-0 p-1">
-          <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("pdf")}><FileType aria-hidden />pdf</DropdownMenuItem>
-          <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("png")}><ImageIcon aria-hidden />img</DropdownMenuItem>
-          <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("docx")}><FileText aria-hidden />doc</DropdownMenuItem>
+      {figure.categories.length > 1 && <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="xs" variant="ghost" />}><ListFilter /> Categories</DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-80 w-max max-w-[min(20rem,90vw)] min-w-0 p-1">
+          {figure.categories.map((item) => <DropdownMenuCheckboxItem key={item.row} checked={shown.has(item.row)} closeOnClick={false}
+            disabled={shown.size === 1 && shown.has(item.row)} onCheckedChange={() => toggle(item.row)} className="min-h-8 pointer-coarse:min-h-10">
+            <span className="wrap-anywhere">{item.label}</span>
+          </DropdownMenuCheckboxItem>)}
         </DropdownMenuContent>
-      </DropdownMenu>
-      {onFocus && <Button size="xs" variant="ghost" onClick={onFocus}><Pencil /> Adjust</Button>}
+      </DropdownMenu>}
+    </>}>
       {onExpand && <Button size="icon-xs" variant="ghost" aria-label="Expand figure" title="Expand figure" onClick={onExpand}><Maximize2 /></Button>}
-    </div>
+    </FrameControls>
   </div>;
 }

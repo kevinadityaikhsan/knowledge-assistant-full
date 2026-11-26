@@ -23,10 +23,10 @@ function savedAnswer(text = prose): Message {
     user_message_id: "question", citations, parts, usage: { cost_usd: 0.01, input_tokens: 100, output_tokens: 100 }, reasoning_effort: "low" };
 }
 
-async function savedFigure(page: Page, text = prose) {
+async function savedFigure(page: Page, text = prose, readOnly = false) {
   await mockApi(page);
   await mockRooms(page, [room]);
-  const visual: Visualization = { id: answerId, title: figure.title, activities: [structuredClone(activity)], view: { state: {} }, revision: 1, updated_at: date, read_only: false, citations };
+  const visual: Visualization = { id: answerId, title: figure.title, activities: readOnly ? [] : [structuredClone(activity)], view: { state: {} }, revision: 1, updated_at: date, read_only: readOnly, citations };
   const patches: unknown[] = [];
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [savedAnswer(text)], has_more: false } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
@@ -49,7 +49,7 @@ for (const width of [390, 1440]) {
       await page.goto(`/chat/${roomId}`);
       const shown = page.locator(`[data-figure="${activity.id}"]`);
       await expect(shown.getByText(figure.title)).toBeVisible();
-      await expect(shown.getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0, cell I28/, /State-funded secondary schools\s*5\.5, cell I39/, /Special schools\s*10\.1, cell I50/]);
+      await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0, cell I28/, /State-funded secondary schools\s*5\.5, cell I39/, /Special schools\s*10\.1, cell I50/]);
       await expect(shown).toContainText(`Source [2] · ${figure.source.document} · Table 1.1`);
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
@@ -68,6 +68,33 @@ test("sorting and the table view save as settings and show each value's cell", a
   await expect(table.getByRole("row")).toHaveText([/School type/, /Special schools\s*10\.1\s*I50/, /State-funded secondary schools\s*5\.5\s*I39/, /State-funded primary schools\s*4\.0\s*I28/]);
   await expect.poll(() => patches.length).toBe(2);
   expect(patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { sort: "largest", view: "table" } });
+});
+
+test("the reader chooses the categories shown, which save as a setting and keep at least one", async ({ page }) => {
+  const patches = await savedFigure(page);
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator(`[data-figure="${activity.id}"]`);
+  await page.getByRole("button", { name: "Categories" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "State-funded secondary schools" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Special schools" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "State-funded primary schools" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(shown.getByRole("listitem").filter({ hasText: /schools/ })).toHaveText([/State-funded primary schools\s*4\.0/]);
+  await expect(shown).toContainText("Shows 1 of 3 categories.");
+  await expect.poll(() => patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { rows: "28" } });
+});
+
+test("an edit's chosen categories show until the reader changes them", async ({ page }) => {
+  activity.content = { ...figure, selected: [50] };
+  try {
+    await savedFigure(page);
+    await page.goto(`/chat/${roomId}`);
+    const shown = page.locator(`[data-figure="${activity.id}"]`);
+    await expect(shown.getByRole("listitem").filter({ hasText: /schools/ })).toHaveText([/Special schools\s*10\.1/]);
+    await expect(shown).toContainText("Shows 1 of 3 categories.");
+  } finally {
+    activity.content = figure;
+  }
 });
 
 test("the figure downloads as a readable PNG of the figure alone", async ({ page }, info) => {
@@ -110,6 +137,13 @@ test("a figure-only answer lists the figure's source and opens its preview", asy
   await expect(page.locator(`[data-figure="${activity.id}"]`).getByText(figure.title)).toBeVisible();
   const sources = page.getByRole("group", { name: "Sources" });
   await expect(sources.getByRole("button")).toHaveText([/2\s*Pupil absence tables/]);
+});
+
+test("a figure-only answer whose evidence changed lists its sources as a summary", async ({ page }) => {
+  await savedFigure(page, "", true);
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.getByText("This saved view is available as a source summary.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Sources" }).getByRole("button")).toHaveText([/2\s*Pupil absence tables/]);
 });
 
 test("the figure's controls work from the keyboard and its text zooms without overflow", async ({ page }) => {

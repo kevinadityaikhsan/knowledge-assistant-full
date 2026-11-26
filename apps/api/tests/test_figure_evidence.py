@@ -1,0 +1,279 @@
+"""Figures from real stored tables: the Table 1.1 oracle, its negative controls and lineage."""
+
+import io
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from openpyxl import Workbook
+from openpyxl.worksheet.table import Table as ExcelTable
+
+from knowledge_assistant.documents import spreadsheets
+from knowledge_assistant.tables.agent import typed
+from knowledge_assistant.tables.layout import layout
+from knowledge_assistant.tables.regions import regions as table_regions
+from knowledge_assistant.tables.sandbox import Source, Workspace
+from knowledge_assistant.tables.store import card, database
+from knowledge_assistant.tables.structure import Table, derived
+from knowledge_assistant.visualizations.figures import FigureRefused, bar
+
+WORKBOOK = (
+    Path(__file__).parents[3]
+    / "evaluation/documents/school-operations/Pupil absence tables - England 2018-2019.xlsx"
+)
+DOCUMENT = {"_id": "d1", "filename": WORKBOOK.name}
+SCHOOLS = "('State-funded primary schools', 'State-funded secondary schools', 'Special schools')"
+ORACLE = (
+    "SELECT column_b, column_c, column_d, six_half_terms_2018_19, "
+    "six_half_terms_2018_19_shown, _row FROM a1 "
+    f"WHERE column_d = 'Overall absence' AND column_b IN {SCHOOLS} ORDER BY _row"
+)
+CALL = {"source": 1, "category": "column_b", "values": ["six_half_terms_2018_19"]}
+
+
+@pytest.fixture(scope="module")
+def table11() -> tuple[bytes, dict]:
+    sheet = {s.name: s for s in spreadsheets.read(WORKBOOK.read_bytes(), "xlsx")}["Table 1.1"]
+    found = layout(sheet)
+    table = Table(found, "Table 1.1", "", derived(found), set(), set(), set())
+    return database([table]), card(0, table)
+
+
+def result(table11: tuple[bytes, dict], sql: str) -> dict | None:
+    """The typed result of a query over Table 1.1, or None when it projects no stored rows."""
+    data, found = table11
+    workspace = Workspace({"a1": Source(data, "t0")})
+    try:
+        ran = workspace.run(sql)
+        lineage = ran["projection"]
+        if lineage is None or "_row" not in lineage["columns"]:
+            return None
+        at = lineage["columns"].index("_row")
+        meta = workspace.row_kinds("a1", [row[at] for row in ran["rows"]])
+    finally:
+        workspace.close()
+    return typed(DOCUMENT, found, ran, meta)
+
+
+def draw(table11: tuple[bytes, dict], sql: str, call: dict = CALL) -> dict:
+    found = result(table11, sql)
+    if found is None:
+        raise FigureRefused("The query projects no stored rows.")
+    return bar(call, [{"result_key": "q1"}], {"q1": found})
+
+
+def is_oracle(content: dict) -> bool:
+    [series] = content["series"]
+    return (
+        [item["label"] for item in content["categories"]]
+        == ["State-funded primary schools", "State-funded secondary schools", "Special schools"]
+        and series["values"] == [4.02882, 5.4899, 10.1274]
+        and series["shown"] == ["4.0", "5.5", "10.1"]
+        and series["cells"] == ["I28", "I39", "I50"]
+        and "2018/19" in content["title"]
+    )
+
+
+def test_the_oracle_draws_table_1_1s_cells_with_its_measure_and_period(table11: tuple) -> None:
+    content = draw(table11, ORACLE)
+    assert is_oracle(content)
+    assert content["title"] == (
+        "Percentage of sessions missed due to (2), Overall absence, Six half terms / 2018/19"
+    )
+    assert content["caveats"] == ["3 rows of the query result."]
+
+
+def test_aliases_keep_their_lineage(table11: tuple) -> None:
+    sql = ORACLE.replace("column_b,", "column_b AS school,").replace(
+        "six_half_terms_2018_19_shown", "six_half_terms_2018_19_shown AS shown"
+    )
+    assert is_oracle(draw(table11, sql, {**CALL, "category": "school"}))
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # The headings swapped with the numbers kept.
+        ORACLE.replace(
+            "column_b,",
+            "(SELECT max(t.column_b) FROM a1 t WHERE t._row = a1._row + 11) AS column_b,",
+        ),
+        # Another period's column.
+        ORACLE.replace(
+            "six_half_terms_2018_19, six_half_terms_2018_19_shown",
+            "six_half_terms_2017_18 AS six_half_terms_2018_19, "
+            "six_half_terms_2017_18_shown AS six_half_terms_2018_19_shown",
+        ),
+        # Percent scaling applied twice.
+        ORACLE.replace(
+            "six_half_terms_2018_19,", "six_half_terms_2018_19 * 100 AS six_half_terms_2018_19,"
+        ),
+        # Another row's displayed text.
+        ORACLE.replace(
+            "six_half_terms_2018_19_shown,",
+            "(SELECT max(t.six_half_terms_2018_19_shown) FROM a1 t WHERE t._row = a1._row + 1) "
+            "AS six_half_terms_2018_19_shown,",
+        ),
+        # The same values selected as literals under the stored columns' names.
+        (
+            "SELECT 'Special schools' AS column_b, 10.1274 AS six_half_terms_2018_19, "
+            "'10.1' AS six_half_terms_2018_19_shown, 50 AS _row FROM a1 LIMIT 1"
+        ),
+    ],
+)
+def test_every_negative_control_fails_the_oracle(table11: tuple, sql: str) -> None:
+    try:
+        content = draw(table11, sql)
+    except FigureRefused:
+        return
+    assert not is_oracle(content)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT count(*) AS n, 1 AS _row FROM a1",
+        "SELECT column_b, avg(six_half_terms_2018_19) AS v, _row FROM a1 GROUP BY ALL",
+        "WITH x AS (SELECT * FROM a1) SELECT column_b, _row FROM x",
+        "SELECT DISTINCT column_b, _row FROM a1",
+        "SELECT a.column_b, a._row FROM a1 a JOIN a1 b USING (_row)",
+        "SELECT column_b, column_b, _row FROM a1",
+        "SELECT * FROM a1",
+        "SELECT column_b, _row FROM a1 LIMIT 3 OFFSET 2",
+        "SELECT column_b, _row FROM a1 LIMIT 50%",
+        "SELECT column_b, _row FROM a1 TABLESAMPLE 50%",
+        "SELECT column_b, _row FROM a1 USING SAMPLE 5",
+    ],
+)
+def test_aggregates_joins_and_other_shapes_have_no_typed_result(table11: tuple, sql: str) -> None:
+    assert result(table11, sql) is None
+
+
+@pytest.mark.parametrize("tail", ["LIMIT ALL", "LIMIT NULL"])
+def test_a_limit_that_keeps_every_row_states_none(table11: tuple, tail: str) -> None:
+    assert result(table11, f"{ORACLE} {tail}")["limit"] is None
+
+
+def test_a_limit_is_kept_and_stated(table11: tuple) -> None:
+    content = draw(table11, ORACLE + " LIMIT 2")
+    assert content["caveats"] == ["2 rows of the query result.", "The query keeps 2 rows."]
+
+
+RUPIAH = '_-"Rp"* #,##0_-;-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-'
+
+
+def company_workbook() -> bytes:
+    """Two stacked tables, two named tables side by side, and the formats and rows companies use."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Budget"
+    for row in [
+        ["Region", "Spend", "Staff"],
+        ["North", 1500000, 12],
+        ["South", 2250000, 9],
+        ["East", 990000, 4],
+        ["West", 1200000, 7],
+        ["Subtotal", 5940000, 32],
+        ["Total", 5940000, 32],
+        [],
+        ["Item", "Cost", "Units"],
+        ["Laptops", 3000, 5],
+        ["Desks", None, 8],
+        ["Chairs", "=B10*2", 12],
+        ["Phones", 800, 3],
+    ]:
+        sheet.append(row)
+    for row in range(2, 8):
+        sheet[f"B{row}"].number_format = RUPIAH
+    sheet.row_dimensions[4].hidden = True
+    sheet.column_dimensions["C"].hidden = True
+    side = book.create_sheet("Targets")
+    side.append(["Region", "Target", None, "Region", "Actual"])
+    for row in [["North", 10, None, "North", 8], ["South", 20, None, "South", 25]]:
+        side.append(row)
+    side.add_table(ExcelTable(displayName="Targets", ref="A1:B3"))
+    side.add_table(ExcelTable(displayName="Actuals", ref="D1:E3"))
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.fixture(scope="module")
+def company() -> Iterator[Workspace]:
+    tables = []
+    for sheet in spreadsheets.read(company_workbook(), "xlsx"):
+        for part in table_regions(sheet):
+            found = layout(part)
+            totals = {7} if part.region == "table 1" else set()
+            subtotals = {6} if part.region == "table 1" else set()
+            tables.append(Table(found, part.region, "", derived(found), set(), totals, subtotals))
+    data = database(tables)
+    offered = {
+        f"a{n}": ({**DOCUMENT, "filename": "Budget.xlsx"}, card(n - 1, t))
+        for n, t in enumerate(tables, 1)
+    }
+    workspace = Workspace(
+        {alias: Source(data, found["table"]) for alias, (_, found) in offered.items()}
+    )
+    workspace.offered = offered
+    yield workspace
+    workspace.close()
+
+
+def company_figure(workspace: Workspace, sql: str, call: dict) -> dict:
+    ran = workspace.run(sql)
+    lineage = ran["projection"]
+    if lineage is None or "_row" not in lineage["columns"]:
+        raise FigureRefused("The query projects no stored rows.")
+    at = lineage["columns"].index("_row")
+    meta = workspace.row_kinds(lineage["table"], [row[at] for row in ran["rows"]])
+    found = typed(*workspace.offered[lineage["table"]], ran, meta)
+    return bar({"source": 1, **call}, [{"result_key": "q1"}], {"q1": found})
+
+
+SPEND = "SELECT region, spend, spend_shown, _row FROM a1"
+
+
+def test_a_company_figure_leaves_out_totals_and_hidden_rows_unless_asked(
+    company: Workspace,
+) -> None:
+    content = company_figure(company, SPEND, {"category": "region", "values": ["spend"]})
+    assert [item["label"] for item in content["categories"]] == ["North", "South", "West"]
+    assert content["series"][0]["shown"] == ["Rp 1,500,000", "Rp 2,250,000", "Rp 1,200,000"]
+    assert content["series"][0]["cells"] == ["B2", "B3", "B5"]
+    assert "Leaves out total rows, subtotal rows and rows the workbook hides." in content["caveats"]
+    every = {"category": "region", "values": ["spend"], "include": ["totals", "hidden"]}
+    content = company_figure(company, SPEND, every)
+    assert [item["row"] for item in content["categories"]] == [2, 3, 4, 5, 6, 7]
+    assert content["caveats"][1:] == [
+        "Includes total or subtotal rows.",
+        "Includes rows or columns the workbook hides.",
+    ]
+
+
+def test_a_hidden_column_draws_only_when_asked(company: Workspace) -> None:
+    sql = "SELECT region, staff, staff_shown, _row FROM a1 WHERE row_kind = 'data'"
+    with pytest.raises(FigureRefused, match="hides"):
+        company_figure(company, sql, {"category": "region", "values": ["staff"]})
+    content = company_figure(
+        company, sql, {"category": "region", "values": ["staff"], "include": ["hidden"]}
+    )
+    assert content["series"][0]["shown"] == ["12", "9", "4", "7"]
+
+
+def test_a_stacked_table_keeps_its_missing_values_and_uncached_formulas(company: Workspace) -> None:
+    sql = "SELECT item, cost, cost_shown, _row FROM a2"
+    content = company_figure(company, sql, {"category": "item", "values": ["cost"]})
+    [series] = content["series"]
+    assert series["values"] == [3000, None, None, 800]
+    assert series["cells"] == ["B10", None, None, "B13"]
+    assert series["shown"][2] == "[formula result not cached]"
+
+
+def test_named_tables_draw_their_own_cells_and_a_join_draws_none(company: Workspace) -> None:
+    sql = "SELECT region, target, target_shown, _row FROM a3"
+    content = company_figure(company, sql, {"category": "region", "values": ["target"]})
+    assert content["series"][0]["cells"] == ["B2", "B3"]
+    joined = "SELECT a3.region, target, actual, a3._row FROM a3 JOIN a4 ON a3.region = a4.region"
+    with pytest.raises(FigureRefused):
+        company_figure(company, joined, {"category": "region", "values": ["target"]})

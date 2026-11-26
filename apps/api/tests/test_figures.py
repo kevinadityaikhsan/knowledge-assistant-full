@@ -76,7 +76,7 @@ def test_values_labels_and_cells_come_from_the_same_result_rows() -> None:
     assert series["cells"] == ["I28", "I39", "I50"]
     assert content["title"] == "Overall absence, 2018/19 by School type"
     assert content["source"] == {"n": 2, "document": RESULT["filename"], "worksheet": "Table 1.1"}
-    assert content["order"] is None and content["caveats"] == []
+    assert content["order"] is None and content["caveats"] == ["3 rows of the query result."]
 
 
 def test_the_shared_browser_fixture_is_the_materializer_output() -> None:
@@ -133,9 +133,33 @@ def test_results_without_rows_displayed_text_or_numbers_are_refused(change: obje
 
 def test_totals_and_hidden_rows_stay_out_with_a_caveat() -> None:
     result = {**deepcopy(RESULT), "row_meta": {"39": {"kind": "total"}, "50": {"hidden": True}}}
+    result["rows"][1][0] = None
     content = figure(result=result)
     assert [item["row"] for item in content["categories"]] == [28]
-    assert content["caveats"] == ["Total, subtotal and hidden rows are left out."]
+    assert content["caveats"] == [
+        "1 row of the query result.",
+        "Leaves out total rows and rows the workbook hides.",
+    ]
+
+
+def test_a_displayed_text_column_named_as_a_value_draws_the_value_it_shows() -> None:
+    content = figure({**CALL, "values": ["rate_shown"], "order": "rate_shown"})
+    assert content == figure({**CALL, "order": "rate"})
+
+
+def test_a_hidden_label_column_draws_only_when_asked_and_caveats_name_kept_rows() -> None:
+    result = deepcopy(RESULT)
+    result["columns"][0]["hidden"] = True
+    with pytest.raises(FigureRefused, match="hides"):
+        figure(result=result)
+    content = figure({**CALL, "include": ["hidden"]}, result)
+    assert content["caveats"][-1] == "Includes rows or columns the workbook hides."
+    # A hidden total stays out when only totals are asked for, so no total is said to be in.
+    hidden_total = {**deepcopy(RESULT), "row_meta": {"39": {"kind": "total", "hidden": True}}}
+    assert figure({**CALL, "include": ["totals"]}, hidden_total)["caveats"] == [
+        "2 rows of the query result.",
+        "Leaves out rows the workbook hides.",
+    ]
 
 
 def test_missing_values_keep_their_bar_without_a_cell() -> None:
@@ -147,6 +171,7 @@ def test_missing_values_keep_their_bar_without_a_cell() -> None:
 
 def test_truncated_results_and_oversized_figures() -> None:
     assert figure(result={**RESULT, "truncated": True, "limit": 3})["caveats"] == [
+        "3 rows of the query result.",
         "The result has more rows than the figure shows.",
         "The query keeps 3 rows.",
     ]
@@ -281,6 +306,21 @@ async def test_the_figure_keeps_its_place_and_arrives_after_the_save(
     assert [citation["n"] for citation in message["citations"]] == [2]
     assert "query_results" not in json.dumps(message, default=str)
     assert PROSE["filename"] not in json.dumps(message, default=str)
+    # The next edit of this view answers from what was saved, without the unused source.
+    from knowledge_assistant.visualizations import service
+
+    message = {**message, "_id": ObjectId(), "visualization_root_id": "root"}
+    monkeypatch.setattr(service, "owned_message", AsyncMock(return_value=(message, room)))
+    monkeypatch.setattr(service, "active_sources", active)
+    context = await service.context(room, {"_id": ObjectId()}, str(message["_id"]))
+    state = {
+        **answer_state(["knowledge-figure"]),
+        "sources": context["sources"],
+        "visualization_context": context,
+    }
+    edit = generation._answer_context(state, None, True)
+    assert PROSE["filename"] not in json.dumps([context, edit], default=str)
+    assert "4.02882" in edit["selected_visual"]["source"]
     assert "4.02882" in json.dumps(message["visualization"])
 
 
@@ -374,3 +414,78 @@ async def test_a_failed_save_refuses_the_figure_it_had_promised(
     [event] = run.figure_events()
     assert run.status == "failed"
     assert event["data"]["content"] == figures.refused("The answer could not be saved.")
+
+
+def test_a_presentation_change_reorders_or_selects_the_saved_categories_only() -> None:
+    saved = figure()
+    content = figures.adjust(
+        {"order": "Overall absence, 2018/19", "categories": ["special schools"]}, saved
+    )
+    assert content["order"] == 0 and content["selected"] == [50]
+    assert content["series"] == saved["series"] and content["categories"] == saved["categories"]
+    assert figures.adjust({"categories": None}, content)["selected"] is None
+    with pytest.raises(FigureRefused, match="Academies is not one"):
+        figures.adjust({"categories": ["Academies"]}, saved)
+    with pytest.raises(FigureRefused, match="sort"):
+        figures.adjust({"order": "Authorised absence"}, saved)
+    with pytest.raises(FigureRefused, match="incomplete"):
+        figures.adjust({"categories": []}, saved)
+    shared = {**saved, "categories": [{**c, "label": "Other"} for c in saved["categories"][:2]]}
+    shared["categories"] += saved["categories"][2:]
+    assert figures.adjust({"categories": ["other"]}, shared)["selected"] == [28, 39]
+
+
+async def test_an_edit_of_a_selected_figure_adjusts_it_under_this_runs_source_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    saved = figure()
+
+    class Editor(Model):
+        async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
+            self.calls.append(prompt)
+            yield AIMessageChunk(content="The figure now shows special schools only.")
+            args = json.dumps({"categories": ["Special schools"]})
+            part = {"name": "adjustBarFigure", "id": "adj", "index": 0, "args": args}
+            yield AIMessageChunk(content="", tool_call_chunks=[part])
+
+    calls: list = []
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Editor(calls))
+    activity = {"id": "fig-activity", "activityType": figures.FIGURE_TYPE, "content": saved}
+    state = {
+        **answer_state(["knowledge-figure"]),
+        "analysis": SimpleNamespace(
+            question="Only special schools",
+            visualization_action="edit",
+            visualization_effort="high",
+            visualization_data_change=False,
+        ),
+        # The view's saved source, which was the answer's second, is this run's first.
+        "sources": [{**TABLE, "n": 2}],
+        "query_results": {},
+        "visualization_target": "m1",
+        "visualization_context": {"visualization": {"title": "Absence", "activities": [activity]}},
+    }
+    result = await generation.respond(state, "Answer.", "low", lambda _: None)
+    assert [tool["name"] for tool in calls[0]] == ["adjustBarFigure"]
+    [made] = result["visualization"]["activities"]
+    assert made["id"] == "adj-activity" and made["content"]["selected"] == [50]
+    assert made["content"]["source"]["n"] == 1 and result["visualization"]["title"] == "Absence"
+
+
+async def test_an_edit_with_new_evidence_takes_its_new_figures_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Model([]))
+    state = {
+        **answer_state(["knowledge-figure"]),
+        "analysis": SimpleNamespace(
+            question="Use 2018/19 instead",
+            visualization_action="edit",
+            visualization_effort="high",
+            visualization_data_change=True,
+        ),
+        "visualization_target": "m1",
+        "visualization_context": {"visualization": {"title": "Absence, 2017/18", "activities": []}},
+    }
+    result = await generation.respond(state, "Answer.", "low", lambda _: None)
+    assert result["visualization"]["title"] == "Overall absence, 2018/19 by School type"

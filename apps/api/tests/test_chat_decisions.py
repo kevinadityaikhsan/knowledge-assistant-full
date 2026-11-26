@@ -721,7 +721,7 @@ async def test_the_table_step_runs_when_figures_may_be_needed(
     state = {"question": "How many enrolments were there?"}
     analysis = decision_analysis(DecisionResult.model_validate(raw), state)
     assert analysis is not None and analysis.table_data is runs
-    enrich = AsyncMock(return_value=([], None))
+    enrich = AsyncMock(return_value=([], None, {}))
     monkeypatch.setattr(chat_graph, "enrich", enrich)
     await chat_graph.table_reasoning({"analysis": analysis, "sources": []})
     assert enrich.await_count == runs

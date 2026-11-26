@@ -3,7 +3,13 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from knowledge_assistant.visualizations.figures import BAR_GUIDANCE, BAR_TOOL, FIGURE_TYPE
+from knowledge_assistant.visualizations.figures import (
+    ADJUST_GUIDANCE,
+    ADJUST_TOOL,
+    BAR_GUIDANCE,
+    BAR_TOOL,
+    FIGURE_TYPE,
+)
 from knowledge_assistant.visualizations.models import UI_TOOL
 
 
@@ -18,6 +24,7 @@ class Capability:
 
 SANDBOX = Capability(UI_TOOL, "stream", "open-generative-ui", "")
 BAR = Capability(BAR_TOOL, "snapshot", FIGURE_TYPE, BAR_GUIDANCE)
+ADJUST = Capability(ADJUST_TOOL, "snapshot", FIGURE_TYPE, ADJUST_GUIDANCE)
 
 
 def figures_eligible(state: dict, visual_intent: bool) -> bool:
@@ -26,4 +33,26 @@ def figures_eligible(state: dict, visual_intent: bool) -> bool:
         visual_intent
         and FIGURE_TYPE in state.get("renderers", [])
         and bool(state.get("query_results"))
+    )
+
+
+def selected_figure(state: dict) -> dict | None:
+    """The ready bar figure a presentation edit adjusts, or None when the edit has none."""
+    previous = state.get("visualization_context")
+    if (
+        not state.get("visualization_target")
+        or not previous
+        or state["analysis"].visualization_data_change
+        or FIGURE_TYPE not in state.get("renderers", [])
+    ):
+        return None
+    return next(
+        (
+            item
+            for item in previous["visualization"].get("activities", [])
+            if item["activityType"] == FIGURE_TYPE
+            and item["content"].get("status") == "ready"
+            and item["content"].get("kind") == "bar"
+        ),
+        None,
     )

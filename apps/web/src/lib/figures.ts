@@ -22,6 +22,8 @@ export interface BarFigure {
   /** The series that sorts the bars, largest first, or null for the result's order. */
   order: number | null;
   caveats: string[];
+  /** The rows of the categories an edit chose to show, or null for all of them. */
+  selected?: number[] | null;
 }
 
 export type FigureContent = BarFigure | { kind: "bar"; status: "pending" } | { kind: "bar"; status: "refused"; note: string };

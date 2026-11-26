@@ -43,5 +43,8 @@
     }
   ],
   "order": null,
-  "caveats": []
+  "caveats": [
+    "3 rows of the query result."
+  ],
+  "selected": null
 }

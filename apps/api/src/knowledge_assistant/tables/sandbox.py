@@ -30,6 +30,52 @@ class Source:
     table: str
 
 
+def projection(tree: dict) -> dict | None:
+    """The one table and stored column behind each output of a plain SELECT, or None otherwise."""
+    statements = tree.get("statements") or []
+    node = statements[0]["node"] if len(statements) == 1 else {}
+    source = node.get("from_table") or {}
+    plain = (
+        node.get("type") == "SELECT_NODE"
+        and source.get("type") == "BASE_TABLE"
+        and not node["cte_map"]["map"]
+        and not node.get("group_expressions")
+        and not node.get("group_sets")
+        and node.get("aggregate_handling") == "STANDARD_HANDLING"
+        and not node.get("having")
+        and not node.get("qualify")
+        and not node.get("sample")
+        and not source.get("sample")
+    )
+    limit = None
+    for modifier in node.get("modifiers", []) if plain else []:
+        if modifier["type"] == "LIMIT_MODIFIER":
+            literal = (modifier.get("limit") or {}).get("literal") or {}
+            counted = modifier.get("limit_type") == "ROW_COUNT" and not modifier.get("offset")
+            if not counted or literal.get("kind") not in {"INTEGER", "NULL_LITERAL"}:
+                return None
+            # LIMIT ALL and LIMIT NULL keep every row.
+            limit = int(literal["text"]) if literal["kind"] == "INTEGER" else None
+            if limit is not None and limit < 0:
+                return None
+        elif modifier["type"] != "ORDER_MODIFIER":
+            return None
+    if not plain:
+        return None
+    table = source["table_name"].lower()
+    names = {table, (source.get("alias") or table).lower()}
+    columns, outputs = [], []
+    for item in node["select_list"]:
+        parts = [part.lower() for part in item.get("column_names", [])]
+        direct = item["class"] == "COLUMN_REF" and (len(parts) == 1 or parts[0] in names)
+        columns.append(parts[-1] if direct and len(parts) <= 2 else None)
+        outputs.append((item.get("alias") or (parts[-1] if parts else "")).lower())
+    # Two outputs under one name leave no way to tell which one a figure means.
+    if len(set(outputs)) != len(outputs):
+        return None
+    return {"table": table, "columns": columns, "limit": limit}
+
+
 def _value(value: object) -> object:
     """A result value as JSON can carry it: no NaN or infinity, and bounded text."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -100,6 +146,7 @@ class Workspace:
             timer.start()
             try:
                 tables = self.tables(sql)
+                tree = self.connection.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()
                 result = self.connection.execute(sql)
                 columns = [item[0] for item in result.description]
                 rows = result.fetchmany(MAX_RESULT_ROWS + 1)
@@ -111,12 +158,31 @@ class Workspace:
                 raise QueryError(str(error).splitlines()[0][:500]) from None
             finally:
                 timer.cancel()
+        lineage = projection(json.loads(tree[0]))
+        if lineage and (
+            lineage["table"] not in self.aliases or len(lineage["columns"]) != len(columns)
+        ):
+            lineage = None
         return {
             "columns": columns,
             "rows": [[_value(value) for value in row] for row in rows[:MAX_RESULT_ROWS]],
             "truncated": len(rows) > MAX_RESULT_ROWS,
             "tables": sorted(tables & self.aliases),
+            "projection": lineage,
         }
+
+    def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
+        """Each stored row's kind and visibility, whether or not a query returned them."""
+        if alias not in self.aliases:
+            raise QueryError(f"No table has the alias {alias}.")
+        with self.lock:
+            if self.closed:
+                raise QueryError("The tables are closed.")
+            found = self.connection.execute(
+                f'SELECT _row, row_kind, row_hidden FROM "{alias}" WHERE list_contains(?, _row)',
+                [rows],
+            ).fetchall()
+        return {str(row): {"kind": kind, "hidden": bool(hidden)} for row, kind, hidden in found}
 
     def _interrupt(self) -> None:
         # A timer firing as the query ends can find the connection already closed.

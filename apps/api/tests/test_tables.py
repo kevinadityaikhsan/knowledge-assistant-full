@@ -145,7 +145,7 @@ async def test_cancelling_a_table_answer_mid_query_propagates_the_cancellation(
     workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
     started = asyncio.Event()
 
-    async def loop(question: str, offered: dict, workspace: sandbox.Workspace) -> tuple:
+    async def loop(question: str, offered: dict, workspace: object, results: dict) -> tuple:
         started.set()
         await asyncio.to_thread(workspace.run, "SELECT count(*) FROM range(100000000000)")
         return [], False
@@ -264,7 +264,7 @@ async def test_the_query_loop_turns_each_query_that_ran_into_a_cited_source(
     monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=database([table])))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    added, error = await agent.enrich(state, [{"text": "passage"}])
+    added, error, _ = await agent.enrich(state, [{"text": "passage"}])
     assert error is None
     assert "embedding" not in seen[1].content and "LA Code" in seen[1].content
     assert seen[2].content.startswith("Error:")
@@ -282,7 +282,7 @@ async def test_no_spreadsheet_in_scope_costs_no_model_call(monkeypatch: pytest.M
     )
     monkeypatch.setattr(agent, "chat_model", lambda _: pytest.fail("No model call expected"))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Who approves?")}
-    assert await agent.enrich(state, [{"text": "passage"}]) == ([{"text": "passage"}], None)
+    assert await agent.enrich(state, [{"text": "passage"}]) == ([{"text": "passage"}], None, {})
 
 
 async def test_an_unreadable_tables_file_becomes_a_stated_error(
@@ -302,7 +302,7 @@ async def test_an_unreadable_tables_file_becomes_a_stated_error(
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b"not a database"))
     monkeypatch.setattr(agent, "chat_model", lambda _: pytest.fail("No model call expected"))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    added, error = await agent.enrich(state, [{"text": "passage"}])
+    added, error, _ = await agent.enrich(state, [{"text": "passage"}])
     assert added == [{"text": "passage"}] and error.startswith("The spreadsheet tables")
 
 
@@ -498,13 +498,56 @@ async def test_tool_calls_are_checked_and_unreadable_ones_answered(
         lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
     )
     try:
-        sources, all_failed = await agent._loop("Highest rate?", offered, workspace)
+        sources, all_failed = await agent._loop("Highest rate?", offered, workspace, {})
     finally:
         workspace.close()
     answers = [m for m in sent[-1] if m.type == "tool"]
     assert [m.tool_call_id for m in answers] == ["x", "y", "z"]
     assert all(m.content.startswith("Error:") for m in answers)
     assert sources == [] and all_failed
+
+
+async def test_a_direct_projection_becomes_a_typed_result_its_source_names(
+    sheets: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = regions(sheets)
+    names = {c.letter: c.name for c in table.columns}
+    offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
+    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
+    plain = f'SELECT "{names["D"]}" AS area, "{names["AE"]}", "{names["AE"]}_shown", _row FROM a1'
+    grouped = "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"
+    calls = [
+        {"name": "RunSql", "args": {"sql": f"{plain} WHERE row_kind = 'data' LIMIT 2"}, "id": "x"},
+        {"name": "RunSql", "args": {"sql": grouped}, "id": "y"},
+    ]
+    replies = iter([AIMessage("", tool_calls=calls), AIMessage("Done.")])
+    sent: list = []
+
+    async def reply(messages: list) -> AIMessage:
+        sent.append(list(messages))
+        return next(replies)
+
+    monkeypatch.setattr(
+        agent,
+        "chat_model",
+        lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
+    )
+    results: dict = {}
+    try:
+        sources, _ = await agent._loop("Highest rate?", offered, workspace, results)
+    finally:
+        workspace.close()
+    [key] = results
+    assert [source.get("result_key") for source in sources] == [key, None]
+    found = results[key]
+    assert [(c["name"], c["kind"], c["letter"]) for c in found["columns"]] == [
+        ("area", "label", "D"),
+        (names["AE"], "value", "AE"),
+        (f"{names['AE']}_shown", "shown", "AE"),
+        ("_row", "row", None),
+    ]
+    assert found["limit"] == 2 and set(found["row_meta"]) == {str(r[3]) for r in found["rows"]}
+    assert all("projection" not in m.content for m in sent[-1] if m.type == "tool")
 
 
 async def test_an_embedding_timeout_becomes_a_stated_error(
@@ -520,7 +563,7 @@ async def test_an_embedding_timeout_becomes_a_stated_error(
     )
     monkeypatch.setattr(agent, "embed_query", AsyncMock(side_effect=TimeoutError()))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    assert await agent.enrich(state, []) == ([], agent.UNAVAILABLE)
+    assert await agent.enrich(state, []) == ([], agent.UNAVAILABLE, {})
 
 
 async def test_a_presentation_edit_of_a_view_asks_no_table_question(
@@ -555,7 +598,7 @@ async def test_a_retry_queries_tables_it_found_or_the_question_names(
     card = {"worksheet": "Table 9", "title": "Absence by local authority", "values": ["darlington"]}
     found = SimpleNamespace(to_list=AsyncMock(return_value=[{"_id": "d1", "tables": [card]}]))
     monkeypatch.setattr(agent, "documents", SimpleNamespace(find=lambda *a, **k: found))
-    enrich = AsyncMock(return_value=([{"text": "rows"}], None))
+    enrich = AsyncMock(return_value=([{"text": "rows"}], None, {}))
     monkeypatch.setattr(graph, "enrich", enrich)
     analysis = SimpleNamespace(table_data=False, visualization_data_change=True, question=question)
     state = {"analysis": analysis, "sources": sources, "space_ids": ["school"]}
@@ -584,7 +627,7 @@ async def test_the_query_loop_counts_every_tool_call_against_its_budget(
         lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
     )
     try:
-        sources, all_failed = await agent._loop("How many?", offered, workspace)
+        sources, all_failed = await agent._loop("How many?", offered, workspace, {})
     finally:
         workspace.close()
     # Five calls a turn: the second turn runs three, and the budget of eight ends the loop.

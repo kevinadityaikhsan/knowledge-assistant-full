@@ -208,12 +208,12 @@ export function AssistantMessage({ message, question, latest = false, entities =
   const row = useRef<HTMLDivElement>(null);
   const cache = useQueryClient();
   const visual = completed && !!(message.visualization_id || message.visualization_error);
-  // Reads the view that MessageVisualization loads, so a figure's sources join the list.
+  // Reads the view that MessageVisualization loads, so a figure's sources, or a source summary's, join the list.
   const drawn = useQuery({
     queryKey: queryKeys.visualizations.detail(message.visualization_id ?? ""),
     queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
     enabled: false,
-    select: (data) => figureSources(data.activities),
+    select: (data) => data.read_only ? data.citations.map((citation) => citation.n) : figureSources(data.activities),
   }).data;
 
   async function copy() {

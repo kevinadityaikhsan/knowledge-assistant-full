@@ -284,8 +284,9 @@ async def table_reasoning(state: ChatState) -> dict:
     retried = state.get("retrieval_attempts", 0) > 1
     if not (state["analysis"].table_data or (retried and await tables_named(state))):
         return {"table_error": None}
-    sources, error = await enrich(state, state["sources"])
-    return {"sources": sources, "table_error": error}
+    sources, error, results = await enrich(state, state["sources"])
+    typed = {**state.get("query_results", {}), **results}
+    return {"sources": sources, "table_error": error, "query_results": typed}
 
 
 async def catalog(state: ChatState) -> dict:

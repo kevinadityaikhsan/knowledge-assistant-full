@@ -12,13 +12,20 @@ MAX_CATEGORIES = 100
 MAX_SERIES = 5
 MAX_FIGURE_BYTES = 32_000
 MAX_CALL_CHARS = 4000
+TITLE_CHARS = 200
 
 BAR_GUIDANCE = """## Bar figure
-showBarFigure draws a bar comparison from one query-result source. Give the source number, the
-label column that names the bars and the value columns to compare. The server reads every number
-and label from that result, so state the takeaway and its caveats in prose before the call and
-leave the values to the figure. It is not for trends over ordered periods, policy wording, or
-values the result does not hold."""
+showBarFigure draws a bar comparison from one query-result source. Use it rather than an
+interface when that source holds the categories and values the question compares. Give the source
+number, the label column that names the bars and the value columns to compare, as the result names
+them. The server reads every number and label from that result, so state the takeaway and its
+caveats in prose before the call and leave the values to the figure. It is not for trends over
+ordered periods, policy wording, or values the result does not hold."""
+
+ADJUST_GUIDANCE = """## Selected bar figure
+adjustBarFigure changes the selected bar figure's order or the categories it shows, using the
+categories and series it already holds. State the change in one sentence before the call. A change
+that needs values, periods or documents the figure does not hold is answered in prose."""
 
 
 class BarCall(BaseModel):
@@ -32,12 +39,40 @@ class BarCall(BaseModel):
     values: list[str] = Field(
         min_length=1,
         max_length=MAX_SERIES,
-        description="The value columns to compare, one series each, as the result names them.",
+        description=(
+            "The numeric value columns to compare, one series each, as the result names them. "
+            "The server pairs each with its displayed text."
+        ),
     )
     order: str = Field(
         default="result",
         max_length=200,
         description="'result' keeps the result's row order, or a value column sorts the bars.",
+    )
+    include: list[Literal["totals", "hidden"]] = Field(
+        default_factory=list,
+        max_length=2,
+        description=(
+            "Rows a figure leaves out unless the question asks for them: 'totals' for total and "
+            "subtotal rows, 'hidden' for rows and columns the workbook hides."
+        ),
+    )
+
+
+class AdjustCall(BaseModel):
+    """A change to the selected bar figure's presentation, which needs no new evidence."""
+
+    model_config = ConfigDict(extra="forbid")
+    order: str = Field(
+        default="result",
+        max_length=200,
+        description="'result' keeps the result's row order, or a series name sorts the bars.",
+    )
+    categories: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_CATEGORIES,
+        description="The figure's category labels to show, or null to show all of them.",
     )
 
 
@@ -48,6 +83,14 @@ BAR_TOOL = {
         "periods, policy wording or numbers outside that result."
     ),
     "parameters": BarCall.model_json_schema(),
+}
+ADJUST_TOOL = {
+    "name": "adjustBarFigure",
+    "description": (
+        "Reorder the selected bar figure or choose which of its categories it shows. Not for "
+        "new values, periods, documents or categories the figure does not hold."
+    ),
+    "parameters": AdjustCall.model_json_schema(),
 }
 
 
@@ -81,6 +124,8 @@ class BarContent(BaseModel):
     # The series that sorts the bars, largest first, or None for the result's order.
     order: int | None
     caveats: list[str]
+    # The rows of the categories shown, or None for all of them.
+    selected: list[int] | None = None
 
 
 def pending(kind: str = "bar") -> dict:
@@ -95,9 +140,15 @@ def _columns(result: dict) -> dict[str, dict]:
     return {column["name"]: column for column in result["columns"]}
 
 
-def _excluded(row: int, result: dict) -> bool:
+def _left_out(row: int, result: dict, include: list[str]) -> str | None:
+    """Why a row stays out of the figure: a total or a hidden row the call did not ask for."""
     meta = result.get("row_meta", {}).get(str(row), {})
-    return meta.get("kind", "data") != "data" or bool(meta.get("hidden"))
+    kind = meta.get("kind", "data")
+    if kind != "data" and "totals" not in include:
+        return kind
+    if meta.get("hidden") and "hidden" not in include:
+        return "hidden"
+    return None
 
 
 def _result(call: BarCall, sources: list[dict], results: dict[str, dict]) -> dict:
@@ -108,26 +159,61 @@ def _result(call: BarCall, sources: list[dict], results: dict[str, dict]) -> dic
     return results[key]
 
 
-def _check_columns(call: BarCall, columns: dict[str, dict]) -> None:
+def _stored(column: dict) -> str:
+    return column.get("stored") or column["name"]
+
+
+def _as_values(call: BarCall, result: dict) -> BarCall:
+    """The call with each named displayed-text column replaced by the value column it shows."""
+    by_stored = {_stored(c): c["name"] for c in result["columns"] if c["kind"] == "value"}
+    shown = {
+        c["name"]: by_stored.get(_stored(c).removesuffix("_shown"))
+        for c in result["columns"]
+        if c["kind"] == "shown"
+    }
+
+    def value(name: str) -> str:
+        return shown.get(name) or name
+
+    return call.model_copy(
+        update={"values": [value(name) for name in call.values], "order": value(call.order)}
+    )
+
+
+def _check_columns(call: BarCall, result: dict) -> tuple[str, dict[str, str]]:
+    """The result's row column, and the displayed-text column of each value the call names."""
+    columns = _columns(result)
     category = columns.get(call.category)
     if category is None or category["kind"] != "label":
         raise FigureRefused("The bars need a label column from the result.")
-    if columns.get("_row", {}).get("kind") != "row":
+    if category.get("hidden") and "hidden" not in call.include:
+        raise FigureRefused(f"{call.category} is a column the workbook hides.")
+    row = next((c["name"] for c in result["columns"] if c["kind"] == "row"), None)
+    if row is None:
         raise FigureRefused("The result does not say which rows its values come from.")
     if len(set(call.values)) != len(call.values):
         raise FigureRefused("Each value column appears once.")
+    shown = {}
     for name in call.values:
         column = columns.get(name, {})
         if column.get("kind") != "value" or not column.get("letter"):
             raise FigureRefused(f"{name} is not a stored value column of the result.")
-        if columns.get(f"{name}_shown", {}).get("kind") != "shown":
+        if column.get("hidden") and "hidden" not in call.include:
+            raise FigureRefused(f"{name} is a column the workbook hides.")
+        text = f"{_stored(column)}_shown"
+        found = [
+            c["name"] for c in result["columns"] if c["kind"] == "shown" and _stored(c) == text
+        ]
+        if not found:
             raise FigureRefused(f"{name} has no displayed text in the result.")
+        shown[name] = found[0]
     if call.order not in {"result", *call.values}:
         raise FigureRefused("The bars sort by one of their value columns or keep the result order.")
+    return row, shown
 
 
-def _value(row: list, index: dict[str, int], name: str) -> tuple[float | None, str | None]:
-    value, shown = row[index[name]], row[index[f"{name}_shown"]]
+def _value(row: list, at: int, text: int, name: str) -> tuple[float | None, str | None]:
+    value, shown = row[at], row[text]
     if value is not None and (
         isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
     ):
@@ -137,46 +223,77 @@ def _value(row: list, index: dict[str, int], name: str) -> tuple[float | None, s
     return (None if value is None else float(value)), (shown or None)
 
 
-def _bind(call: BarCall, result: dict, columns: dict[str, dict]) -> tuple[list, list, int]:
-    """The categories and series read row by row from the result, and the rows left out."""
+def _bind(call: BarCall, result: dict) -> tuple[list, list, set[str], list[list]]:
+    """The categories and series read row by row, the kinds of rows left out, and the rows kept."""
+    row_column, shown = _check_columns(call, result)
+    columns = _columns(result)
     index = {column["name"]: position for position, column in enumerate(result["columns"])}
     categories: list[Category] = []
     series = [
         Series(name=columns[name].get("header") or name, values=[], shown=[], cells=[])
         for name in call.values
     ]
-    excluded, seen = 0, set()
+    left_out, seen, kept = set(), set(), []
     for row in result["rows"]:
-        number, label = row[index["_row"]], row[index[call.category]]
+        number, label = row[index[row_column]], row[index[call.category]]
         whole = isinstance(number, int) and not isinstance(number, bool) and number >= 1
-        if not whole or number in seen or label in (None, ""):
-            raise FigureRefused("Every bar needs a stored label and its own worksheet row.")
+        if not whole or number in seen:
+            raise FigureRefused("Every bar needs its own worksheet row.")
         seen.add(number)
-        if _excluded(number, result):
-            excluded += 1
+        if reason := _left_out(number, result, call.include):
+            left_out.add(reason)
             continue
+        if label in (None, ""):
+            raise FigureRefused("Every bar needs a stored label.")
+        kept.append(row)
         categories.append(Category(label=str(label), row=number))
         for name, item in zip(call.values, series, strict=True):
-            value, shown = _value(row, index, name)
+            value, text = _value(row, index[name], index[shown[name]], name)
             item.values.append(value)
-            item.shown.append(shown)
+            item.shown.append(text)
             item.cells.append(None if value is None else f"{columns[name]['letter']}{number}")
     if not categories:
         raise FigureRefused("The result has no rows to draw.")
     if len(categories) > MAX_CATEGORIES:
         raise FigureRefused(f"A figure shows at most {MAX_CATEGORIES} bars.")
-    return categories, series, excluded
+    return categories, series, left_out, kept
 
 
-def _caveats(result: dict, excluded: int) -> list[str]:
-    caveats = []
+LEFT_OUT = {"total": "total rows", "subtotal": "subtotal rows", "hidden": "rows the workbook hides"}
+
+
+def _caveats(call: BarCall, result: dict, left_out: set[str], rows: list[int]) -> list[str]:
+    caveats = [f"{len(rows)} {'row' if len(rows) == 1 else 'rows'} of the query result."]
     if result.get("truncated"):
         caveats.append("The result has more rows than the figure shows.")
     if result.get("limit"):
         caveats.append(f"The query keeps {result['limit']} rows.")
-    if excluded:
-        caveats.append("Total, subtotal and hidden rows are left out.")
+    if left_out:
+        named = [LEFT_OUT[kind] for kind in LEFT_OUT if kind in left_out]
+        listed = ", ".join(named[:-1]) + " and " + named[-1] if len(named) > 1 else named[0]
+        caveats.append(f"Leaves out {listed}.")
+    meta = [result.get("row_meta", {}).get(str(row), {}) for row in rows]
+    if any(item.get("kind", "data") != "data" for item in meta):
+        caveats.append("Includes total or subtotal rows.")
+    drawn = {call.category, *call.values}
+    hidden = [c for c in result["columns"] if c["name"] in drawn and c.get("hidden")]
+    if hidden or any(item.get("hidden") for item in meta):
+        caveats.append("Includes rows or columns the workbook hides.")
     return caveats
+
+
+def _title(call: BarCall, result: dict, series: list[Series], kept: list[list]) -> str:
+    """The measure from labels every row shares, then the value headers and the category."""
+    shared = []
+    for position, column in enumerate(result["columns"]):
+        values = {row[position] for row in kept}
+        if column["kind"] == "label" and column["name"] != call.category and len(values) == 1:
+            text = str(next(iter(values)) or "").strip().rstrip(":").strip()
+            if text:
+                shared.append(text)
+    category = _columns(result)[call.category].get("header")
+    title = ", ".join([*shared, *(item.name for item in series)])
+    return (f"{title} by {category}" if category else title)[:TITLE_CHARS]
 
 
 def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
@@ -186,13 +303,11 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
     except ValidationError:
         raise FigureRefused("The figure request was incomplete.") from None
     result = _result(call, sources, results)
-    columns = _columns(result)
-    _check_columns(call, columns)
-    categories, series, excluded = _bind(call, result, columns)
-    label = columns[call.category].get("header") or call.category
+    call = _as_values(call, result)
+    categories, series, left_out, kept = _bind(call, result)
     content = BarContent(
-        title=f"{' and '.join(item.name for item in series)} by {label}",
-        category=label,
+        title=_title(call, result, series, kept),
+        category=_columns(result)[call.category].get("header") or "Category",
         source={
             "n": call.source,
             "document": result["filename"],
@@ -201,8 +316,33 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
         categories=categories,
         series=series,
         order=None if call.order == "result" else call.values.index(call.order),
-        caveats=_caveats(result, excluded),
+        caveats=_caveats(call, result, left_out, [item.row for item in categories]),
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The figure is too large to draw.")
     return content
+
+
+def adjust(arguments: dict, saved: dict) -> dict:
+    """A saved bar figure with a new order or set of categories, drawing on no new evidence."""
+    try:
+        call = AdjustCall.model_validate(arguments)
+        content = BarContent.model_validate(saved)
+    except ValidationError:
+        raise FigureRefused("The figure change was incomplete.") from None
+    names = [item.name for item in content.series]
+    if call.order not in {"result", *names}:
+        raise FigureRefused("The bars sort by one of their series or keep the result order.")
+    content.order = None if call.order == "result" else names.index(call.order)
+    if call.categories is None:
+        content.selected = None
+        return content.model_dump()
+    rows: dict[str, list[int]] = {}
+    for item in content.categories:
+        rows.setdefault(item.label.casefold(), []).append(item.row)
+    missing = [label for label in call.categories if label.casefold() not in rows]
+    if missing:
+        raise FigureRefused(f"{missing[0]} is not one of the figure's categories.")
+    # A label that names several categories, such as Other under each group, selects every one.
+    content.selected = sorted({row for label in call.categories for row in rows[label.casefold()]})
+    return content.model_dump()

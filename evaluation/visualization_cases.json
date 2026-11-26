@@ -92,5 +92,45 @@
     "question": "Make a line chart of UMC wafer sales for 2023 through 2025.",
     "visual": false,
     "terms": []
+  },
+  {
+    "id": "workbook-absence-chart",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart the overall absence rate in 2018/19 for state-funded primary, state-funded secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+    "visual": true,
+    "chart": true,
+    "terms": [
+      "4.0",
+      "5.5",
+      "10.1"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1",
+        "cells": {
+          "I28": 4.02882,
+          "I39": 5.4899,
+          "I50": 10.1274
+        }
+      }
+    ]
+  },
+  {
+    "id": "workbook-region-counts",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart how many local authorities in each region of Table 9 of the Pupil absence tables workbook have a persistent absence rate of 13% or more.",
+    "visual": null,
+    "chart": false,
+    "terms": [],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18
+      }
+    ]
   }
 ]

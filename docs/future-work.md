@@ -53,6 +53,7 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Document evidence quality
 
 - Verify native-table visualization creation and edits on held-out English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
+- Measure bar figures over repeated live runs: how often a requested chart is drawn, refused or answered in prose at the aggregate boundary, figure-only answers, `adjustBarFigure` edits that reorder or narrow categories, and the effort a run offering both visual tools needs.
 - Index and verify the remaining public behaviour and medical guidance in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.

@@ -12,10 +12,12 @@ from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.visualizations import figures
 from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.capabilities import (
+    ADJUST,
     BAR,
     SANDBOX,
     Capability,
     figures_eligible,
+    selected_figure,
 )
 from knowledge_assistant.visualizations.generate import activity
 
@@ -87,21 +89,32 @@ class ToolStream:
             )
 
 
-async def authoring_context(state: dict, system: str) -> tuple[str, list[Capability]]:
-    """The system prompt and the visual tools this run can use."""
-    visual_intent = state["analysis"].visualization_action != "none"
-    offered: list[Capability] = []
-    design = ""
-    if state.get("ui_available") and state.get("sources") and visual_intent:
+async def _offered(state: dict, visual_intent: bool) -> tuple[list[Capability], str]:
+    """The visual tools the run offers, and the design reference the sandbox tool needs."""
+    if not visual_intent:
+        return [], ""
+    if selected_figure(state):
+        # A presentation edit of a figure keeps it a figure drawn from what it already holds.
+        return [ADJUST], ""
+    offered, design = [], ""
+    if state.get("ui_available") and state.get("sources"):
         design = await guidance()
         if design:
             offered.append(SANDBOX)
     if figures_eligible(state, visual_intent):
         offered.append(BAR)
+    return offered, design
+
+
+async def authoring_context(state: dict, system: str) -> tuple[str, list[Capability]]:
+    """The system prompt and the visual tools this run can use."""
+    visual_intent = state["analysis"].visualization_action != "none"
+    offered, design = await _offered(state, visual_intent)
     if SANDBOX in offered:
         system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    if BAR in offered:
-        system += "\n\n" + BAR.guidance
+    for capability in (BAR, ADJUST):
+        if capability in offered:
+            system += "\n\n" + capability.guidance
     if offered:
         system += (
             f"\n## Presentation task\nRequested action: {state['analysis'].visualization_action}."
@@ -133,12 +146,32 @@ def _answer_context(state: dict, context: dict | None, include_visual: bool) -> 
     return task
 
 
+def _adjusted(call: dict, state: dict) -> dict:
+    """The selected figure changed as the call asks, citing its source by this run's number."""
+    selected = selected_figure(state)
+    if selected is None:
+        raise figures.FigureRefused("No figure is selected to change.")
+    content = figures.adjust(call["args"], selected["content"])
+    # The view's reused sources keep the numbers they were saved with, in a new order.
+    saved = content["source"]["n"]
+    numbers = [
+        n for n, source in enumerate(state.get("sources", []), 1) if source.get("n") == saved
+    ]
+    if not numbers:
+        raise figures.FigureRefused("The figure's source is no longer available.")
+    content["source"]["n"] = numbers[0]
+    return content
+
+
 def _figure(call: dict, activity_id: str, state: dict) -> dict:
     """The figure activity for a call, ready or refused with its reason."""
     try:
-        content = figures.bar(
-            call["args"], state.get("sources", []), state.get("query_results", {})
-        )
+        if call["name"] == ADJUST.tool["name"]:
+            content = _adjusted(call, state)
+        else:
+            content = figures.bar(
+                call["args"], state.get("sources", []), state.get("query_results", {})
+            )
     except figures.FigureRefused as reason:
         content = figures.refused(str(reason))
     return {
@@ -175,7 +208,8 @@ async def respond(
 ) -> dict:
     system, offered = await authoring_context(state, system)
     system += "\n\n" + RESPONSE_STYLE
-    if SANDBOX in offered:
+    # Authoring an interface takes the visual effort, and a figure the server draws does not.
+    if offered == [SANDBOX]:
         effort = state.get("effort_override") or state["analysis"].visualization_effort
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
     model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
@@ -208,8 +242,10 @@ async def respond(
         for item in activities
         if item["activityType"] == figures.FIGURE_TYPE
     ]
+    # An edit drawing new evidence takes its new figure's title, and other edits keep the view's.
+    kept = None if getattr(state["analysis"], "visualization_data_change", False) else previous
     title = (
-        previous.get("visualization", {}).get("title")
+        (kept or {}).get("visualization", {}).get("title")
         or next(filter(None, built), None)
         or state["analysis"].question[:160]
     )

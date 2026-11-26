@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import re
+from uuid import uuid4
 
 import duckdb
 import httpx
@@ -44,7 +45,9 @@ Compute with the numbers, or with TRY_CAST(<name>_shown AS DOUBLE), which is NUL
 shown text is not a plain number, when the question asks for displayed or rounded values. Return
 each value you report together with its <name>_shown text, so the answer states it as the sheet
 displays it. Leave out subtotal and total rows when aggregating unless the question asks for
-them. List _row and the label columns with any rows you return.
+them. List _row and the label columns with any rows you return. When the rows themselves answer,
+as in a comparison across categories, select their stored columns as they are, without
+expressions, from one table, so their rows and cells stay traceable.
 Compute in SQL every number the answer needs, including the differences, ratios, shares, counts
 and rankings the question asks for, so that each one is a query result.
 Call DescribeTable for a table's full columns, groups, notes and first rows; call RunSql to
@@ -138,7 +141,58 @@ def _source(document: dict, card: dict, sql: str, result: dict) -> dict:
     }
 
 
-async def _call(call: dict, offered: dict, workspace: Workspace) -> tuple[str, list[dict], bool]:
+def _kind(stored: str | None, columns: dict[str, dict]) -> str:
+    if stored == "_row":
+        return "row"
+    if stored == "row_group":
+        return "label"
+    if stored and stored.endswith("_shown") and stored[:-6] in columns:
+        return "shown"
+    return columns.get(stored or "", {}).get("kind", "other")
+
+
+def typed(document: dict, card: dict, result: dict, row_meta: dict[str, dict]) -> dict:
+    """A direct projection's result with each column's stored kind, header and worksheet column."""
+    columns = {column["name"]: column for column in card["columns"]}
+    described = []
+    for name, stored in zip(result["columns"], result["projection"]["columns"], strict=True):
+        kind = _kind(stored, columns)
+        column = columns.get(stored[:-6] if kind == "shown" else stored or "", {})
+        described.append(
+            {
+                "name": name,
+                "stored": stored,
+                "kind": kind,
+                "header": "Group" if stored == "row_group" else column.get("header", ""),
+                "letter": column.get("letter"),
+                "hidden": bool(column.get("hidden")),
+            }
+        )
+    return {
+        "filename": document["filename"],
+        "worksheet": card["worksheet"],
+        "columns": described,
+        "rows": result["rows"],
+        "truncated": result["truncated"],
+        "limit": result["projection"]["limit"],
+        "row_meta": row_meta,
+    }
+
+
+async def _typed(result: dict, offered: dict, workspace: Workspace) -> dict | None:
+    """The typed form of a result that projects stored rows, with every returned row's kind."""
+    lineage = result["projection"]
+    if lineage is None or "_row" not in lineage["columns"]:
+        return None
+    at = lineage["columns"].index("_row")
+    rows = [row[at] for row in result["rows"] if isinstance(row[at], int)]
+    meta = await asyncio.to_thread(workspace.row_kinds, lineage["table"], rows)
+    return typed(*offered[lineage["table"]], result, meta)
+
+
+async def _call(
+    call: dict, offered: dict, workspace: Workspace, results: dict[str, dict]
+) -> tuple[str, list[dict], bool]:
     """A tool's reply, the sources of a query that ran, and whether the call failed."""
     try:
         if call["name"] == "DescribeTable":
@@ -157,10 +211,17 @@ async def _call(call: dict, offered: dict, workspace: Workspace) -> tuple[str, l
     except QueryError as error:
         return f"Error: {error}", [], True
     sources = [_source(*offered[alias], sql, result) for alias in result["tables"]]
-    return json.dumps(result, ensure_ascii=False, default=str), sources, False
+    if len(sources) == 1 and (found := await _typed(result, offered, workspace)):
+        key = f"q{uuid4().hex[:12]}"
+        results[key] = found
+        sources[0]["result_key"] = key
+    reply = {key: value for key, value in result.items() if key != "projection"}
+    return json.dumps(reply, ensure_ascii=False, default=str), sources, False
 
 
-async def _loop(question: str, offered: dict, workspace: Workspace) -> tuple[list[dict], bool]:
+async def _loop(
+    question: str, offered: dict, workspace: Workspace, results: dict[str, dict]
+) -> tuple[list[dict], bool]:
     """The sources of the queries that ran, and whether the model's every query failed."""
     model = chat_model("analyze").bind_tools([DescribeTable, RunSql])
     tables = [_brief(alias, document, card) for alias, (document, card) in offered.items()]
@@ -177,7 +238,7 @@ async def _loop(question: str, offered: dict, workspace: Workspace) -> tuple[lis
             break
         # Calls past the budget are not run, and the loop ends with the sources gathered.
         for call in reply.tool_calls[: MAX_CALLS - calls]:
-            content, added, broke = await _call(call, offered, workspace)
+            content, added, broke = await _call(call, offered, workspace, results)
             failed += broke
             ran += call["name"] == "RunSql" and not broke
             sources += added
@@ -225,8 +286,10 @@ async def tables_named(state: dict) -> bool:
     )
 
 
-async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | None]:
-    """The sources with the question's table evidence added, and any error to state."""
+async def enrich(
+    state: dict, sources: list[dict]
+) -> tuple[list[dict], str | None, dict[str, dict]]:
+    """The sources with the question's table evidence, any error to state, and typed results."""
     query = _scope(state)
     found = await documents.find(
         query, {"filename": 1, "tables": 1}, limit=MAX_DOCUMENTS + 1
@@ -235,12 +298,13 @@ async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | No
         return (
             sources,
             f"Narrow the selected spaces/documents to at most {MAX_DOCUMENTS} spreadsheets.",
+            {},
         )
     question = state["analysis"].question
     try:
         chosen = await candidates(question, found)
         if not chosen:
-            return sources, None
+            return sources, None, {}
         files = {
             str(document["_id"]): await storage.get_file(str(document["_id"]), "tables")
             for document in {str(d["_id"]): d for d, _ in chosen}.values()
@@ -253,12 +317,13 @@ async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | No
                 for alias, (document, card) in offered.items()
             },
         )
+        results: dict[str, dict] = {}
         try:
-            added, all_failed = await _loop(question, offered, workspace)
+            added, all_failed = await _loop(question, offered, workspace, results)
         finally:
             await finish(asyncio.to_thread(workspace.close))
         error = "No spreadsheet query succeeded." if all_failed else None
-        return [*added, *sources], error
+        return [*added, *sources], error, results
     except (
         ValueError,
         TimeoutError,
@@ -271,4 +336,4 @@ async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | No
         if is_budget_error(error):
             raise
         logger.warning("Spreadsheet tables could not be queried", exc_info=True)
-        return sources, UNAVAILABLE
+        return sources, UNAVAILABLE, {}
