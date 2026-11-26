@@ -6,7 +6,6 @@ import logging
 import math
 import re
 
-import anyio
 import duckdb
 import httpx
 import openai
@@ -19,6 +18,7 @@ from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.tables.sandbox import QueryError, Source, Workspace
 from knowledge_assistant.tables.store import phrase
 
@@ -36,7 +36,8 @@ AGENT_SYSTEM = """You gather spreadsheet evidence for the latest question by que
 with DuckDB SQL. Each listed table has an alias (a1, a2, ...) to query it by, the document and
 worksheet it comes from, and columns:
 - _row: the worksheet row; row_kind: 'data', 'subtotal' or 'total'; row_group: the group a row
-  belongs to, such as its region;
+  belongs to, such as its region; row_hidden: whether the sheet hides the row, which a column's
+  hidden: true marks for a column, so say when a result includes hidden rows or columns;
 - label columns, which identify rows, as text;
 - value columns as numbers, and each again as <name>_shown, the text the sheet displays.
 Compute with the numbers, or with TRY_CAST(<name>_shown AS DOUBLE), which is NULL where the
@@ -192,8 +193,8 @@ async def _loop(question: str, offered: dict, workspace: Workspace) -> tuple[lis
     return sources, failed > 0 and ran == 0
 
 
-async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | None]:
-    """The sources with the question's table evidence added, and any error to state."""
+def _scope(state: dict) -> dict:
+    """The indexed documents with tables that the question's spaces and documents allow."""
     query: dict = {
         "status": "indexed",
         "tables.0": {"$exists": True},
@@ -201,6 +202,32 @@ async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | No
     }
     if state.get("document_ids"):
         query["_id"] = {"$in": [ObjectId(i) for i in state["document_ids"]]}
+    return query
+
+
+async def tables_named(state: dict) -> bool:
+    """Whether a retrieved passage is a queried table's, or the question names a table or row."""
+    fields = {"tables.worksheet": 1, "tables.title": 1, "tables.values": 1}
+    found = await documents.find(_scope(state), fields, limit=MAX_DOCUMENTS + 1).to_list()
+    retrieved = {
+        (source["document_id"], source["worksheet"])
+        for source in state["sources"]
+        if source.get("worksheet") and source.get("document_id")
+    }
+    question = state["analysis"].question
+    return any(
+        (str(document["_id"]), card["worksheet"]) in retrieved
+        or names(question, card["worksheet"])
+        or names(question, card["title"])
+        or mentions(question, card.get("values", []))
+        for document in found
+        for card in document.get("tables", [])
+    )
+
+
+async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | None]:
+    """The sources with the question's table evidence added, and any error to state."""
+    query = _scope(state)
     found = await documents.find(
         query, {"filename": 1, "tables": 1}, limit=MAX_DOCUMENTS + 1
     ).to_list()
@@ -229,8 +256,7 @@ async def enrich(state: dict, sources: list[dict]) -> tuple[list[dict], str | No
         try:
             added, all_failed = await _loop(question, offered, workspace)
         finally:
-            with anyio.CancelScope(shield=True):
-                await asyncio.to_thread(workspace.close)
+            await finish(asyncio.to_thread(workspace.close))
         error = "No spreadsheet query succeeded." if all_failed else None
         return [*added, *sources], error
     except (

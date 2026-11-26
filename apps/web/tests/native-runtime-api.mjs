@@ -48,9 +48,10 @@ createServer(async (request, response) => {
       event({ type: "TEXT_MESSAGE_END", messageId: id });
     };
     const snapshot = (content) => event({ type: "ACTIVITY_SNAPSHOT", messageId: "fig-activity", activityType: "knowledge-figure", content });
-    text("before", "Special schools have the highest absence rate.");
+    if (!item.figureOnly) text("before", "Special schools have the highest absence rate.");
     snapshot({ kind: "bar", status: "pending" });
-    text("after", "Primary schools have the lowest rate. [2]");
+    if (!item.figureOnly) text("after", "Primary schools have the lowest rate. [2]");
+    if (item.citations) event({ type: "CUSTOM", name: "citations", value: { citations: item.citations } });
     const ready = () => { snapshot(item.figure); finish(); };
     if (item.gated) item.release = ready;
     else ready();

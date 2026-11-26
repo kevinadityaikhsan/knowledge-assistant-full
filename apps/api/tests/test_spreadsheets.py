@@ -85,9 +85,53 @@ def test_csv_preserves_identifiers_empty_cells_quotes_and_missing_markers() -> N
     assert "B3" not in cells and cells["C3"].value == "NA"
 
 
-@pytest.mark.parametrize("code", ["0.0;[Red]-0.0", "0,", "0.00E+00", '0.0"%"'])
+RUPIAH = '_-"Rp"* #,##0_-;-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-'
+ACCOUNTING = r'_("Rp"* #,##0.00_);_("Rp"* \(#,##0.00\);_("Rp"* "-"??_);_(@_)'
+
+
+@pytest.mark.parametrize(
+    ("value", "code", "text"),
+    [
+        (4.02882, "0.0", "4.0"),
+        (1234567, "#,##0", "1,234,567"),
+        (1500000, RUPIAH, "Rp 1,500,000"),
+        (-1500000, RUPIAH, "-Rp 1,500,000"),
+        (0, RUPIAH, "Rp -"),
+        (-1234.5, ACCOUNTING, "Rp (1,234.50)"),
+        (0, ACCOUNTING, "Rp -"),
+        (1234.5, "[$Rp-421]#,##0.00", "Rp1.234,50"),
+        (1234, "[$-421]#,##0", "1.234"),
+        (1500000, "#,##0,", "1,500"),
+        (2500000, '0.0,,"M"', "2.5M"),
+        (0.125, "0.0%", "12.5%"),
+        (12.3, '0.0"%"', "12.3%"),
+        (-3, "0.0;[Red]-0.0", "-3.0"),
+        (-1234, "#,##0;(#,##0)", "(1,234)"),
+        (1234.5, "$#,##0.00", "$1,234.50"),
+        (-5, "$#,##0", "-$5"),
+        (7, "00000", "00007"),
+        (1.25, "0.0#", "1.25"),
+        (1, "0.0#", "1.0"),
+        (0.5, "#.00", ".50"),
+        (5, "000,000", "000,005"),
+        (1234, "0.00,", "1.23"),
+        (1234.56, "[$Rp-2000421]#,##0.00", "Rp1.234,56"),
+        # Excel keeps the sign of a negative value that rounds to zero.
+        (-0.004, "0.0", "-0.0"),
+        (-0.004, '#,##0;(#,##0);"-"', "(0)"),
+    ],
+)
+def test_company_number_formats_render_as_the_sheet_displays_them(
+    value: float, code: str, text: str
+) -> None:
+    assert native.shown(value, code) == (text, True)
+
+
+@pytest.mark.parametrize(
+    "code", ["0.00E+00", "yyyy-mm-dd", "[>=100]0;0.0", "000-000", "0@", "0.0.0"]
+)
 def test_unsupported_formats_retain_raw_values_and_format(code: str) -> None:
-    assert native.display(12345, code) == f"12345 [format: {code}]"
+    assert native.shown(12345, code) == (f"12345 [format: {code}]", False)
 
 
 def test_optional_ooxml_addresses_use_row_and_column_order() -> None:
@@ -261,3 +305,21 @@ def test_named_tables_beyond_their_share_of_the_catalog_are_refused() -> None:
         workbook.writestr("xl/tables/table1.xml", table)
     with pytest.raises(ApiError, match="named tables"):
         native.table_definitions(archive.getvalue())
+
+
+def test_a_named_table_without_a_display_name_takes_its_name_or_its_number() -> None:
+    rels = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="r1" Type="http://x/table" Target="../tables/table1.xml"/>'
+        '<Relationship Id="r2" Type="http://x/table" Target="../tables/table2.xml"/>'
+        "</Relationships>"
+    )
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as workbook:
+        workbook.writestr("xl/worksheets/_rels/sheet1.xml.rels", rels)
+        workbook.writestr(
+            "xl/tables/table1.xml", f'<table xmlns="{native.NS[1:-1]}" name="Costs" ref="A1:B2"/>'
+        )
+        workbook.writestr("xl/tables/table2.xml", f'<table xmlns="{native.NS[1:-1]}" ref="D1:E2"/>')
+    [tables] = native.table_definitions(archive.getvalue()).values()
+    assert [table["name"] for table in tables] == ["Costs", "table 2"]

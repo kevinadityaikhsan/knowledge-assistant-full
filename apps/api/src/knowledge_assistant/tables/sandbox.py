@@ -44,6 +44,7 @@ class Workspace:
 
     def __init__(self, sources: dict[str, Source]) -> None:
         self.aliases = set(sources)
+        self.closed = False
         # A query holds the lock while it runs, so closing waits for it to stop.
         self.lock = threading.Lock()
         self.connection = duckdb.connect(config={"threads": 1, "memory_limit": MEMORY_LIMIT})
@@ -65,30 +66,24 @@ class Workspace:
                 for name in files.values():
                     self.connection.execute(f"DETACH {name}")
             self.connection.execute("SET enable_external_access = false")
+            # EXPLAIN then also returns the bound plan before optimization, which tables() reads.
+            self.connection.execute("SET explain_output = 'all'")
             self.connection.execute("SET lock_configuration = true")
         except BaseException:
             self.connection.close()
             raise
 
     def tables(self, sql: str) -> set[str]:
-        """The tables a SELECT names, read from DuckDB's parse tree without binding it."""
-        found = self.connection.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0]
-        tree = json.loads(found)
-        if tree.get("error"):
-            raise QueryError(f"The SQL could not be parsed: {tree.get('error_message', '')}")
-        names, defined, stack = set(), set(), [tree]
+        """The tables a SELECT reads, as DuckDB binds it, before the optimizer drops any scan."""
+        plans = dict(self.connection.execute(f"EXPLAIN (FORMAT JSON) {sql}").fetchall())
+        names, stack = set(), json.loads(plans["logical_plan"])
         while stack:
             node = stack.pop()
-            if isinstance(node, dict):
-                if node.get("type") == "BASE_TABLE" and node.get("table_name"):
-                    names.add(node["table_name"].lower())
-                if isinstance(node.get("cte_map"), dict):
-                    defined |= {item["key"].lower() for item in node["cte_map"].get("map", [])}
-                stack.extend(node.values())
-            elif isinstance(node, list):
-                stack.extend(node)
-        # A common table expression's name refers to the expression, not to an offered table.
-        return names - defined
+            info = node.get("extra_info")
+            if isinstance(info, dict) and info.get("Table"):
+                names.add(info["Table"].rsplit(".", 1)[-1].lower())
+            stack.extend(node.get("children", []))
+        return names
 
     def run(self, sql: str) -> dict:
         """The query's columns, rows, truncation and the aliases DuckDB's parser finds in it."""
@@ -99,14 +94,18 @@ class Workspace:
                 raise QueryError(f"The SQL could not be parsed: {error}") from None
             if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
                 raise QueryError("Send exactly one SELECT statement.")
-            tables = self.tables(sql)
+            if self.closed:
+                raise QueryError("The tables are closed.")
             timer = threading.Timer(SECONDS, self._interrupt)
             timer.start()
             try:
+                tables = self.tables(sql)
                 result = self.connection.execute(sql)
                 columns = [item[0] for item in result.description]
                 rows = result.fetchmany(MAX_RESULT_ROWS + 1)
             except duckdb.InterruptException:
+                if self.closed:
+                    raise QueryError("The tables are closed.") from None
                 raise QueryError(f"The query ran longer than {SECONDS} seconds.") from None
             except duckdb.Error as error:
                 raise QueryError(str(error).splitlines()[0][:500]) from None
@@ -126,6 +125,11 @@ class Workspace:
 
     def close(self) -> None:
         """Stops a query still running and closes the connection once it has ended."""
-        self._interrupt()
-        with self.lock:
+        self.closed = True
+        # An interrupt that lands before a query starts is lost, so it repeats until the lock frees.
+        while not self.lock.acquire(timeout=0.05):
+            self._interrupt()
+        try:
             self.connection.close()
+        finally:
+            self.lock.release()

@@ -8,7 +8,6 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing, suppress
 from uuid import uuid4
 
-import anyio
 from bson import ObjectId
 
 from knowledge_assistant import tracing
@@ -25,6 +24,7 @@ from knowledge_assistant.clients.mongo import chatrooms, messages
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.metrics import CHAT_ANSWER, CHAT_ANSWERS, CHAT_FIRST_TOKEN, CHAT_STREAMS
 from knowledge_assistant.personal_memory.service import personal_memory
+from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -36,6 +36,9 @@ from knowledge_assistant.visualizations.generate import answer_for_review, evide
 logger = logging.getLogger(__name__)
 
 TITLE_WAIT_SECONDS = 5
+
+
+UNSAVED = {"code": "UPSTREAM_ERROR", "message": "The answer could not be saved. Try again."}
 
 
 def failure(error: Exception) -> dict:
@@ -487,23 +490,15 @@ async def answer_data(
     finally:
         try:
             # Partial answers and usage persist through client cancellation.
-            with anyio.CancelScope(shield=True):
-                try:
-                    if title_task is not None and not title_task.done():
-                        title_task.cancel()
-                        await asyncio.gather(title_task, return_exceptions=True)
-                    if keeper.done():
-                        run.status = "failed"
-                    message_id = await run.save(title)
-                finally:
-                    keeper.cancel()
-                    await asyncio.gather(keeper, return_exceptions=True)
-                    await release_answer_lock(chatroom["_id"], lock)
-            await _after_answer(run, chatroom, user, message_id, variant)
+            message_id = await _saved(run, title, title_task, keeper, chatroom["_id"], lock)
+            if message_id:
+                await _after_answer(run, chatroom, user, message_id, variant)
         finally:
             CHAT_STREAMS.dec()
     for event in run.figure_events():
         yield event
+    if not message_id:
+        yield {"event": "error", "data": UNSAVED}
     yield finished(user_message_id, message_id, run.status)
 
 
@@ -511,6 +506,46 @@ async def _live(chatroom_id: ObjectId) -> bool:
     return (
         await chatrooms.find_one({"_id": chatroom_id, "deleted_at": None}, {"_id": 1}) is not None
     )
+
+
+async def _saved(
+    run: AnswerRun,
+    title: str | None,
+    title_task: asyncio.Task | None,
+    keeper: asyncio.Task,
+    chatroom_id: ObjectId,
+    lock: str,
+) -> str:
+    """The saved answer's ID, or an empty one with the run failed and its figure refused."""
+    try:
+        return await finish(_close(run, title, title_task, keeper, chatroom_id, lock))
+    except Exception:
+        logger.exception("Saving the chat answer failed")
+        run.status = "failed"
+        run.visual = {"visualization_error": "The answer could not be saved."}
+        return ""
+
+
+async def _close(
+    run: AnswerRun,
+    title: str | None,
+    title_task: asyncio.Task | None,
+    keeper: asyncio.Task,
+    chatroom_id: ObjectId,
+    lock: str,
+) -> str:
+    """Saves the answer and releases the chat's lock, the work an ended stream must finish."""
+    try:
+        if title_task is not None and not title_task.done():
+            title_task.cancel()
+            await asyncio.gather(title_task, return_exceptions=True)
+        if keeper.done():
+            run.status = "failed"
+        return await run.save(title)
+    finally:
+        keeper.cancel()
+        await asyncio.gather(keeper, return_exceptions=True)
+        await release_answer_lock(chatroom_id, lock)
 
 
 async def _after_answer(

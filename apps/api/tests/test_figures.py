@@ -116,6 +116,11 @@ def drop_row_numbers(result: dict) -> None:
         lambda result: result["rows"][0].__setitem__(2, None),
         lambda result: result["rows"][0].__setitem__(1, "4.0"),
         lambda result: result["rows"][0].__setitem__(3, "28"),
+        lambda result: result["rows"][0].__setitem__(3, True),
+        lambda result: result["rows"][0].__setitem__(3, 0),
+        lambda result: result["rows"][0].__setitem__(3, 39),
+        lambda result: result["rows"][0].__setitem__(1, float("nan")),
+        lambda result: result["rows"][0].__setitem__(1, float("inf")),
         lambda result: result["rows"].clear(),
     ],
 )
@@ -145,7 +150,7 @@ def test_truncated_results_and_oversized_figures() -> None:
         "The result has more rows than the figure shows.",
         "The query keeps 3 rows.",
     ]
-    many = {**deepcopy(RESULT), "rows": [[f"Group {n}", n, str(n), n, ""] for n in range(101)]}
+    many = {**deepcopy(RESULT), "rows": [[f"Group {n}", n, str(n), n, ""] for n in range(1, 102)]}
     with pytest.raises(FigureRefused, match="at most 100"):
         figure(result=many)
 
@@ -215,6 +220,7 @@ async def test_a_run_offers_the_figure_only_to_a_client_that_draws_it(
     [activity] = result["visualization"]["activities"]
     assert activity["id"] == "fig-activity" and activity["content"]["status"] == "ready"
     assert activity["content"]["series"][0]["cells"] == ["I28", "I39", "I50"]
+    assert result["visualization"]["title"] == "Overall absence, 2018/19 by School type"
     assert [event["data"].get("type") for event in events if event["event"] == "protocol"] == [
         "ACTIVITY_SNAPSHOT"
     ]
@@ -274,7 +280,32 @@ async def test_the_figure_keeps_its_place_and_arrives_after_the_save(
     assert [part["type"] for part in message["parts"]] == ["text", "activity", "text"]
     assert [citation["n"] for citation in message["citations"]] == [2]
     assert "query_results" not in json.dumps(message, default=str)
+    assert PROSE["filename"] not in json.dumps(message, default=str)
     assert "4.02882" in json.dumps(message["visualization"])
+
+
+async def test_withdrawing_a_source_the_figure_does_not_use_keeps_the_figure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
+    monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(find_one=AsyncMock(return_value=room)))
+
+    async def active(message: dict, _: dict) -> list[dict]:
+        return [
+            s for s in message["visualization_sources"] if s["document_id"] != PROSE["document_id"]
+        ]
+
+    monkeypatch.setattr(stream.visuals, "active_sources", active)
+    for prose, kept in [("Special schools are highest [2].", True), ("See [1].", False)]:
+        run = stream.AnswerRun(room, {"_id": ObjectId()}, "Compare absence", None)
+        run.status = "completed"
+        run.token(prose)
+        run.sources = [PROSE, TABLE]
+        content = figure()
+        activity = {"id": "fig-activity", "activityType": figures.FIGURE_TYPE, "content": content}
+        run.visualization = {"title": "Absence", "activities": [activity], "view": {"state": {}}}
+        await run.check_visual()
+        assert (run.visualization is not None) is kept
 
 
 async def test_a_refused_figure_keeps_the_prose_and_ends_its_placeholder() -> None:
@@ -326,3 +357,20 @@ def test_the_saved_view_response_types_figure_activities() -> None:
         VisualizationOut.model_validate(
             {**view, "activities": [{**view["activities"][0], "activityType": "custom"}]}
         )
+
+
+async def test_a_failed_save_refuses_the_figure_it_had_promised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["finance"]}
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "Compare absence", None)
+    run.status = "completed"
+    run.placeholders.append("fig-activity")
+    content = figure()
+    activity = {"id": "fig-activity", "activityType": figures.FIGURE_TYPE, "content": content}
+    run.visual = {"visualization": {"activities": [activity]}}
+    monkeypatch.setattr(stream, "_close", AsyncMock(side_effect=ConnectionError("MongoDB down")))
+    assert await stream._saved(run, None, None, AsyncMock(), room["_id"], "owner") == ""
+    [event] = run.figure_events()
+    assert run.status == "failed"
+    assert event["data"]["content"] == figures.refused("The answer could not be saved.")

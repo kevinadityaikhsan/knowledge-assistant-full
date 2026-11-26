@@ -36,7 +36,6 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Spreadsheet analysis tools
 
-- Split worksheets that hold several tables, and read named Excel table definitions, into one stored table each.
 - Add `run_python` for analysis SQL can't express, such as statistics, forecasting and reshaping. It runs in a separate sandbox service:
   - no network, and only the in-scope tables files mounted read-only for each run
   - no capabilities and a non-root user

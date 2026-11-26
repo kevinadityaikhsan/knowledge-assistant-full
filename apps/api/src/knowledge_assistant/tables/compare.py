@@ -8,6 +8,7 @@ from knowledge_assistant.clients import storage
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
 from knowledge_assistant.tables.layout import Layout, layout, promoted, reads_as_text
+from knowledge_assistant.tables.regions import regions
 from knowledge_assistant.tables.structure import Table, derived, records
 
 # Table changes listed for one version, after which one closing item counts the rest.
@@ -26,6 +27,7 @@ class Row(NamedTuple):
 
 
 class Found(NamedTuple):
+    sheet: str
     page: int
     title: str
     rows: list[Row]
@@ -62,8 +64,8 @@ def _headers(laid: Layout) -> dict[str, str]:
 def _tables(sheets: list[spreadsheets.Sheet]) -> dict[str, Found]:
     """Each queried worksheet's page, title and rows of shown values, in document order."""
     found = {}
-    for sheet in sheets:
-        laid = layout(sheet)
+    for part in [part for sheet in sheets for part in regions(sheet)]:
+        laid = layout(part)
         if laid is None or reads_as_text(laid):
             continue
         laid = promoted(laid, _year_rows(laid))
@@ -74,12 +76,20 @@ def _tables(sheets: list[spreadsheets.Sheet]) -> dict[str, Found]:
             Row(
                 row["_row"],
                 tuple(row[name] for name in labels),
-                {h: shown for name, h in headers.items() if (shown := row[f"{name}_shown"])},
+                {h: shown for name, h in headers.items() if (shown := _shown(row, name))},
             )
             for row in records(Table(laid, "", "", columns, set(), set(), set()))
         ]
-        found[sheet.name] = Found(sheet.page, " ".join(laid.title[:2]), rows)
+        # A worksheet's tables are told apart by their regions.
+        key = f"{part.name} · {part.region}" if part.region else part.name
+        found[key] = Found(part.name, part.page, " ".join(laid.title[:2]), rows)
     return found
+
+
+def _shown(row: dict, name: str) -> str | None:
+    """A cell's displayed text, or its raw value where its number format did not render."""
+    shown = row[f"{name}_shown"]
+    return shown if shown is not None or row[name] is None else str(row[name])
 
 
 def _values(shown: dict[str, str]) -> str:
@@ -149,15 +159,15 @@ def changes(old: list[spreadsheets.Sheet], new: list[spreadsheets.Sheet]) -> lis
     before, after = _tables(old), _tables(new)
     old_names, new_names = {s.name for s in old}, {s.name for s in new}
     items = []
-    # A worksheet queried as a table in only one version is compared through its passages.
+    # A table queried in only one version of a kept worksheet is compared through its passages.
     for worksheet, found in after.items():
-        if worksheet not in old_names:
+        if found.sheet not in old_names:
             items.append(_item("added", worksheet, None, found.title or None, found.page))
         elif worksheet in before:
             listed = _row_changes(worksheet, found.page, before[worksheet].rows, found.rows)
             items += _capped(listed, f"{worksheet} · ", MAX_SHEET_CHANGES, "changes")
     for worksheet, found in before.items():
-        if worksheet not in new_names:
+        if found.sheet not in new_names:
             items.append(_item("removed", worksheet, found.title or None, None, found.page))
     return _capped(items, "", MAX_CHANGES, "table changes")
 

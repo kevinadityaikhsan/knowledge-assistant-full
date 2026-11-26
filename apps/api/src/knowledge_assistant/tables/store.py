@@ -43,7 +43,12 @@ def table_name(index: int) -> str:
 
 
 def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> None:
-    columns = ['"_row" INTEGER', '"row_kind" VARCHAR', '"row_group" VARCHAR']
+    columns = [
+        '"_row" INTEGER',
+        '"row_kind" VARCHAR',
+        '"row_group" VARCHAR',
+        '"row_hidden" BOOLEAN',
+    ]
     for column in table.columns:
         if column.kind == "label":
             columns.append(f'"{column.name}" VARCHAR')
@@ -105,10 +110,11 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
     return {
         "table": table_name(index),
         "worksheet": table.layout.worksheet,
+        "region": table.layout.region,
         "page": table.layout.page,
         "cell_range": table.layout.cell_range,
         "source_range": table.layout.source_range,
-        "title": table.title,
+        "title": table.title[:CARD_CHARS],
         "description": table.description,
         "rows": len(found),
         "columns": [
@@ -118,6 +124,7 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
                 "header": column.header[:CARD_CHARS],
                 "kind": column.kind,
                 "unit": column.unit,
+                "hidden": column.letter in table.layout.hidden_columns,
             }
             for column in table.columns
         ],

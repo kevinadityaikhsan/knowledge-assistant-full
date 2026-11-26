@@ -203,7 +203,16 @@ async def respond(
         raise ValueError("The model returned an incomplete UI tool call.")
     activities, acknowledged = _activities(stream, response.tool_calls, state)
     previous = state.get("visualization_context") or {}
-    title = previous.get("visualization", {}).get("title") or state["analysis"].question[:160]
+    built = [
+        item["content"].get("title")
+        for item in activities
+        if item["activityType"] == figures.FIGURE_TYPE
+    ]
+    title = (
+        previous.get("visualization", {}).get("title")
+        or next(filter(None, built), None)
+        or state["analysis"].question[:160]
+    )
     return {
         "answer": response.text,
         "status": "completed",

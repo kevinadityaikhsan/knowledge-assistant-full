@@ -27,7 +27,7 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import enrich
+from knowledge_assistant.tables.agent import enrich, tables_named
 from knowledge_assistant.visualizations import service as visuals
 
 logger = logging.getLogger(__name__)
@@ -278,11 +278,11 @@ async def retrieve(state: ChatState) -> dict:
 
 
 async def table_reasoning(state: ChatState) -> dict:
-    # A retry after thin evidence queries the tables when a spreadsheet passage was retrieved.
-    retried = state.get("retrieval_attempts", 0) > 1 and any(
-        source.get("worksheet") for source in state["sources"]
-    )
-    if reuses_view_sources(state) or not (state["analysis"].table_data or retried):
+    if reuses_view_sources(state):
+        return {"table_error": None}
+    # A retry after thin evidence queries the tables when it found one or the question names one.
+    retried = state.get("retrieval_attempts", 0) > 1
+    if not (state["analysis"].table_data or (retried and await tables_named(state))):
         return {"table_error": None}
     sources, error = await enrich(state, state["sources"])
     return {"sources": sources, "table_error": error}

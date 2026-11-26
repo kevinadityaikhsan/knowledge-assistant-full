@@ -67,7 +67,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations,
   );
 });
 
-export function CitationList({ citations, content, reserveSpace = false }: { citations: Citation[]; content: string; reserveSpace?: boolean }) {
+export function CitationList({ citations, content, drawn = [], reserveSpace = false }: { citations: Citation[]; content: string; drawn?: number[]; reserveSpace?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [previews, setPreviews] = useState<Record<string, number[]>>({});
   useEffect(() => {
@@ -82,7 +82,7 @@ export function CitationList({ citations, content, reserveSpace = false }: { cit
     answer.addEventListener("visualization-citations", receive);
     return () => answer.removeEventListener("visualization-citations", receive);
   }, []);
-  const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(Object.values(previews).flat()));
+  const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(drawn, Object.values(previews).flat()));
   const visible = citations.filter((citation) => used.has(citation.n));
   const additional = visible.slice(3);
   const card = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-left text-xs transition-colors hover:border-primary/40 hover:bg-accent active:bg-accent";

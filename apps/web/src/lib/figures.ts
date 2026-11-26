@@ -29,3 +29,11 @@ export type FigureContent = BarFigure | { kind: "bar"; status: "pending" } | { k
 export function isFigure(activity: Pick<ActivityMessage, "activityType">): boolean {
   return activity.activityType === FIGURE_TYPE;
 }
+
+/** The source numbers that the ready figures among these activities draw from. */
+export function figureSources(activities: Pick<ActivityMessage, "activityType" | "content">[]): number[] {
+  return activities.flatMap((item) => {
+    const content = item.content as FigureContent;
+    return isFigure(item) && content.status === "ready" ? [content.source.n] : [];
+  });
+}

@@ -5,7 +5,6 @@ from contextlib import aclosing
 from functools import partial
 from typing import Literal
 
-import anyio
 from ag_ui.core import RunAgentInput
 from bson import ObjectId
 from fastapi import APIRouter
@@ -22,6 +21,7 @@ from knowledge_assistant.chat.stream import accepted, answer_data, answer_events
 from knowledge_assistant.chatrooms.service import get_owned_chatroom
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found
+from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.usage.totals import check_daily_cap
 from knowledge_assistant.visualizations import service as visuals
 from knowledge_assistant.visualizations.models import UI_TOOL
@@ -158,12 +158,10 @@ async def answer_response(
         if replay is None:
             visual = await selected_view(chatroom, user, body)
     except BaseException:
-        with anyio.CancelScope(shield=True):
-            await release_answer_lock(chatroom["_id"], lock)
+        await finish(release_answer_lock(chatroom["_id"], lock))
         raise
     if replay:
-        with anyio.CancelScope(shield=True):
-            await release_answer_lock(chatroom["_id"], lock)
+        await finish(release_answer_lock(chatroom["_id"], lock))
         return replay
     if run is None:
         source = answer_events(
@@ -233,10 +231,12 @@ class AnswerResponse(StreamingResponse):
             await super().__call__(scope, receive, send)
         finally:
             # Closing a stream its client left saves the answer and releases the lock at once.
-            with anyio.CancelScope(shield=True):
-                await self.body_iterator.aclose()
-                if not self.started:
-                    await self.release()
+            await finish(self._close())
+
+    async def _close(self) -> None:
+        await self.body_iterator.aclose()
+        if not self.started:
+            await self.release()
 
 
 async def saved_response(

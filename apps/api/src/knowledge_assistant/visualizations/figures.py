@@ -1,6 +1,7 @@
 """Native figures drawn from typed query results, with every number bound by the server."""
 
 import json
+import math
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -127,7 +128,9 @@ def _check_columns(call: BarCall, columns: dict[str, dict]) -> None:
 
 def _value(row: list, index: dict[str, int], name: str) -> tuple[float | None, str | None]:
     value, shown = row[index[name]], row[index[f"{name}_shown"]]
-    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+    if value is not None and (
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+    ):
         raise FigureRefused(f"{name} holds a value that is not a number.")
     if value is not None and not shown:
         raise FigureRefused(f"{name} has a value without its displayed text.")
@@ -142,11 +145,13 @@ def _bind(call: BarCall, result: dict, columns: dict[str, dict]) -> tuple[list, 
         Series(name=columns[name].get("header") or name, values=[], shown=[], cells=[])
         for name in call.values
     ]
-    excluded = 0
+    excluded, seen = 0, set()
     for row in result["rows"]:
         number, label = row[index["_row"]], row[index[call.category]]
-        if not isinstance(number, int) or label in (None, ""):
-            raise FigureRefused("Every bar needs a stored label and its worksheet row.")
+        whole = isinstance(number, int) and not isinstance(number, bool) and number >= 1
+        if not whole or number in seen or label in (None, ""):
+            raise FigureRefused("Every bar needs a stored label and its own worksheet row.")
+        seen.add(number)
         if _excluded(number, result):
             excluded += 1
             continue

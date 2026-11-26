@@ -51,7 +51,9 @@ function ReadyFigure({ id, figure, onFocus, onExpand }: { id: string; figure: Ba
     setDownloading(true);
     try {
       const [{ toJpeg, toPng }, { downloadSnapshot }] = await Promise.all([import("html-to-image"), import("@/lib/generative-ui/download")]);
-      const options = { pixelRatio: 2, backgroundColor: getComputedStyle(document.body).backgroundColor };
+      const { offsetWidth: width, offsetHeight: height } = captured.current;
+      // Browsers refuse canvases much beyond 12 megapixels, so a tall figure exports at a lower ratio.
+      const options = { pixelRatio: Math.min(2, Math.sqrt(12_000_000 / (width * height))), backgroundColor: getComputedStyle(document.body).backgroundColor };
       const snapshot = format === "pdf" ? await toJpeg(captured.current, { ...options, quality: 0.95 }) : await toPng(captured.current, options);
       await downloadSnapshot(snapshot, figure.title, format);
     } catch (error) {
@@ -91,7 +93,7 @@ function ReadyFigure({ id, figure, onFocus, onExpand }: { id: string; figure: Ba
               </span>
               <span className="min-w-12 text-right text-sm tabular-nums">{value === null ? <span className="text-muted-foreground">Missing</span> : item.shown[row]}
                 {figure.series.length > 1 && <span className="sr-only"> {item.name}</span>}
-                {item.cells[row] && <span className="sr-only">, cell {item.cells[row]}</span>}</span>
+                {item.cells[row] && <span className="ml-1.5 text-xs text-muted-foreground"><span className="sr-only">, cell </span>{item.cells[row]}</span>}</span>
             </span>;
           })}</span>
         </li>)}

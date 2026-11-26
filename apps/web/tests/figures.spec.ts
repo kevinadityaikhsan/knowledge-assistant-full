@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import type { ActivityMessage } from "@ag-ui/core";
 import { mockApi, mockRooms } from "./fixtures";
@@ -15,17 +17,18 @@ const activity: ActivityMessage = { id: "fig-activity", role: "activity", activi
 const prose = "Special schools have the highest absence rate. [2]";
 const citations = [{ n: 2, document_id: "workbook", filename: figure.source.document, page_start: 2, page_end: 2, worksheet: "Table 1.1", cell_range: "B10:I52", snippet: "Verified SQL over the native workbook", document_status: "indexed" as const }];
 
-function savedAnswer(): Message {
-  return { id: answerId, chatroom_id: roomId, role: "assistant", content: prose, created_at: date, status: "completed", visualization_id: answerId, visualization_root_id: answerId,
-    user_message_id: "question", citations, parts: [{ type: "text", id: "text", text: prose }, { type: "activity", id: activity.id }], usage: { cost_usd: 0.01, input_tokens: 100, output_tokens: 100 }, reasoning_effort: "low" };
+function savedAnswer(text = prose): Message {
+  const parts: Message["parts"] = text ? [{ type: "text", id: "text", text }, { type: "activity", id: activity.id }] : [{ type: "activity", id: activity.id }];
+  return { id: answerId, chatroom_id: roomId, role: "assistant", content: text, created_at: date, status: "completed", visualization_id: answerId, visualization_root_id: answerId,
+    user_message_id: "question", citations, parts, usage: { cost_usd: 0.01, input_tokens: 100, output_tokens: 100 }, reasoning_effort: "low" };
 }
 
-async function savedFigure(page: Page) {
+async function savedFigure(page: Page, text = prose) {
   await mockApi(page);
   await mockRooms(page, [room]);
   const visual: Visualization = { id: answerId, title: figure.title, activities: [structuredClone(activity)], view: { state: {} }, revision: 1, updated_at: date, read_only: false, citations };
   const patches: unknown[] = [];
-  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [savedAnswer()], has_more: false } }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [savedAnswer(text)], has_more: false } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
     if (route.request().method() !== "PATCH") return route.fulfill({ json: visual });
     const body = route.request().postDataJSON();
@@ -46,7 +49,7 @@ for (const width of [390, 1440]) {
       await page.goto(`/chat/${roomId}`);
       const shown = page.locator(`[data-figure="${activity.id}"]`);
       await expect(shown.getByText(figure.title)).toBeVisible();
-      await expect(shown.getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0/, /State-funded secondary schools\s*5\.5/, /Special schools\s*10\.1/]);
+      await expect(shown.getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0, cell I28/, /State-funded secondary schools\s*5\.5, cell I39/, /Special schools\s*10\.1, cell I50/]);
       await expect(shown).toContainText(`Source [2] · ${figure.source.document} · Table 1.1`);
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
@@ -78,6 +81,66 @@ test("the figure downloads as a readable PNG of the figure alone", async ({ page
   const image = await sharp(path).metadata();
   expect(image.format).toBe("png");
   expect(image.width).toBeGreaterThan(300);
+});
+
+test("the figure downloads as a PDF and a Word document under its title", async ({ page }, info) => {
+  await savedFigure(page);
+  await page.goto(`/chat/${roomId}`);
+  const name = figure.title.replace(/[^\p{L}\p{N} -]+/gu, " ").slice(0, 80).trim();
+  for (const [item, format] of [["pdf", "pdf"], ["doc", "docx"]]) {
+    await page.getByRole("button", { name: "Download", exact: true }).hover();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: item, exact: true }).click()]);
+    expect(file.suggestedFilename()).toBe(`${name}.${format}`);
+    const path = info.outputPath(file.suggestedFilename());
+    await file.saveAs(path);
+    const saved = await readFile(path);
+    if (format === "pdf") {
+      const pdf = await PDFDocument.load(saved);
+      expect([pdf.getTitle(), pdf.getPageCount()]).toEqual([figure.title, 1]);
+    } else {
+      expect(saved.subarray(0, 2).toString()).toBe("PK");
+      expect(saved.includes(Buffer.from("word/media/"))).toBe(true);
+    }
+  }
+});
+
+test("a figure-only answer lists the figure's source and opens its preview", async ({ page }) => {
+  await savedFigure(page, "");
+  await page.goto(`/chat/${roomId}`);
+  await expect(page.locator(`[data-figure="${activity.id}"]`).getByText(figure.title)).toBeVisible();
+  const sources = page.getByRole("group", { name: "Sources" });
+  await expect(sources.getByRole("button")).toHaveText([/2\s*Pupil absence tables/]);
+});
+
+test("the figure's controls work from the keyboard and its text zooms without overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const patches = await savedFigure(page);
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator(`[data-figure="${activity.id}"]`);
+  await expect(shown.getByText(figure.title)).toBeVisible();
+  await page.getByRole("button", { name: "Largest first" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(shown.getByRole("listitem").first()).toContainText("Special schools");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(shown.getByRole("table")).toBeVisible();
+  await expect.poll(() => patches.length).toBe(2);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test("a live figure-only answer lists the figure's source once the run commits it", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", figure, figureOnly: true, citations } });
+  await mockApi(page);
+  await page.unroute("**/api/copilotkit");
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  await page.getByRole("textbox", { name: "Your question" }).fill("Chart absence by school type");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.locator(`[data-figure="${activity.id}"]`).getByText(figure.title)).toBeVisible();
+  await expect(page.locator("[data-answer]").last().getByRole("group", { name: "Sources" }).getByRole("button")).toHaveText([/2\s*Pupil absence tables/]);
 });
 
 test("a live figure holds its place, fills after the run commits it, and needs no acknowledgment", async ({ page, request }) => {

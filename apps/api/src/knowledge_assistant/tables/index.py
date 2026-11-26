@@ -2,10 +2,13 @@
 
 import asyncio
 
+import bson
+
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents.spreadsheets import invalid
 from knowledge_assistant.tables.layout import Layout
 from knowledge_assistant.tables.store import card, card_text, database, value_limit
 from knowledge_assistant.tables.structure import Table, confirm
@@ -13,6 +16,28 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 # Table structures confirmed at once.
 CONCURRENCY = 4
+# The cards' share of a document record within MongoDB's 16 MB, leaving room for its other fields.
+MAX_CARDS_BYTES = 12 * 1024 * 1024
+
+
+def _fitted(tables: list[Table], vectors: list[list[float]]) -> list[dict]:
+    """The cards with their embeddings, trimmed of labels then samples to fit MAX_CARDS_BYTES."""
+    limit, samples = value_limit(len(tables)), True
+    while True:
+        cards = [card(index, table, limit) for index, table in enumerate(tables)]
+        for found, vector in zip(cards, vectors, strict=True):
+            found["embedding"] = vector
+            if limit < value_limit(len(tables)) or not samples:
+                found["cut"] = True
+                found["samples"] = found["samples"] if samples else []
+        if len(bson.encode({"tables": cards})) <= MAX_CARDS_BYTES:
+            return cards
+        if limit:
+            limit //= 2
+        elif samples:
+            samples = False
+        else:
+            raise invalid("The workbook has more or wider tables than one document can index.")
 
 
 async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTracker) -> int:
@@ -24,14 +49,12 @@ async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTrac
             return await confirm(item, tracker)
 
     tables = await gather_calls(confirmed(item) for item in layouts)
-    limit = value_limit(len(tables))
     cards = await asyncio.to_thread(
-        lambda: [card(index, table, limit) for index, table in enumerate(tables)]
+        lambda: [card(index, table, 0) for index, table in enumerate(tables)]
     )
     if cards:
         vectors = await embed("document", [card_text(found) for found in cards])
-        for found, vector in zip(cards, vectors, strict=True):
-            found["embedding"] = vector
+        cards = await asyncio.to_thread(_fitted, tables, vectors)
         data = await asyncio.to_thread(database, tables)
         await storage.put_file(str(document["_id"]), "tables", data)
     await documents.update_one({"_id": document["_id"]}, {"$set": {"tables": cards}})

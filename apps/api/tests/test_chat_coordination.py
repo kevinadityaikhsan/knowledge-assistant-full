@@ -119,7 +119,7 @@ async def test_renewal_reports_lost_ownership_or_connection_failure(
 
 @pytest.mark.parametrize("renewal", [RuntimeError("lost ownership"), ConnectionError("Redis down")])
 @pytest.mark.parametrize("save_fails", [False, True])
-async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
+async def test_lease_failure_stops_generation_ends_the_stream_and_releases_lock(
     monkeypatch: pytest.MonkeyPatch, renewal: Exception, save_fails: bool
 ) -> None:
     active_streams = stream.CHAT_STREAMS._value.get()
@@ -162,12 +162,9 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
         ):
             events.append(event)
 
-    if save_fails:
-        with pytest.raises(ValueError, match="save failed"):
-            await collect()
-    else:
-        await collect()
-        assert '"status": "failed"' in events[-1]
+    await collect()
+    assert '"status": "failed"' in events[-1]
+    assert any("could not be saved" in event for event in events) == save_fails
     assert run.stopped.is_set() and title_stopped.is_set()
     assert run.saved == [("failed", "partial answer")]
     assert released == [(room["_id"], "owner")]
