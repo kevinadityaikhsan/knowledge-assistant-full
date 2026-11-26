@@ -97,6 +97,17 @@ test("an edit's chosen categories show until the reader changes them", async ({ 
   }
 });
 
+test("a figure's saved settings show when its answer loads", async ({ page }) => {
+  activity.content = figure;
+  await savedFigure(page);
+  await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({ json: {
+    id: answerId, title: figure.title, activities: [structuredClone(activity)], view: { state: { [activity.id]: { view: "table", sort: "largest" } } },
+    revision: 1, updated_at: date, read_only: false, citations } }));
+  await page.goto(`/chat/${roomId}`);
+  const table = page.locator(`[data-figure="${activity.id}"]`).getByRole("table");
+  await expect(table.getByRole("row").nth(1)).toContainText("Special schools");
+});
+
 test("the figure downloads as a readable PNG of the figure alone", async ({ page }, info) => {
   await savedFigure(page);
   await page.goto(`/chat/${roomId}`);

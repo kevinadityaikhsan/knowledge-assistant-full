@@ -2263,6 +2263,142 @@
               "body": "{\n  \"id\": \"default\",\n  \"name\": \"Default\",\n  \"description\": \"Unassigned accounts\"\n}"
             }
           ]
+        },
+        {
+          "name": "Delete group",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/groups/{{group_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "groups",
+                "{{group_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin only. Deletes a group without members, active or not. The Default group is kept."
+          },
+          "response": [
+            {
+              "name": "Deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/groups/{{group_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "groups",
+                    "{{group_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Admin only. Deletes a group without members, active or not. The Default group is kept."
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "In use",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/groups/{{group_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "groups",
+                    "{{group_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Admin only. Deletes a group without members, active or not. The Default group is kept."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"IN_USE\",\n    \"message\": \"Move the group's users first.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "Default entry",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/groups/{{group_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "groups",
+                    "{{group_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Admin only. Deletes a group without members, active or not. The Default group is kept."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_STATE\",\n    \"message\": \"The Default entry cannot be deleted.\",\n    \"details\": null\n  }\n}"
+            }
+          ]
         }
       ]
     },
@@ -3275,6 +3411,142 @@
               "body": "{\n  \"id\": \"default\",\n  \"name\": \"Default\",\n  \"description\": \"Shared document collection\"\n}"
             }
           ]
+        },
+        {
+          "name": "Delete space",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/spaces/{{space_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "spaces",
+                "{{space_id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_access_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin only. Deletes a space once each of its documents is deleted, rejected or replaced and no open chat uses it. The Default space is kept."
+          },
+          "response": [
+            {
+              "name": "Deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/spaces/{{space_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "spaces",
+                    "{{space_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Admin only. Deletes a space once each of its documents is deleted, rejected or replaced and no open chat uses it. The Default space is kept."
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "In use",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/spaces/{{space_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "spaces",
+                    "{{space_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Admin only. Deletes a space once each of its documents is deleted, rejected or replaced and no open chat uses it. The Default space is kept."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"IN_USE\",\n    \"message\": \"Delete the space's documents first.\",\n    \"details\": null\n  }\n}"
+            },
+            {
+              "name": "Default entry",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/spaces/{{space_id}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "spaces",
+                    "{{space_id}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_access_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Admin only. Deletes a space once each of its documents is deleted, rejected or replaced and no open chat uses it. The Default space is kept."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INVALID_STATE\",\n    \"message\": \"The Default entry cannot be deleted.\",\n    \"details\": null\n  }\n}"
+            }
+          ]
         }
       ]
     },
@@ -4152,7 +4424,7 @@
                 "run"
               ]
             },
-            "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool is accepted, and the client's context is accepted within the 300,000-character input limit but never reaches a prompt. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id, the strict boolean visualization_requested and renderers, a list whose only allowed value is knowledge-figure. A client that declares it may receive a bar figure: an ACTIVITY_SNAPSHOT with pending content where the call starts, then one with the same messageId and the figure's content after the answer is saved. An edit of a selected figure can reorder it or choose the categories it shows without new evidence. The same renderer draws a policy matrix (content kind matrix) whose cells hold only clauses the server finds under their headings in the passages, or read as not verified. Figure calls run on the server and are never acknowledged. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
+            "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool is accepted, and the client's context is accepted within the 300,000-character input limit but never reaches a prompt. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id, the strict boolean visualization_requested and renderers, a list whose only allowed value is knowledge-figure. A client that declares it may receive a bar figure: an ACTIVITY_SNAPSHOT with pending content where the call starts, then one with the same messageId and the figure's content after the answer is saved. An edit of a selected figure can reorder it or choose the categories it shows without new evidence. The same renderer draws a line figure (content kind line), one line per result row across period columns, and a policy matrix (content kind matrix) whose cells hold only clauses the server finds under their headings in the passages, or read as not verified. Figure calls run on the server and are never acknowledged. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false,\n    \"renderers\": [\n      \"knowledge-figure\"\n    ]\n  }\n}",
@@ -4184,7 +4456,7 @@
                     "run"
                   ]
                 },
-                "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool and bounded design context are accepted. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id, the strict boolean visualization_requested and renderers, a list whose only allowed value is knowledge-figure. A client that declares it may receive a bar figure: an ACTIVITY_SNAPSHOT with pending content where the call starts, then one with the same messageId and the figure's content after the answer is saved. An edit of a selected figure can reorder it or choose the categories it shows without new evidence. The same renderer draws a policy matrix (content kind matrix) whose cells hold only clauses the server finds under their headings in the passages, or read as not verified. Figure calls run on the server and are never acknowledged. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
+                "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool and bounded design context are accepted. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id, the strict boolean visualization_requested and renderers, a list whose only allowed value is knowledge-figure. A client that declares it may receive a bar figure: an ACTIVITY_SNAPSHOT with pending content where the call starts, then one with the same messageId and the figure's content after the answer is saved. An edit of a selected figure can reorder it or choose the categories it shows without new evidence. The same renderer draws a line figure (content kind line), one line per result row across period columns, and a policy matrix (content kind matrix) whose cells hold only clauses the server finds under their headings in the passages, or read as not verified. Figure calls run on the server and are never acknowledged. Raw TOOL_CALL events become native activities in CopilotKit. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model. Visualize is a per-message request: guards and source scope still apply; the answer model assesses feasibility and explains unsupported visual requests in prose. Jev selects automatic visual intent in its routing call. UI tools are enabled only for visual intent with source excerpts. The native provider supplies generateSandboxedUi; tools=[] exposes prose only.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false\n  }\n}",

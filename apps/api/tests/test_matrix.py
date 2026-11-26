@@ -308,3 +308,14 @@ def test_wrapped_paragraphs_bare_tables_and_conditions_stay_whole(
 def test_empty_or_repeated_labels_are_refused(labels: dict) -> None:
     with pytest.raises(FigureRefused, match="title|label"):
         one_cell(ACTORS, "Must ensure their child attends", "Parents · Severe absence", **labels)
+
+
+def test_a_row_header_inside_another_word_does_not_name_it() -> None:
+    plan = (
+        "| Actor | Duties |\n|---|---|\n"
+        "| Plan | Review the plan each term with the family. |\n"
+        "| LA | Issue a formal notice after ten sessions. |"
+    )
+    with pytest.raises(FigureRefused, match="None of the clauses"):
+        one_cell(plan, "Issue a formal notice", "Plan · Duties")
+    assert one_cell(plan, "Issue a formal notice", "LA · Duties")["cells"][0][0]["clause"]

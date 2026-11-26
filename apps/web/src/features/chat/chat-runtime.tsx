@@ -145,8 +145,8 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
           if (current.visual && current.visual.revision > visual.revision) continue;
           const settled = !current.dirty && !current.saving;
           const next = visual.view.state[item.id];
-          // A newer revision saved elsewhere replaces what the view shows.
-          const changed = settled && !!current.visual && visual.revision > current.visual.revision
+          // The first saved settings, or a newer revision saved elsewhere, replace what the view shows.
+          const changed = settled && (!current.visual || visual.revision > current.visual.revision)
             && JSON.stringify(next ?? {}) !== JSON.stringify(current.state);
           if (settled) current.state = next ?? {};
           current.visual = { id: visual.id, revision: visual.revision };

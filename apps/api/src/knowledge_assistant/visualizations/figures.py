@@ -10,6 +10,8 @@ FIGURE_TYPE = "knowledge-figure"
 BAR_TOOL_NAME = "showBarFigure"
 MAX_CATEGORIES = 100
 MAX_SERIES = 5
+LINE_TOOL_NAME = "showLineFigure"
+MAX_POINTS = 20
 MAX_FIGURE_BYTES = 32_000
 MAX_CALL_CHARS = 4000
 TITLE_CHARS = 200
@@ -59,6 +61,32 @@ class BarCall(BaseModel):
     )
 
 
+class LineCall(BaseModel):
+    """The line figure's arguments: one line per result row, one point per period column."""
+
+    model_config = ConfigDict(extra="forbid")
+    source: int = Field(ge=1, description="The number of the query-result source to draw.")
+    category: str = Field(
+        min_length=1, max_length=200, description="The label column that names each line."
+    )
+    values: list[str] = Field(
+        min_length=2,
+        max_length=MAX_POINTS,
+        description=(
+            "The numeric value columns in period order, earliest first, one point each, as the "
+            "result names them. The server pairs each with its displayed text."
+        ),
+    )
+    include: list[Literal["totals", "hidden"]] = Field(
+        default_factory=list,
+        max_length=2,
+        description=(
+            "Rows a figure leaves out unless the question asks for them: 'totals' for total and "
+            "subtotal rows, 'hidden' for rows and columns the workbook hides."
+        ),
+    )
+
+
 class AdjustCall(BaseModel):
     """A change to the selected bar figure's presentation, which needs no new evidence."""
 
@@ -84,6 +112,21 @@ BAR_TOOL = {
     ),
     "parameters": BarCall.model_json_schema(),
 }
+LINE_TOOL = {
+    "name": LINE_TOOL_NAME,
+    "description": (
+        "Draw how values from one query-result source change over ordered periods, one line per "
+        "row. Not for unordered comparisons, policy wording or numbers outside that result."
+    ),
+    "parameters": LineCall.model_json_schema(),
+}
+LINE_GUIDANCE = """## Line figure
+showLineFigure draws how values change across ordered periods from one query-result source, one
+line per result row. Use it rather than an interface when that source holds the rows to follow and
+one value column per period. Name the label column that names the lines and the period columns
+earliest first, as the result names them. A missing value is drawn as a gap. State the trend and
+its caveats in prose before the call and leave the values to the figure. It draws at most five
+lines and is not for unordered comparisons or values the result does not hold."""
 ADJUST_TOOL = {
     "name": "adjustBarFigure",
     "description": (
@@ -108,6 +151,30 @@ class Series(BaseModel):
 class Category(BaseModel):
     label: str
     row: int
+
+
+class Line(BaseModel):
+    """One result row drawn across the periods, with each point's displayed text and cell."""
+
+    name: str
+    row: int
+    values: list[float | None]
+    shown: list[str | None]
+    cells: list[str | None]
+
+
+class LineContent(BaseModel):
+    """A line figure as saved and drawn, with the result's values and their cells."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["line"] = "line"
+    status: Literal["ready"] = "ready"
+    title: str
+    category: str
+    source: dict[str, str | int]
+    periods: list[str] = Field(min_length=2, max_length=MAX_POINTS)
+    lines: list[Line] = Field(min_length=1, max_length=MAX_SERIES)
+    caveats: list[str]
 
 
 class BarContent(BaseModel):
@@ -168,7 +235,7 @@ def _stored(column: dict) -> str:
     return column.get("stored") or column["name"]
 
 
-def _as_values(call: BarCall, result: dict) -> BarCall:
+def _as_values[C: (BarCall, LineCall)](call: C, result: dict) -> C:
     """The call with each named displayed-text column replaced by the value column it shows."""
     by_stored = {_stored(c): c["name"] for c in result["columns"] if c["kind"] == "value"}
     shown = {
@@ -180,17 +247,18 @@ def _as_values(call: BarCall, result: dict) -> BarCall:
     def value(name: str) -> str:
         return shown.get(name) or name
 
-    return call.model_copy(
-        update={"values": [value(name) for name in call.values], "order": value(call.order)}
-    )
+    update: dict = {"values": [value(name) for name in call.values]}
+    if isinstance(call, BarCall):
+        update["order"] = value(call.order)
+    return call.model_copy(update=update)
 
 
-def _check_columns(call: BarCall, result: dict) -> tuple[str, dict[str, str]]:
+def _check_columns(call: BarCall | LineCall, result: dict) -> tuple[str, dict[str, str]]:
     """The result's row column, and the displayed-text column of each value the call names."""
     columns = _columns(result)
     category = columns.get(call.category)
     if category is None or category["kind"] != "label":
-        raise FigureRefused("The bars need a label column from the result.")
+        raise FigureRefused("The figure needs a label column from the result.")
     if category.get("hidden") and "hidden" not in call.include:
         raise FigureRefused(f"{call.category} is a column the workbook hides.")
     row = next((c["name"] for c in result["columns"] if c["kind"] == "row"), None)
@@ -212,7 +280,7 @@ def _check_columns(call: BarCall, result: dict) -> tuple[str, dict[str, str]]:
         if not found:
             raise FigureRefused(f"{name} has no displayed text in the result.")
         shown[name] = found[0]
-    if call.order not in {"result", *call.values}:
+    if isinstance(call, BarCall) and call.order not in {"result", *call.values}:
         raise FigureRefused("The bars sort by one of their value columns or keep the result order.")
     return row, shown
 
@@ -228,7 +296,7 @@ def _value(row: list, at: int, text: int, name: str) -> tuple[float | None, str 
     return (None if value is None else float(value)), (shown or None)
 
 
-def _bind(call: BarCall, result: dict) -> tuple[list, list, set[str], list[list]]:
+def _bind(call: BarCall | LineCall, result: dict) -> tuple[list, list, set[str], list[list]]:
     """The categories and series read row by row, the kinds of rows left out, and the rows kept."""
     row_column, shown = _check_columns(call, result)
     columns = _columns(result)
@@ -243,13 +311,13 @@ def _bind(call: BarCall, result: dict) -> tuple[list, list, set[str], list[list]
         number, label = row[index[row_column]], row[index[call.category]]
         whole = isinstance(number, int) and not isinstance(number, bool) and number >= 1
         if not whole or number in seen:
-            raise FigureRefused("Every bar needs its own worksheet row.")
+            raise FigureRefused("Every row of the figure needs its own worksheet row.")
         seen.add(number)
         if reason := _left_out(number, result, call.include):
             left_out.add(reason)
             continue
         if label in (None, ""):
-            raise FigureRefused("Every bar needs a stored label.")
+            raise FigureRefused("Every row of the figure needs a stored label.")
         kept.append(row)
         categories.append(Category(label=str(label), row=number))
         for name, item in zip(call.values, series, strict=True):
@@ -260,14 +328,16 @@ def _bind(call: BarCall, result: dict) -> tuple[list, list, set[str], list[list]
     if not categories:
         raise FigureRefused("The result has no rows to draw.")
     if len(categories) > MAX_CATEGORIES:
-        raise FigureRefused(f"A figure shows at most {MAX_CATEGORIES} bars.")
+        raise FigureRefused(f"A figure shows at most {MAX_CATEGORIES} rows.")
     return categories, series, left_out, kept
 
 
 LEFT_OUT = {"total": "total rows", "subtotal": "subtotal rows", "hidden": "rows the workbook hides"}
 
 
-def _caveats(call: BarCall, result: dict, left_out: set[str], rows: list[int]) -> list[str]:
+def _caveats(
+    call: BarCall | LineCall, result: dict, left_out: set[str], rows: list[int]
+) -> list[str]:
     caveats = [f"{len(rows)} {'row' if len(rows) == 1 else 'rows'} of the query result."]
     if result.get("truncated"):
         caveats.append("The result has more rows than the figure shows.")
@@ -287,8 +357,8 @@ def _caveats(call: BarCall, result: dict, left_out: set[str], rows: list[int]) -
     return caveats
 
 
-def _title(call: BarCall, result: dict, series: list[Series], kept: list[list]) -> str:
-    """The measure from labels every row shares, then the value headers and the category."""
+def _shared(call: BarCall | LineCall, result: dict, kept: list[list]) -> list[str]:
+    """The labels every kept row shares, such as the measure the rows all report."""
     shared = []
     for position, column in enumerate(result["columns"]):
         values = {row[position] for row in kept}
@@ -296,8 +366,13 @@ def _title(call: BarCall, result: dict, series: list[Series], kept: list[list]) 
             text = str(next(iter(values)) or "").strip().rstrip(":").strip()
             if text:
                 shared.append(text)
+    return shared
+
+
+def _title(call: BarCall, result: dict, series: list[Series], kept: list[list]) -> str:
+    """The measure from labels every row shares, then the value headers and the category."""
     category = _columns(result)[call.category].get("header")
-    title = ", ".join([*shared, *(item.name for item in series)])
+    title = ", ".join([*_shared(call, result, kept), *(item.name for item in series)])
     return (f"{title} by {category}" if category else title)[:TITLE_CHARS]
 
 
@@ -322,6 +397,49 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
         series=series,
         order=None if call.order == "result" else call.values.index(call.order),
         caveats=_caveats(call, result, left_out, [item.row for item in categories]),
+    ).model_dump()
+    if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
+        raise FigureRefused("The figure is too large to draw.")
+    return content
+
+
+def line(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
+    """The line figure's content, one line per kept row, or FigureRefused when it cannot hold."""
+    try:
+        call = LineCall.model_validate(arguments)
+    except ValidationError:
+        raise FigureRefused("The figure request was incomplete.") from None
+    result = _result(call, sources, results)
+    call = _as_values(call, result)
+    rows, periods, left_out, kept = _bind(call, result)
+    if len(rows) > MAX_SERIES:
+        raise FigureRefused(f"A line figure draws at most {MAX_SERIES} lines.")
+    lines = [
+        Line(
+            name=row.label,
+            row=row.row,
+            values=[period.values[at] for period in periods],
+            shown=[period.shown[at] for period in periods],
+            cells=[period.cells[at] for period in periods],
+        )
+        for at, row in enumerate(rows)
+    ]
+    if not any(sum(value is not None for value in item.values) > 1 for item in lines):
+        raise FigureRefused("A line needs values in at least two periods.")
+    span = f"{periods[0].name} to {periods[-1].name}"
+    category = _columns(result)[call.category].get("header")
+    title = ", ".join([*_shared(call, result, kept), span])
+    content = LineContent(
+        title=(f"{title} by {category}" if category else title)[:TITLE_CHARS],
+        category=category or "Category",
+        source={
+            "n": call.source,
+            "document": result["filename"],
+            "worksheet": result.get("worksheet") or "",
+        },
+        periods=[period.name for period in periods],
+        lines=lines,
+        caveats=_caveats(call, result, left_out, [item.row for item in rows]),
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The figure is too large to draw.")

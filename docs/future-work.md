@@ -18,7 +18,8 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Generated document apps
 
-- Evaluate A2UI catalogs for dynamic native surfaces shared across agents or clients.
+- Evaluate A2UI catalogs when a second client or agent needs the same native surfaces; the one web client draws the server-bound figure kinds through its own renderer.
+- Generate the web app's API types from FastAPI's OpenAPI schema once JSON responses are response models; one of 52 is, so `src/lib/types.ts` remains the contract module and Postman the runnable contract.
 - Measure factual accuracy on dense, overlapping policies and total browser memory during extended conversations.
 - Resume interrupted generation across API restarts with idempotent model/tool execution.
 - Adopt patched CopilotKit dependencies when available; the pinned SDK includes dependencies with published security advisories. Keep request sizes bounded and unused runtime operations inaccessible.

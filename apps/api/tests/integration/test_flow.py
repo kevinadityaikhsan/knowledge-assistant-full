@@ -82,6 +82,38 @@ def _wait_for(client: httpx.Client, document_id: str, statuses: set[str]) -> dic
     raise AssertionError(f"document {document_id} stayed {document['status']}")
 
 
+# The fixed accounts each run reuses, so repeated runs add none.
+FLOW_EMAIL, OTHER_EMAIL = "flow@example.com", "flow-other@example.com"
+LIVE = ["pending_review", "queued", "indexed", "inactive", "failed"]
+
+
+def _account(admin: httpx.Client, email: str, name: str) -> tuple[str, str]:
+    """The fixed test account, created once and reactivated with a temporary password after."""
+    found = admin.get("/users", params={"q": email}).json()["items"]
+    account = next((item for item in found if item["email"] == email), None)
+    if account is None:
+        created = admin.post("/users", json={"email": email, "name": name, "group_id": "default"})
+        assert created.status_code == 201, created.text
+        return created.json()["user"]["id"], created.json()["temporary_password"]
+    admin.patch(f"/users/{account['id']}", json={"is_active": True, "group_id": "default"})
+    reset = admin.post(f"/users/{account['id']}/reset-password", json={})
+    return account["id"], reset.json()["temporary_password"]
+
+
+def _delete_chatrooms(client: httpx.Client) -> None:
+    while rooms := client.get("/chatrooms", params={"limit": 100}).json()["items"]:
+        for room in rooms:
+            client.delete(f"/chatrooms/{room['id']}")
+
+
+def _delete_documents(admin: httpx.Client, space_id: str, uploader: str | None = None) -> None:
+    """Deletes the live documents a run left in a space, or only one uploader's there."""
+    params = {"space_id": space_id, "status": LIVE, "limit": 100}
+    for document in admin.get("/documents", params=params).json()["items"]:
+        if uploader is None or document["uploaded_by"]["user_id"] == uploader:
+            admin.delete(f"/documents/{document['id']}")
+
+
 def _disable_user(admin: httpx.Client, user_id: str) -> None:
     response = admin.patch(f"/users/{user_id}", json={"is_active": False})
     if response.status_code == 429:
@@ -98,13 +130,10 @@ def admin() -> Iterator[httpx.Client]:
 
 
 @pytest.fixture(scope="module")
-def user(admin: httpx.Client) -> Iterator[httpx.Client]:
-    email = f"flow-{uuid.uuid4().hex[:8]}@example.com"
-    created = admin.post(
-        "/users", json={"email": email, "name": "Flow Tester", "group_id": "default"}
-    )
-    assert created.status_code == 201
-    with closing(_client(email, created.json()["temporary_password"])) as client:
+def user(admin: httpx.Client, catalogs: dict[str, str]) -> Iterator[httpx.Client]:
+    """The flow account, set up after the run's catalogs so its chats are gone before them."""
+    user_id, temporary = _account(admin, FLOW_EMAIL, "Flow Tester")
+    with closing(_client(FLOW_EMAIL, temporary)) as client:
         try:
             assert client.get("/chatrooms").json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
             # The temporary-password sign-in already verified the old password.
@@ -115,18 +144,28 @@ def user(admin: httpx.Client) -> Iterator[httpx.Client]:
             client.patch("/me/memories/settings", json={"enabled": False}).raise_for_status()
             yield client
         finally:
-            _disable_user(admin, created.json()["user"]["id"])
+            _delete_chatrooms(client)
+            _delete_documents(admin, "default", user_id)
+            _disable_user(admin, user_id)
 
 
 @pytest.fixture(scope="module")
-def catalogs(admin: httpx.Client) -> dict[str, str]:
+def catalogs(admin: httpx.Client) -> Iterator[dict[str, str]]:
+    """A space and a group for this run, deleted with the space's documents afterwards."""
     name = f"Integration {uuid.uuid4().hex[:8]}"
     result = {}
     for kind in ("spaces", "groups"):
         response = admin.post(f"/{kind}", json={"name": name})
         assert response.status_code == 201, response.text
         result[kind] = response.json()["id"]
-    return result
+    yield result
+    _delete_documents(admin, result["spaces"])
+    found = admin.get("/users", params={"q": FLOW_EMAIL}).json()["items"]
+    for account in found:
+        admin.patch(f"/users/{account['id']}", json={"group_id": "default"})
+    for kind in ("spaces", "groups"):
+        deleted = admin.delete(f"/{kind}/{result[kind]}")
+        assert deleted.status_code == 204, deleted.text
 
 
 def test_catalog_management(
@@ -149,6 +188,8 @@ def test_catalog_management(
         assert renamed.json()["id"] == catalogs[kind]
         duplicate = admin.post(f"/{kind}", json={"name": renamed.json()["name"].upper()})
         assert duplicate.status_code == 409
+        # A catalog still in use, or the Default entry, cannot be deleted.
+        assert admin.delete(f"/{kind}/default").status_code == 409
     assignment = {"group_id": catalogs["groups"]}
     assert user.patch(f"/users/{account['id']}", json=assignment).status_code == 403
     assert admin.patch(f"/users/{account['id']}", json=assignment).status_code == 200
@@ -415,25 +456,19 @@ def test_upload_slots(admin: httpx.Client, user: httpx.Client) -> None:
     assert full.json()["error"]["code"] == "UPLOAD_SLOTS_FULL"
 
     # Another user's pending upload is hidden from them, and the uploader withdraws their own.
-    email = f"other-{uuid.uuid4().hex[:8]}@example.com"
-    other = admin.post(
-        "/users", json={"email": email, "name": "Other", "group_id": "default"}
-    ).json()
-    with closing(_client(email, other["temporary_password"])) as stranger:
+    other_id, temporary = _account(admin, OTHER_EMAIL, "Other")
+    with closing(_client(OTHER_EMAIL, temporary)) as stranger:
         try:
             stranger.post(
                 "/me/password",
-                json={
-                    "current_password": other["temporary_password"],
-                    "new_password": "other-password-1",
-                },
+                json={"current_password": temporary, "new_password": "other-password-1"},
             )
             assert stranger.get(f"/documents/{pending[0]['id']}").status_code == 404
             assert stranger.delete(f"/documents/{pending[0]['id']}").status_code == 404
             listed = stranger.get("/documents", params={"status": "pending_review"}).json()
             assert pending[0]["id"] not in {d["id"] for d in listed["items"]}
         finally:
-            _disable_user(admin, other["user"]["id"])
+            _disable_user(admin, other_id)
     assert user.delete(f"/documents/{pending[0]['id']}").status_code == 204
     assert user.get(f"/documents/{pending[0]['id']}").json()["status"] == "deleted"
     assert upload(user, "Fits again").status_code == 201

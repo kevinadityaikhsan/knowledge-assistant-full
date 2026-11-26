@@ -14,6 +14,7 @@ from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.capabilities import (
     ADJUST,
     BAR,
+    LINE,
     MATRIX,
     SANDBOX,
     Capability,
@@ -104,9 +105,10 @@ async def _offered(state: dict, visual_intent: bool) -> tuple[list[Capability], 
         design = await guidance()
         if design:
             offered.append(SANDBOX)
+    # A run offers at most three tools: query results draw bars or lines, and passages a matrix.
     if figures_eligible(state, visual_intent):
-        offered.append(BAR)
-    if matrix_eligible(state, visual_intent):
+        offered += [BAR, LINE]
+    elif matrix_eligible(state, visual_intent):
         offered.append(MATRIX)
     return offered, design
 
@@ -117,7 +119,7 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[Capabil
     offered, design = await _offered(state, visual_intent)
     if SANDBOX in offered:
         system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    for capability in (BAR, MATRIX, ADJUST):
+    for capability in (BAR, LINE, MATRIX, ADJUST):
         if capability in offered:
             system += "\n\n" + capability.guidance
     if offered:
@@ -173,6 +175,10 @@ def _figure(call: dict, activity_id: str, state: dict, kind: str) -> dict:
     try:
         if call["name"] == ADJUST.tool["name"]:
             content = _adjusted(call, state)
+        elif call["name"] == LINE.tool["name"]:
+            content = figures.line(
+                call["args"], state.get("sources", []), state.get("query_results", {})
+            )
         elif call["name"] == MATRIX.tool["name"]:
             content = matrix.materialize(call["args"], state.get("sources", []))
         else:
@@ -215,7 +221,7 @@ async def respond(
 ) -> dict:
     system, offered = await authoring_context(state, system)
     system += "\n\n" + RESPONSE_STYLE
-    # Authoring an interface takes the visual effort, unless a bar figure can draw the result.
+    # Authoring an interface takes the visual effort, unless a bar or line can draw the result.
     if SANDBOX in offered and BAR not in offered:
         effort = state.get("effort_override") or state["analysis"].visualization_effort
     write({"event": "status", "data": {"step": "writing", "effort": effort}})

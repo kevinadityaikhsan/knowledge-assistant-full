@@ -215,7 +215,10 @@ def _names(heading: str, named: list[str]) -> bool:
     if len(named) == 1:
         return _same(heading, named[0])
     given = squash(heading)
-    return bool(named) and all(squash(name).rstrip(":").strip() in given for name in named)
+    words = [squash(name).rstrip(":").strip() for name in named]
+    return bool(words) and all(
+        re.search(rf"(?<!\w){re.escape(word)}(?!\w)", given) for word in words
+    )
 
 
 def _verify(clause: Clause, sources: list[dict]) -> Cell | None:

@@ -178,5 +178,28 @@
       }
     ],
     "force": true
+  },
+  {
+    "id": "workbook-absence-trend",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for state-funded primary, secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+    "visual": true,
+    "chart": true,
+    "terms": [
+      "2014/15",
+      "2018/19"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1",
+        "cells": {
+          "E28": 4.01695,
+          "I28": 4.02882
+        }
+      }
+    ]
   }
 ]

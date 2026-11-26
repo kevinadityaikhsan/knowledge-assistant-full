@@ -277,3 +277,44 @@ def test_named_tables_draw_their_own_cells_and_a_join_draws_none(company: Worksp
     joined = "SELECT a3.region, target, actual, a3._row FROM a3 JOIN a4 ON a3.region = a4.region"
     with pytest.raises(FigureRefused):
         company_figure(company, joined, {"category": "region", "values": ["target"]})
+
+
+YEARS = [f"six_half_terms_{year}_{year + 1 - 2000}" for year in range(2014, 2019)]
+TREND = (
+    f"SELECT column_b, column_c, column_d, {', '.join(YEARS)}, "
+    f"{', '.join(f'{name}_shown' for name in YEARS)}, _row FROM a1 "
+    f"WHERE column_d = 'Overall absence' AND column_b IN {SCHOOLS} ORDER BY _row"
+)
+LINE_FIXTURE = Path(__file__).resolve().parents[2] / "web" / "tests" / "figure-line.json"
+
+
+def test_a_line_follows_each_school_type_across_the_years_with_its_cells(table11: tuple) -> None:
+    import json
+    import os
+
+    from knowledge_assistant.visualizations.figures import line
+
+    found = result(table11, TREND)
+    content = line(
+        {"source": 1, "category": "column_b", "values": YEARS},
+        [{"result_key": "q1"}],
+        {"q1": found},
+    )
+    if os.environ.get("UPDATE_FIXTURES"):
+        LINE_FIXTURE.write_text(json.dumps(content, indent=2) + "\n", "utf-8", newline="\n")
+    assert json.loads(LINE_FIXTURE.read_text(encoding="utf-8")) == content
+    primary, secondary, special = content["lines"]
+    assert primary["cells"] == ["E28", "F28", "G28", "H28", "I28"]
+    assert primary["values"][0] == 4.01695 and primary["shown"][-1] == "4.0"
+    assert special["name"] == "Special schools" and special["shown"] == [
+        "9.4",
+        "9.1",
+        "9.7",
+        "10.2",
+        "10.1",
+    ]
+    assert content["periods"][0] == "Six half terms / 2014/15"
+    assert content["title"] == (
+        "Percentage of sessions missed due to (2), Overall absence, "
+        "Six half terms / 2014/15 to Six half terms / 2018/19"
+    )

@@ -104,6 +104,11 @@ try {
       result.kind = result.visualization.activities.some((item) => item.activityType === "knowledge-figure") ? "figure" : "sandbox";
     }
     if (result.kind === "figure") {
+      // The figure's saved cells, which every point and bar is bound to, hold each oracle cell.
+      const bound = JSON.stringify(result.visualization.activities.map((item) => item.content));
+      for (const cell of (spec.sources ?? []).flatMap((source) => Object.keys(source.cells ?? {}))) {
+        assert(bound.includes(`"${cell}"`), `${spec.id}: figure misses cell ${cell}.`);
+      }
       const drawn = response.locator("figure[data-figure]").first();
       await expect(drawn).toBeVisible();
       for (const width of [1440, 390]) {
@@ -116,9 +121,6 @@ try {
         content += ` ${layout.text}`;
         assert(layout.scrollWidth <= layout.width + 2, `${spec.id}: unreadable figure at ${width}px.`);
         if (spec.chart) assert(layout.marks > 0, `${spec.id}: figure bars missing.`);
-        for (const cell of (spec.sources ?? []).flatMap((source) => Object.keys(source.cells ?? {}))) {
-          assert(layout.text.includes(cell), `${spec.id}: figure misses cell ${cell}.`);
-        }
         await drawn.screenshot({ path: fileURLToPath(new URL(`${spec.id}-${width}-figure.png`, output)) });
       }
       await page.setViewportSize({ width: 1440, height: 1000 });

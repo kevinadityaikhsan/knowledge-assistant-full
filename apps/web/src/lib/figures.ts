@@ -26,6 +26,26 @@ export interface BarFigure {
   selected?: number[] | null;
 }
 
+export interface FigureLine {
+  name: string;
+  row: number;
+  values: (number | null)[];
+  shown: (string | null)[];
+  cells: (string | null)[];
+}
+
+export interface LineFigure {
+  kind: "line";
+  status: "ready";
+  title: string;
+  category: string;
+  source: { n: number; document: string; worksheet: string };
+  /** The period headers, earliest first. */
+  periods: string[];
+  lines: FigureLine[];
+  caveats: string[];
+}
+
 export interface MatrixCell {
   /** The passage's whole sentence holding the verified quotation, or null when unverified. */
   clause: string | null;
@@ -48,9 +68,9 @@ export interface MatrixFigure {
   caveats: string[];
 }
 
-export type FigureKind = "bar" | "matrix";
+export type FigureKind = "bar" | "line" | "matrix";
 
-export type FigureContent = BarFigure | MatrixFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
+export type FigureContent = BarFigure | LineFigure | MatrixFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
 
 export function isFigure(activity: Pick<ActivityMessage, "activityType">): boolean {
   return activity.activityType === FIGURE_TYPE;

@@ -9,6 +9,8 @@ from knowledge_assistant.visualizations.figures import (
     BAR_GUIDANCE,
     BAR_TOOL,
     FIGURE_TYPE,
+    LINE_GUIDANCE,
+    LINE_TOOL,
 )
 from knowledge_assistant.visualizations.matrix import MATRIX_GUIDANCE, MATRIX_TOOL
 from knowledge_assistant.visualizations.models import UI_TOOL
@@ -28,6 +30,7 @@ class Capability:
 SANDBOX = Capability(UI_TOOL, "stream", "open-generative-ui", "")
 BAR = Capability(BAR_TOOL, "snapshot", FIGURE_TYPE, BAR_GUIDANCE)
 ADJUST = Capability(ADJUST_TOOL, "snapshot", FIGURE_TYPE, ADJUST_GUIDANCE)
+LINE = Capability(LINE_TOOL, "snapshot", FIGURE_TYPE, LINE_GUIDANCE, "line")
 MATRIX = Capability(MATRIX_TOOL, "snapshot", FIGURE_TYPE, MATRIX_GUIDANCE, "matrix")
 
 

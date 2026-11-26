@@ -14,8 +14,8 @@ from bson import ObjectId
 from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation, stream
-from knowledge_assistant.visualizations import figures
-from knowledge_assistant.visualizations.capabilities import BAR, MATRIX, SANDBOX
+from knowledge_assistant.visualizations import figures, matrix
+from knowledge_assistant.visualizations.capabilities import BAR, LINE, SANDBOX
 from knowledge_assistant.visualizations.figures import FigureRefused, bar
 from knowledge_assistant.visualizations.models import VisualizationOut
 
@@ -240,7 +240,7 @@ async def test_a_run_offers_the_figure_only_to_a_client_that_draws_it(
     result = await generation.respond(
         answer_state(["knowledge-figure"]), "Answer.", "low", events.append
     )
-    assert calls[0] == [BAR.tool, MATRIX.tool] and "showBarFigure draws" in calls[1][0][1]
+    assert calls[0] == [BAR.tool, LINE.tool] and "showBarFigure draws" in calls[1][0][1]
     assert result["tool_call_ids"] == [] and result["reasoning_effort"] == "low"
     [activity] = result["visualization"]["activities"]
     assert activity["id"] == "fig-activity" and activity["content"]["status"] == "ready"
@@ -496,8 +496,48 @@ def test_refusal_notes_name_no_internal_tool() -> None:
 
     notes = [
         note
-        for module in (figures, generation)
+        for module in (figures, matrix, generation)
         for note in re.findall(r'FigureRefused\(\s*f?"([^"]*)"', Path(module.__file__).read_text())
     ]
     assert len(notes) > 10
-    assert not [n for n in notes if re.search(r"Bar(Figure)|Sandboxed|RunSql|_row|_shown", n)]
+    assert not [
+        n
+        for n in notes
+        if re.search(r"(Bar|Line)Figure|PolicyMatrix|Sandboxed|RunSql|_row|_shown", n)
+    ]
+
+
+def test_a_line_keeps_gaps_and_refuses_too_many_lines_or_a_single_period() -> None:
+    from knowledge_assistant.visualizations.figures import line
+
+    two = deepcopy(RESULT)
+    two["columns"] += [
+        {"name": "prior", "kind": "value", "header": "2017/18", "letter": "H"},
+        {"name": "prior_shown", "kind": "shown", "header": "", "letter": "H"},
+    ]
+    two["rows"] = [
+        [*row, value, shown]
+        for row, (value, shown) in zip(
+            RESULT["rows"], [(4.1, "4.1"), (None, None), (10.2, "10.2")], strict=True
+        )
+    ]
+    call = {"source": 2, "category": "row_group", "values": ["prior", "rate"]}
+    content = line(call, [PROSE, TABLE], {"q1": two})
+    assert content["lines"][1]["values"] == [None, 5.4899] and content["lines"][1]["cells"] == [
+        None,
+        "I39",
+    ]
+    with pytest.raises(FigureRefused, match="incomplete"):
+        line({**call, "values": ["rate"]}, [PROSE, TABLE], {"q1": two})
+    many = {
+        **deepcopy(two),
+        "rows": [[f"Group {n}", 1.0, "1", n, "", 2.0, "2"] for n in range(1, 7)],
+    }
+    with pytest.raises(FigureRefused, match="at most 5 lines"):
+        line(call, [PROSE, TABLE], {"q1": many})
+    sparse = {
+        **deepcopy(two),
+        "rows": [[f"Group {n}", 1.0, "1", n, "", None, None] for n in range(1, 3)],
+    }
+    with pytest.raises(FigureRefused, match="two periods"):
+        line(call, [PROSE, TABLE], {"q1": sparse})

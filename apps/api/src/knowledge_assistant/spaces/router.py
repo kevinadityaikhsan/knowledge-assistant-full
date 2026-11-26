@@ -7,9 +7,15 @@ from fastapi import APIRouter, Depends, Query
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser, current_user
 from knowledge_assistant.chatrooms.service import chat_language
 from knowledge_assistant.clients.embedding import embed_query
-from knowledge_assistant.clients.mongo import documents, spaces
+from knowledge_assistant.clients.mongo import chatrooms, documents, spaces
 from knowledge_assistant.clients.neo4j import lucene_words, rows
-from knowledge_assistant.shared.catalog import CatalogCreate, CatalogUpdate, add_entry, edit_entry
+from knowledge_assistant.shared.catalog import (
+    CatalogCreate,
+    CatalogUpdate,
+    add_entry,
+    edit_entry,
+    remove_entry,
+)
 from knowledge_assistant.shared.errors import not_found
 from knowledge_assistant.spaces.catalog import SpaceId, require_space, space_catalog
 from knowledge_assistant.spaces.evidence import (
@@ -170,6 +176,24 @@ async def create_space(body: CatalogCreate, _: AdminUser) -> dict:
 @router.patch("/spaces/{space_id}")
 async def update_space(space_id: SpaceId, body: CatalogUpdate, _: AdminUser) -> dict:
     return await edit_entry(spaces, space_id, body)
+
+
+@router.delete("/spaces/{space_id}", status_code=204)
+async def delete_space(space_id: SpaceId, _: AdminUser) -> None:
+    """Deletes a space whose documents are all retired and that no open chat uses."""
+    # shortcut: a concurrent upload or chat can still name the space, which a reservation stops.
+    held = await documents.count_documents(
+        {"space_id": space_id, "status": {"$nin": ["deleted", "rejected", "replaced"]}}, limit=1
+    )
+    chats = await chatrooms.count_documents({"space_ids": space_id, "deleted_at": None}, limit=1)
+    reason = (
+        "Delete the space's documents first."
+        if held
+        else "Chats still use this space."
+        if chats
+        else None
+    )
+    await remove_entry(spaces, space_id, reason)
 
 
 async def _notable_fact(

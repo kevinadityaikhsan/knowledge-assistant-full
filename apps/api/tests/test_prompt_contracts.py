@@ -533,12 +533,22 @@ FIGURE = {
 @pytest.mark.parametrize(
     ("case", "design", "tools", "effort"),
     [
-        ("fresh", "design-reference", ["generateSandboxedUi", "showBarFigure"], "low"),
-        ("no design server", "", ["showBarFigure"], "low"),
+        (
+            "fresh",
+            "design-reference",
+            ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
+            "low",
+        ),
+        ("no design server", "", ["showBarFigure", "showLineFigure"], "low"),
         ("sandbox only", "design-reference", ["generateSandboxedUi"], "high"),
         ("figure edit", "design-reference", ["adjustBarFigure"], "low"),
         ("missing evidence", "design-reference", [], "low"),
-        ("topic switch", "design-reference", ["generateSandboxedUi", "showBarFigure"], "low"),
+        (
+            "topic switch",
+            "design-reference",
+            ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
+            "low",
+        ),
         (
             "document passages",
             "design-reference",
@@ -548,7 +558,7 @@ FIGURE = {
         (
             "passages",
             "design-reference",
-            ["generateSandboxedUi", "showBarFigure", "showPolicyMatrix"],
+            ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
             "low",
         ),
     ],
@@ -589,6 +599,7 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     assert ("showBarFigure draws" in system) == ("showBarFigure" in tools)
     assert ("adjustBarFigure changes" in system) == ("adjustBarFigure" in tools)
     assert ("showPolicyMatrix compares" in system) == ("showPolicyMatrix" in tools)
+    assert ("showLineFigure draws" in system) == ("showLineFigure" in tools)
     assert ("design-reference" in system) == ("generateSandboxedUi" in tools)
     assert json.loads(task)["question"] == "untrusted-question"
     if case == "figure edit":

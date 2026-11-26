@@ -42,7 +42,46 @@ def test_catalog_writes_require_an_admin(path: str) -> None:
     client = TestClient(app, raise_server_exceptions=False)
     assert client.post(f"/api/v1/{path}", json={"name": "Other"}).status_code == 403
     assert client.patch(f"/api/v1/{path}/default", json={"description": "Other"}).status_code == 403
+    assert client.delete(f"/api/v1/{path}/other").status_code == 403
     app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize(
+    ("documents", "chats", "code"),
+    [(1, 0, "IN_USE"), (0, 1, "IN_USE"), (0, 0, None)],
+)
+async def test_a_space_is_deleted_only_once_no_document_or_chat_uses_it(
+    monkeypatch: pytest.MonkeyPatch, documents: int, chats: int, code: str | None
+) -> None:
+    from knowledge_assistant.spaces import router as space_router
+
+    entries = MagicMock(find_one=AsyncMock(return_value={"_id": "s1"}), delete_one=AsyncMock())
+    monkeypatch.setattr(space_router, "spaces", entries)
+    monkeypatch.setattr(
+        space_router.documents, "count_documents", AsyncMock(return_value=documents)
+    )
+    monkeypatch.setattr(space_router.chatrooms, "count_documents", AsyncMock(return_value=chats))
+    if code:
+        with pytest.raises(ApiError) as refused:
+            await space_router.delete_space("s1", {})
+        assert refused.value.code == code
+        entries.delete_one.assert_not_awaited()
+    else:
+        await space_router.delete_space("s1", {})
+        entries.delete_one.assert_awaited_once_with({"_id": "s1"})
+
+
+async def test_default_and_groups_with_members_are_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    from knowledge_assistant.users import groups as group_router
+
+    entries = MagicMock(find_one=AsyncMock(return_value={"_id": "g1"}), delete_one=AsyncMock())
+    monkeypatch.setattr(group_router, "groups", entries)
+    monkeypatch.setattr(group_router.users, "count_documents", AsyncMock(return_value=1))
+    with pytest.raises(ApiError, match="Move the group"):
+        await group_router.delete_group("g1", {})
+    with pytest.raises(ApiError, match="Default"):
+        await group_router.delete_group("default", {})
+    entries.delete_one.assert_not_awaited()
 
 
 def test_space_validation_runs_after_authentication(monkeypatch: pytest.MonkeyPatch) -> None:

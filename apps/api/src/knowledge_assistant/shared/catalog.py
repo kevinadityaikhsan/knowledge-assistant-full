@@ -60,6 +60,16 @@ async def add_entry(collection: AsyncCollection, body: CatalogCreate) -> dict:
     return entry_out(entry)
 
 
+async def remove_entry(collection: AsyncCollection, entry_id: str, in_use: str | None) -> None:
+    """Deletes an entry that nothing uses, refusing Default and an entry still in use."""
+    if entry_id == DEFAULT_ID:
+        raise ApiError(409, "INVALID_STATE", "The Default entry cannot be deleted.")
+    await require_entry(collection, entry_id)
+    if in_use:
+        raise ApiError(409, "IN_USE", in_use)
+    await collection.delete_one({"_id": entry_id})
+
+
 async def edit_entry(collection: AsyncCollection, entry_id: str, body: CatalogUpdate) -> dict:
     changes = body.model_dump(exclude_none=True)
     if entry_id == DEFAULT_ID and changes.get("name", "Default") != "Default":

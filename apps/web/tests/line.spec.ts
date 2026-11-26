@@ -1,0 +1,91 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ActivityMessage } from "@ag-ui/core";
+import { mockApi, mockRooms } from "./fixtures";
+import { answerId, date, room, roomId } from "./native-fixtures";
+import type { LineFigure } from "../src/lib/figures";
+import type { Message } from "../src/lib/types";
+import type { ControlState, Visualization } from "../src/lib/visualizations";
+
+// The line figure the API materializer produces for Table 1.1, which an API test keeps current.
+const figure: LineFigure = JSON.parse(readFileSync(join(__dirname, "figure-line.json"), "utf8"));
+const citations = [{ n: 1, document_id: "workbook", filename: figure.source.document, page_start: 2, page_end: 2, worksheet: "Table 1.1", cell_range: "B10:I52", snippet: "Verified SQL", document_status: "indexed" as const }];
+
+async function savedLine(page: Page, content: LineFigure = figure, view: ControlState = {}) {
+  const activity: ActivityMessage = { id: "line-activity", role: "activity", activityType: "knowledge-figure", content };
+  const answer: Message = { id: answerId, chatroom_id: roomId, role: "assistant", content: "", created_at: date, status: "completed", visualization_id: answerId,
+    visualization_root_id: answerId, user_message_id: "question", citations, parts: [{ type: "activity", id: activity.id }], usage: { cost_usd: 0.01, input_tokens: 1, output_tokens: 1 }, reasoning_effort: "low" };
+  const visual: Visualization = { id: answerId, title: content.title, activities: [activity], view: { state: { [activity.id]: view } }, revision: 1, updated_at: date, read_only: false, citations };
+  await mockApi(page);
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [answer], has_more: false } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => {
+    if (route.request().method() === "PATCH") return route.fulfill({ json: { id: answerId, revision: 2, view: { state: {} }, updated_at: date } });
+    return route.fulfill({ json: visual });
+  });
+}
+
+for (const width of [390, 1440]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`a line figure draws each school type with its latest cell at ${width} px in ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await savedLine(page);
+      await page.goto(`/chat/${roomId}`);
+      const shown = page.locator('[data-figure="line-activity"]');
+      await expect(shown.locator("figcaption").getByText(figure.title)).toBeVisible();
+      await expect(shown.getByRole("list", { name: "Lines" }).getByRole("listitem")).toHaveText([/primary schools.*2018\/19: 4\.0 · I28/, /secondary schools.*2018\/19: 5\.5 · I39/, /Special schools.*2018\/19: 10\.1 · I50/]);
+      await expect(shown.locator("svg circle")).toHaveCount(15);
+      const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+    });
+  }
+}
+
+test("the table view lists every value with its cell, and a missing value leaves a gap", async ({ page }) => {
+  const lines = figure.lines.map((item, at) => at === 0 ? { ...item, values: item.values.map((v, i) => i === 2 ? null : v), shown: item.shown.map((v, i) => i === 2 ? null : v), cells: item.cells.map((v, i) => i === 2 ? null : v) } : item);
+  await savedLine(page, { ...figure, lines });
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator('[data-figure="line-activity"]');
+  await expect(shown.locator("svg circle")).toHaveCount(14);
+  await expect(shown.locator("svg polyline")).toHaveCount(4);
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await expect(shown.getByRole("row").nth(1)).toHaveText(/State-funded primary schools\s*4\.0\s*E28.*Missing.*4\.0\s*I28/);
+});
+
+test("a figure saved in the table view draws its chart when switched back", async ({ page }) => {
+  await savedLine(page, figure, { view: "table" });
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator('[data-figure="line-activity"]');
+  await expect(shown.getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "Chart", exact: true }).click();
+  await expect(shown.locator("svg circle")).toHaveCount(15);
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await page.getByRole("button", { name: "Chart", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(() => shown.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width)).toBeLessThan(380);
+});
+
+test("large values and twenty periods keep their labels inside the chart", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const periods = Array.from({ length: 20 }, (_, n) => `Year / ${2001 + n}`);
+  const lines = figure.lines.slice(0, 2).map((item, at) => ({ ...item, values: periods.map((_, n) => 1_500_000 + at * 900_000 + n * 1000),
+    shown: periods.map(() => "Rp 1,500,000"), cells: periods.map((_, n) => `B${n + 2}`) }));
+  await savedLine(page, { ...figure, periods, lines });
+  await page.goto(`/chat/${roomId}`);
+  const svg = page.locator('[data-figure="line-activity"] svg');
+  await expect(svg.locator("circle")).toHaveCount(40);
+  const fits = await svg.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const labels = [...node.querySelectorAll("text")].map((text) => text.getBoundingClientRect());
+    const periods = labels.filter((label) => label.top > box.top + box.height - 30).sort((a, b) => a.left - b.left);
+    return {
+      inside: labels.every((label) => label.left >= box.left - 1 && label.right <= box.right + 1),
+      apart: periods.every((label, at) => at === 0 || label.left >= periods[at - 1].right),
+      shown: periods.length,
+    };
+  });
+  expect(fits.inside && fits.apart).toBe(true);
+  expect(fits.shown).toBeLessThan(20);
+});
