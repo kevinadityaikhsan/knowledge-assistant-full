@@ -132,5 +132,51 @@
         "page": 18
       }
     ]
+  },
+  {
+    "id": "attendance-severe-matrix",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Compare what schools and local authorities are expected to do for persistently absent pupils and for severely absent pupils.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ],
+    "force": true
+  },
+  {
+    "id": "attendance-severe-matrix-id",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Bandingkan apa yang diharapkan dari sekolah dan otoritas lokal untuk murid yang absen terus-menerus dan murid yang absen parah.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ],
+    "force": true
   }
 ]

@@ -10,6 +10,7 @@ from knowledge_assistant.visualizations.figures import (
     BAR_TOOL,
     FIGURE_TYPE,
 )
+from knowledge_assistant.visualizations.matrix import MATRIX_GUIDANCE, MATRIX_TOOL
 from knowledge_assistant.visualizations.models import UI_TOOL
 
 
@@ -20,11 +21,14 @@ class Capability:
     delivery: Literal["snapshot", "stream"]
     activity_type: str
     guidance: str
+    # The figure kind a snapshot tool draws.
+    kind: str = "bar"
 
 
 SANDBOX = Capability(UI_TOOL, "stream", "open-generative-ui", "")
 BAR = Capability(BAR_TOOL, "snapshot", FIGURE_TYPE, BAR_GUIDANCE)
 ADJUST = Capability(ADJUST_TOOL, "snapshot", FIGURE_TYPE, ADJUST_GUIDANCE)
+MATRIX = Capability(MATRIX_TOOL, "snapshot", FIGURE_TYPE, MATRIX_GUIDANCE, "matrix")
 
 
 def figures_eligible(state: dict, visual_intent: bool) -> bool:
@@ -33,6 +37,18 @@ def figures_eligible(state: dict, visual_intent: bool) -> bool:
         visual_intent
         and FIGURE_TYPE in state.get("renderers", [])
         and bool(state.get("query_results"))
+    )
+
+
+def matrix_eligible(state: dict, visual_intent: bool) -> bool:
+    """Whether the run can offer the policy matrix: the client draws it and a passage exists."""
+    return (
+        visual_intent
+        and FIGURE_TYPE in state.get("renderers", [])
+        and any(
+            not source.get("worksheet") and source.get("text")
+            for source in state.get("sources", [])
+        )
     )
 
 

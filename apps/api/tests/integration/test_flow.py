@@ -463,3 +463,76 @@ def test_login_rate_limit() -> None:
         ]
     assert codes[:5] == [401] * 5
     assert codes[5] == 429
+
+
+def _commented_docx(text: str, comment: str) -> bytes:
+    """A Word document whose one paragraph carries a reviewer's comment."""
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    main = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+    parts = {
+        "[Content_Types].xml": (
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+            'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-'
+            'package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            f'<Override PartName="/word/document.xml" ContentType="{main}.document.main+xml"/>'
+            f'<Override PartName="/word/comments.xml" ContentType="{main}.comments+xml"/></Types>'
+        ),
+        "_rels/.rels": (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/'
+            f'2006/relationships"><Relationship Id="rId1" Type="{office}/officeDocument" '
+            'Target="word/document.xml"/></Relationships>'
+        ),
+        "word/_rels/document.xml.rels": (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/'
+            f'2006/relationships"><Relationship Id="rId1" Type="{office}/comments" '
+            'Target="comments.xml"/></Relationships>'
+        ),
+        "word/document.xml": (
+            f'<?xml version="1.0"?><w:document {w}><w:body><w:p><w:commentRangeStart w:id="0"/>'
+            f'<w:r><w:t>{text}</w:t></w:r><w:commentRangeEnd w:id="0"/>'
+            '<w:r><w:commentReference w:id="0"/></w:r></w:p></w:body></w:document>'
+        ),
+        "word/comments.xml": (
+            f'<?xml version="1.0"?><w:comments {w}><w:comment w:id="0" w:author="Reviewer">'
+            f"<w:p><w:r><w:t>{comment}</w:t></w:r></w:p></w:comment></w:comments>"
+        ),
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in parts.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+def test_word_previews_leave_out_comments_and_tracked_changes_are_refused(
+    admin: httpx.Client, user: httpx.Client, catalogs: dict[str, str]
+) -> None:
+    from pypdf import PdfReader
+
+    space, name = catalogs["spaces"], f"Commented {uuid.uuid4().hex[:6]}"
+    data = _commented_docx("Pupils must attend every session.", "Reviewer only remark")
+    uploaded = user.post(
+        "/documents",
+        data={"space_id": space},
+        files={"file": (f"{name}.docx", data, "application/octet-stream")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document = uploaded.json()
+    try:
+        link = user.get(f"/documents/{document['id']}/file-link").json()["url"].split("#")[0]
+        pdf = user.get(API.removesuffix("/api/v1") + link)
+        text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf.content)).pages)
+        assert "Pupils must attend every session." in text
+        assert "Reviewer only remark" not in text
+    finally:
+        admin.post(f"/documents/{document['id']}/reject", json={"note": "Integration check"})
+    deleted = '<w:del w:id="1" w:author="Reviewer"><w:r><w:delText>never</w:delText></w:r></w:del>'
+    tracked = _docx(f"Pupils attend.</w:t></w:r>{deleted}<w:r><w:t>")
+    refused = user.post(
+        "/documents",
+        data={"space_id": space},
+        files={"file": (f"{name} revised.docx", tracked, "application/octet-stream")},
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "DOCUMENT_HAS_REVISIONS"

@@ -26,7 +26,31 @@ export interface BarFigure {
   selected?: number[] | null;
 }
 
-export type FigureContent = BarFigure | { kind: "bar"; status: "pending" } | { kind: "bar"; status: "refused"; note: string };
+export interface MatrixCell {
+  /** The passage's whole sentence holding the verified quotation, or null when unverified. */
+  clause: string | null;
+  heading: string | null;
+  section: string | null;
+  source: number | null;
+  page: number | null;
+}
+
+export interface MatrixFigure {
+  kind: "matrix";
+  status: "ready";
+  title: string;
+  rows: string[];
+  columns: string[];
+  cells: MatrixCell[][];
+  sources: number[];
+  /** Each cited passage's document, by source number. */
+  documents: Record<string, string>;
+  caveats: string[];
+}
+
+export type FigureKind = "bar" | "matrix";
+
+export type FigureContent = BarFigure | MatrixFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
 
 export function isFigure(activity: Pick<ActivityMessage, "activityType">): boolean {
   return activity.activityType === FIGURE_TYPE;
@@ -36,6 +60,7 @@ export function isFigure(activity: Pick<ActivityMessage, "activityType">): boole
 export function figureSources(activities: Pick<ActivityMessage, "activityType" | "content">[]): number[] {
   return activities.flatMap((item) => {
     const content = item.content as FigureContent;
-    return isFigure(item) && content.status === "ready" ? [content.source.n] : [];
+    if (!isFigure(item) || content.status !== "ready") return [];
+    return content.kind === "matrix" ? content.sources : [content.source.n];
   });
 }

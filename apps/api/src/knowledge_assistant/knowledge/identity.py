@@ -21,8 +21,10 @@ SYMBOLS = str.maketrans(
 )
 
 
-# Table pipes and Markdown emphasis, which the transcribed pages carry and quotes may leave out.
-MARKUP = re.compile(r"[|*#`_>]")
+# Table pipes, emphasis, code marks and rules, which transcribed pages carry and quotes leave out.
+MARKUP = re.compile(r"[|*#`_]+|-{3,}")
+# A blockquote marker opens a line, and a > before a number there is a comparison.
+QUOTE_MARK = re.compile(r"^[ \t]*(?:>[ \t]?)+(?![ \t]*=?[ \t]*[-+]?[$£€¥]?[\d.])", re.M)
 
 
 CODE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d[A-Za-z0-9]*\b")
@@ -31,10 +33,19 @@ CODE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d[A-Za-z0-9]*\b")
 ARTICLES = {"the", "a", "an"}
 
 
+def unquoted(text: str) -> str:
+    """Text without the blockquote markers that open its lines."""
+    return QUOTE_MARK.sub(" ", text)
+
+
+def unmarked(text: str, quoted: bool = True) -> str:
+    """Text without Markdown markup, single-spaced, keeping a > that compares."""
+    return " ".join(MARKUP.sub(" ", unquoted(text) if quoted else text).split())
+
+
 def squash(text: str) -> str:
     """Text for comparison: Unicode-normalized, case-folded, without markup, single-spaced."""
-    text = unicodedata.normalize("NFKC", text).translate(SYMBOLS)
-    return " ".join(MARKUP.sub(" ", text).casefold().split())
+    return unmarked(unicodedata.normalize("NFKC", text).translate(SYMBOLS)).casefold()
 
 
 def canonical(name: str) -> str:

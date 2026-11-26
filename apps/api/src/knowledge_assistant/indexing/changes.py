@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.knowledge.graph_store import document_chunks
-from knowledge_assistant.knowledge.identity import squash
+from knowledge_assistant.knowledge.identity import squash, unmarked, unquoted
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.compare import table_changes
@@ -23,7 +23,6 @@ logger = logging.getLogger(__name__)
 MAX_PASSAGES = 40
 MAX_PASSAGE_CHARS = 1500
 SENTENCE = re.compile(r"(?<=[.!?:;])\s+|\n+")
-MARKUP = re.compile(r"[#*_|>`]+|-{3,}")
 MIN_CHARS = 4
 
 REVIEW_SYSTEM = """You compare two versions of a source document. The user message lists the
@@ -53,8 +52,9 @@ def sentences(chunks: list[dict]) -> list[tuple[str, int]]:
     """Each chunk's sentences without Markdown, with the page they start on."""
     found = []
     for chunk in chunks:
-        for part in SENTENCE.split(chunk["text"]):
-            text = " ".join(MARKUP.sub(" ", part).split())
+        # Blockquote markers go first, so a part split after a colon keeps its comparison.
+        for part in SENTENCE.split(unquoted(chunk["text"])):
+            text = unmarked(part, quoted=False)
             if len(text) >= MIN_CHARS:
                 found.append((text, chunk["page_start"]))
     return found

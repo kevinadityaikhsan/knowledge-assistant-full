@@ -95,6 +95,9 @@ export function DropZone({ onFiles, compact = false, className }: {
           <span className="text-xs text-balance text-muted-foreground">
             PDF, Word, Excel, PowerPoint or images · up to 20 MB and 100 pages each
           </span>
+          <span className="text-xs text-balance text-muted-foreground">
+            Accept or reject tracked changes in Word documents before uploading.
+          </span>
         </>
       )}
       <input type="file" multiple accept={ACCEPTED_FILES} className="sr-only"

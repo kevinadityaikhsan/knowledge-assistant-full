@@ -15,7 +15,7 @@ from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation, stream
 from knowledge_assistant.visualizations import figures
-from knowledge_assistant.visualizations.capabilities import BAR, SANDBOX
+from knowledge_assistant.visualizations.capabilities import BAR, MATRIX, SANDBOX
 from knowledge_assistant.visualizations.figures import FigureRefused, bar
 from knowledge_assistant.visualizations.models import VisualizationOut
 
@@ -240,7 +240,7 @@ async def test_a_run_offers_the_figure_only_to_a_client_that_draws_it(
     result = await generation.respond(
         answer_state(["knowledge-figure"]), "Answer.", "low", events.append
     )
-    assert calls[0] == [BAR.tool] and "showBarFigure draws" in calls[1][0][1]
+    assert calls[0] == [BAR.tool, MATRIX.tool] and "showBarFigure draws" in calls[1][0][1]
     assert result["tool_call_ids"] == [] and result["reasoning_effort"] == "low"
     [activity] = result["visualization"]["activities"]
     assert activity["id"] == "fig-activity" and activity["content"]["status"] == "ready"
@@ -489,3 +489,15 @@ async def test_an_edit_with_new_evidence_takes_its_new_figures_title(
     }
     result = await generation.respond(state, "Answer.", "low", lambda _: None)
     assert result["visualization"]["title"] == "Overall absence, 2018/19 by School type"
+
+
+def test_refusal_notes_name_no_internal_tool() -> None:
+    import re
+
+    notes = [
+        note
+        for module in (figures, generation)
+        for note in re.findall(r'FigureRefused\(\s*f?"([^"]*)"', Path(module.__file__).read_text())
+    ]
+    assert len(notes) > 10
+    assert not [n for n in notes if re.search(r"Bar(Figure)|Sandboxed|RunSql|_row|_shown", n)]

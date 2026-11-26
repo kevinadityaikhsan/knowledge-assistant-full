@@ -128,6 +128,8 @@ class AnswerRun:
         self.body_parts: list[dict] = []
         # Figure activities shown as placeholders, which get their content once the answer is saved.
         self.placeholders: list[str] = []
+        # The figure kind each placeholder promised, which a refusal keeps.
+        self.placeholder_kinds: dict[str, str] = {}
         self.ui_available = False
         self.renderers: list[str] = []
         self.tool_call_ids: list[str] = []
@@ -207,6 +209,8 @@ class AnswerRun:
                         activity_id = chunk["data"]["messageId"]
                         self.body_parts.append({"type": "activity", "id": activity_id})
                         self.placeholders.append(activity_id)
+                        kind = chunk["data"].get("content", {}).get("kind", "bar")
+                        self.placeholder_kinds[activity_id] = kind
                     yield chunk
                 elif mode == "values":
                     final = chunk
@@ -274,7 +278,7 @@ class AnswerRun:
         if figure:
             # A figure keeps the sources it draws and the prose cites, so others can be withdrawn.
             used = {int(n) for n in MARKER.findall("".join(self.parts))}
-            used.add(figure["content"]["source"]["n"])
+            used.update(figures.cited(figure["content"]))
             sources = [source for source in sources if source["n"] in used]
         if (
             room is None
@@ -318,7 +322,7 @@ class AnswerRun:
                     "activityType": FIGURE_TYPE,
                     "content": kept[activity_id]["content"]
                     if activity_id in kept
-                    else figures.refused(note),
+                    else figures.refused(note, self.placeholder_kinds.get(activity_id, "bar")),
                 },
             }
             for activity_id in self.placeholders

@@ -9,14 +9,16 @@ from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.visualizations import figures
+from knowledge_assistant.visualizations import figures, matrix
 from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.capabilities import (
     ADJUST,
     BAR,
+    MATRIX,
     SANDBOX,
     Capability,
     figures_eligible,
+    matrix_eligible,
     selected_figure,
 )
 from knowledge_assistant.visualizations.generate import activity
@@ -65,6 +67,7 @@ class ToolStream:
             "size": 0,
             "dropped": dropped,
             "activity_id": f"{part['id']}-activity",
+            "kind": capability.kind,
         }
         self.calls[index] = call
         if dropped:
@@ -84,7 +87,7 @@ class ToolStream:
                     "type": "ACTIVITY_SNAPSHOT",
                     "messageId": call["activity_id"],
                     "activityType": capability.activity_type,
-                    "content": figures.pending(),
+                    "content": figures.pending(capability.kind),
                 }
             )
 
@@ -103,6 +106,8 @@ async def _offered(state: dict, visual_intent: bool) -> tuple[list[Capability], 
             offered.append(SANDBOX)
     if figures_eligible(state, visual_intent):
         offered.append(BAR)
+    if matrix_eligible(state, visual_intent):
+        offered.append(MATRIX)
     return offered, design
 
 
@@ -112,7 +117,7 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[Capabil
     offered, design = await _offered(state, visual_intent)
     if SANDBOX in offered:
         system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    for capability in (BAR, ADJUST):
+    for capability in (BAR, MATRIX, ADJUST):
         if capability in offered:
             system += "\n\n" + capability.guidance
     if offered:
@@ -163,17 +168,19 @@ def _adjusted(call: dict, state: dict) -> dict:
     return content
 
 
-def _figure(call: dict, activity_id: str, state: dict) -> dict:
+def _figure(call: dict, activity_id: str, state: dict, kind: str) -> dict:
     """The figure activity for a call, ready or refused with its reason."""
     try:
         if call["name"] == ADJUST.tool["name"]:
             content = _adjusted(call, state)
+        elif call["name"] == MATRIX.tool["name"]:
+            content = matrix.materialize(call["args"], state.get("sources", []))
         else:
             content = figures.bar(
                 call["args"], state.get("sources", []), state.get("query_results", {})
             )
     except figures.FigureRefused as reason:
-        content = figures.refused(str(reason))
+        content = figures.refused(str(reason), kind)
     return {
         "id": activity_id,
         "role": "activity",
@@ -195,7 +202,7 @@ def _activities(stream: ToolStream, calls: list[dict], state: dict) -> tuple[lis
             stream.emit({"type": "TOOL_CALL_END", "toolCallId": call["id"]})
             acknowledged.append(call["id"])
         else:
-            activities.append(_figure(call, started["activity_id"], state))
+            activities.append(_figure(call, started["activity_id"], state, started["kind"]))
     return activities, acknowledged
 
 
@@ -208,8 +215,8 @@ async def respond(
 ) -> dict:
     system, offered = await authoring_context(state, system)
     system += "\n\n" + RESPONSE_STYLE
-    # Authoring an interface takes the visual effort, and a figure the server draws does not.
-    if offered == [SANDBOX]:
+    # Authoring an interface takes the visual effort, unless a bar figure can draw the result.
+    if SANDBOX in offered and BAR not in offered:
         effort = state.get("effort_override") or state["analysis"].visualization_effort
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
     model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useViewState } from "@/features/chat/chat-runtime";
 import { FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
+import { MatrixFigureView } from "@/features/chat/matrix-figure";
 import type { BarFigure, FigureContent } from "@/lib/figures";
 import type { ControlState } from "@/lib/visualizations";
 
@@ -17,6 +18,7 @@ export function KnowledgeFigure({ activity, onFocus, onExpand }: { activity: Act
     return <div role="status" className="h-56 animate-pulse rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground motion-reduce:animate-none">Drawing the figure…</div>;
   }
   if (content.status === "refused") return <p role="status" className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">{content.note}</p>;
+  if (content.kind === "matrix") return <MatrixFigureView id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
   return <ReadyFigure id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
 }
 

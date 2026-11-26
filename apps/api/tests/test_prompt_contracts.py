@@ -539,6 +539,18 @@ FIGURE = {
         ("figure edit", "design-reference", ["adjustBarFigure"], "low"),
         ("missing evidence", "design-reference", [], "low"),
         ("topic switch", "design-reference", ["generateSandboxedUi", "showBarFigure"], "low"),
+        (
+            "document passages",
+            "design-reference",
+            ["generateSandboxedUi", "showPolicyMatrix"],
+            "high",
+        ),
+        (
+            "passages",
+            "design-reference",
+            ["generateSandboxedUi", "showBarFigure", "showPolicyMatrix"],
+            "low",
+        ),
     ],
 )
 async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
@@ -554,6 +566,12 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
         state |= {"visualization_target": "m1", "visualization_context": view}
     if case == "missing evidence":
         state |= {"sources": [], "query_results": {}, "visualization_requested": True}
+    if case == "document passages":
+        passage = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1}
+        state |= {"sources": [{**passage, "page_end": 1}], "query_results": {}}
+    if case == "passages":
+        passage = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1}
+        state["sources"] = [SOURCE, {**passage, "page_end": 1}]
     if case == "topic switch":
         # A new question beside an earlier figure, which no Adjust selected, draws afresh.
         view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
@@ -570,6 +588,7 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     assert "untrusted-" not in system
     assert ("showBarFigure draws" in system) == ("showBarFigure" in tools)
     assert ("adjustBarFigure changes" in system) == ("adjustBarFigure" in tools)
+    assert ("showPolicyMatrix compares" in system) == ("showPolicyMatrix" in tools)
     assert ("design-reference" in system) == ("generateSandboxedUi" in tools)
     assert json.loads(task)["question"] == "untrusted-question"
     if case == "figure edit":

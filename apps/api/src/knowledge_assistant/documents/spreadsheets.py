@@ -18,13 +18,12 @@ import xlrd
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
-from knowledge_assistant.documents import number_formats
+from knowledge_assistant.documents import number_formats, packages
 from knowledge_assistant.shared.errors import ApiError
 
 FORMATS = {"xlsx", "xls", "csv"}
 MAX_CELLS = 250_000
 MAX_SCAN_CELLS = 2_000_000
-MAX_EXPANDED_BYTES = 128 * 1024 * 1024
 MAX_EVIDENCE_CHARS = 8_000_000
 # The repeated worksheet context stays well inside the 24,000-character excerpt limit.
 MAX_MERGED_CHARS = 2000
@@ -139,13 +138,8 @@ def _xlsx_metadata(data: bytes) -> dict[str, dict]:
     metadata = {}
     scanned = populated = 0
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        if any(
-            i.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}
-            for i in archive.infolist()
-        ):
-            raise invalid("The workbook uses unsupported ZIP compression.")
-        if sum(info.file_size for info in archive.infolist()) > MAX_EXPANDED_BYTES:
-            raise invalid("The expanded workbook exceeds 128 MiB.")
+        if found := packages.problem(archive):
+            raise invalid(f"The workbook {found}.")
         for name in archive.namelist():
             if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", name):
                 continue

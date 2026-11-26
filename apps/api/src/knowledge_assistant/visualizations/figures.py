@@ -136,6 +136,11 @@ def refused(reason: str, kind: str = "bar") -> dict:
     return {"kind": kind, "status": "refused", "note": reason}
 
 
+def cited(content: dict) -> list[int]:
+    """The source numbers a ready figure draws from."""
+    return content["sources"] if content["kind"] == "matrix" else [content["source"]["n"]]
+
+
 def _columns(result: dict) -> dict[str, dict]:
     return {column["name"]: column for column in result["columns"]}
 

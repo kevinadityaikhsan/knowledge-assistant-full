@@ -12,6 +12,7 @@ from bson import ObjectId
 from openpyxl.worksheet.formula import ArrayFormula
 
 from knowledge_assistant.chat.citations import build_citations
+from knowledge_assistant.documents import packages
 from knowledge_assistant.documents import spreadsheets as native
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.indexing import extract, pipeline
@@ -207,7 +208,7 @@ def test_corrupt_expanded_and_oversized_inputs_fail_without_partial_evidence(
 ) -> None:
     with pytest.raises(ApiError, match="could not be read"):
         native.read(b"PK not a workbook", "xlsx")
-    monkeypatch.setattr(native, "MAX_EXPANDED_BYTES", 100)
+    monkeypatch.setattr(packages, "MAX_EXPANDED_BYTES", 100)
     with pytest.raises(ApiError, match="expanded"):
         native.read(workbook(), "xlsx")
     monkeypatch.setattr(native, "MAX_CELLS", 2)
