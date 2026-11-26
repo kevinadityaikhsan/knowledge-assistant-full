@@ -6,7 +6,7 @@ Chat figures are drawn from evidence the answer already holds:
 - The browser draws the figure natively in the transcript, in plain SVG and CSS with the app's theme tokens.
 - Generated interfaces in the sandbox remain the tool for explanations whose structure is the answer, such as a branching procedure.
 
-The presentation, capability and testing patterns come from [CopilotKit/OpenBot][head] at `c7d0380`. The workbook and Word evidence that figures depend on is fixed first, in this plan (section 10). The rest of document ingestion, edition history and the "what changed" recipe are planned in [PLAN-INGESTION.md](PLAN-INGESTION.md).
+The presentation, capability and testing patterns come from [CopilotKit/OpenBot][head] at `c7d0380`, and slice 5's from its main branch at `3a802e3`. The workbook and Word evidence that figures depend on is fixed first, in this plan (section 10). The rest of document ingestion, edition history and the "what changed" recipe are planned in [PLAN-INGESTION.md](PLAN-INGESTION.md).
 
 ## 1. Patterns from OpenBot
 
@@ -17,6 +17,8 @@ The presentation, capability and testing patterns come from [CopilotKit/OpenBot]
 | Markdown by default and a component when asked for or clearly better. The prose never repeats a card or names a tool ([bot-prompt.ts][prompt]). | The answer rules (section 7). |
 | The server decides which tools a run is offered, and a skill is instructions plus tool references ([skills.yaml][skills], [tool_runtime.py][runtime]). | One capability module, and recipes for tasks with their own evidence step (section 4). |
 | Component definitions live with their preview fixtures, a fake model provider tests the harness, and guard tests enforce conventions ([conversation contract][contract], [app guidelines][guidelines]). | The working practices (section 9). |
+| A component call with arguments the component doesn't take is answered to the bot, which can call again ([#2251][correction]). | One correction turn for a refused figure call (slice 5). |
+| A native, sortable table renders rows the bot read ([table][table]). | A table kind bound to query-result cells (slice 5). |
 
 ## 2. Delivery
 
@@ -250,6 +252,20 @@ The first case is the golden question `attendance-severe` ([golden.jsonl](../eva
   - recorded decisions on A2UI and the typed client.
 - *Gate:* each addition passes its case, and each decision is recorded with its evidence.
 
+**Slice 5: corrections, tables and comparisons.** The same answer drawn more often, and fewer numbers or clauses retyped by the model.
+- *Work:*
+  - **One correction turn.** A refused figure call goes back to the answer model as a tool result stating the reason and the result's columns with their kinds. The model may make one corrected call with figure tools only, never the sandbox. The correction turn streams no text, has its own small output limit and counts toward the run's usage. The corrected figure keeps the original placeholder's ID, so no second placeholder appears, and a second refusal ends it as today.
+  - **A table kind.** `showTable` draws the rows of one query result: up to 8 label and value columns, each value with its displayed text and cell, at most 100 rows. It reuses the bar's lineage, totals and hidden-row rules, sorts in the browser through the saved control state, scrolls sideways on a phone, and copies as tab-separated text. A single value is answered in prose. The answer rules say to list stored rows through it rather than retype them in a Markdown table.
+  - **Tables and comparisons without a visual request.** The analysis's presentation decision gains a fourth choice, `table`, for a table of rows or a side-by-side comparison of what documents state, decided in the same analysis call. A `table` turn offers the table while the run holds a typed result and the matrix while it holds passages, with no sandbox, no design reference and the answer's own effort. A prose turn offers no tools. A visual turn with typed results offers the sandbox, the bar and the line when a result has two or more value columns, or the sandbox, the bar and the table otherwise.
+  - **Streamdown experiment.** Working practice 6, decided by three measures: citations, entity links and the image rule behave as today; the build stays clean with no new high advisory; and a streamed Markdown table shifts the layout less than with react-markdown.
+- *Gate:*
+  - A refused call corrected in one turn draws its figure, a second refusal ends as refused, and replay makes no model call. An offline test with a fake provider covers both, and the live cases record how often a correction is used.
+  - The table draws `workbook-local-authority` (Darlington, cells D14, AD14 and AE14) from its cells, and its negative controls fail as the bar's do.
+  - "Compare in a table" over pages 7 and 8 of the attendance guidance draws the verified matrix without Visualize, in English and Indonesian.
+  - A single value and a definition answer in prose with no tools offered, checked at the provider boundary and live.
+  - The analysis decision cases cover the `table` choice alongside `none`, `create` and `edit`.
+  - Streamdown is adopted or declined with its measurements recorded in [future-work.md](future-work.md).
+
 Each slice updates [architecture.md](architecture.md), the engineering guide's chapters and the Postman collection with the code. Paid runs use an evaluation account with its own cost limit.
 
 ## 11. Measures
@@ -271,3 +287,5 @@ Each slice updates [architecture.md](architecture.md), the engineering guide's c
 [expense]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/examples/fintech/catalog/expense-review.yaml
 [contract]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/agent-langgraph-agui/tests/test_conversation_contract.py
 [guidelines]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/docs/app-guidelines.md
+[correction]: https://github.com/CopilotKit/OpenBot/commit/b452754
+[table]: https://github.com/CopilotKit/OpenBot/blob/3a802e3/app/src/components/gallery/table.tsx
