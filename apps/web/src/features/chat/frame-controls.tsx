@@ -1,11 +1,12 @@
 "use client";
 
-import { Download, FileText, FileType, ImageIcon, LoaderCircle, Pencil } from "lucide-react";
+import { ClipboardCopy, Download, FileSpreadsheet, FileText, FileType, Grid3x3, ImageIcon, LoaderCircle, Pencil } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { cellRange, copyGrid, type FigureGrid } from "@/lib/figure-grid";
 import type { DownloadFormat } from "@/lib/generative-ui/download";
 
 const FORMATS: { format: DownloadFormat; label: string; icon: ReactNode }[] = [
@@ -41,11 +42,51 @@ export function useSnapshotDownload<T extends HTMLElement>(title: string) {
   return { captured, busy, run: (format: DownloadFormat) => void run(format) };
 }
 
+/** A figure's title, the heading level its values share, and the source with its cell range. */
+export function FigureCaption({ titleId, title, subtitle, source, cells }: {
+  titleId: string;
+  title: string;
+  subtitle?: string | null;
+  source: { n: number; document: string; worksheet: string };
+  cells?: (string | null)[];
+}) {
+  const range = cells && cellRange(cells);
+  return <figcaption className="grid gap-0.5">
+    <span id={titleId} className="text-sm font-semibold">{title}</span>
+    {subtitle && <span className="text-xs font-medium text-muted-foreground">{subtitle}</span>}
+    <span className="text-xs text-muted-foreground">
+      Source [{source.n}] · {source.document}{source.worksheet ? ` · ${source.worksheet}` : ""}{range ? ` · ${range.includes(":") ? "cells" : "cell"} ${range}` : ""}
+    </span>
+  </figcaption>;
+}
+
+/** A value's worksheet address: inline when the reader shows cells, and otherwise only to assistive technology. */
+export function CellAddress({ cell, shown }: { cell: string | null; shown: boolean }) {
+  if (!cell) return null;
+  return shown ? <span data-address className="ml-2 text-xs text-muted-foreground"><span className="sr-only">, cell </span>{cell}</span> : <span className="sr-only">, cell {cell}</span>;
+}
+
+/** The figure's Cells and Copy table controls, the copy following the order and cells shown. */
+export function DataControls({ cells, onCells, grid, copy: copyable = true }: { cells?: boolean; onCells?: () => void; grid: () => FigureGrid; copy?: boolean }) {
+  async function copy() {
+    try {
+      await copyGrid(grid());
+      toast.success("The table is copied.");
+    } catch {
+      toast.error("The table couldn't be copied.");
+    }
+  }
+  return <>
+    {onCells && <Button size="xs" variant="ghost" aria-pressed={cells} onClick={onCells}><Grid3x3 /> Cells</Button>}
+    {copyable && <Button size="xs" variant="ghost" onClick={() => void copy()}><ClipboardCopy /> Copy table</Button>}
+  </>;
+}
+
 /** The controls every answer view shares: its own controls, Download, Adjust, then the rest. */
 export function FrameControls({ label, own, download, onAdjust, children }: {
   label: string;
   own?: ReactNode;
-  download?: { busy: boolean; disabled?: boolean; run: (format: DownloadFormat) => void };
+  download?: { busy: boolean; disabled?: boolean; run: (format: DownloadFormat) => void; csv?: () => void };
   onAdjust?: () => void;
   children?: ReactNode;
 }) {
@@ -57,6 +98,7 @@ export function FrameControls({ label, own, download, onAdjust, children }: {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-max min-w-0 p-1">
         {FORMATS.map((item) => <DropdownMenuItem key={item.format} className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => download.run(item.format)}>{item.icon}{item.label}</DropdownMenuItem>)}
+        {download.csv && <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={download.csv}><FileSpreadsheet aria-hidden />csv</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>}
     {onAdjust && <Button size="xs" variant="ghost" onClick={onAdjust}><Pencil /> Adjust</Button>}

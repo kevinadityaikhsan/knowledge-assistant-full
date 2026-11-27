@@ -102,6 +102,7 @@ try {
     if (answer.visualization_id) {
       result.visualization = await api(qa, "get", `/messages/${answer.id}/visualization`);
       result.kind = result.visualization.activities.some((item) => item.activityType === "knowledge-figure") ? "figure" : "sandbox";
+      if (spec.renderer) assert.equal(result.kind, spec.renderer, `${spec.id}: unexpected renderer.`);
     }
     if (result.kind === "figure") {
       // The figure's saved cells, which every point and bar is bound to, hold each oracle cell.
@@ -121,7 +122,11 @@ try {
         content += ` ${layout.text}`;
         assert(layout.scrollWidth <= layout.width + 2, `${spec.id}: unreadable figure at ${width}px.`);
         if (spec.chart) assert(layout.marks > 0, `${spec.id}: figure bars missing.`);
-        await drawn.screenshot({ path: fileURLToPath(new URL(`${spec.id}-${width}-figure.png`, output)) });
+        for (const colorScheme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme });
+          await drawn.screenshot({ path: fileURLToPath(new URL(`${spec.id}-${width}-${colorScheme}-figure.png`, output)) });
+        }
+        await page.emulateMedia({ colorScheme: "light" });
       }
       await page.setViewportSize({ width: 1440, height: 1000 });
     } else if (answer.visualization_id) {

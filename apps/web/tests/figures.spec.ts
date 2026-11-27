@@ -50,14 +50,17 @@ for (const width of [390, 1440]) {
       const shown = page.locator(`[data-figure="${activity.id}"]`);
       await expect(shown.getByText(figure.title)).toBeVisible();
       await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0, cell I28/, /State-funded secondary schools\s*5\.5, cell I39/, /Special schools\s*10\.1, cell I50/]);
-      await expect(shown).toContainText(`Source [2] · ${figure.source.document} · Table 1.1`);
+      await expect(shown.locator("figcaption")).toContainText(`Source [2] · ${figure.source.document} · Table 1.1 · cells I28:I50`);
+      await expect(shown.locator("[data-axis]")).toContainText("0");
+      await expect(shown.locator("[data-axis]")).toContainText("15");
+      await expect(shown.locator("[data-address]")).toHaveCount(0);
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
     });
   }
 }
 
-test("sorting and the table view save as settings and show each value's cell", async ({ page }) => {
+test("sorting, the table view and cells save as settings, and cells show each value's address", async ({ page }) => {
   const patches = await savedFigure(page);
   await page.goto(`/chat/${roomId}`);
   const shown = page.locator(`[data-figure="${activity.id}"]`);
@@ -65,9 +68,13 @@ test("sorting and the table view save as settings and show each value's cell", a
   await expect(shown.getByRole("listitem").first()).toContainText("Special schools");
   await page.getByRole("button", { name: "Table", exact: true }).click();
   const table = shown.getByRole("table");
-  await expect(table.getByRole("row")).toHaveText([/School type/, /Special schools\s*10\.1\s*I50/, /State-funded secondary schools\s*5\.5\s*I39/, /State-funded primary schools\s*4\.0\s*I28/]);
-  await expect.poll(() => patches.length).toBe(2);
-  expect(patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { sort: "largest", view: "table" } });
+  await expect(table.getByRole("row")).toHaveText([/School type/, /Special schools\s*10\.1, cell I50/, /State-funded secondary schools\s*5\.5, cell I39/, /State-funded primary schools\s*4\.0, cell I28/]);
+  await expect(table.locator("td").first()).toHaveAttribute("title", "Table 1.1 I50");
+  await expect(table.locator("[data-address]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cells" }).click();
+  await expect(table.locator("[data-address]")).toHaveText(["I50", "I39", "I28"].map((cell) => `, cell ${cell}`));
+  await expect.poll(() => patches.length).toBe(3);
+  expect(patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { sort: "largest", view: "table", cells: true } });
 });
 
 test("the reader chooses the categories shown, which save as a setting and keep at least one", async ({ page }) => {
@@ -92,6 +99,21 @@ test("an edit's chosen categories show until the reader changes them", async ({ 
     const shown = page.locator(`[data-figure="${activity.id}"]`);
     await expect(shown.getByRole("listitem").filter({ hasText: /schools/ })).toHaveText([/Special schools\s*10\.1/]);
     await expect(shown).toContainText("Shows 1 of 3 categories.");
+  } finally {
+    activity.content = figure;
+  }
+});
+
+test("a multi-series bar hides its chart legend in the table view", async ({ page }) => {
+  const second = { ...figure.series[0], name: "Authorised absence, 2018/19" };
+  activity.content = { ...figure, series: [figure.series[0], second] };
+  try {
+    await savedFigure(page);
+    await page.goto(`/chat/${roomId}`);
+    const shown = page.locator(`[data-figure="${activity.id}"]`);
+    await expect(shown.getByRole("list", { name: "Series" })).toBeVisible();
+    await page.getByRole("button", { name: "Table", exact: true }).click();
+    await expect(shown.getByRole("list", { name: "Series" })).toHaveCount(0);
   } finally {
     activity.content = figure;
   }

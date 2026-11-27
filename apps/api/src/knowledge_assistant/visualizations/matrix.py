@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -12,6 +13,9 @@ from knowledge_assistant.visualizations.figures import MAX_FIGURE_BYTES, FigureR
 MATRIX_TOOL_NAME = "showPolicyMatrix"
 MAX_ROWS = 8
 MAX_COLUMNS = 4
+MAX_POINTS = 6
+# A call's arguments, which quote several points in each of a full grid's cells.
+MATRIX_CALL_CHARS = 16_000
 LABEL_CHARS = 120
 QUOTE_CHARS = 400
 MIN_QUOTE_WORDS = 3
@@ -40,16 +44,17 @@ ABBREVIATIONS = {
 }
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
-MATRIX_GUIDANCE = """## Policy matrix
+MATRIX_GUIDANCE = f"""## Policy matrix
 showPolicyMatrix compares what documents state for two or more actors, groups or cases in a grid
 of clauses. Use it rather than an interface when the question compares duties, rules or
-conditions side by side. For each cell give the passage number, the shortest exact quotation that
-states the point, and the heading it sits under: for a table, its cell's column header, written
-as "row header · column header" when the table has several rows with headers; for prose, the
-section heading above it. The server shows the whole sentence around each
-quotation, and a cell it cannot find under that heading reads as not verified, so state the
-takeaway in prose before the call. It is not for procedures with branching steps, numbers to
-chart, or points the passages do not state."""
+conditions side by side. For each point a cell holds, give the passage number, the shortest exact
+quotation that states it, and the heading it sits under: for a table, its cell's column header,
+written as "row header · column header" when the table has several rows with headers; for prose,
+the section heading above it. Give each distinct point of a cell as its own entry with the same
+row and column, up to {MAX_POINTS} per cell, so a cell lists every duty or condition the passage
+states for it. The server shows the passage's own point around each quotation, and leaves out and
+counts a quotation it cannot find under that heading. It is not for procedures with branching
+steps, numbers to chart, or points the passages do not state."""
 
 
 class Clause(BaseModel):
@@ -88,7 +93,7 @@ class MatrixCall(BaseModel):
         max_length=MAX_COLUMNS,
         description="Column labels, such as the groups or cases compared.",
     )
-    cells: list[Clause] = Field(min_length=1, max_length=MAX_ROWS * MAX_COLUMNS)
+    cells: list[Clause] = Field(min_length=1, max_length=MAX_ROWS * MAX_COLUMNS * MAX_POINTS)
 
 
 MATRIX_TOOL = {
@@ -101,16 +106,23 @@ MATRIX_TOOL = {
 }
 
 
-class Cell(BaseModel):
-    clause: str | None = None
-    heading: str | None = None
+class Point(BaseModel):
+    """One verified point: the passage's own text around a quotation, with where it sits."""
+
+    text: str
+    heading: str
     section: str | None = None
-    source: int | None = None
+    source: int
     page: int | None = None
 
 
+class Cell(BaseModel):
+    # An empty cell has no point verified from the selected passages.
+    points: list[Point] = []
+
+
 class MatrixContent(BaseModel):
-    """A policy matrix as saved and drawn, holding only clauses found in their passages."""
+    """A policy matrix as saved and drawn, holding only points found in their passages."""
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal["matrix"] = "matrix"
@@ -221,7 +233,7 @@ def _names(heading: str, named: list[str]) -> bool:
     )
 
 
-def _verify(clause: Clause, sources: list[dict]) -> Cell | None:
+def _verify(clause: Clause, sources: list[dict]) -> Point | None:
     """The clause as its passage states it, when the quotation sits under its heading there."""
     quote = squash(clause.quote)
     if len(quote.split()) < MIN_QUOTE_WORDS or clause.source > len(sources):
@@ -231,8 +243,8 @@ def _verify(clause: Clause, sources: list[dict]) -> Cell | None:
         return None
     for named, block, table in _blocks(source["text"], source.get("section")):
         if quote in squash(BREAK.sub(" ", block)) and _names(clause.heading, named):
-            return Cell(
-                clause=_sentence(block, quote, table),
+            return Point(
+                text=_sentence(block, quote, table),
                 heading=clause.heading.strip().rstrip(":").strip(),
                 section=source.get("section"),
                 source=clause.source,
@@ -251,6 +263,54 @@ def _labels(call: MatrixCall) -> None:
         raise FigureRefused("The matrix needs a title.")
 
 
+def _texts(cells: list[Cell]) -> list[str]:
+    return [point.text for cell in cells for point in cell.points]
+
+
+def _grid(call: MatrixCall, sources: list[dict]) -> tuple[list[list[Cell]], int]:
+    """Each cell's verified points in call order, and the quotations left out of shown cells."""
+    places = Counter((clause.row, clause.column) for clause in call.cells)
+    if max(places.values()) > MAX_POINTS:
+        raise FigureRefused(f"A cell holds at most {MAX_POINTS} points.")
+    if any(row > len(call.rows) or column > len(call.columns) for row, column in places):
+        raise FigureRefused("A clause names a cell outside the matrix.")
+    grid = [[Cell() for _ in call.columns] for _ in call.rows]
+    unverified: list[Cell] = []
+    for clause in call.cells:
+        cell = grid[clause.row - 1][clause.column - 1]
+        for piece in _pieces(clause):
+            point = _verify(piece, sources)
+            if point is None:
+                unverified.append(cell)
+            # Two quotations from one point of one passage show that point once.
+            elif not any((p.text, p.source) == (point.text, point.source) for p in cell.points):
+                if len(cell.points) >= MAX_POINTS:
+                    raise FigureRefused(f"A cell holds at most {MAX_POINTS} points.")
+                cell.points.append(point)
+    return grid, sum(bool(cell.points) for cell in unverified)
+
+
+def _pieces(clause: Clause) -> list[Clause]:
+    """The clause once per line of its quotation, so a quotation spanning points shows each one."""
+    lines = [line.strip() for line in BREAK.split(clause.quote)]
+    kept = [line for line in lines if len(line.split()) >= MIN_QUOTE_WORDS]
+    return [clause.model_copy(update={"quote": line}) for line in kept] or [clause]
+
+
+def _caveats(grid: list[list[Cell]], left_out: int) -> list[str]:
+    missing = sum(not cell.points for row in grid for cell in row)
+    caveats = []
+    if missing:
+        caveats.append(f"{missing} of {sum(map(len, grid))} cells: {UNVERIFIED.lower()}.")
+    if left_out == 1:
+        caveats.append("1 quotation was not found under its heading and is left out.")
+    elif left_out:
+        caveats.append(
+            f"{left_out} quotations were not found under their headings and are left out."
+        )
+    return caveats
+
+
 def _check_numbers(label: str, clauses: list[str]) -> None:
     stated = {number for clause in clauses for number in NUMBER.findall(clause)}
     extra = [number for number in NUMBER.findall(label) if number not in stated]
@@ -265,33 +325,24 @@ def materialize(arguments: dict, sources: list[dict]) -> dict:
     except ValidationError:
         raise FigureRefused("The matrix request was incomplete.") from None
     _labels(call)
-    places = [(clause.row, clause.column) for clause in call.cells]
-    if len(set(places)) != len(places):
-        raise FigureRefused("Each cell holds one clause.")
-    if any(row > len(call.rows) or column > len(call.columns) for row, column in places):
-        raise FigureRefused("A clause names a cell outside the matrix.")
-    grid = [[Cell() for _ in call.columns] for _ in call.rows]
-    for clause in call.cells:
-        grid[clause.row - 1][clause.column - 1] = _verify(clause, sources) or Cell()
-    clauses = [cell.clause for row in grid for cell in row if cell.clause]
+    grid, left_out = _grid(call, sources)
+    clauses = _texts([cell for row in grid for cell in row])
     if not clauses:
         raise FigureRefused("None of the clauses could be found in the selected passages.")
     for at, label in enumerate(call.rows):
-        _check_numbers(label, [cell.clause for cell in grid[at] if cell.clause])
+        _check_numbers(label, _texts(grid[at]))
     for at, label in enumerate(call.columns):
-        _check_numbers(label, [row[at].clause for row in grid if row[at].clause])
+        _check_numbers(label, _texts([row[at] for row in grid]))
     _check_numbers(call.title, clauses)
-    missing = sum(cell.clause is None for row in grid for cell in row)
+    cited = sorted({point.source for row in grid for cell in row for point in cell.points})
     content = MatrixContent(
         title=call.title.strip(),
         rows=[label.strip()[:LABEL_CHARS] for label in call.rows],
         columns=[label.strip()[:LABEL_CHARS] for label in call.columns],
         cells=grid,
-        sources=(cited := sorted({cell.source for row in grid for cell in row if cell.source})),
+        sources=cited,
         documents={str(n): sources[n - 1].get("filename", "") for n in cited},
-        caveats=[f"{missing} of {len(call.rows) * len(call.columns)} cells: {UNVERIFIED.lower()}."]
-        if missing
-        else [],
+        caveats=_caveats(grid, left_out),
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The matrix is too large to draw.")

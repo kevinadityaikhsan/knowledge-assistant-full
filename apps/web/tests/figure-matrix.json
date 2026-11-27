@@ -13,34 +13,50 @@
   "cells": [
     [
       {
-        "clause": "Where absence becomes persistent, put additional targeted support in place to remove any barriers. Where necessary this includes working with partners.",
-        "heading": "Schools are expected to",
-        "section": "Persistently absent pupils",
-        "source": 1,
-        "page": 7
+        "points": [
+          {
+            "text": "Where absence becomes persistent, put additional targeted support in place to remove any barriers. Where necessary this includes working with partners.",
+            "heading": "Schools are expected to",
+            "section": "Persistently absent pupils",
+            "source": 1,
+            "page": 7
+          }
+        ]
       },
       {
-        "clause": "Agree a joint approach for all severely absent pupils with the local authority.",
-        "heading": "Schools are expected to",
-        "section": "Severely absent pupils",
-        "source": 2,
-        "page": 8
+        "points": [
+          {
+            "text": "Agree a joint approach for all severely absent pupils with the local authority.",
+            "heading": "Schools are expected to",
+            "section": "Severely absent pupils",
+            "source": 2,
+            "page": 8
+          }
+        ]
       }
     ],
     [
       {
-        "clause": "Work jointly with the school to provide formal support options including attendance contracts and education supervision orders.",
-        "heading": "Local authorities are expected to",
-        "section": "Persistently absent pupils",
-        "source": 1,
-        "page": 7
+        "points": [
+          {
+            "text": "Work jointly with the school to provide formal support options including attendance contracts and education supervision orders.",
+            "heading": "Local authorities are expected to",
+            "section": "Persistently absent pupils",
+            "source": 1,
+            "page": 7
+          }
+        ]
       },
       {
-        "clause": "All services should make this group the top priority for support. This may include a whole family plan.",
-        "heading": "Local authorities are expected to",
-        "section": "Severely absent pupils",
-        "source": 2,
-        "page": 8
+        "points": [
+          {
+            "text": "All services should make this group the top priority for support. This may include a whole family plan.",
+            "heading": "Local authorities are expected to",
+            "section": "Severely absent pupils",
+            "source": 2,
+            "page": 8
+          }
+        ]
       }
     ]
   ],

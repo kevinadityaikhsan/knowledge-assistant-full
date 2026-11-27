@@ -77,10 +77,10 @@ def is_oracle(content: dict) -> bool:
 def test_the_oracle_draws_table_1_1s_cells_with_its_measure_and_period(table11: tuple) -> None:
     content = draw(table11, ORACLE)
     assert is_oracle(content)
-    assert content["title"] == (
-        "Percentage of sessions missed due to (2), Overall absence, Six half terms / 2018/19"
-    )
-    assert content["caveats"] == ["3 rows of the query result."]
+    # The footnote goes, a colon label joins the next, and the shared level becomes the subtitle.
+    assert content["title"] == "Percentage of sessions missed due to Overall absence, 2018/19"
+    assert content["subtitle"] == "Six half terms"
+    assert content["caveats"] == []
 
 
 def test_aliases_keep_their_lineage(table11: tuple) -> None:
@@ -156,7 +156,7 @@ def test_a_limit_that_keeps_every_row_states_none(table11: tuple, tail: str) -> 
 
 def test_a_limit_is_kept_and_stated(table11: tuple) -> None:
     content = draw(table11, ORACLE + " LIMIT 2")
-    assert content["caveats"] == ["2 rows of the query result.", "The query keeps 2 rows."]
+    assert content["caveats"] == ["The query keeps 2 rows."]
 
 
 RUPIAH = '_-"Rp"* #,##0_-;-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-'
@@ -245,7 +245,7 @@ def test_a_company_figure_leaves_out_totals_and_hidden_rows_unless_asked(
     every = {"category": "region", "values": ["spend"], "include": ["totals", "hidden"]}
     content = company_figure(company, SPEND, every)
     assert [item["row"] for item in content["categories"]] == [2, 3, 4, 5, 6, 7]
-    assert content["caveats"][1:] == [
+    assert content["caveats"] == [
         "Includes total or subtotal rows.",
         "Includes rows or columns the workbook hides.",
     ]
@@ -313,10 +313,9 @@ def test_a_line_follows_each_school_type_across_the_years_with_its_cells(table11
         "10.2",
         "10.1",
     ]
-    assert content["periods"][0] == "Six half terms / 2014/15"
+    assert content["periods"][0] == "2014/15" and content["subtitle"] == "Six half terms"
     assert content["title"] == (
-        "Percentage of sessions missed due to (2), Overall absence, "
-        "Six half terms / 2014/15 to Six half terms / 2018/19"
+        "Percentage of sessions missed due to Overall absence, 2014/15 to 2018/19"
     )
 
 
@@ -358,7 +357,16 @@ def test_a_table_lists_darlingtons_row_from_its_cells(table9: tuple) -> None:
     [row] = content["rows"]
     assert row["text"] == ["Darlington", "1,596", "11.1"]
     assert row["cells"] == ["D14", "AD14", "AE14"] and row["values"] == [None, 1596, 11.06566]
-    assert content["columns"][0]["name"] == "Column d"
+    assert [column["name"] for column in content["columns"]] == [
+        "Column d",
+        "Number of persistent absentees",
+        "Percentage of persistent absentees",
+    ]
+    assert content["subtitle"] == "State-funded primary, secondary and special schools"
+    assert (
+        content["title"]
+        == "Table 9: Number of persistent absentees, Percentage of persistent absentees"
+    )
     assert [column["kind"] for column in content["columns"]] == ["label", "value", "value"]
 
 
@@ -391,3 +399,44 @@ def test_table_negative_controls_do_not_list_darlington(table9: tuple, sql: str)
 def test_a_single_value_is_answered_in_prose(table9: tuple) -> None:
     with pytest.raises(FigureRefused, match="single value"):
         listed(table9, DARLINGTON, [AD])
+
+
+def test_a_single_bar_comparison_is_refused(table11: tuple) -> None:
+    single = (
+        "SELECT column_b, six_half_terms_2018_19, six_half_terms_2018_19_shown, _row FROM a1 "
+        "WHERE column_d = 'Overall absence' AND column_b = 'Special schools'"
+    )
+    with pytest.raises(FigureRefused, match="at least two bars"):
+        draw(table11, single)
+
+
+def test_a_table_is_named_by_the_measure_its_rows_share(table11: tuple) -> None:
+    from knowledge_assistant.visualizations.figures import table
+
+    found = result(table11, ORACLE)
+    content = table(
+        {"source": 1, "columns": ["column_b", "six_half_terms_2018_19"]},
+        [{"result_key": "q1"}],
+        {"q1": found},
+    )
+    assert content["title"] == "Percentage of sessions missed due to Overall absence: 2018/19"
+    assert content["subtitle"] == "Six half terms"
+
+
+def test_duplicate_shared_labels_appear_once_in_the_figure_title(table11: tuple) -> None:
+    sql = (
+        "SELECT row_group, column_b, column_c, column_d, "
+        "six_half_terms_2018_19, six_half_terms_2018_19_shown, _row FROM a1 "
+        "WHERE column_b = 'Special schools' AND column_c LIKE 'Percentage of sessions missed%'"
+    )
+    content = bar(
+        {"source": 1, "category": "column_d", "values": ["six_half_terms_2018_19"]},
+        [{"result_key": "q1"}],
+        {"q1": result(table11, sql)},
+    )
+    assert content["title"].count("Special schools") == 1
+    assert [item["label"] for item in content["categories"]] == [
+        "Overall absence",
+        "Authorised absence",
+        "Unauthorised absence",
+    ]

@@ -296,5 +296,20 @@
     "chart": false,
     "terms": [],
     "sources": []
+  },
+  {
+    "id": "workbook-absence-dashboard",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Create a dashboard for pupil absence data.",
+    "visual": true,
+    "renderer": "sandbox",
+    "chart": false,
+    "terms": [
+      "4.7",
+      "10.1",
+      "10.9"
+    ],
+    "sources": []
   }
 ]

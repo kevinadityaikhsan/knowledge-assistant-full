@@ -176,6 +176,36 @@
       }
     },
     {
+      "id": "school-chart",
+      "question": "Chart the overall absence rate in 2018/19 for state-funded primary, state-funded secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "en",
+        "visualization_action": "create",
+        "table_data": true
+      }
+    },
+    {
+      "id": "school-chart-id",
+      "question": "Buat grafik tingkat ketidakhadiran keseluruhan 2018/19 untuk sekolah dasar negeri, sekolah menengah negeri dan sekolah khusus dari Tabel 1.1 buku kerja Pupil absence tables.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "id",
+        "visualization_action": "create",
+        "table_data": true
+      }
+    },
+    {
       "id": "school-compare-table",
       "question": "Compare in a table what schools and local authorities are expected to do for persistently absent and severely absent pupils.",
       "space_ids": [

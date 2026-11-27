@@ -35,10 +35,20 @@ for (const width of [390, 1440]) {
       await page.goto(`/chat/${roomId}`);
       const shown = page.locator('[data-figure="line-activity"]');
       await expect(shown.locator("figcaption").getByText(figure.title)).toBeVisible();
-      await expect(shown.getByRole("list", { name: "Lines" }).getByRole("listitem")).toHaveText([/primary schools.*2018\/19: 4\.0 · I28/, /secondary schools.*2018\/19: 5\.5 · I39/, /Special schools.*2018\/19: 10\.1 · I50/]);
+      // The legend names each line and its latest value, whose period the axis already ends on.
+      await expect(shown.getByRole("list", { name: "Lines" }).getByRole("listitem")).toHaveText([/primary schools\s*4\.0, cell I28$/, /secondary schools\s*5\.5, cell I39$/, /Special schools\s*10\.1, cell I50$/]);
+      await expect(shown.locator("figcaption")).toContainText("cells E28:I50");
+      await expect(shown.locator("svg text.tabular-nums")).toHaveText(["0", "5", "10", "15"]);
       await expect(shown.locator("svg circle")).toHaveCount(15);
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
+      if (width === 1440) {
+        const gap = await shown.getByRole("list", { name: "Lines" }).evaluate((list) => {
+          const [first, second] = [...list.children].map((item) => item.getBoundingClientRect());
+          return second.left - first.right;
+        });
+        expect(gap).toBeGreaterThanOrEqual(16);
+      }
     });
   }
 }
@@ -50,8 +60,10 @@ test("the table view lists every value with its cell, and a missing value leaves
   const shown = page.locator('[data-figure="line-activity"]');
   await expect(shown.locator("svg circle")).toHaveCount(14);
   await expect(shown.locator("svg polyline")).toHaveCount(4);
+  await expect(shown.getByRole("list", { name: "Lines" })).toBeVisible();
   await page.getByRole("button", { name: "Table", exact: true }).click();
-  await expect(shown.getByRole("row").nth(1)).toHaveText(/State-funded primary schools\s*4\.0\s*E28.*Missing.*4\.0\s*I28/);
+  await expect(shown.getByRole("list", { name: "Lines" })).toHaveCount(0);
+  await expect(shown.getByRole("row").nth(1)).toHaveText(/State-funded primary schools\s*4\.0, cell E28.*Missing.*4\.0, cell I28/);
 });
 
 test("a figure saved in the table view draws its chart when switched back", async ({ page }) => {
@@ -59,7 +71,9 @@ test("a figure saved in the table view draws its chart when switched back", asyn
   await page.goto(`/chat/${roomId}`);
   const shown = page.locator('[data-figure="line-activity"]');
   await expect(shown.getByRole("table")).toBeVisible();
+  await expect(shown.getByRole("list", { name: "Lines" })).toHaveCount(0);
   await page.getByRole("button", { name: "Chart", exact: true }).click();
+  await expect(shown.getByRole("list", { name: "Lines" })).toBeVisible();
   await expect(shown.locator("svg circle")).toHaveCount(15);
   await page.getByRole("button", { name: "Table", exact: true }).click();
   await page.getByRole("button", { name: "Chart", exact: true }).click();
@@ -89,4 +103,22 @@ test("large values and many periods keep their labels inside the chart and apart
   });
   expect(fits.inside && fits.apart).toBe(true);
   expect(fits.shown).toBeLessThan(18);
+});
+
+test("arrow keys and the pointer read out a period's values", async ({ page }) => {
+  await savedLine(page);
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator('[data-figure="line-activity"]');
+  const chart = shown.getByRole("img", { name: /Arrow keys read out each period/ });
+  await chart.focus();
+  await page.keyboard.press("End");
+  const readout = shown.locator("[aria-live]");
+  await expect(readout).toHaveText(/^2018\/19 · State-funded primary schools 4\.0 · State-funded secondary schools 5\.5 · Special schools 10\.1$/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(readout).toContainText("2017/18");
+  await page.keyboard.press("Escape");
+  await expect(readout).toHaveText("");
+  const box = await chart.boundingBox();
+  await page.mouse.move(box!.x + 60, box!.y + box!.height / 2);
+  await expect(readout).toContainText("2014/15");
 });

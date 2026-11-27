@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from knowledge_assistant.visualizations.figures import FigureRefused
-from knowledge_assistant.visualizations.matrix import UNVERIFIED, materialize
+from knowledge_assistant.visualizations.matrix import MAX_POINTS, UNVERIFIED, materialize
 
 FIXTURE = Path(__file__).resolve().parents[2] / "web" / "tests" / "figure-matrix.json"
 HEADER = (
@@ -52,6 +52,10 @@ def cell(row: int, column: int, source: int, quote: str, heading: str) -> dict:
     return {"row": row, "column": column, "source": source, "quote": quote, "heading": heading}
 
 
+def texts(content: dict, row: int, column: int) -> list[str]:
+    return [point["text"] for point in content["cells"][row][column]["points"]]
+
+
 CALL = {
     "title": "Support for persistent and severe absence",
     "rows": ["Schools", "Local authorities"],
@@ -70,23 +74,77 @@ def test_each_cell_shows_its_whole_sentence_heading_and_page() -> None:
     if os.environ.get("UPDATE_FIXTURES"):
         FIXTURE.write_text(json.dumps(content, indent=2) + "\n", "utf-8", newline="\n")
     assert json.loads(FIXTURE.read_text(encoding="utf-8")) == content
-    [[persistent, severe], [authority, top]] = content["cells"]
-    assert persistent["clause"] == (
-        "Where absence becomes persistent, put additional targeted support in place to remove "
-        "any barriers. Where necessary this includes working with partners."
+    assert texts(content, 0, 0) == [
+        (
+            "Where absence becomes persistent, put additional targeted support in place to remove "
+            "any barriers. Where necessary this includes working with partners."
+        )
+    ]
+    assert content["cells"][0][1]["points"] == [
+        {
+            "text": (
+                "Agree a joint approach for all severely absent pupils with the local authority."
+            ),
+            "heading": "Schools are expected to",
+            "section": "Severely absent pupils",
+            "source": 2,
+            "page": 8,
+        }
+    ]
+    assert texts(content, 1, 1) == [
+        (
+            "All services should make this group the top priority for support. This may include "
+            "a whole family plan."
+        )
+    ]
+    assert content["cells"][1][0]["points"][0]["page"] == 7
+    assert content["sources"] == [1, 2] and content["caveats"] == []
+
+
+def test_a_cell_lists_each_distinct_point_and_counts_quotations_it_leaves_out() -> None:
+    duties = [
+        cell(1, 1, 1, "Continue support as for pupils at risk", SCHOOLS),
+        cell(1, 1, 1, "put additional targeted support in place", SCHOOLS),
+        # A second quotation from the same point shows that point once.
+        cell(1, 1, 1, "Where necessary this includes working with partners", SCHOOLS),
+        # Another actor's duty under the schools' heading is left out and counted.
+        cell(1, 1, 1, "provide formal support options", SCHOOLS),
+    ]
+    content = materialize({**CALL, "cells": [*duties, *CALL["cells"][1:]]}, [PERSISTENT, SEVERE])
+    shown = texts(content, 0, 0)
+    assert [text.split(" ")[0] for text in shown] == ["Continue", "Where"]
+    assert shown[1].startswith("Where absence becomes persistent")
+    assert content["caveats"] == ["1 quotation was not found under its heading and is left out."]
+    legal = cell(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)
+    with pytest.raises(FigureRefused, match=f"at most {MAX_POINTS} points"):
+        materialize({**CALL, "cells": [legal] * (MAX_POINTS + 1)}, [PERSISTENT, SEVERE])
+
+
+def test_a_quotation_spanning_two_points_shows_each_of_them() -> None:
+    joined = (
+        "Where absence becomes persistent, put additional targeted support in place to remove any "
+        "barriers.<br><br>Where support is not working, being engaged with or appropriate, work "
+        "with the local authority on legal intervention."
     )
-    assert severe == {
-        "clause": "Agree a joint approach for all severely absent pupils with the local authority.",
-        "heading": "Schools are expected to",
-        "section": "Severely absent pupils",
-        "source": 2,
-        "page": 8,
+    call = {**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS), *CALL["cells"][1:]]}
+    content = materialize(call, [PERSISTENT, SEVERE])
+    shown = texts(content, 0, 0)
+    assert [text.split(",")[0] for text in shown] == [
+        "Where absence becomes persistent",
+        "Where support is not working",
+    ]
+    assert content["caveats"] == []
+
+
+def test_a_single_quotation_expanding_past_the_point_limit_is_refused() -> None:
+    points = [f"Duty number {n} applies in full to every school." for n in range(1, MAX_POINTS + 2)]
+    passage = {
+        **PERSISTENT,
+        "text": f"| {SCHOOLS}: |\n|---|\n| {'<br><br>'.join(points)} |",
     }
-    assert top["clause"] == (
-        "All services should make this group the top priority for support. This may include a "
-        "whole family plan."
-    )
-    assert authority["page"] == 7 and content["sources"] == [1, 2] and content["caveats"] == []
+    joined = "<br><br>".join(points)
+    with pytest.raises(FigureRefused, match=f"at most {MAX_POINTS} points"):
+        materialize({**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS)]}, [passage, SEVERE])
 
 
 def test_a_condition_in_the_same_sentence_stays_visible() -> None:
@@ -95,7 +153,7 @@ def test_a_condition_in_the_same_sentence_stays_visible() -> None:
         "cells": [cell(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)],
     }
     [[first, _], _] = materialize(call, [PERSISTENT, SEVERE])["cells"]
-    assert first["clause"].startswith("Where support is not working, being engaged with")
+    assert first["points"][0]["text"].startswith("Where support is not working, being engaged with")
 
 
 @pytest.mark.parametrize(
@@ -116,13 +174,7 @@ def test_a_condition_in_the_same_sentence_stays_visible() -> None:
 def test_a_clause_that_is_not_where_the_model_says_reads_as_unverified(wrong: dict) -> None:
     call = {**CALL, "cells": [*CALL["cells"][:1], wrong]}
     content = materialize(call, [PERSISTENT, SEVERE])
-    assert content["cells"][0][1] == {
-        "clause": None,
-        "heading": None,
-        "section": None,
-        "source": None,
-        "page": None,
-    }
+    assert content["cells"][0][1] == {"points": []}
     assert content["caveats"] == [f"3 of 4 cells: {UNVERIFIED.lower()}."]
     assert content["sources"] == [1]
 
@@ -141,7 +193,7 @@ def test_prose_clauses_verify_against_the_heading_above_them() -> None:
         "columns": ["Missing 50% or more"],
         "cells": [cell(1, 1, 1, "missing 50% or more need a joint plan", "Severe absence")],
     }
-    assert materialize(call, [prose])["cells"][0][0]["heading"] == "Severe absence"
+    assert materialize(call, [prose])["cells"][0][0]["points"][0]["heading"] == "Severe absence"
     wrong = {**call, "cells": [{**call["cells"][0], "heading": "Introduction"}]}
     with pytest.raises(FigureRefused, match="None of the clauses"):
         materialize(wrong, [prose])
@@ -152,7 +204,7 @@ def test_prose_clauses_verify_against_the_heading_above_them() -> None:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        ({"cells": [CALL["cells"][0], CALL["cells"][0]]}, "one clause"),
+        ({"cells": [CALL["cells"][0]] * (MAX_POINTS + 1)}, "at most"),
         (
             {"cells": [cell(3, 1, 1, "put additional targeted support in place", SCHOOLS)]},
             "outside",
@@ -257,7 +309,7 @@ def test_a_shared_column_header_does_not_verify_another_rows_clause() -> None:
     with pytest.raises(FigureRefused, match="None of the clauses"):
         one_cell(ACTORS, "Must provide intensive support", "Parents · Severe absence")
     content = one_cell(ACTORS, "Must provide intensive support", "Schools · Severe absence")
-    assert content["cells"][0][0]["clause"] == "Must provide intensive support to the family."
+    assert texts(content, 0, 0) == ["Must provide intensive support to the family."]
 
 
 @pytest.mark.parametrize(
@@ -298,7 +350,7 @@ def test_a_shared_column_header_does_not_verify_another_rows_clause() -> None:
 def test_wrapped_paragraphs_bare_tables_and_conditions_stay_whole(
     text: str, quote: str, heading: str, clause: str
 ) -> None:
-    assert one_cell(text, quote, heading)["cells"][0][0]["clause"] == clause
+    assert texts(one_cell(text, quote, heading), 0, 0) == [clause]
 
 
 @pytest.mark.parametrize(
@@ -318,4 +370,4 @@ def test_a_row_header_inside_another_word_does_not_name_it() -> None:
     )
     with pytest.raises(FigureRefused, match="None of the clauses"):
         one_cell(plan, "Issue a formal notice", "Plan · Duties")
-    assert one_cell(plan, "Issue a formal notice", "LA · Duties")["cells"][0][0]["clause"]
+    assert texts(one_cell(plan, "Issue a formal notice", "LA · Duties"), 0, 0)

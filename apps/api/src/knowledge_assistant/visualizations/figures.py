@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -17,14 +18,16 @@ MAX_TABLE_COLUMNS = 8
 MAX_FIGURE_BYTES = 32_000
 MAX_CALL_CHARS = 4000
 TITLE_CHARS = 200
+# A workbook's footnote marker, such as "(2)", closing a heading or one of its levels.
+FOOTNOTE = re.compile(r"\s*\(\d{1,2}\)(?=\s*(?:$|[/:,]))")
 
 BAR_GUIDANCE = """## Bar figure
 showBarFigure draws a bar comparison from one query-result source. Use it rather than an
 interface when that source holds the categories and values the question compares. Give the source
 number, the label column that names the bars and the value columns to compare, as the result names
-them. The server reads every number and label from that result, so state the takeaway and its
-caveats in prose before the call and leave the values to the figure. It is not for trends over
-ordered periods, policy wording, or values the result does not hold."""
+them. The server reads every number and label from that result. It is not for dashboards or
+multi-panel overviews combining several tables, metrics or sources, trends over ordered periods,
+policy wording, or values the result does not hold."""
 
 ADJUST_GUIDANCE = """## Selected bar figure
 adjustBarFigure changes the selected bar figure's order or the categories it shows, using the
@@ -132,8 +135,8 @@ class AdjustCall(BaseModel):
 BAR_TOOL = {
     "name": BAR_TOOL_NAME,
     "description": (
-        "Draw a bar comparison of values from one query-result source. Not for trends over "
-        "periods, policy wording or numbers outside that result."
+        "Draw a bar comparison of values from one query-result source. Not for dashboards or "
+        "multi-panel overviews, trends over periods, policy wording or numbers outside that result."
     ),
     "parameters": BarCall.model_json_schema(),
 }
@@ -141,7 +144,8 @@ LINE_TOOL = {
     "name": LINE_TOOL_NAME,
     "description": (
         "Draw how values from one query-result source change over ordered periods, one line per "
-        "row. Not for unordered comparisons, policy wording or numbers outside that result."
+        "row. Not for dashboards or multi-panel overviews, unordered comparisons, policy wording "
+        "or numbers outside that result."
     ),
     "parameters": LineCall.model_json_schema(),
 }
@@ -149,22 +153,24 @@ TABLE_TOOL = {
     "name": TABLE_TOOL_NAME,
     "description": (
         "List the rows of one query-result source with each value's displayed text and cell. Not "
-        "for a single value, policy wording or numbers outside that result."
+        "for dashboards or multi-panel overviews, a single value, policy wording or numbers "
+        "outside that result."
     ),
     "parameters": TableCall.model_json_schema(),
 }
 TABLE_GUIDANCE = """## Table
 showTable lists the rows of one query-result source, for answers that list or look up stored
 rows. Use it rather than a Markdown table of those rows, and never retype the result's values.
-Name the label and value columns to show, in order, as the result names them. A single value is
-answered in prose. State the takeaway in prose before the call and leave the rows to the table."""
+Name the label and value columns to show, in order, as the result names them. It is not for
+dashboards or multi-panel overviews combining several tables or metrics. A single value is
+answered in prose."""
 LINE_GUIDANCE = """## Line figure
 showLineFigure draws how values change across ordered periods from one query-result source, one
 line per result row. Use it rather than an interface when that source holds the rows to follow and
 one value column per period. Name the label column that names the lines and the period columns
-earliest first, as the result names them. A missing value is drawn as a gap. State the trend and
-its caveats in prose before the call and leave the values to the figure. It draws at most five
-lines and is not for unordered comparisons or values the result does not hold."""
+earliest first, as the result names them. A missing value is drawn as a gap. It draws at most
+five lines and is not for dashboards or multi-panel overviews combining several tables, metrics
+or sources, unordered comparisons, or values the result does not hold."""
 ADJUST_TOOL = {
     "name": "adjustBarFigure",
     "description": (
@@ -208,6 +214,8 @@ class LineContent(BaseModel):
     kind: Literal["line"] = "line"
     status: Literal["ready"] = "ready"
     title: str
+    # The heading level every period shares, stated once rather than in each period.
+    subtitle: str | None = None
     category: str
     source: dict[str, str | int]
     periods: list[str] = Field(min_length=2, max_length=MAX_POINTS)
@@ -236,6 +244,8 @@ class TableContent(BaseModel):
     kind: Literal["table"] = "table"
     status: Literal["ready"] = "ready"
     title: str
+    # The heading level every value column shares, stated once rather than in each header.
+    subtitle: str | None = None
     source: dict[str, str | int]
     columns: list[TableColumn] = Field(min_length=1, max_length=MAX_TABLE_COLUMNS)
     rows: list[TableRow] = Field(min_length=1, max_length=MAX_CATEGORIES)
@@ -249,6 +259,8 @@ class BarContent(BaseModel):
     kind: Literal["bar"] = "bar"
     status: Literal["ready"] = "ready"
     title: str
+    # The heading level every series shares, stated once rather than in each name.
+    subtitle: str | None = None
     category: str
     source: dict[str, str | int]
     categories: list[Category] = Field(min_length=1, max_length=MAX_CATEGORIES)
@@ -425,10 +437,10 @@ LEFT_OUT = {"total": "total rows", "subtotal": "subtotal rows", "hidden": "rows 
 
 
 def _caveats(result: dict, left_out: set[str], rows: list[int], drawn: set[str]) -> list[str]:
-    """The row count, limit and truncation, and the left-out or included totals and hidden rows."""
-    caveats = [f"{len(rows)} {'row' if len(rows) == 1 else 'rows'} of the query result."]
+    """The limit and truncation, and the left-out or included totals and hidden rows."""
+    caveats = []
     if result.get("truncated"):
-        caveats.append("The result has more rows than the figure shows.")
+        caveats.append(f"Shows {len(rows)} rows of a longer result.")
     if result.get("limit"):
         caveats.append(f"The query keeps {result['limit']} rows.")
     if left_out:
@@ -444,22 +456,46 @@ def _caveats(result: dict, left_out: set[str], rows: list[int], drawn: set[str])
     return caveats
 
 
-def _shared(call: BarCall | LineCall, result: dict, kept: list[list]) -> list[str]:
-    """The labels every kept row shares, such as the measure the rows all report."""
-    shared = []
+def _plain(text: str) -> str:
+    return FOOTNOTE.sub("", text).strip()
+
+
+def _factored(headers: list[str]) -> tuple[str | None, list[str]]:
+    """The leading " / " levels every header shares, and each header without them."""
+    levels = [[_plain(level) for level in header.split(" / ")] for header in headers]
+    shared = 0
+    while levels and all(len(item) > shared + 1 for item in levels):
+        if len({tuple(item[: shared + 1]) for item in levels}) > 1:
+            break
+        shared += 1
+    prefix = " / ".join(levels[0][:shared]) if shared else None
+    return prefix, [" / ".join(item[shared:]) for item in levels]
+
+
+def _shared(shown: set[str], result: dict, kept: list[list]) -> list[str]:
+    """The labels every kept row shares beyond the shown columns, a colon label joining the next."""
+    shared: list[str] = []
     for position, column in enumerate(result["columns"]):
         values = {row[position] for row in kept}
-        if column["kind"] == "label" and column["name"] != call.category and len(values) == 1:
-            text = str(next(iter(values)) or "").strip().rstrip(":").strip()
-            if text:
+        if column["kind"] == "label" and column["name"] not in shown and len(values) == 1:
+            text = _plain(str(next(iter(values)) or ""))
+            if shared and shared[-1].endswith(":"):
+                shared[-1] = f"{shared[-1][:-1].rstrip()} {text}".strip()
+            elif text and text.casefold() not in {
+                item.rstrip(":").strip().casefold() for item in shared
+            }:
                 shared.append(text)
-    return shared
+    return [text.rstrip(":").strip() for text in shared if text.rstrip(":").strip()]
+
+
+def _category(call: BarCall | LineCall, result: dict) -> str:
+    return _plain(_columns(result)[call.category].get("header") or "")
 
 
 def _title(call: BarCall, result: dict, series: list[Series], kept: list[list]) -> str:
     """The measure from labels every row shares, then the value headers and the category."""
-    category = _columns(result)[call.category].get("header")
-    title = ", ".join([*_shared(call, result, kept), *(item.name for item in series)])
+    category = _category(call, result)
+    title = ", ".join([*_shared({call.category}, result, kept), *(item.name for item in series)])
     return (f"{title} by {category}" if category else title)[:TITLE_CHARS]
 
 
@@ -472,9 +508,15 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
     result = _result(call, sources, results)
     call = _as_values(call, result)
     categories, series, left_out, kept = _bind(call, result)
+    if len(categories) == 1 and len(series) == 1:
+        raise FigureRefused("A bar comparison needs at least two bars.")
+    subtitle, names = _factored([item.name for item in series])
+    for item, name in zip(series, names, strict=True):
+        item.name = name
     content = BarContent(
         title=_title(call, result, series, kept),
-        category=_columns(result)[call.category].get("header") or "Category",
+        subtitle=subtitle,
+        category=_category(call, result) or "Category",
         source={
             "n": call.source,
             "document": result["filename"],
@@ -515,18 +557,20 @@ def line(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict
     ]
     if not any(sum(value is not None for value in item.values) > 1 for item in lines):
         raise FigureRefused("A line needs values in at least two periods.")
-    span = f"{periods[0].name} to {periods[-1].name}"
-    category = _columns(result)[call.category].get("header")
-    title = ", ".join([*_shared(call, result, kept), span])
+    subtitle, names = _factored([period.name for period in periods])
+    span = f"{names[0]} to {names[-1]}"
+    category = _category(call, result)
+    title = ", ".join([*_shared({call.category}, result, kept), span])
     content = LineContent(
         title=(f"{title} by {category}" if category else title)[:TITLE_CHARS],
+        subtitle=subtitle,
         category=category or "Category",
         source={
             "n": call.source,
             "document": result["filename"],
             "worksheet": result.get("worksheet") or "",
         },
-        periods=[period.name for period in periods],
+        periods=names,
         lines=lines,
         caveats=_caveats(
             result, left_out, [item.row for item in rows], {call.category, *call.values}
@@ -606,7 +650,7 @@ def table(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dic
     row_column, shown = _table_columns(call, result)
     columns = _columns(result)
     index = {column["name"]: at for at, column in enumerate(result["columns"])}
-    rows, left_out, seen = [], set(), set()
+    rows, left_out, seen, kept = [], set(), set(), []
     for record in result["rows"]:
         number = record[index[row_column]]
         whole = isinstance(number, int) and not isinstance(number, bool) and number >= 1
@@ -616,6 +660,7 @@ def table(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dic
         if reason := _left_out(number, result, call.include):
             left_out.add(reason)
             continue
+        kept.append(record)
         rows.append(_table_row(call, record, number, index, shown, columns))
     if not rows:
         raise FigureRefused("The result has no rows to list.")
@@ -623,10 +668,16 @@ def table(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dic
         raise FigureRefused(f"A table lists at most {MAX_CATEGORIES} rows.")
     if len(rows) == 1 and len(shown) <= 1:
         raise FigureRefused("A single value is answered in prose.")
-    headers = [columns[name].get("header") or name for name in call.columns if name in shown]
-    title = f"{result.get('worksheet') or result['filename']}: {', '.join(headers) or 'rows'}"
+    values = [name for name in call.columns if name in shown]
+    subtitle, headers = _factored([columns[name].get("header") or name for name in values])
+    named = dict(zip(values, headers, strict=True))
+    # The measure every row shares names the table, or else its worksheet does.
+    measure = ", ".join(_shared(set(call.columns), result, kept))
+    subject = measure or result.get("worksheet") or result["filename"]
+    title = f"{subject}: {', '.join(headers) or 'rows'}"
     content = TableContent(
         title=title[:TITLE_CHARS],
+        subtitle=subtitle,
         source={
             "n": call.source,
             "document": result["filename"],
@@ -634,7 +685,9 @@ def table(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dic
         },
         columns=[
             TableColumn(
-                name=columns[name].get("header") or name.replace("_", " ").capitalize(),
+                name=named.get(name)
+                or _plain(columns[name].get("header") or "")
+                or name.replace("_", " ").capitalize(),
                 kind="value" if name in shown else "label",
             )
             for name in call.columns

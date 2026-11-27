@@ -4,18 +4,38 @@ import { Maximize2 } from "lucide-react";
 import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
-import { FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
-import type { MatrixCell, MatrixFigure } from "@/lib/figures";
+import { DataControls, FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
+import { downloadCsv, matrixGrid } from "@/lib/figure-grid";
+import type { MatrixCell, MatrixFigure, MatrixPoint } from "@/lib/figures";
 
 const UNVERIFIED = "Not verified from the selected passages";
 
-function Clause({ cell }: { cell: MatrixCell }) {
-  if (!cell.clause) return <p className="text-sm text-muted-foreground italic">{UNVERIFIED}</p>;
+const joinPlace = (parts: (string | null | undefined)[], point: MatrixPoint) =>
+  [...parts.filter(Boolean), `[${point.source}]${point.page ? `, p. ${point.page}` : ""}`].join(" · ");
+
+const fullPlace = (point: MatrixPoint) => joinPlace([point.section, point.heading], point);
+
+const shownPlace = (point: MatrixPoint, labels: string[]) => {
+  const same = point.section && labels.some((label) => label.trim().toLowerCase() === point.section!.trim().toLowerCase());
+  return joinPlace([same ? null : point.section, point.heading], point);
+};
+
+/** A cell's verified points, its source stated once when every point shares it. */
+function Clause({ cell, labels }: { cell: MatrixCell; labels: string[] }) {
+  if (!cell.points.length) return <p className="text-sm text-muted-foreground italic">{UNVERIFIED}</p>;
+  const full = new Set(cell.points.map(fullPlace));
+  const shared = full.size === 1 ? shownPlace(cell.points[0], labels) : null;
+  const sharedFull = full.size === 1 ? [...full][0] : undefined;
   return <div className="grid gap-1">
-    <p className="text-sm leading-snug">{cell.clause}</p>
-    <p className="text-xs text-muted-foreground">
-      {[cell.section, cell.heading].filter(Boolean).join(" · ")} · [{cell.source}]{cell.page ? `, p. ${cell.page}` : ""}
-    </p>
+    {cell.points.length === 1
+      ? <p className="text-sm leading-snug">{cell.points[0].text}</p>
+      : <ul className="grid list-disc gap-1 pl-4 text-sm leading-snug marker:text-muted-foreground">
+        {cell.points.map((point) => <li key={`${point.source}:${point.text}`}>
+          {point.text}
+          {!shared && <span title={fullPlace(point)} className="block text-xs text-muted-foreground">{shownPlace(point, labels)}</span>}
+        </li>)}
+      </ul>}
+    {shared && <p title={sharedFull} className="text-xs text-muted-foreground">{shared}</p>}
   </div>;
 }
 
@@ -48,7 +68,7 @@ export function MatrixFigureView({ id, figure, onFocus, onExpand }: { id: string
           </tr></thead>
           <tbody>{figure.rows.map((row, at) => <tr key={row} className="border-b align-top last:border-0">
             <th scope="row" className="py-2 pr-3 text-sm font-medium wrap-anywhere">{row}</th>
-            {figure.cells[at].map((cell, column) => <td key={figure.columns[column]} className="py-2 pr-3 wrap-anywhere"><Clause cell={cell} /></td>)}
+            {figure.cells[at].map((cell, column) => <td key={figure.columns[column]} className="py-2 pr-3 wrap-anywhere"><Clause cell={cell} labels={[row, figure.columns[column]]} /></td>)}
           </tr>)}</tbody>
         </table>
       </div>
@@ -57,13 +77,14 @@ export function MatrixFigureView({ id, figure, onFocus, onExpand }: { id: string
           <p className="text-sm font-medium wrap-anywhere">{row}</p>
           {figure.cells[at].map((cell, column) => <div key={figure.columns[column]} className="grid gap-1 wrap-anywhere">
             <p className="text-xs font-medium text-muted-foreground">{figure.columns[column]}</p>
-            <Clause cell={cell} />
+            <Clause cell={cell} labels={[row, figure.columns[column]]} />
           </div>)}
         </li>)}
       </ul>
       {figure.caveats.length > 0 && <ul className="grid gap-0.5 text-xs text-muted-foreground">{figure.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}</ul>}
     </figure>
-    <FrameControls label="Figure controls" download={{ busy, run }} onAdjust={onFocus}>
+    <FrameControls label="Figure controls" download={{ busy, run, csv: () => downloadCsv(matrixGrid(figure)) }} onAdjust={onFocus}
+      own={<DataControls grid={() => matrixGrid(figure)} />}>
       {onExpand && <Button size="icon-xs" variant="ghost" aria-label="Expand figure" title="Expand figure" onClick={onExpand}><Maximize2 /></Button>}
     </FrameControls>
   </div>;

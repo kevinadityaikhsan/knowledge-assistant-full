@@ -50,6 +50,8 @@ class ChatState(TypedDict, total=False):
     table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
+    # Whether evidence review found enough support to answer, gating figure recovery.
+    evidence_supported: bool
     counts: dict[str, int]
     reasoning_effort: Effort
     answer: str

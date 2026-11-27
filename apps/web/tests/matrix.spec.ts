@@ -44,10 +44,29 @@ for (const width of [390, 1440]) {
 }
 
 test("a cell without a verified clause says so", async ({ page }) => {
-  const cells = matrix.cells.map((row, at) => row.map((cell, column) => at === 1 && column === 1 ? { clause: null, heading: null, section: null, source: null, page: null } : cell));
+  const cells = matrix.cells.map((row, at) => row.map((cell, column) => at === 1 && column === 1 ? { points: [] } : cell));
   await savedMatrix(page, { ...matrix, cells, caveats: ["1 of 4 cells: not verified from the selected passages."] });
   await page.goto(`/chat/${roomId}`);
   const shown = page.locator('[data-figure="mx-activity"]');
   await expect(shown.getByRole("table").getByText("Not verified from the selected passages")).toBeVisible();
   await expect(shown).toContainText("1 of 4 cells: not verified from the selected passages.");
+});
+
+test("a cell with several points lists them with their shared source once", async ({ page }) => {
+  const [first] = matrix.cells[0][0].points;
+  const extra = { ...first, text: "Where support is not working, work with the local authority on legal intervention." };
+  const cells = matrix.cells.map((row, at) => row.map((cell, column) => at === 0 && column === 0 ? { points: [first, extra] } : cell));
+  await savedMatrix(page, { ...matrix, cells });
+  await page.goto(`/chat/${roomId}`);
+  const cell = page.locator('[data-figure="mx-activity"]').getByRole("table").getByRole("row").nth(1).getByRole("cell").first();
+  await expect(cell.getByRole("listitem")).toHaveCount(2);
+  await expect(cell.getByText("Persistently absent pupils · Schools are expected to · [1], p. 7")).toHaveCount(1);
+});
+
+test("a cell footer drops a section name that repeats the column header", async ({ page }) => {
+  await savedMatrix(page, { ...matrix, columns: ["Persistently absent pupils", "Severely absent pupils"] });
+  await page.goto(`/chat/${roomId}`);
+  const footer = page.locator('[data-figure="mx-activity"]').getByRole("table").getByRole("row").nth(1).getByRole("cell").first().locator("p").last();
+  await expect(footer).toHaveText("Schools are expected to · [1], p. 7");
+  await expect(footer).toHaveAttribute("title", "Persistently absent pupils · Schools are expected to · [1], p. 7");
 });

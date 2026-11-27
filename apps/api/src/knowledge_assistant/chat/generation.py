@@ -39,13 +39,24 @@ from knowledge_assistant.visualizations.generate import activity
 logger = logging.getLogger(__name__)
 
 MAX_CALLS = 3
+# The rule every visual tool shares, so the answer's text and its visual agree.
+VISUAL_RULE = (
+    "State the takeaway and its caveats in prose before a visual tool's call and leave the values "
+    "it shows to it. When the prose refers to a figure, table or view, make that call in this "
+    "answer."
+)
 # The output a correction turn may spend, which one figure call's arguments fit within.
 CORRECTION_TOKENS = 2_000
+MISSING = """## Drawing the figure the answer describes
+The task's answer_without_figure is this answer's text, written without a figure call. When it
+refers to a figure or table, or leaves out values it says a figure shows, call the figure tool that
+shows them from the sources. When the sources cannot support a figure, make no call. The answer's
+text is already written, so write none."""
 CORRECTION = """## Correcting a figure
 A figure tool's result can say the figure was not drawn and why, with the source's columns. Call
 a figure tool once more with arguments the source supports, or make no call when it cannot
 support the figure. The answer's text is already written, so write none."""
-MAX_STREAM_CHARS = 128_000
+TOO_LONG = "The figure request was too long to draw."
 
 
 class ToolStream:
@@ -67,9 +78,11 @@ class ToolStream:
         call = self.calls[index]
         if args := part.get("args"):
             call["size"] += len(args)
-            limit = MAX_STREAM_CHARS if call["delivery"] == "stream" else figures.MAX_CALL_CHARS
-            if call["size"] > limit:
-                raise ValueError("The visual tool call exceeds its size limit.")
+            if call["size"] > call["max_chars"]:
+                # A figure call too long to draw is refused, and a streaming interface fails.
+                if call["delivery"] == "stream":
+                    raise ValueError("The visual tool call exceeds its size limit.")
+                call["too_long"] = True
             if call["delivery"] == "stream" and not call["dropped"]:
                 self.emit({"type": "TOOL_CALL_ARGS", "toolCallId": call["id"], "delta": args})
 
@@ -84,6 +97,8 @@ class ToolStream:
             "id": part["id"],
             "delivery": capability.delivery,
             "size": 0,
+            "max_chars": capability.max_chars,
+            "too_long": False,
             "dropped": dropped,
             "activity_id": f"{part['id']}-activity",
             "kind": capability.kind,
@@ -111,6 +126,11 @@ class ToolStream:
             )
 
 
+def _composite_interface(state: dict) -> bool:
+    """Whether typed results belong in a multi-panel interface rather than one native chart."""
+    return state["analysis"].visualization_effort == "high" and bool(state.get("query_results"))
+
+
 async def _offered(state: dict) -> tuple[list[Capability], str]:
     """The visual tools the run offers, at most three, and the sandbox's design reference."""
     action = state["analysis"].visualization_action
@@ -131,10 +151,11 @@ async def _offered(state: dict) -> tuple[list[Capability], str]:
         design = await guidance()
         if design:
             offered.append(SANDBOX)
-    if figures_eligible(state):
+    # High-effort workbook interfaces such as dashboards author in the sandbox, not one chart.
+    if figures_eligible(state) and not (SANDBOX in offered and _composite_interface(state)):
         listed = [TABLE] if table_eligible(state) else []
         offered += [BAR, LINE] if line_eligible(state) else [BAR, *listed]
-    elif matrix_eligible(state):
+    elif not state.get("query_results") and matrix_eligible(state):
         offered.append(MATRIX)
     return offered, design
 
@@ -149,7 +170,7 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[Capabil
         if capability in offered:
             system += "\n\n" + capability.guidance
     if offered:
-        system += f"\n## Presentation task\nRequested action: {action}."
+        system += f"\n## Presentation task\nRequested action: {action}.\n{VISUAL_RULE}"
     elif state.get("ui_available") and state.get("sources") and action in DRAWN:
         system += "\nInteractive UI is unavailable. Answer from the sources in prose."
     elif state.get("visualization_requested"):
@@ -215,6 +236,10 @@ def _figure(call: dict, activity_id: str, state: dict, kind: str) -> dict:
             )
     except figures.FigureRefused as reason:
         content = figures.refused(str(reason), kind)
+    return _activity(activity_id, content)
+
+
+def _activity(activity_id: str, content: dict) -> dict:
     return {
         "id": activity_id,
         "role": "activity",
@@ -235,9 +260,73 @@ def _activities(stream: ToolStream, calls: list[dict], state: dict) -> tuple[lis
             activities.append(activity(call))
             stream.emit({"type": "TOOL_CALL_END", "toolCallId": call["id"]})
             acknowledged.append(call["id"])
+        elif started["too_long"]:
+            activities.append(
+                _activity(started["activity_id"], figures.refused(TOO_LONG, started["kind"]))
+            )
         else:
             activities.append(_figure(call, started["activity_id"], state, started["kind"]))
     return activities, acknowledged
+
+
+def _figure_tools(offered: list[Capability]) -> dict[str, Capability]:
+    return {c.tool["name"]: c for c in offered if c.delivery == "snapshot"}
+
+
+async def _figure_turn(messages: list, tools: dict[str, Capability]) -> dict | None:
+    """One low-effort figure call on a follow-up turn, or None when none is made."""
+    # Naming arguments needs little reasoning, which the small output limit also counts.
+    model = chat_model("chat", reasoning_effort="low", timeout=120).bind_tools(
+        [capability.tool for capability in tools.values()],
+        parallel_tool_calls=False,
+        max_completion_tokens=CORRECTION_TOKENS,
+    )
+    try:
+        reply = await model.ainvoke(messages)
+    except (openai.OpenAIError, httpx.HTTPError, TimeoutError, ValueError) as error:
+        if is_budget_error(error):
+            raise
+        logger.warning("A figure follow-up turn failed", exc_info=True)
+        return None
+    return next((c for c in reply.tool_calls if c["name"] in tools), None)
+
+
+async def _drawn(
+    activities: list[dict],
+    response: AIMessageChunk,
+    prompt: list[tuple[str, str]],
+    offered: list[Capability],
+    state: dict,
+    stream: ToolStream,
+) -> list[dict]:
+    """The answer's figure when it drew no visual, from one follow-up turn with figure tools."""
+    tools = _figure_tools(offered)
+    if activities or response.tool_calls or not tools or state.get("evidence_supported") is False:
+        return activities
+    task = {**json.loads(prompt[1][1]), "answer_without_figure": response.text}
+    messages = [
+        SystemMessage(prompt[0][1] + "\n\n" + MISSING),
+        HumanMessage(json.dumps(task, ensure_ascii=False)),
+    ]
+    call = await _figure_turn(messages, tools)
+    if call is None:
+        return activities
+    capability = tools[call["name"]]
+    activity_id = f"{call.get('id') or uuid4().hex}-activity"
+    built = _figure(call, activity_id, state, capability.kind)
+    # A recovered call the evidence cannot support is dropped so prose stays clean.
+    if built["content"]["status"] != "ready":
+        return activities
+    # The figure's placeholder follows the prose already streamed.
+    stream.emit(
+        {
+            "type": "ACTIVITY_SNAPSHOT",
+            "messageId": activity_id,
+            "activityType": capability.activity_type,
+            "content": figures.pending(capability.kind),
+        }
+    )
+    return [built]
 
 
 async def _corrected(
@@ -248,11 +337,7 @@ async def _corrected(
     state: dict,
 ) -> list[dict]:
     """The activities with a refused figure redrawn by one corrected call the model makes."""
-    tools = {
-        capability.tool["name"]: capability
-        for capability in offered
-        if capability.delivery == "snapshot"
-    }
+    tools = _figure_tools(offered)
     refused = next(
         (
             item
@@ -273,20 +358,7 @@ async def _corrected(
         AIMessage(content="", tool_calls=[call]),
         ToolMessage(f"The figure was not drawn. {note}", tool_call_id=call["id"]),
     ]
-    # Repairing named arguments needs little reasoning, which the small output limit also counts.
-    model = chat_model("chat", reasoning_effort="low", timeout=120).bind_tools(
-        [capability.tool for capability in tools.values()],
-        parallel_tool_calls=False,
-        max_completion_tokens=CORRECTION_TOKENS,
-    )
-    try:
-        reply = await model.ainvoke(messages)
-    except (openai.OpenAIError, httpx.HTTPError, TimeoutError, ValueError) as error:
-        if is_budget_error(error):
-            raise
-        logger.warning("The figure correction turn failed", exc_info=True)
-        return activities
-    fixed = next((c for c in reply.tool_calls if c["name"] in tools), None)
+    fixed = await _figure_turn(messages, tools)
     if fixed is None:
         return activities
     redrawn = _figure(fixed, refused["id"], state, tools[fixed["name"]].kind)
@@ -331,6 +403,7 @@ async def respond(
         raise ValueError("The model returned an incomplete UI tool call.")
     activities, acknowledged = _activities(stream, response.tool_calls, state)
     activities = await _corrected(activities, response.tool_calls, prompt, offered, state)
+    activities = await _drawn(activities, response, prompt, offered, state, stream)
     previous = state.get("visualization_context") or {}
     built = [
         item["content"].get("title")

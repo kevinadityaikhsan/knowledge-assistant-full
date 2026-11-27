@@ -41,7 +41,18 @@ for (const width of [390, 1440]) {
       await savedTable(page);
       await page.goto(`/chat/${roomId}`);
       const shown = page.locator('[data-figure="table-activity"]');
-      await expect(shown.getByRole("row").nth(1)).toHaveText(/Darlington\s*D14\s*1,596\s*AD14\s*11\.1\s*AE14/);
+      await expect(shown.getByRole("row").nth(1)).toHaveText(/Darlington, cell D14\s*1,596, cell AD14\s*11\.1, cell AE14/);
+      await expect(shown.locator("figcaption")).toContainText(`${figure.subtitle}`);
+      await expect(shown.locator("figcaption")).toContainText("Table 9 · cells D14:AE14");
+      // One row has no order to choose.
+      await expect(shown.getByRole("columnheader").getByRole("button")).toHaveCount(0);
+      // A label keeps its words whole, so Darlington stays on one line.
+      const lines = await shown.locator("tbody th").evaluate((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell.firstChild!);
+        return range.getClientRects().length;
+      });
+      expect(lines).toBe(1);
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
     });
@@ -61,13 +72,26 @@ test("a header sorts the rows and saves the order", async ({ page }) => {
   await expect.poll(() => patches.at(-1)).toMatchObject({ activity_id: "table-activity", state: { sort: "1:desc" } });
 });
 
-test("the table and the answer copy as text that pastes into a spreadsheet", async ({ page, context }) => {
+test("the table copies as a formatted table and as columns, and the answer as text", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await savedTable(page);
   await page.goto(`/chat/${roomId}`);
   await page.getByRole("button", { name: "Copy table" }).click();
+  // The clipboard holds the table once its write settles.
+  await expect(page.getByText("The table is copied.").first()).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied.split("\n")[1]).toBe("Darlington\t1,596\t11.1");
+  // A word processor pastes the HTML as a table with its header row and numbers aligned right.
+  const html = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return (await item.getType("text/html")).text();
+  });
+  expect(html).toMatch(/<table[^>]*>/);
+  expect(html).toMatch(/<th[^>]*text-align:\s*right[^>]*>Number of persistent absentees<\/th>/);
+  expect(html).toMatch(/<td[^>]*text-align:\s*right[^>]*>1,596<\/td>/);
+  await page.getByRole("button", { name: "Cells" }).click();
+  await page.getByRole("button", { name: "Copy table" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("Darlington\tD14\t1,596\tAD14\t11.1\tAE14");
   await expect(page.getByRole("columnheader")).toHaveCount(3);
   await expect(page.locator('[data-figure="table-activity"] tbody th')).toHaveCount(1);
   await page.getByRole("button", { name: "Copy the answer" }).click();
@@ -109,6 +133,8 @@ test("missing values stay last, and the copy follows the order shown", async ({ 
   await expect(shown.getByRole("row").nth(3)).toContainText("Authority 2");
   await expect(shown.getByRole("row").nth(3)).toContainText("Missing");
   await page.getByRole("button", { name: "Copy table" }).click();
+  // The clipboard holds the table once its write settles.
+  await expect(page.getByText("The table is copied.").first()).toBeVisible();
   const copied = (await page.evaluate(() => navigator.clipboard.readText())).split("\n");
   expect(copied.slice(1).map((line) => line.split("\t")[0])).toEqual(["Authority 3", "Authority 1", "Authority 2"]);
   expect(copied[3]).toBe("Authority 2\tMissing\t11.0");
@@ -117,4 +143,15 @@ test("missing values stay last, and the copy follows the order shown", async ({ 
   await shown.getByRole("columnheader").nth(1).getByRole("button").click();
   await expect(shown.getByRole("columnheader").nth(1)).toHaveAttribute("aria-sort", "ascending");
   await expect(shown.getByRole("row").nth(3)).toContainText("Authority 2");
+});
+
+test("a table downloads as a CSV that spreadsheets open as UTF-8", async ({ page }) => {
+  await savedTable(page);
+  await page.goto(`/chat/${roomId}`);
+  await page.getByRole("button", { name: "Download", exact: true }).hover();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "csv", exact: true }).click()]);
+  expect(file.suggestedFilename()).toMatch(/\.csv$/);
+  const text = readFileSync(await file.path(), "utf8");
+  expect(text.startsWith("\uFEFF")).toBe(true);
+  expect(text.split("\r\n")[1]).toBe('Darlington,"1,596",11.1');
 });

@@ -454,7 +454,18 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     requests: list[dict] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
-        requests.append(json.loads(request.content))
+        body = json.loads(request.content)
+        requests.append(body)
+        if not body.get("stream"):
+            message = {"role": "assistant", "content": "Ignored."}
+            completion = {
+                "id": "c2",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "chat",
+                "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+            }
+            return httpx.Response(200, json=completion)
         chunk = {
             "id": "c1",
             "object": "chat.completion.chunk",
@@ -544,43 +555,60 @@ YEARS = {
 PASSAGE = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1, "page_end": 1}
 
 
+HIGH_EFFORT = {"dashboard", "dashboard without design server", "sandbox only", "document passages"}
+CASE_OVERRIDES: dict[str, dict] = {
+    "single value": {"query_results": {"q1": RESULT}},
+    "table of one value": {"query_results": {"q1": RESULT}},
+    "prose value": {"query_results": {"q1": RESULT}},
+    "periods": {"query_results": {"q1": YEARS}},
+    "dashboard": {"query_results": {"q1": ROWS, "q2": YEARS}, "sources": [SOURCE, PASSAGE]},
+    "dashboard without design server": {
+        "query_results": {"q1": ROWS, "q2": YEARS},
+        "sources": [SOURCE, PASSAGE],
+    },
+    "sandbox only": {"query_results": {}},
+    "table of clauses": {"query_results": {}, "sources": [PASSAGE]},
+    "prose definition": {"query_results": {}, "sources": [PASSAGE]},
+    "table of rows and clauses": {"sources": [SOURCE, PASSAGE]},
+    "figure edit": {
+        "visualization_target": "m1",
+        "visualization_context": {"visualization": {"activities": [FIGURE], "view": {"state": {}}}},
+    },
+    "missing evidence": {"sources": [], "query_results": {}, "visualization_requested": True},
+    "document passages": {"sources": [PASSAGE], "query_results": {}},
+    # A new question beside an earlier figure, which no Adjust selected, draws afresh.
+    "topic switch": {
+        "visualization_context": {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
+    },
+}
+
+
 def case_state(case: str) -> dict:
     """The answer state each provider-boundary case starts from."""
     action = case.split(" ")[0]
-    state = answer_state(query_results={"q1": ROWS})
+    state = answer_state(**{"query_results": {"q1": ROWS}, **CASE_OVERRIDES.get(case, {})})
+    state["analysis"].visualization_effort = "high" if case in HIGH_EFFORT else "medium"
     if action in {"table", "prose"}:
         state["analysis"].visualization_action = "table" if action == "table" else "none"
-    if case in {"single value", "table of one value", "prose value"}:
-        state["query_results"] = {"q1": RESULT}
-    if case == "periods":
-        state["query_results"] = {"q1": YEARS}
-    if case in {"sandbox only", "table of clauses", "prose definition"}:
-        state["query_results"] = {}
-    if case in {"table of clauses", "table of rows and clauses", "prose definition"}:
-        state["sources"] = [*state["sources"], PASSAGE] if case != "table of clauses" else [PASSAGE]
-    if case == "figure edit":
-        view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
-        state |= {"visualization_target": "m1", "visualization_context": view}
-    if case == "missing evidence":
-        state |= {"sources": [], "query_results": {}, "visualization_requested": True}
-    if case == "document passages":
-        state |= {"sources": [PASSAGE], "query_results": {}}
-    if case == "topic switch":
-        # A new question beside an earlier figure, which no Adjust selected, draws afresh.
-        view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
-        state |= {"visualization_context": view}
     return state
 
 
 @pytest.mark.parametrize(
     ("case", "design", "tools", "effort"),
     [
-        ("single value", "design-reference", ["generateSandboxedUi", "showBarFigure"], "low"),
+        ("single value", "design-reference", ["generateSandboxedUi"], "medium"),
         ("rows", "design-reference", ["generateSandboxedUi", "showBarFigure", "showTable"], "low"),
         (
             "periods",
             "design-reference",
             ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
+            "low",
+        ),
+        ("dashboard", "design-reference", ["generateSandboxedUi"], "high"),
+        (
+            "dashboard without design server",
+            "",
+            ["showBarFigure", "showLineFigure"],
             "low",
         ),
         ("no design server", "", ["showBarFigure", "showTable"], "low"),
@@ -616,7 +644,19 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     state = case_state(case)
     action = case.split(" ")[0]
     await generation.respond(state, "Answer from the sources.", "low", lambda _: None)
-    [request] = requests
+    request, *follow_up = requests
+    figure_tools = [name for name in tools if name != "generateSandboxedUi"]
+    # An answer that drew no figure gets one figure-only follow-up holding that answer as data.
+    assert len(follow_up) == bool(figure_tools)
+    for again in follow_up:
+        assert [tool["function"]["name"] for tool in again["tools"]] == figure_tools
+        assert again["reasoning_effort"] == "low"
+        assert again["max_completion_tokens"] == 2_000
+        assert [message["role"] for message in again["messages"]] == ["system", "user"]
+        assert "Drawing the figure the answer describes" in again["messages"][0]["content"]
+        recovery = json.loads(again["messages"][1]["content"])
+        assert recovery["answer_without_figure"] == "Answer."
+        assert recovery["question"] == "untrusted-question"
     assert [tool["function"]["name"] for tool in request.get("tools", [])] == tools
     if tools:
         assert request["parallel_tool_calls"] is False
@@ -630,10 +670,16 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     assert ("showPolicyMatrix compares" in system) == ("showPolicyMatrix" in tools)
     assert ("showLineFigure draws" in system) == ("showLineFigure" in tools)
     assert ("showTable lists" in system) == ("showTable" in tools)
+    assert ("multi-panel overviews" in system) == bool(
+        {"showBarFigure", "showLineFigure", "showTable"} & set(tools)
+    )
     # Only an answer that may author an interface from evidence asks the design server.
     authors = action not in {"table", "prose"} and case not in {"figure edit", "missing evidence"}
     assert guidance.await_count == authors
     assert ("design-reference" in system) == ("generateSandboxedUi" in tools)
+    assert ("--color-series-1 through --color-series-5" in system) == (
+        "generateSandboxedUi" in tools
+    )
     assert json.loads(task)["question"] == "untrusted-question"
     if case == "figure edit":
         assert "untrusted-school" in json.loads(task)["selected_visual"]["source"]

@@ -32,9 +32,10 @@ VISUALIZATION_EFFORT_CRITERIA = {
         "and independent filters; verify data, geometry and responsive presentation."
     ),
     "high": (
-        "Author branching/merging or cyclic processes, role-based flows, dense labels, linked "
-        "views, dependent controls or a simulation. Include evidence interpretation, layout, "
-        "interaction and code verification; a short question can require a complex interface."
+        "Author branching/merging or cyclic processes, role-based flows, dense labels, "
+        "multi-panel dashboards, linked views, dependent controls or a simulation. Include "
+        "evidence interpretation, layout, interaction and code verification; a short question "
+        "can require a complex interface."
     ),
 }
 # The table step runs from a low probability because a missed table question loses its figures.
@@ -127,18 +128,18 @@ QUESTIONS = {
                 "memories, or an explicit text-only request."
             ),
             "table": (
-                "A table answers best: several spreadsheet rows or values to list or compare, or "
-                "a side-by-side comparison of what documents state for two or more actors, "
-                "groups or cases. Include requests to compare or list such things in a table. "
-                "Not a single value, a definition, a list of documents or saved memories, or a "
-                "chart, diagram or interactive explanation."
+                "A table answers best: the request lists several spreadsheet rows or exact "
+                "values, asks for a table, or compares what documents state for two or more "
+                "actors, groups or cases side by side. Not a request to chart, plot or graph "
+                "values, a single value, a definition, a list of documents or saved memories, or "
+                "a diagram or interactive explanation."
             ),
             "create": (
                 "A new chart, diagram or interactive explanation helps compare values, reveal "
                 "trends or relationships, explain a multi-level classification, understand a "
-                "process, explore a scenario or apply dependent rules. Include explicit chart or "
-                "visual requests and visualization_requested=true. A new topic creates its own "
-                "view."
+                "process, explore a scenario or apply dependent rules. Include requests to chart, "
+                "plot, graph or visualize, and visualization_requested=true. A new topic creates "
+                "its own view."
             ),
             "edit": (
                 "The user adjusts an existing visual: its layout, controls, selection or data. "
@@ -252,7 +253,9 @@ class PreparedQuestion(BaseModel):
             "depends on history, room_summary or selected_visual, name what it refers to and "
             "the circumstances it omits; a self-contained question starts its own topic, so "
             "never add a company, file, role or date from an unrelated earlier turn. Preserve "
-            "explicit document scope and relevant user assumptions. A request to search other "
+            "explicit document scope and relevant user assumptions. When a follow-up asks to "
+            "break down or elaborate on a category, ask for its components or subcategories "
+            "rather than repeating only the parent total. A request to search other "
             "documents after an unanswered work question still asks that work question."
         )
     )

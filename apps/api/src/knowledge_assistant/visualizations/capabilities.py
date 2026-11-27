@@ -11,10 +11,15 @@ from knowledge_assistant.visualizations.figures import (
     FIGURE_TYPE,
     LINE_GUIDANCE,
     LINE_TOOL,
+    MAX_CALL_CHARS,
     TABLE_GUIDANCE,
     TABLE_TOOL,
 )
-from knowledge_assistant.visualizations.matrix import MATRIX_GUIDANCE, MATRIX_TOOL
+from knowledge_assistant.visualizations.matrix import (
+    MATRIX_CALL_CHARS,
+    MATRIX_GUIDANCE,
+    MATRIX_TOOL,
+)
 from knowledge_assistant.visualizations.models import UI_TOOL
 
 
@@ -27,14 +32,18 @@ class Capability:
     guidance: str
     # The figure kind a snapshot tool draws.
     kind: str = "bar"
+    # The longest arguments a call may stream.
+    max_chars: int = MAX_CALL_CHARS
 
 
-SANDBOX = Capability(UI_TOOL, "stream", "open-generative-ui", "")
+SANDBOX = Capability(UI_TOOL, "stream", "open-generative-ui", "", max_chars=128_000)
 BAR = Capability(BAR_TOOL, "snapshot", FIGURE_TYPE, BAR_GUIDANCE)
 ADJUST = Capability(ADJUST_TOOL, "snapshot", FIGURE_TYPE, ADJUST_GUIDANCE)
 LINE = Capability(LINE_TOOL, "snapshot", FIGURE_TYPE, LINE_GUIDANCE, "line")
 TABLE = Capability(TABLE_TOOL, "snapshot", FIGURE_TYPE, TABLE_GUIDANCE, "table")
-MATRIX = Capability(MATRIX_TOOL, "snapshot", FIGURE_TYPE, MATRIX_GUIDANCE, "matrix")
+MATRIX = Capability(
+    MATRIX_TOOL, "snapshot", FIGURE_TYPE, MATRIX_GUIDANCE, "matrix", MATRIX_CALL_CHARS
+)
 
 
 def _draws(state: dict) -> bool:
@@ -45,9 +54,16 @@ def _value_columns(result: dict) -> int:
     return sum(column["kind"] == "value" for column in result["columns"])
 
 
+def _has_multiple_values(state: dict) -> bool:
+    return any(
+        len(result["rows"]) > 1 or _value_columns(result) > 1
+        for result in state.get("query_results", {}).values()
+    )
+
+
 def figures_eligible(state: dict) -> bool:
-    """Whether the run can offer charts: the client draws figures and a typed result exists."""
-    return _draws(state) and bool(state.get("query_results"))
+    """Whether the run can offer charts: the client draws figures and a result compares values."""
+    return _draws(state) and _has_multiple_values(state)
 
 
 def line_eligible(state: dict) -> bool:
@@ -57,10 +73,7 @@ def line_eligible(state: dict) -> bool:
 
 def table_eligible(state: dict) -> bool:
     """Whether a typed result holds more than a single value for a table to list."""
-    return _draws(state) and any(
-        len(result["rows"]) > 1 or _value_columns(result) > 1
-        for result in state.get("query_results", {}).values()
-    )
+    return _draws(state) and _has_multiple_values(state)
 
 
 def matrix_eligible(state: dict) -> bool:

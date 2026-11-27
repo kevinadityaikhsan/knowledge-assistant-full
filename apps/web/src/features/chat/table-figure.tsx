@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, ClipboardCopy, Maximize2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Maximize2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useViewState } from "@/features/chat/chat-runtime";
-import { FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
-import { figureText, type TableFigure } from "@/lib/figures";
+import { CellAddress, DataControls, FigureCaption, FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
+import { downloadCsv, tableGrid } from "@/lib/figure-grid";
+import type { TableFigure } from "@/lib/figures";
 import type { ControlState } from "@/lib/visualizations";
 
 /** The saved sort as one of the table's columns and a direction, or the result's order. */
@@ -24,7 +24,10 @@ export function TableFigureView({ id, figure, onFocus, onExpand }: { id: string;
   useEffect(() => controls.watch(id, () => setState({ ...controls.read(id) })), [controls, id]);
   const { captured, busy, run } = useSnapshotDownload<HTMLElement>(figure.title);
   const titleId = useId();
-  const sort = sorting(state, figure.columns.length);
+  const cells = state.cells === true;
+  // One row has no order to choose.
+  const sortable = figure.rows.length > 1;
+  const sort = sortable ? sorting(state, figure.columns.length) : null;
   const rows = figure.rows.map((_, at) => at);
   if (sort) {
     const value = figure.columns[sort.column].kind === "value";
@@ -40,51 +43,48 @@ export function TableFigureView({ id, figure, onFocus, onExpand }: { id: string;
     });
   }
   const heading = figure.columns.findIndex((column) => column.kind === "label");
+  function change(next: ControlState) {
+    setState(next);
+    void controls.write(id, next).catch(() => undefined);
+  }
   function toggle(column: number) {
-    const next = sort?.column === column ? (sort.descending ? null : `${column}:desc`) : `${column}:asc`;
-    const changed = { ...state, sort: next };
-    setState(changed);
-    void controls.write(id, changed).catch(() => undefined);
+    change({ ...state, sort: sort?.column === column ? (sort.descending ? null : `${column}:desc`) : `${column}:asc` });
   }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(figureText({ ...figure, rows: rows.map((at) => figure.rows[at]) }));
-      toast.success("The table is copied.");
-    } catch {
-      toast.error("The table couldn't be copied.");
-    }
-  }
+  const grid = () => tableGrid(figure, cells, rows);
+  const where = (cell: string | null) => cell ? `${figure.source.worksheet} ${cell}`.trim() : undefined;
   return <div className="min-w-0">
     <figure ref={captured} aria-labelledby={titleId} className="grid gap-3 rounded-xl border bg-card p-4" data-figure={id}>
-      <figcaption className="grid gap-0.5">
-        <span id={titleId} className="text-sm font-semibold">{figure.title}</span>
-        <span className="text-xs text-muted-foreground">Source [{figure.source.n}] · {figure.source.document}{figure.source.worksheet ? ` · ${figure.source.worksheet}` : ""}</span>
-      </figcaption>
+      <FigureCaption titleId={titleId} title={figure.title} subtitle={figure.subtitle} source={figure.source} cells={figure.rows.flatMap((row) => row.cells)} />
       <div tabIndex={0} className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-sm">
           <caption className="sr-only">{figure.title}</caption>
-          <thead><tr className="border-b text-xs text-muted-foreground">
+          <thead><tr className="border-b bg-muted/40 text-xs text-muted-foreground">
             {figure.columns.map((column, at) => {
               const active = sort?.column === at;
               const Icon = active ? (sort.descending ? ArrowDown : ArrowUp) : ArrowUpDown;
-              return <th key={at} scope="col" aria-sort={active ? (sort.descending ? "descending" : "ascending") : "none"} className="py-1.5 pr-3 align-bottom font-medium">
-                <button type="button" onClick={() => toggle(at)} className="inline-flex min-h-8 items-center gap-1 text-left hover:text-foreground">
-                  <span className="wrap-anywhere">{column.name}</span><Icon aria-hidden className="size-3.5 shrink-0" />
-                </button>
+              const align = column.kind === "value" ? "text-right" : "text-left";
+              return <th key={at} scope="col" aria-sort={sortable ? (active ? (sort.descending ? "descending" : "ascending") : "none") : undefined} className={`px-2 py-1.5 align-bottom font-medium ${align}`}>
+                {sortable
+                  ? <button type="button" onClick={() => toggle(at)} className={`inline-flex min-h-8 items-center gap-1 hover:text-foreground ${column.kind === "value" ? "flex-row-reverse text-right" : "text-left"}`}>
+                    <span className="wrap-break-word">{column.name}</span><Icon aria-hidden className="size-3.5 shrink-0" />
+                  </button>
+                  : <span className="wrap-break-word">{column.name}</span>}
               </th>;
             })}
           </tr></thead>
           <tbody>{rows.map((at) => {
             const row = figure.rows[at];
-            return <tr key={row.row} className="border-b align-top last:border-0">
+            return <tr key={row.row} className="border-b align-top last:border-0 hover:bg-muted/30">
               {figure.columns.map((column, index) => {
-                const cell = row.cells[index] && <span className="ml-2 text-xs text-muted-foreground">{row.cells[index]}</span>;
+                const address = <CellAddress cell={row.cells[index]} shown={cells} />;
                 if (column.kind === "value") {
-                  return <td key={index} className="py-1.5 pr-3 tabular-nums whitespace-nowrap">{row.values[index] === null ? "Missing" : row.text[index]}{cell}</td>;
+                  return <td key={index} title={where(row.cells[index])} data-cell={row.cells[index] ?? undefined} className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+                    {row.values[index] === null ? <span className="text-muted-foreground">Missing</span> : row.text[index]}{address}
+                  </td>;
                 }
                 // The first label column names the row, and later ones are ordinary cells.
                 const Tag = index === heading ? "th" : "td";
-                return <Tag key={index} scope={index === heading ? "row" : undefined} className="py-1.5 pr-3 font-normal wrap-anywhere">{row.text[index]}{cell}</Tag>;
+                return <Tag key={index} scope={index === heading ? "row" : undefined} title={where(row.cells[index])} data-cell={row.cells[index] ?? undefined} className="px-2 py-1.5 text-left font-normal wrap-break-word">{row.text[index]}{address}</Tag>;
               })}
             </tr>;
           })}</tbody>
@@ -92,8 +92,8 @@ export function TableFigureView({ id, figure, onFocus, onExpand }: { id: string;
       </div>
       {figure.caveats.length > 0 && <ul className="grid gap-0.5 text-xs text-muted-foreground">{figure.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}</ul>}
     </figure>
-    <FrameControls label="Figure controls" download={{ busy, run }} onAdjust={onFocus}
-      own={<Button size="xs" variant="ghost" onClick={() => void copy()}><ClipboardCopy /> Copy table</Button>}>
+    <FrameControls label="Figure controls" download={{ busy, run, csv: () => downloadCsv(grid()) }} onAdjust={onFocus}
+      own={<DataControls cells={cells} onCells={() => change({ ...state, cells: !cells })} grid={grid} />}>
       {onExpand && <Button size="icon-xs" variant="ghost" aria-label="Expand figure" title="Expand figure" onClick={onExpand}><Maximize2 /></Button>}
     </FrameControls>
   </div>;

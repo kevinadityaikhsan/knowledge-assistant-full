@@ -54,6 +54,21 @@ def failure(error: Exception) -> dict:
 _background: set[asyncio.Task] = set()
 
 
+def shown_sources(visualization: dict, prose: str, sources: list[dict]) -> list[dict]:
+    """The sources a view keeps: those the prose cites and the view draws or marks."""
+    used = {int(n) for n in MARKER.findall(prose)}
+    activities = visualization.get("activities", [])
+    figure = next((item for item in activities if item["activityType"] == FIGURE_TYPE), None)
+    if figure:
+        used.update(figures.cited(figure["content"]))
+    else:
+        html = " ".join(part for item in activities for part in item["content"].get("html", []))
+        marked = {int(n) for n in MARKER.findall(html)}
+        # An interface that marks no source drew on all of them.
+        used = used | marked if marked else {source["n"] for source in sources}
+    return [source for source in sources if source["n"] in used]
+
+
 def _finished(task: asyncio.Task) -> None:
     _background.discard(task)
     if not task.cancelled() and task.exception() is not None:
@@ -274,12 +289,8 @@ class AnswerRun:
             return
         # A room deleted meanwhile still matches, so its answer and usage are saved.
         room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
-        sources = evidence(self.sources)
-        if figure:
-            # A figure keeps the sources it draws and the prose cites, so others can be withdrawn.
-            used = {int(n) for n in MARKER.findall("".join(self.parts))}
-            used.update(figures.cited(figure["content"]))
-            sources = [source for source in sources if source["n"] in used]
+        # A view keeps only the sources it uses, so others can be withdrawn.
+        sources = shown_sources(self.visualization, "".join(self.parts), evidence(self.sources))
         if (
             room is None
             or await visuals.active_sources({"visualization_sources": sources}, room) != sources

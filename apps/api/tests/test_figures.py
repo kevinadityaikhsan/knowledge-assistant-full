@@ -15,7 +15,7 @@ from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation, stream
 from knowledge_assistant.visualizations import figures, matrix
-from knowledge_assistant.visualizations.capabilities import BAR, SANDBOX
+from knowledge_assistant.visualizations.capabilities import BAR, MATRIX, SANDBOX, Capability
 from knowledge_assistant.visualizations.capabilities import TABLE as LISTING
 from knowledge_assistant.visualizations.figures import FigureRefused, bar
 from knowledge_assistant.visualizations.models import VisualizationOut
@@ -77,7 +77,7 @@ def test_values_labels_and_cells_come_from_the_same_result_rows() -> None:
     assert series["cells"] == ["I28", "I39", "I50"]
     assert content["title"] == "Overall absence, 2018/19 by School type"
     assert content["source"] == {"n": 2, "document": RESULT["filename"], "worksheet": "Table 1.1"}
-    assert content["order"] is None and content["caveats"] == ["3 rows of the query result."]
+    assert content["order"] is None and content["caveats"] == []
 
 
 def test_the_shared_browser_fixture_is_the_materializer_output() -> None:
@@ -133,14 +133,15 @@ def test_results_without_rows_displayed_text_or_numbers_are_refused(change: obje
 
 
 def test_totals_and_hidden_rows_stay_out_with_a_caveat() -> None:
-    result = {**deepcopy(RESULT), "row_meta": {"39": {"kind": "total"}, "50": {"hidden": True}}}
-    result["rows"][1][0] = None
+    single = {**deepcopy(RESULT), "row_meta": {"39": {"kind": "total"}, "50": {"hidden": True}}}
+    single["rows"][1][0] = None
+    with pytest.raises(FigureRefused, match="at least two bars"):
+        figure(result=single)
+    result = deepcopy(single)
+    result["rows"].append(["All schools", 4.7, "4.7", 17, "d"])
     content = figure(result=result)
-    assert [item["row"] for item in content["categories"]] == [28]
-    assert content["caveats"] == [
-        "1 row of the query result.",
-        "Leaves out total rows and rows the workbook hides.",
-    ]
+    assert [item["row"] for item in content["categories"]] == [28, 17]
+    assert content["caveats"] == ["Leaves out total rows and rows the workbook hides."]
 
 
 def test_a_displayed_text_column_named_as_a_value_draws_the_value_it_shows() -> None:
@@ -158,8 +159,7 @@ def test_a_hidden_label_column_draws_only_when_asked_and_caveats_name_kept_rows(
     # A hidden total stays out when only totals are asked for, so no total is said to be in.
     hidden_total = {**deepcopy(RESULT), "row_meta": {"39": {"kind": "total", "hidden": True}}}
     assert figure({**CALL, "include": ["totals"]}, hidden_total)["caveats"] == [
-        "2 rows of the query result.",
-        "Leaves out rows the workbook hides.",
+        "Leaves out rows the workbook hides."
     ]
 
 
@@ -172,8 +172,7 @@ def test_missing_values_keep_their_bar_without_a_cell() -> None:
 
 def test_truncated_results_and_oversized_figures() -> None:
     assert figure(result={**RESULT, "truncated": True, "limit": 3})["caveats"] == [
-        "3 rows of the query result.",
-        "The result has more rows than the figure shows.",
+        "Shows 3 rows of a longer result.",
         "The query keeps 3 rows.",
     ]
     many = {**deepcopy(RESULT), "rows": [[f"Group {n}", n, str(n), n, ""] for n in range(1, 102)]}
@@ -191,8 +190,24 @@ def test_a_figure_call_sends_a_placeholder_and_keeps_its_arguments_on_the_server
     assert events[0]["data"]["messageId"] == "fig-activity"
     assert events[0]["data"]["content"] == figures.pending()
     assert tools.calls[1]["dropped"] is True
-    with pytest.raises(ValueError, match="size limit"):
-        tools.append({"index": 0, "args": "x" * figures.MAX_CALL_CHARS})
+
+
+@pytest.mark.parametrize(
+    ("capability", "chars", "too_long"),
+    [(BAR, figures.MAX_CALL_CHARS, True), (MATRIX, figures.MAX_CALL_CHARS, False)],
+)
+def test_a_figure_call_past_its_own_limit_is_refused_and_the_answer_goes_on(
+    capability: Capability, chars: int, too_long: bool
+) -> None:
+    events: list[dict] = []
+    tools = generation.ToolStream(events.append, [capability])
+    name = capability.tool["name"]
+    tools.append({"name": name, "id": "fig", "index": 0, "args": "x" * (chars + 1)})
+    assert tools.calls[0]["too_long"] is too_long
+    if too_long:
+        call = {"name": name, "id": "fig", "args": {}}
+        [activity], _ = generation._activities(tools, [call], {})
+        assert activity["content"] == figures.refused(generation.TOO_LONG, capability.kind)
 
 
 def test_a_visual_call_after_the_first_never_reaches_the_browser() -> None:
@@ -631,6 +646,102 @@ async def test_a_failed_correction_call_keeps_the_refusal(monkeypatch: pytest.Mo
         answer_state(["knowledge-figure"]), "Answer.", "low", lambda _: None
     )
     assert result["visualization"]["activities"][0]["content"]["status"] == "refused"
+
+
+class Describing(Correcting):
+    """A model whose answer describes a figure without calling one."""
+
+    async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
+        self.calls.append(prompt)
+        yield AIMessageChunk(content="The figure below compares the rates [2].")
+
+
+@pytest.mark.parametrize(("drawn", "count"), [(CALL, 1), (None, 0)])
+async def test_an_answer_without_a_figure_gets_one_figure_turn_holding_its_text(
+    monkeypatch: pytest.MonkeyPatch, drawn: dict | None, count: int
+) -> None:
+    calls: list = []
+    model = Describing(calls, drawn)
+
+    def made(*_: object, **options: object) -> Describing:
+        model.efforts.append(options.get("reasoning_effort"))
+        return model
+
+    monkeypatch.setattr(generation, "chat_model", made)
+    events: list[dict] = []
+    result = await generation.respond(
+        answer_state(["knowledge-figure"]), "Answer.", "high", events.append
+    )
+    activities = result["visualization"]["activities"] if result.get("visualization") else []
+    assert len(activities) == count
+    assert result["answer"] == "The figure below compares the rates [2]."
+    follow_up = calls[-1]
+    assert [message.type for message in follow_up] == ["system", "human"]
+    task = json.loads(follow_up[1].content)
+    assert task["answer_without_figure"] == "The figure below compares the rates [2]."
+    assert [tool["name"] for tool in calls[-2]] == ["showBarFigure", "showTable"]
+    assert model.options[-1]["max_completion_tokens"] == generation.CORRECTION_TOKENS
+    assert model.efforts == ["high", "low"]
+    kinds = [e["event"] for e in events if e["event"] in {"token", "protocol"}]
+    # A recovered figure's placeholder follows the prose it belongs to.
+    assert kinds == ["token"] + ["protocol"] * count
+    assert not any("Ignored" in e["data"].get("text", "") for e in events if e["event"] == "token")
+    if count:
+        assert activities[0]["id"] == "fix-activity"
+        assert activities[0]["content"]["status"] == "ready"
+
+
+async def test_an_answer_offered_no_figure_tools_has_no_figure_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list = []
+    model = Describing(calls, CALL)
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
+    await generation.respond(answer_state([]), "Answer.", "low", lambda _: None)
+    [prompt] = calls
+    assert [role for role, _ in prompt] == ["system", "human"]
+
+
+async def test_figure_recovery_skips_when_evidence_is_unsupported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list = []
+    model = Describing(calls, CALL)
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
+    state = {**answer_state(["knowledge-figure"]), "evidence_supported": False}
+    result = await generation.respond(state, "Answer.", "low", lambda _: None)
+    assert result["visualization"] is None and len(calls) == 2
+
+
+async def test_a_refused_recovered_figure_is_discarded_without_a_placeholder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list = []
+    bad = {"source": 2, "category": "row_group", "values": ["note"]}
+    model = Describing(calls, bad)
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
+    events: list[dict] = []
+    result = await generation.respond(
+        answer_state(["knowledge-figure"]), "Answer.", "low", events.append
+    )
+    assert result["visualization"] is None
+    assert [e["event"] for e in events if e["event"] in {"token", "protocol"}] == ["token"]
+
+
+@pytest.mark.parametrize(
+    ("html", "prose", "kept"),
+    [
+        ("<p>Rate [1]</p>", "", [1]),
+        ("<p>Rate [1]</p>", "See [2].", [1, 2]),
+        ("<p>Rate</p>", "", [1, 2]),
+    ],
+)
+def test_an_interface_keeps_the_sources_it_and_the_prose_mark(
+    html: str, prose: str, kept: list[int]
+) -> None:
+    view = {"activities": [{"activityType": "open-generative-ui", "content": {"html": [html]}}]}
+    sources = [{"n": 1}, {"n": 2}]
+    assert [source["n"] for source in stream.shown_sources(view, prose, sources)] == kept
 
 
 def test_the_correction_lists_columns_only_for_a_real_source_number() -> None:

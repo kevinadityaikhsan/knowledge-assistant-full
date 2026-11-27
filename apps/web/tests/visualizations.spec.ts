@@ -305,8 +305,22 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("button", { name: "Expand interactive view" })).toBeVisible();
     await page.getByRole("button", { name: "Reload interactive view" }).click();
     await expect(frame.getByLabel("Period")).toHaveValue("2024");
+    const hostSeries = () => page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return [1, 2, 3, 4, 5].map((n) => style.getPropertyValue(`--chart-${n}`).trim());
+    });
+    const iframeSeries = () => frame.locator("html").evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [1, 2, 3, 4, 5].map((n) => style.getPropertyValue(`--color-series-${n}`).trim());
+    });
+    const lightSeries = await hostSeries();
+    expect(lightSeries.every(Boolean)).toBe(true);
+    expect(await iframeSeries()).toEqual(lightSeries);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect.poll(() => frame.locator("html").evaluate((node) => getComputedStyle(node).colorScheme)).toBe("dark");
+    const darkSeries = await hostSeries();
+    expect(darkSeries).not.toEqual(lightSeries);
+    await expect.poll(iframeSeries).toEqual(darkSeries);
     await page.reload();
     await expect(page.frameLocator("iframe").getByLabel("Period")).toHaveValue("2024");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -1,7 +1,8 @@
 {
   "kind": "line",
   "status": "ready",
-  "title": "Percentage of sessions missed due to (2), Overall absence, Six half terms / 2014/15 to Six half terms / 2018/19",
+  "title": "Percentage of sessions missed due to Overall absence, 2014/15 to 2018/19",
+  "subtitle": "Six half terms",
   "category": "Category",
   "source": {
     "n": 1,
@@ -9,11 +10,11 @@
     "worksheet": "Table 1.1"
   },
   "periods": [
-    "Six half terms / 2014/15",
-    "Six half terms / 2015/16",
-    "Six half terms / 2016/17",
-    "Six half terms / 2017/18",
-    "Six half terms / 2018/19"
+    "2014/15",
+    "2015/16",
+    "2016/17",
+    "2017/18",
+    "2018/19"
   ],
   "lines": [
     {
@@ -92,7 +93,5 @@
       ]
     }
   ],
-  "caveats": [
-    "3 rows of the query result."
-  ]
+  "caveats": []
 }

@@ -2,6 +2,7 @@
   "kind": "bar",
   "status": "ready",
   "title": "Overall absence, 2018/19 by School type",
+  "subtitle": null,
   "category": "School type",
   "source": {
     "n": 2,
@@ -43,8 +44,6 @@
     }
   ],
   "order": null,
-  "caveats": [
-    "3 rows of the query result."
-  ],
+  "caveats": [],
   "selected": null
 }

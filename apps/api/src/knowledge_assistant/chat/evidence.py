@@ -128,6 +128,20 @@ async def visual_effort(context: dict) -> Effort:
         return "high"
 
 
+def _reviewed_action(choice: ChoiceAnswer, initial: str) -> str | None:
+    """The reviewed presentation when one choice is confident or prose is ruled out."""
+    if choice.confidence >= 0.80:
+        return choice.choice
+    # A visual verdict split across table and create still rules out plain prose.
+    if (
+        initial == "none"
+        and choice.choice != "none"
+        and choice.probabilities.get("none", 1.0) <= 0.10
+    ):
+        return choice.choice
+    return None
+
+
 async def review_evidence(state: dict) -> dict:
     analysis = state["analysis"]
     context = {
@@ -151,9 +165,13 @@ async def review_evidence(state: dict) -> dict:
     aligned = cast(NoulAnswer, result.answers["query_aligned"]).noul
     supported = cast(NoulAnswer, result.answers["evidence_sufficient"]).noul
     updates = {}
-    for field in ("visualization_action", "reasoning_effort", "visualization_effort"):
+    if reviewed := _reviewed_action(
+        cast(ChoiceAnswer, result.answers["visualization_action"]), analysis.visualization_action
+    ):
+        updates["visualization_action"] = reviewed
+    for field in ("reasoning_effort", "visualization_effort"):
         choice = cast(ChoiceAnswer, result.answers[field])
-        if choice.confidence >= (0.80 if field == "visualization_action" else 0.50):
+        if choice.confidence >= 0.50:
             updates[field] = choice.choice
     if state.get("visualization_requested"):
         updates["visualization_action"] = (
@@ -184,6 +202,8 @@ async def review_evidence(state: dict) -> dict:
         if updated.visualization_action == "edit"
         else None,
         "retry_retrieval": retry,
+        # Clear non-support (below 0.30) keeps figure recovery from firing on prose refusals.
+        "evidence_supported": supported >= 0.30,
     }
 
 

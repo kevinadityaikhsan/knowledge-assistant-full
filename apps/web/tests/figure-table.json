@@ -1,7 +1,8 @@
 {
   "kind": "table",
   "status": "ready",
-  "title": "Table 9: State-funded primary, secondary and special schools (5) / Number of persistent absentees (3), State-funded primary, secondary and special schools (5) / Percentage of persistent absentees (4)",
+  "title": "Table 9: Number of persistent absentees, Percentage of persistent absentees",
+  "subtitle": "State-funded primary, secondary and special schools",
   "source": {
     "n": 1,
     "document": "Pupil absence tables - England 2018-2019.xlsx",
@@ -13,11 +14,11 @@
       "kind": "label"
     },
     {
-      "name": "State-funded primary, secondary and special schools (5) / Number of persistent absentees (3)",
+      "name": "Number of persistent absentees",
       "kind": "value"
     },
     {
-      "name": "State-funded primary, secondary and special schools (5) / Percentage of persistent absentees (4)",
+      "name": "Percentage of persistent absentees",
       "kind": "value"
     }
   ],
@@ -41,7 +42,5 @@
       ]
     }
   ],
-  "caveats": [
-    "1 row of the query result."
-  ]
+  "caveats": []
 }
