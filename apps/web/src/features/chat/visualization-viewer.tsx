@@ -16,9 +16,10 @@ import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import type { Visualization, VisualizationVersionPage } from "@/lib/visualizations";
 
-export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
+export function VisualizationViewer({ roomId, initialId, onClose, onAdjust, onDrillDown }: {
   roomId: string; initialId: string; onClose: () => void;
   onAdjust: (id: string, activityId: string) => void;
+  onDrillDown?: (question: string, messageId: string, activityId: string) => void;
 }) {
   const [id, setId] = useState(initialId);
   const [activityId, setActivityId] = useState("");
@@ -87,7 +88,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
           {active && (isFigure(active)
-            ? <KnowledgeFigure key={`${id}:${active.id}`} activity={active} onFocus={current ? () => onAdjust(id, active.id) : undefined} />
+            ? <KnowledgeFigure key={`${id}:${active.id}`} activity={active} inCanvas onFocus={current ? () => onAdjust(id, active.id) : undefined} onDrillDown={current && onDrillDown ? (question) => { onClose(); onDrillDown(question, id, active.id); } : undefined} />
             : <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
               onFocus={current ? () => onAdjust(id, active.id) : undefined} />)}
         </div>

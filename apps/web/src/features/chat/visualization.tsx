@@ -17,7 +17,14 @@ import type { Message } from "@/lib/types";
 import type { Visualization } from "@/lib/visualizations";
 import { queryKeys } from "@/lib/query-keys";
 
-export function MessageVisualization({ message, onFocus, earlier, onOpen }: { message: Message; onFocus?: (messageId: string, activityId: string) => void; earlier?: boolean; onOpen?: () => void }) {
+export function MessageVisualization({ message, onFocus, earlier, onOpen, onOpenCanvas, onDrillDown }: {
+  message: Message;
+  onFocus?: (messageId: string, activityId: string) => void;
+  earlier?: boolean;
+  onOpen?: () => void;
+  onOpenCanvas?: () => void;
+  onDrillDown?: (question: string, messageId: string, activityId: string) => void;
+}) {
   const controls = useViewState();
   const root = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -42,7 +49,7 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: { me
       if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} citations={message.citations ?? []} /> : null;
       if (earlier) return null;
       const activity = visual?.activities.find((item) => item.id === part.id);
-      if (activity && isFigure(activity)) return <KnowledgeFigure key={activity.id} activity={activity} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} />;
+      if (activity && isFigure(activity)) return <KnowledgeFigure key={activity.id} activity={activity} onExpand={onOpen} onOpenCanvas={onOpenCanvas} onFocus={() => onFocus?.(visual!.id, activity.id)} onDrillDown={onDrillDown ? (question) => onDrillDown(question, visual!.id, activity.id) : undefined} />;
       return activity ? <NativeVisualization key={activity.id} activity={activity} active={near} title={visual?.title || "Visualization"} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} /> : !query.error && !visual?.read_only ? <Skeleton key={part.id} className="h-64 w-full" /> : null;
     })}
     {earlier && <Button variant="outline" size="sm" onClick={onOpen}><History /> Earlier visualization</Button>}

@@ -612,12 +612,12 @@ def case_state(case: str) -> dict:
             ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
             "low",
         ),
-        ("dashboard", "design-reference", ["generateSandboxedUi"], "high"),
+        ("dashboard", "design-reference", ["generateSandboxedUi", "showDashboard"], "medium"),
         (
             "dashboard without design server",
             "",
-            ["showBarFigure", "showLineFigure"],
-            "low",
+            ["showDashboard"],
+            "medium",
         ),
         ("no design server", "", ["showBarFigure", "showTable"], "low"),
         ("sandbox only", "design-reference", ["generateSandboxedUi"], "high"),
@@ -678,6 +678,7 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     assert ("showPolicyMatrix compares" in system) == ("showPolicyMatrix" in tools)
     assert ("showLineFigure draws" in system) == ("showLineFigure" in tools)
     assert ("showTable lists" in system) == ("showTable" in tools)
+    assert ("showDashboard composes" in system) == ("showDashboard" in tools)
     assert ("multi-panel overviews" in system) == bool(
         {"showBarFigure", "showLineFigure", "showTable"} & set(tools)
     )

@@ -266,6 +266,47 @@ test("a live figure holds its place, fills after the run commits it, and needs n
   expect(status.runs[0].forwardedProps.renderers).toEqual(["knowledge-figure"]);
 });
 
+test("bar lenses switch between actual values, percentage share and baseline spread", async ({ page }) => {
+  activity.content = { ...figure, baseline: "State-funded secondary schools" };
+  try {
+    const patches = await savedFigure(page);
+    await page.goto(`/chat/${roomId}`);
+    const shown = page.locator(`[data-figure="${activity.id}"]`);
+    const lenses = shown.locator("[data-lens]");
+    await expect(lenses).toBeVisible();
+    await lenses.getByRole("button", { name: "% Share" }).click();
+    await expect(lenses.getByRole("button", { name: "% Share" })).toHaveAttribute("aria-pressed", "true");
+    await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("%");
+    await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("71.5%");
+    await lenses.getByRole("button", { name: "vs Baseline" }).click();
+    await expect(lenses.getByRole("button", { name: "vs Baseline" })).toHaveAttribute("aria-pressed", "true");
+    await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("-1.5");
+    await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("+4.6");
+    await expect.poll(() => patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { lens: "baseline" } });
+  } finally {
+    activity.content = figure;
+  }
+});
+
+test("clicking a bar row opens contextual drill-down actions and sends a follow-up", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", figure } });
+  await savedFigure(page);
+  await page.unroute("**/api/copilotkit");
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator(`[data-figure="${activity.id}"]`);
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await shown.getByRole("row", { name: /Special schools/ }).click();
+  const bar = shown.locator("[data-drilldown]");
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText("Special schools");
+  await bar.getByRole("button", { name: "Show trend" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect.poll(async () => (await (await request.get(`http://127.0.0.1:3180/fixture/${roomId}`)).json()).runs.length).toBe(1);
+  const status = await (await request.get(`http://127.0.0.1:3180/fixture/${roomId}`)).json();
+  expect(status.runs[0].forwardedProps.visualization_requested).toBe(true);
+  expect(status.runs[0].forwardedProps.visualization_id).toBeNull();
+});
+
 test.afterEach(async ({ request }) => {
   await request.post("/api/copilotkit", { headers: { Authorization: "Bearer fixture" }, data: { method: "agent/stop", params: { agentId: "default", threadId: roomId } } });
 });

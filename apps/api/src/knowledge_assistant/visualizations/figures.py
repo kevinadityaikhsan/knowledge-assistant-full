@@ -379,7 +379,11 @@ def result_columns(arguments: dict, sources: list[dict], results: dict[str, dict
 
 def cited(content: dict) -> list[int]:
     """The source numbers a ready figure draws from."""
-    return content["sources"] if content["kind"] == "matrix" else [content["source"]["n"]]
+    return (
+        content["sources"]
+        if content["kind"] in {"matrix", "dashboard"}
+        else [content["source"]["n"]]
+    )
 
 
 def _columns(result: dict) -> dict[str, dict]:

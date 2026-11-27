@@ -70,3 +70,29 @@ test("a cell footer drops a section name that repeats the column header", async 
   await expect(footer).toHaveText("Schools are expected to · [1], p. 7");
   await expect(footer).toHaveAttribute("title", "Persistently absent pupils · Schools are expected to · [1], p. 7");
 });
+
+test("a dense policy matrix supports scannable mode, full-clause expansion and live keyword filtering", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const longText = "Work closely with the local authority and external support agencies to agree a joint formalised attendance plan for all severely absent pupils whose absence remains unresolved.";
+  const denseCells = matrix.cells.map((row, r) =>
+    row.map((cell, c) =>
+      r === 0 && c === 0
+        ? { points: [{ ...cell.points[0], text: longText }, { ...cell.points[0], text: "Review attendance barriers regularly with families." }] }
+        : cell,
+    ),
+  );
+  await savedMatrix(page, { ...matrix, cells: denseCells });
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator('[data-figure="mx-activity"]');
+  await shown.locator("[data-matrix-mode]").getByRole("button", { name: "Scannable" }).click();
+  const expand = shown.getByRole("button", { name: "Full clause" }).first();
+  await expect(expand).toBeVisible();
+  await expand.click();
+  await expect(shown.getByText(longText).filter({ visible: true })).toBeVisible();
+
+  const filter = shown.getByRole("textbox", { name: "Filter obligations" });
+  await filter.fill("severely");
+  await expect(shown.locator("mark").first()).toHaveText(/severely/i);
+  await shown.getByRole("button", { name: "Clear filter" }).click();
+  await expect(shown.locator("mark")).toHaveCount(0);
+});

@@ -144,9 +144,56 @@ export interface MatrixFigure {
   caveats: string[];
 }
 
-export type FigureKind = "bar" | "line" | "table" | "matrix";
+export interface DashboardKpi {
+  label: string;
+  value: number;
+  shown: string;
+  cell?: string | null;
+  worksheet: string;
+  source: number;
+  unit?: string | null;
+  prior_label?: string | null;
+  prior_shown?: string | null;
+  prior_cell?: string | null;
+  delta_text?: string | null;
+  direction?: "up" | "down" | "flat" | null;
+  context?: string | null;
+}
 
-export type FigureContent = BarFigure | LineFigure | TableFigure | MatrixFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
+export interface DashboardPanel {
+  id: string;
+  span: "half" | "full";
+  figure: BarFigure | LineFigure | TableFigure;
+}
+
+export interface DashboardTab {
+  id: string;
+  label: string;
+  panels: DashboardPanel[];
+}
+
+export interface DashboardNote {
+  text: string;
+  source: number;
+}
+
+export interface DashboardFigure {
+  kind: "dashboard";
+  status: "ready";
+  title: string;
+  headline?: string | null;
+  subtitle?: string | null;
+  kpis: DashboardKpi[];
+  tabs: DashboardTab[];
+  notes: DashboardNote[];
+  sources: number[];
+  documents: Record<string, string>;
+  caveats: string[];
+}
+
+export type FigureKind = "bar" | "line" | "table" | "matrix" | "dashboard";
+
+export type FigureContent = BarFigure | LineFigure | TableFigure | MatrixFigure | DashboardFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
 
 export function isFigure(activity: Pick<ActivityMessage, "activityType">): boolean {
   return activity.activityType === FIGURE_TYPE;
@@ -157,7 +204,7 @@ export function figureSources(activities: Pick<ActivityMessage, "activityType" |
   return activities.flatMap((item) => {
     const content = item.content as FigureContent;
     if (!isFigure(item) || content.status !== "ready") return [];
-    return content.kind === "matrix" ? content.sources : [content.source.n];
+    return content.kind === "matrix" || content.kind === "dashboard" ? content.sources : [content.source.n];
   });
 }
 
@@ -166,6 +213,16 @@ const clean = (text: string | null | undefined) => (text ?? "").replace(/[\t\r\n
 /** A ready figure as plain text: tab-separated rows for a table, one line per point otherwise. */
 export function figureText(content: FigureContent): string {
   if (content.status !== "ready") return "";
+  if (content.kind === "dashboard") {
+    const parts: string[] = [content.headline || content.title];
+    if (content.kpis.length) {
+      parts.push(content.kpis.map((k) => `${k.label}: ${k.shown}${k.delta_text ? ` (${k.delta_text})` : ""}`).join("; "));
+    }
+    for (const tab of content.tabs) {
+      for (const panel of tab.panels) parts.push(figureText(panel.figure));
+    }
+    return parts.filter(Boolean).join("\n\n");
+  }
   if (content.kind === "table") return gridText(tableGrid(content, false));
   if (content.kind === "matrix") {
     return content.rows.flatMap((row, at) => content.columns.map((column, index) => {

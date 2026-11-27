@@ -18,16 +18,18 @@ from langchain_core.messages import (
 from knowledge_assistant.chat.analysis import DRAWN
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
-from knowledge_assistant.visualizations import figures, matrix
+from knowledge_assistant.visualizations import dashboard, figures, matrix
 from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.capabilities import (
     ADJUST,
     BAR,
+    DASHBOARD,
     LINE,
     MATRIX,
     SANDBOX,
     TABLE,
     Capability,
+    dashboard_eligible,
     figures_eligible,
     line_eligible,
     matrix_eligible,
@@ -127,8 +129,18 @@ class ToolStream:
 
 
 def _composite_interface(state: dict) -> bool:
-    """Whether typed results belong in a multi-panel interface rather than one native chart."""
-    return state["analysis"].visualization_effort == "high" and bool(state.get("query_results"))
+    """Whether multi-result high-effort runs belong in a dashboard rather than one chart."""
+    analysis = state["analysis"]
+    results = state.get("query_results") or {}
+    if getattr(analysis, "visualization_effort", None) != "high" or len(results) < 2:
+        return False
+    if analysis.visualization_action == "create":
+        return True
+    previous = (state.get("visualization_context") or {}).get("visualization", {})
+    return any(
+        item.get("content", {}).get("kind") == "dashboard"
+        for item in previous.get("activities", [])
+    )
 
 
 async def _offered(state: dict) -> tuple[list[Capability], str]:
@@ -151,8 +163,11 @@ async def _offered(state: dict) -> tuple[list[Capability], str]:
         design = await guidance()
         if design:
             offered.append(SANDBOX)
-    # High-effort workbook interfaces such as dashboards author in the sandbox, not one chart.
-    if figures_eligible(state) and not (SANDBOX in offered and _composite_interface(state)):
+    # High-effort workbook runs compose a server-bound dashboard or sandboxed interface.
+    if _composite_interface(state):
+        if dashboard_eligible(state):
+            offered.append(DASHBOARD)
+    elif figures_eligible(state):
         listed = [TABLE] if table_eligible(state) else []
         offered += [BAR, LINE] if line_eligible(state) else [BAR, *listed]
     elif not state.get("query_results") and matrix_eligible(state):
@@ -166,7 +181,7 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list[Capabil
     offered, design = await _offered(state)
     if SANDBOX in offered:
         system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    for capability in (BAR, LINE, TABLE, MATRIX, ADJUST):
+    for capability in (BAR, LINE, TABLE, MATRIX, DASHBOARD, ADJUST):
         if capability in offered:
             system += "\n\n" + capability.guidance
     if offered:
@@ -230,6 +245,10 @@ def _figure(call: dict, activity_id: str, state: dict, kind: str) -> dict:
             )
         elif call["name"] == MATRIX.tool["name"]:
             content = matrix.materialize(call["args"], state.get("sources", []))
+        elif call["name"] == DASHBOARD.tool["name"]:
+            content = dashboard.materialize(
+                call["args"], state.get("sources", []), state.get("query_results", {})
+            )
         else:
             content = figures.bar(
                 call["args"], state.get("sources", []), state.get("query_results", {})
@@ -374,8 +393,10 @@ async def respond(
 ) -> dict:
     system, offered = await authoring_context(state, system)
     system += "\n\n" + RESPONSE_STYLE
-    # Authoring an interface takes the visual effort, unless a bar or line can draw the result.
-    if SANDBOX in offered and BAR not in offered:
+    # Authoring an interface takes the visual effort, unless a native figure or dashboard fits.
+    if DASHBOARD in offered:
+        effort = state.get("effort_override") or "medium"
+    elif SANDBOX in offered and BAR not in offered:
         effort = state.get("effort_override") or state["analysis"].visualization_effort
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
     model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)

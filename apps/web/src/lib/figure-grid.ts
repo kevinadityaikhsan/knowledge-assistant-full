@@ -1,4 +1,4 @@
-import type { BarFigure, LineFigure, MatrixFigure, TableFigure } from "@/lib/figures";
+import type { BarFigure, DashboardFigure, LineFigure, MatrixFigure, TableFigure } from "@/lib/figures";
 
 /** A ready figure as rows of text, the form every copy and download of its data shares. */
 export interface FigureGrid {
@@ -50,6 +50,21 @@ export function matrixGrid(figure: MatrixFigure): FigureGrid {
   const rows = figure.rows.map((row, at) => [row, ...figure.cells[at].map((cell) =>
     cell.points.map((point) => `${point.text} [${point.source}]`).join("\n") || UNVERIFIED)]);
   return { title: figure.title, header: ["", ...figure.columns], rows, numeric: [false, ...figure.columns.map(() => false)] };
+}
+
+/** A dashboard's active tab as a spreadsheet grid, preferring its first table or chart panel. */
+export function dashboardGrid(figure: DashboardFigure, cells: boolean, tabIndex: number): FigureGrid {
+  const tab = figure.tabs[tabIndex] ?? figure.tabs[0];
+  const tablePanel = tab?.panels.find((panel) => panel.figure.kind === "table");
+  if (tablePanel && tablePanel.figure.kind === "table") return tableGrid(tablePanel.figure, cells);
+  const first = tab?.panels[0]?.figure;
+  if (first?.kind === "bar") return barGrid(first, cells);
+  if (first?.kind === "line") return lineGrid(first, cells);
+  const header = cells ? ["Metric", "Value", "Cell", "Change"] : ["Metric", "Value", "Change"];
+  const rows = figure.kpis.map((kpi) => cells
+    ? [kpi.label, kpi.shown, kpi.cell ?? "", kpi.delta_text ?? ""]
+    : [kpi.label, kpi.shown, kpi.delta_text ?? ""]);
+  return { title: figure.title, header, rows, numeric: cells ? [false, true, false, false] : [false, true, false] };
 }
 
 const flat = (text: string) => text.replace(/[\t\r\n]+/g, " ").trim();

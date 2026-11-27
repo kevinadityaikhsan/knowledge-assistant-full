@@ -59,6 +59,7 @@ This file contains pending work. Remove an item when its implementation and veri
 - Measure the figure turn over repeated live runs: how often it draws the figure an answer describes, how often it draws one for an answer that needed none, and the latency and cost it adds.
 - Measure over repeated live runs how many of a cell's points a policy matrix quotes, in English and Indonesian, against the duties its passages state.
 - Measure bar figures over repeated live runs: how often a requested chart is drawn, refused or answered in prose at the aggregate boundary, figure-only answers, `adjustBarFigure` edits that reorder or narrow categories, and the effort a run offering both visual tools needs.
+- Evaluate `showDashboard`, intent-aware trend/dashboard SQL retrieval, verified action headlines, and click-to-drill-down follow-ups across live English and Indonesian runs, measuring dashboard panel bind rate, headline verification rate, latency, and cost.
 - Index and verify the remaining public behaviour and medical guidance in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.

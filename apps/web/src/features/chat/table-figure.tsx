@@ -1,100 +1,143 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Maximize2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Maximize2, PanelRightOpen } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useViewState } from "@/features/chat/chat-runtime";
+import { DrillDownBar, type DrillTarget } from "@/features/chat/drill-down-bar";
 import { CellAddress, DataControls, FigureCaption, FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
 import { downloadCsv, tableGrid } from "@/lib/figure-grid";
 import type { TableFigure } from "@/lib/figures";
+import { cn } from "@/lib/utils";
 import type { ControlState } from "@/lib/visualizations";
 
-/** The saved sort as one of the table's columns and a direction, or the result's order. */
-function sorting(state: ControlState, columns: number): { column: number; descending: boolean } | null {
-  const found = typeof state.sort === "string" ? /^(\d+):(asc|desc)$/.exec(state.sort) : null;
-  const column = found ? Number(found[1]) : -1;
-  return found && column < columns ? { column, descending: found[2] === "desc" } : null;
+type Sort = { column: number; direction: "asc" | "desc" } | null;
+
+function readSort(value: unknown, columns: number): Sort {
+  if (typeof value !== "string") return null;
+  const [raw, direction] = value.split(":");
+  const column = Number(raw);
+  if (!raw || !Number.isInteger(column) || column < 0 || column >= columns || (direction !== "asc" && direction !== "desc")) return null;
+  return { column, direction };
 }
 
-/** A table whose values keep the workbook's displayed text and cells. */
-export function TableFigureView({ id, figure, onFocus, onExpand }: { id: string; figure: TableFigure; onFocus?: () => void; onExpand?: () => void }) {
+function ordered(figure: TableFigure, sort: Sort): number[] {
+  const rows = figure.rows.map((_, at) => at);
+  if (!sort) return rows;
+  const { column, direction } = sort;
+  const sign = direction === "asc" ? 1 : -1;
+  const numeric = figure.columns[column].kind === "value";
+  return [...rows].sort((a, b) => {
+    const left = numeric ? figure.rows[a].values[column] : figure.rows[a].text[column];
+    const right = numeric ? figure.rows[b].values[column] : figure.rows[b].text[column];
+    if (left === null && right === null) return 0;
+    if (left === null) return 1;
+    if (right === null) return -1;
+    return sign * (numeric ? Number(left) - Number(right) : String(left).localeCompare(String(right)));
+  });
+}
+
+/** A sortable native table whose rows carry each value's displayed text and cell. */
+export function TableFigureView({
+  id,
+  figure,
+  embedded = false,
+  inCanvas = false,
+  onFocus,
+  onExpand,
+  onOpenCanvas,
+  onDrillDown,
+  onElementSelect,
+}: {
+  id: string;
+  figure: TableFigure;
+  embedded?: boolean;
+  inCanvas?: boolean;
+  onFocus?: () => void;
+  onExpand?: () => void;
+  onOpenCanvas?: () => void;
+  onDrillDown?: (question: string) => void;
+  onElementSelect?: (label: string) => void;
+}) {
   const controls = useViewState();
   const [state, setState] = useState<ControlState>(() => controls.read(id));
+  const [drill, setDrill] = useState<DrillTarget | null>(null);
   useEffect(() => controls.watch(id, () => setState({ ...controls.read(id) })), [controls, id]);
   const { captured, busy, run } = useSnapshotDownload<HTMLElement>(figure.title);
   const titleId = useId();
-  const cells = state.cells === true;
-  // One row has no order to choose.
   const sortable = figure.rows.length > 1;
-  const sort = sortable ? sorting(state, figure.columns.length) : null;
-  const rows = figure.rows.map((_, at) => at);
-  if (sort) {
-    const value = figure.columns[sort.column].kind === "value";
-    const missing = (at: number) => value ? figure.rows[at].values[sort.column] === null : !figure.rows[at].text[sort.column];
-    rows.sort((a, b) => {
-      // Missing entries stay last whichever way the column sorts.
-      if (missing(a) !== missing(b)) return missing(a) ? 1 : -1;
-      const left = figure.rows[a], right = figure.rows[b];
-      const order = value
-        ? (left.values[sort.column] ?? 0) - (right.values[sort.column] ?? 0)
-        : (left.text[sort.column] ?? "").localeCompare(right.text[sort.column] ?? "");
-      return sort.descending ? -order : order;
-    });
-  }
-  const heading = figure.columns.findIndex((column) => column.kind === "label");
+  const sort = sortable ? readSort(state.sort, figure.columns.length) : null;
+  const cells = state.cells === true;
+  const order = ordered(figure, sort);
+  const where = (cell: string | null) => cell ? `${figure.source.worksheet} ${cell}`.trim() : undefined;
+  const labelColumn = figure.columns.findIndex((c) => c.kind === "label");
+  const valueColumn = figure.columns.findIndex((c) => c.kind === "value");
   function change(next: ControlState) {
     setState(next);
     void controls.write(id, next).catch(() => undefined);
   }
-  function toggle(column: number) {
-    change({ ...state, sort: sort?.column === column ? (sort.descending ? null : `${column}:desc`) : `${column}:asc` });
+  function sortBy(column: number) {
+    const next = sort?.column !== column ? `${column}:asc` : sort.direction === "asc" ? `${column}:desc` : "";
+    change({ ...state, sort: next });
   }
-  const grid = () => tableGrid(figure, cells, rows);
-  const where = (cell: string | null) => cell ? `${figure.source.worksheet} ${cell}`.trim() : undefined;
+  const grid = () => tableGrid(figure, cells, order);
   return <div className="min-w-0">
-    <figure ref={captured} aria-labelledby={titleId} className="grid gap-3 rounded-xl border bg-card p-4" data-figure={id}>
+    <figure ref={captured} aria-labelledby={titleId} className={cn("grid gap-3 rounded-xl border bg-card", embedded ? "p-3" : "p-4")} data-figure={id}>
       <FigureCaption titleId={titleId} title={figure.title} subtitle={figure.subtitle} unit={figure.unit} source={figure.source} cells={figure.rows.flatMap((row) => row.cells)} />
       <div tabIndex={0} className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full border-collapse text-sm">
           <caption className="sr-only">{figure.title}</caption>
           <thead><tr className="border-b bg-muted/40 text-xs text-muted-foreground">
             {figure.columns.map((column, at) => {
               const active = sort?.column === at;
-              const Icon = active ? (sort.descending ? ArrowDown : ArrowUp) : ArrowUpDown;
-              const align = column.kind === "value" ? "text-right" : "text-left";
-              return <th key={at} scope="col" aria-sort={sortable ? (active ? (sort.descending ? "descending" : "ascending") : "none") : undefined} className={`px-2 py-1.5 align-bottom font-medium ${align}`}>
-                {sortable
-                  ? <button type="button" onClick={() => toggle(at)} className={`inline-flex min-h-8 items-center gap-1 hover:text-foreground ${column.kind === "value" ? "flex-row-reverse text-right" : "text-left"}`}>
-                    <span className="wrap-break-word">{column.name}</span><Icon aria-hidden className="size-3.5 shrink-0" />
-                  </button>
-                  : <span className="wrap-break-word">{column.name}</span>}
+              const numeric = column.kind === "value";
+              return <th key={at} scope="col" aria-sort={!sortable ? undefined : active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+                className={cn("px-2 py-1.5 font-medium", numeric ? "text-right" : "text-left")}>
+                {sortable ? <button type="button" onClick={() => sortBy(at)}
+                  className={cn("inline-flex items-center gap-1 hover:text-foreground", numeric && "ml-auto flex-row-reverse")}>
+                  {column.name}
+                  {active ? (sort.direction === "asc" ? <ArrowUp aria-hidden className="size-3 shrink-0" /> : <ArrowDown aria-hidden className="size-3 shrink-0" />)
+                    : <ArrowUpDown aria-hidden className="size-3 shrink-0 opacity-50" />}
+                </button> : column.name}
               </th>;
             })}
           </tr></thead>
-          <tbody>{rows.map((at) => {
+          <tbody>{order.map((at) => {
             const row = figure.rows[at];
-            return <tr key={row.row} className="border-b align-top last:border-0 hover:bg-muted/30">
-              {figure.columns.map((column, index) => {
-                const address = <CellAddress cell={row.cells[index]} shown={cells} />;
-                if (column.kind === "value") {
-                  return <td key={index} title={where(row.cells[index])} data-cell={row.cells[index] ?? undefined} className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
-                    {row.values[index] === null ? <span className="text-muted-foreground">Missing</span> : row.text[index]}{address}
-                  </td>;
+            const rowLabel = labelColumn >= 0 ? row.text[labelColumn] : null;
+            return <tr key={row.row}
+              onClick={() => {
+                if (!rowLabel) return;
+                if (onElementSelect) onElementSelect(rowLabel);
+                else if (onDrillDown) {
+                  setDrill({
+                    label: rowLabel,
+                    value: valueColumn >= 0 ? row.text[valueColumn] : null,
+                    cell: valueColumn >= 0 ? row.cells[valueColumn] : row.cells[labelColumn],
+                  });
                 }
-                // The first label column names the row, and later ones are ordinary cells.
-                const Tag = index === heading ? "th" : "td";
-                return <Tag key={index} scope={index === heading ? "row" : undefined} title={where(row.cells[index])} data-cell={row.cells[index] ?? undefined} className="px-2 py-1.5 text-left font-normal wrap-break-word">{row.text[index]}{address}</Tag>;
+              }}
+              className={cn("border-b last:border-0 hover:bg-muted/30", (onElementSelect || onDrillDown) && rowLabel && "cursor-pointer")}>
+              {figure.columns.map((column, index) => {
+                const missing = column.kind === "value" && row.values[index] === null;
+                const cell = <>{missing ? <span className="text-muted-foreground">Missing</span> : row.text[index] ?? ""}<CellAddress cell={row.cells[index]} shown={cells} /></>;
+                return index === labelColumn
+                  ? <th key={index} scope="row" title={where(row.cells[index])} data-cell={row.cells[index] ?? undefined} className="px-2 py-1.5 text-left font-normal wrap-break-word">{cell}</th>
+                  : <td key={index} title={where(row.cells[index])} data-cell={row.cells[index] ?? undefined}
+                    className={column.kind === "value" ? "px-2 py-1.5 text-right tabular-nums whitespace-nowrap" : "px-2 py-1.5 text-left wrap-break-word"}>{cell}</td>;
               })}
             </tr>;
           })}</tbody>
         </table>
       </div>
+      {drill && onDrillDown && <DrillDownBar target={drill} source={figure.source} onDrillDown={onDrillDown} onClear={() => setDrill(null)} />}
       {figure.caveats.length > 0 && <ul className="grid gap-0.5 text-xs text-muted-foreground">{figure.caveats.map((caveat) => <li key={caveat}>{caveat}</li>)}</ul>}
     </figure>
-    <FrameControls label="Figure controls" download={{ busy, run, csv: () => downloadCsv(grid()) }} onAdjust={onFocus}
+    {!embedded && <FrameControls label="Figure controls" download={{ busy, run, csv: () => downloadCsv(grid()) }} onAdjust={onFocus}
       own={<DataControls cells={cells} onCells={() => change({ ...state, cells: !cells })} grid={grid} />}>
+      {!inCanvas && onOpenCanvas && <Button size="icon-xs" variant="ghost" aria-label="Open in Insight Canvas" title="Open in Insight Canvas" onClick={onOpenCanvas} className="hidden lg:inline-flex"><PanelRightOpen /></Button>}
       {onExpand && <Button size="icon-xs" variant="ghost" aria-label="Expand figure" title="Expand figure" onClick={onExpand}><Maximize2 /></Button>}
-    </FrameControls>
+    </FrameControls>}
   </div>;
 }

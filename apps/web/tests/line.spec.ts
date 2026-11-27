@@ -147,3 +147,23 @@ test("a line figure renders a verified headline, highlight and dashed baseline",
   await expect(shown.locator(".border-dashed").first()).toBeVisible();
   await expect(shown.locator('[data-chart="echarts"] svg path[stroke-dasharray][stroke-width="1.5"]')).toHaveCount(1);
 });
+
+test("line lenses switch between actual, change and indexed views and legend clicks open drill-down", async ({ page }) => {
+  await savedLine(page);
+  await page.goto(`/chat/${roomId}`);
+  const shown = page.locator('[data-figure="line-activity"]');
+  const lenses = shown.locator("[data-lens]");
+  await expect(lenses).toBeVisible();
+  await lenses.getByRole("button", { name: "Change" }).click();
+  await expect(lenses.getByRole("button", { name: "Change" })).toHaveAttribute("aria-pressed", "true");
+  await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("pp");
+  await lenses.getByRole("button", { name: "Indexed" }).click();
+  await expect(lenses.getByRole("button", { name: "Indexed" })).toHaveAttribute("aria-pressed", "true");
+  await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("Index (100)");
+  await shown.getByRole("list", { name: "Lines" }).getByRole("listitem").last().click();
+  const bar = shown.locator("[data-drilldown]");
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText("Special schools");
+  await bar.getByRole("button", { name: "Dismiss exploration actions" }).click();
+  await expect(bar).toHaveCount(0);
+});

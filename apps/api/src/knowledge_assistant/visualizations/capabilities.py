@@ -3,6 +3,11 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from knowledge_assistant.visualizations.dashboard import (
+    DASHBOARD_CALL_CHARS,
+    DASHBOARD_GUIDANCE,
+    DASHBOARD_TOOL,
+)
 from knowledge_assistant.visualizations.figures import (
     ADJUST_GUIDANCE,
     ADJUST_TOOL,
@@ -44,6 +49,9 @@ TABLE = Capability(TABLE_TOOL, "snapshot", FIGURE_TYPE, TABLE_GUIDANCE, "table")
 MATRIX = Capability(
     MATRIX_TOOL, "snapshot", FIGURE_TYPE, MATRIX_GUIDANCE, "matrix", MATRIX_CALL_CHARS
 )
+DASHBOARD = Capability(
+    DASHBOARD_TOOL, "snapshot", FIGURE_TYPE, DASHBOARD_GUIDANCE, "dashboard", DASHBOARD_CALL_CHARS
+)
 
 
 def _draws(state: dict) -> bool:
@@ -73,6 +81,11 @@ def line_eligible(state: dict) -> bool:
 
 def table_eligible(state: dict) -> bool:
     """Whether a typed result holds more than a single value for a table to list."""
+    return _draws(state) and _has_multiple_values(state)
+
+
+def dashboard_eligible(state: dict) -> bool:
+    """Whether the run can compose a server-bound dashboard from typed spreadsheet results."""
     return _draws(state) and _has_multiple_values(state)
 
 
