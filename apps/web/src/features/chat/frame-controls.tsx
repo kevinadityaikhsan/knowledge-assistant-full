@@ -42,22 +42,38 @@ export function useSnapshotDownload<T extends HTMLElement>(title: string) {
   return { captured, busy, run: (format: DownloadFormat) => void run(format) };
 }
 
-/** A figure's title, the heading level its values share, and the source with its cell range. */
-export function FigureCaption({ titleId, title, subtitle, source, cells }: {
+/** A figure's verified headline or title, subtitle, unit cue, and source with its cell range. */
+export function FigureCaption({ titleId, title, headline, subtitle, unit, source, cells }: {
   titleId: string;
   title: string;
+  headline?: string | null;
   subtitle?: string | null;
+  unit?: string | null;
   source: { n: number; document: string; worksheet: string };
   cells?: (string | null)[];
 }) {
   const range = cells && cellRange(cells);
+  const meta = [headline ? title : null, subtitle, unit && !title.includes(unit) && !(subtitle ?? "").includes(unit) ? `Unit: ${unit}` : null]
+    .filter(Boolean)
+    .join(" · ");
   return <figcaption className="grid gap-0.5">
-    <span id={titleId} className="text-sm font-semibold">{title}</span>
-    {subtitle && <span className="text-xs font-medium text-muted-foreground">{subtitle}</span>}
+    <span id={titleId} className="text-sm font-semibold leading-snug">{headline || title}</span>
+    {meta && <span className="text-xs font-medium text-muted-foreground">{meta}</span>}
     <span className="text-xs text-muted-foreground">
       Source [{source.n}] · {source.document}{source.worksheet ? ` · ${source.worksheet}` : ""}{range ? ` · ${range.includes(":") ? "cells" : "cell"} ${range}` : ""}
     </span>
   </figcaption>;
+}
+
+/** Compact deterministic metrics computed on the server from the figure's bound values. */
+export function InsightStrip({ items }: { items: { label: string; value: string }[] }) {
+  if (!items.length) return null;
+  return <ul aria-label="Key metrics" data-insights className="flex flex-wrap gap-1.5 text-xs">
+    {items.map((item) => <li key={item.label} className="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded-md border bg-muted/35 px-2 py-0.5 wrap-anywhere">
+      <span className="text-muted-foreground">{item.label}</span>
+      <span className="font-medium text-foreground tabular-nums">{item.value}</span>
+    </li>)}
+  </ul>;
 }
 
 /** A value's worksheet address: inline when the reader shows cells, and otherwise only to assistive technology. */

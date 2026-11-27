@@ -2,7 +2,9 @@
   "kind": "bar",
   "status": "ready",
   "title": "Overall absence, 2018/19 by School type",
+  "headline": null,
   "subtitle": null,
+  "unit": null,
   "category": "School type",
   "source": {
     "n": 2,
@@ -44,6 +46,27 @@
     }
   ],
   "order": null,
+  "highlight": null,
+  "baseline": null,
+  "insights": {
+    "highest": {
+      "label": "Special schools",
+      "value": 10.1274,
+      "shown": "10.1"
+    },
+    "lowest": {
+      "label": "State-funded primary schools",
+      "value": 4.02882,
+      "shown": "4.0"
+    },
+    "spread": 6.09858,
+    "spread_text": "6.1",
+    "multiple": 2.5,
+    "mean": 6.5487,
+    "baseline_label": null,
+    "baseline_value": null,
+    "baseline_shown": null
+  },
   "caveats": [],
   "selected": null
 }

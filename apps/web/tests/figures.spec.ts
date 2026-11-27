@@ -51,8 +51,12 @@ for (const width of [390, 1440]) {
       await expect(shown.getByText(figure.title)).toBeVisible();
       await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0, cell I28/, /State-funded secondary schools\s*5\.5, cell I39/, /Special schools\s*10\.1, cell I50/]);
       await expect(shown.locator("figcaption")).toContainText(`Source [2] · ${figure.source.document} · Table 1.1 · cells I28:I50`);
-      await expect(shown.locator("[data-axis]")).toContainText("0");
-      await expect(shown.locator("[data-axis]")).toContainText("15");
+      const svg = shown.locator('[data-chart="echarts"] svg');
+      await expect(svg).toBeVisible();
+      await expect(svg).toContainText("0");
+      await expect(svg).toContainText("15");
+      await expect(shown.locator("[data-insights]")).toContainText("6.1");
+      await expect(shown.locator("[data-insights]")).toContainText("2.5x");
       await expect(shown.locator("[data-address]")).toHaveCount(0);
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
@@ -65,7 +69,7 @@ test("sorting, the table view and cells save as settings, and cells show each va
   await page.goto(`/chat/${roomId}`);
   const shown = page.locator(`[data-figure="${activity.id}"]`);
   await page.getByRole("button", { name: "Largest first" }).click();
-  await expect(shown.getByRole("listitem").first()).toContainText("Special schools");
+  await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem").first()).toContainText("Special schools");
   await page.getByRole("button", { name: "Table", exact: true }).click();
   const table = shown.getByRole("table");
   await expect(table.getByRole("row")).toHaveText([/School type/, /Special schools\s*10\.1, cell I50/, /State-funded secondary schools\s*5\.5, cell I39/, /State-funded primary schools\s*4\.0, cell I28/]);
@@ -86,7 +90,7 @@ test("the reader chooses the categories shown, which save as a setting and keep 
   await page.getByRole("menuitemcheckbox", { name: "Special schools" }).click();
   await expect(page.getByRole("menuitemcheckbox", { name: "State-funded primary schools" })).toBeDisabled();
   await page.keyboard.press("Escape");
-  await expect(shown.getByRole("listitem").filter({ hasText: /schools/ })).toHaveText([/State-funded primary schools\s*4\.0/]);
+  await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem")).toHaveText([/State-funded primary schools\s*4\.0/]);
   await expect(shown).toContainText("Shows 1 of 3 categories.");
   await expect.poll(() => patches.at(-1)).toMatchObject({ activity_id: activity.id, state: { rows: "28" } });
 });
@@ -97,8 +101,35 @@ test("an edit's chosen categories show until the reader changes them", async ({ 
     await savedFigure(page);
     await page.goto(`/chat/${roomId}`);
     const shown = page.locator(`[data-figure="${activity.id}"]`);
-    await expect(shown.getByRole("listitem").filter({ hasText: /schools/ })).toHaveText([/Special schools\s*10\.1/]);
+    await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem")).toHaveText([/Special schools\s*10\.1/]);
     await expect(shown).toContainText("Shows 1 of 3 categories.");
+  } finally {
+    activity.content = figure;
+  }
+});
+
+test("a bar figure shows a verified headline, unit cue, highlight and dashed baseline", async ({ page }) => {
+  activity.content = {
+    ...figure,
+    headline: "Special schools lead at 10.1%, 2.5x primary schools",
+    unit: "%",
+    highlight: "Special schools",
+    baseline: "State-funded secondary schools",
+    insights: {
+      ...figure.insights,
+      baseline_label: "State-funded secondary schools",
+      baseline_value: 5.4899,
+      baseline_shown: "5.5",
+    },
+  };
+  try {
+    await savedFigure(page);
+    await page.goto(`/chat/${roomId}`);
+    const shown = page.locator(`[data-figure="${activity.id}"]`);
+    await expect(shown.locator("figcaption")).toContainText("Special schools lead at 10.1%, 2.5x primary schools");
+    await expect(shown.locator("figcaption")).toContainText("Unit: %");
+    await expect(shown.locator("[data-insights]")).toContainText("Baseline");
+    await expect(shown.locator('[data-chart="echarts"] svg')).toContainText("5.5");
   } finally {
     activity.content = figure;
   }
@@ -187,7 +218,7 @@ test("the figure's controls work from the keyboard and its text zooms without ov
   await expect(shown.getByText(figure.title)).toBeVisible();
   await page.getByRole("button", { name: "Largest first" }).focus();
   await page.keyboard.press("Enter");
-  await expect(shown.getByRole("listitem").first()).toContainText("Special schools");
+  await expect(shown.getByRole("list", { name: figure.title }).getByRole("listitem").first()).toContainText("Special schools");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(shown.getByRole("table")).toBeVisible();

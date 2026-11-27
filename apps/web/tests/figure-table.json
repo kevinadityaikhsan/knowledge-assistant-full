@@ -3,6 +3,7 @@
   "status": "ready",
   "title": "Table 9: Number of persistent absentees, Percentage of persistent absentees",
   "subtitle": "State-funded primary, secondary and special schools",
+  "unit": null,
   "source": {
     "n": 1,
     "document": "Pupil absence tables - England 2018-2019.xlsx",

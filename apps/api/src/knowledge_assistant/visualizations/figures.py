@@ -7,6 +7,17 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from knowledge_assistant.visualizations.insights import (
+    HEADLINE_CHARS,
+    BarInsights,
+    LineInsights,
+    bar_insights,
+    infer_unit,
+    line_insights,
+    resolve_label,
+    verify_headline,
+)
+
 FIGURE_TYPE = "knowledge-figure"
 BAR_TOOL_NAME = "showBarFigure"
 MAX_CATEGORIES = 100
@@ -20,14 +31,18 @@ MAX_CALL_CHARS = 4000
 TITLE_CHARS = 200
 # A workbook's footnote marker, such as "(2)", closing a heading or one of its levels.
 FOOTNOTE = re.compile(r"\s*\(\d{1,2}\)(?=\s*(?:$|[/:,]))")
+# A trailing connector left behind when a colon label has no shared value after it.
+DANGLING = re.compile(r"\s+(?:due to|for|of|by|from|in|on|with)$", re.I)
 
 BAR_GUIDANCE = """## Bar figure
 showBarFigure draws a bar comparison from one query-result source. Use it rather than an
 interface when that source holds the categories and values the question compares. Give the source
 number, the label column that names the bars and the value columns to compare, as the result names
-them. The server reads every number and label from that result. It is not for dashboards or
-multi-panel overviews combining several tables, metrics or sources, trends over ordered periods,
-policy wording, or values the result does not hold."""
+them. Optionally add a concise takeaway headline backed by the result's numbers, highlight one
+focus category, or name a combined or total benchmark row as baseline. The server reads every
+number and label from that result. It is not for dashboards or multi-panel overviews combining
+several tables, metrics or sources, trends over ordered periods, policy wording, or values the
+result does not hold."""
 
 ADJUST_GUIDANCE = """## Selected bar figure
 adjustBarFigure changes the selected bar figure's order or the categories it shows, using the
@@ -64,6 +79,27 @@ class BarCall(BaseModel):
             "subtotal rows, 'hidden' for rows and columns the workbook hides."
         ),
     )
+    headline: str | None = Field(
+        default=None,
+        max_length=HEADLINE_CHARS,
+        description=(
+            "Optional concise takeaway headline stating the main finding; every number must "
+            "match the bound values or their computed differences, ratios or shares."
+        ),
+    )
+    highlight: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Optional category label to emphasize visually over peer bars.",
+    )
+    baseline: str | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "Optional combined, average or total row label to draw as a dashed reference line "
+            "instead of a peer bar."
+        ),
+    )
 
 
 class LineCall(BaseModel):
@@ -88,6 +124,26 @@ class LineCall(BaseModel):
         description=(
             "Rows a figure leaves out unless the question asks for them: 'totals' for total and "
             "subtotal rows, 'hidden' for rows and columns the workbook hides."
+        ),
+    )
+    headline: str | None = Field(
+        default=None,
+        max_length=HEADLINE_CHARS,
+        description=(
+            "Optional concise takeaway headline stating the trend; every number must match the "
+            "bound values or their computed changes."
+        ),
+    )
+    highlight: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Optional line label to emphasize visually over peer lines.",
+    )
+    baseline: str | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "Optional combined, average or total row label to draw as a dashed reference line."
         ),
     )
 
@@ -167,10 +223,12 @@ answered in prose."""
 LINE_GUIDANCE = """## Line figure
 showLineFigure draws how values change across ordered periods from one query-result source, one
 line per result row. Use it rather than an interface when that source holds the rows to follow and
-one value column per period. Name the label column that names the lines and the period columns
-earliest first, as the result names them. A missing value is drawn as a gap. It draws at most
-five lines and is not for dashboards or multi-panel overviews combining several tables, metrics
-or sources, unordered comparisons, or values the result does not hold."""
+one value column per period. Name the label column that names the lines and all period columns
+earliest first, as the result names them. Optionally add a concise takeaway headline backed by the
+result's numbers, highlight one focus line, or name a combined or total benchmark row as baseline.
+A missing value is drawn as a gap. It draws at most five lines and is not for dashboards or
+multi-panel overviews combining several tables, metrics or sources, unordered comparisons, or
+values the result does not hold."""
 ADJUST_TOOL = {
     "name": "adjustBarFigure",
     "description": (
@@ -214,12 +272,19 @@ class LineContent(BaseModel):
     kind: Literal["line"] = "line"
     status: Literal["ready"] = "ready"
     title: str
+    # Optional verified takeaway headline shown above the deterministic title.
+    headline: str | None = None
     # The heading level every period shares, stated once rather than in each period.
     subtitle: str | None = None
+    # The shared display unit for axis cues and delta formatting without altering displayed cells.
+    unit: str | None = None
     category: str
     source: dict[str, str | int]
     periods: list[str] = Field(min_length=2, max_length=MAX_POINTS)
     lines: list[Line] = Field(min_length=1, max_length=MAX_SERIES)
+    highlight: str | None = None
+    baseline: str | None = None
+    insights: LineInsights | None = None
     caveats: list[str]
 
 
@@ -246,6 +311,7 @@ class TableContent(BaseModel):
     title: str
     # The heading level every value column shares, stated once rather than in each header.
     subtitle: str | None = None
+    unit: str | None = None
     source: dict[str, str | int]
     columns: list[TableColumn] = Field(min_length=1, max_length=MAX_TABLE_COLUMNS)
     rows: list[TableRow] = Field(min_length=1, max_length=MAX_CATEGORIES)
@@ -259,14 +325,21 @@ class BarContent(BaseModel):
     kind: Literal["bar"] = "bar"
     status: Literal["ready"] = "ready"
     title: str
+    # Optional verified takeaway headline shown above the deterministic title.
+    headline: str | None = None
     # The heading level every series shares, stated once rather than in each name.
     subtitle: str | None = None
+    # The shared display unit for axis cues and delta formatting without altering displayed cells.
+    unit: str | None = None
     category: str
     source: dict[str, str | int]
     categories: list[Category] = Field(min_length=1, max_length=MAX_CATEGORIES)
     series: list[Series] = Field(min_length=1, max_length=MAX_SERIES)
     # The series that sorts the bars, largest first, or None for the result's order.
     order: int | None
+    highlight: str | None = None
+    baseline: str | None = None
+    insights: BarInsights | None = None
     caveats: list[str]
     # The rows of the categories shown, or None for all of them.
     selected: list[int] | None = None
@@ -472,6 +545,12 @@ def _factored(headers: list[str]) -> tuple[str | None, list[str]]:
     return prefix, [" / ".join(item[shared:]) for item in levels]
 
 
+def _clean_shared(text: str) -> str:
+    if text.endswith(":"):
+        text = DANGLING.sub("", text[:-1].rstrip()).strip()
+    return text.rstrip(":").strip()
+
+
 def _shared(shown: set[str], result: dict, kept: list[list]) -> list[str]:
     """The labels every kept row shares beyond the shown columns, a colon label joining the next."""
     shared: list[str] = []
@@ -485,7 +564,7 @@ def _shared(shown: set[str], result: dict, kept: list[list]) -> list[str]:
                 item.rstrip(":").strip().casefold() for item in shared
             }:
                 shared.append(text)
-    return [text.rstrip(":").strip() for text in shared if text.rstrip(":").strip()]
+    return [cleaned for text in shared if (cleaned := _clean_shared(text))]
 
 
 def _category(call: BarCall | LineCall, result: dict) -> str:
@@ -497,6 +576,41 @@ def _title(call: BarCall, result: dict, series: list[Series], kept: list[list]) 
     category = _category(call, result)
     title = ", ".join([*_shared({call.category}, result, kept), *(item.name for item in series)])
     return (f"{title} by {category}" if category else title)[:TITLE_CHARS]
+
+
+def _bar_meta(
+    call: BarCall,
+    result: dict,
+    categories: list[Category],
+    series: list[Series],
+    kept: list[list],
+    title: str,
+    subtitle: str | None,
+) -> dict:
+    columns = _columns(result)
+    shared = _shared({call.category}, result, kept)
+    unit = infer_unit([columns[name] for name in call.values], shared)
+    labels = [item.label for item in categories]
+    highlight, _ = resolve_label(call.highlight, labels)
+    baseline, baseline_at = resolve_label(call.baseline, labels)
+    computed, numbers = bar_insights(
+        labels, [item.model_dump() for item in series], unit, baseline_at
+    )
+    texts = [
+        title,
+        subtitle or "",
+        *labels,
+        *(item.name for item in series),
+        *(t for item in series for t in item.shown if t),
+    ]
+    headline = verify_headline(call.headline, texts, numbers, [len(categories), len(series)])
+    return {
+        "headline": headline,
+        "unit": unit,
+        "highlight": highlight,
+        "baseline": baseline,
+        "insights": computed,
+    }
 
 
 def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
@@ -513,8 +627,10 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
     subtitle, names = _factored([item.name for item in series])
     for item, name in zip(series, names, strict=True):
         item.name = name
+    title = _title(call, result, series, kept)
+    meta = _bar_meta(call, result, categories, series, kept, title, subtitle)
     content = BarContent(
-        title=_title(call, result, series, kept),
+        title=title,
         subtitle=subtitle,
         category=_category(call, result) or "Category",
         source={
@@ -528,10 +644,46 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
         caveats=_caveats(
             result, left_out, [item.row for item in categories], {call.category, *call.values}
         ),
+        **meta,
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The figure is too large to draw.")
     return content
+
+
+def _line_meta(
+    call: LineCall,
+    result: dict,
+    periods: list[str],
+    lines: list[Line],
+    kept: list[list],
+    title: str,
+    subtitle: str | None,
+) -> dict:
+    columns = _columns(result)
+    shared = _shared({call.category}, result, kept)
+    unit = infer_unit([columns[name] for name in call.values], shared)
+    labels = [item.name for item in lines]
+    highlight, _ = resolve_label(call.highlight, labels)
+    baseline, baseline_at = resolve_label(call.baseline, labels)
+    computed, numbers = line_insights(
+        periods, [item.model_dump() for item in lines], unit, baseline_at
+    )
+    texts = [
+        title,
+        subtitle or "",
+        *periods,
+        *labels,
+        *(t for item in lines for t in item.shown if t),
+    ]
+    headline = verify_headline(call.headline, texts, numbers, [len(lines), len(periods)])
+    return {
+        "headline": headline,
+        "unit": unit,
+        "highlight": highlight,
+        "baseline": baseline,
+        "insights": computed,
+    }
 
 
 def line(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
@@ -561,8 +713,10 @@ def line(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict
     span = f"{names[0]} to {names[-1]}"
     category = _category(call, result)
     title = ", ".join([*_shared({call.category}, result, kept), span])
+    built_title = (f"{title} by {category}" if category else title)[:TITLE_CHARS]
+    meta = _line_meta(call, result, names, lines, kept, built_title, subtitle)
     content = LineContent(
-        title=(f"{title} by {category}" if category else title)[:TITLE_CHARS],
+        title=built_title,
         subtitle=subtitle,
         category=category or "Category",
         source={
@@ -575,6 +729,7 @@ def line(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict
         caveats=_caveats(
             result, left_out, [item.row for item in rows], {call.category, *call.values}
         ),
+        **meta,
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The figure is too large to draw.")
@@ -672,12 +827,14 @@ def table(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dic
     subtitle, headers = _factored([columns[name].get("header") or name for name in values])
     named = dict(zip(values, headers, strict=True))
     # The measure every row shares names the table, or else its worksheet does.
-    measure = ", ".join(_shared(set(call.columns), result, kept))
+    shared = _shared(set(call.columns), result, kept)
+    measure = ", ".join(shared)
     subject = measure or result.get("worksheet") or result["filename"]
     title = f"{subject}: {', '.join(headers) or 'rows'}"
     content = TableContent(
         title=title[:TITLE_CHARS],
         subtitle=subtitle,
+        unit=infer_unit([columns[name] for name in values], shared),
         source={
             "n": call.source,
             "document": result["filename"],
@@ -722,4 +879,5 @@ def adjust(arguments: dict, saved: dict) -> dict:
         raise FigureRefused(f"{missing[0]} is not one of the figure's categories.")
     # A label that names several categories, such as Other under each group, selects every one.
     content.selected = sorted({row for label in call.categories for row in rows[label.casefold()]})
+    content.headline = None
     return content.model_dump()

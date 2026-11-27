@@ -115,8 +115,8 @@ try {
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 2000 });
         const layout = await drawn.evaluate((node) => ({
-          width: node.clientWidth, scrollWidth: node.scrollWidth, text: node.innerText,
-          marks: node.querySelectorAll("ul[aria-label] > li, tbody tr").length,
+          width: node.clientWidth, scrollWidth: node.scrollWidth, text: node.textContent ?? node.innerText,
+          marks: node.querySelectorAll("ul[aria-label] > li, tbody tr, svg path, svg rect").length,
         }));
         result.layouts.push({ viewport: width, ...layout });
         content += ` ${layout.text}`;

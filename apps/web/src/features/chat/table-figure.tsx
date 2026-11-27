@@ -54,7 +54,7 @@ export function TableFigureView({ id, figure, onFocus, onExpand }: { id: string;
   const where = (cell: string | null) => cell ? `${figure.source.worksheet} ${cell}`.trim() : undefined;
   return <div className="min-w-0">
     <figure ref={captured} aria-labelledby={titleId} className="grid gap-3 rounded-xl border bg-card p-4" data-figure={id}>
-      <FigureCaption titleId={titleId} title={figure.title} subtitle={figure.subtitle} source={figure.source} cells={figure.rows.flatMap((row) => row.cells)} />
+      <FigureCaption titleId={titleId} title={figure.title} subtitle={figure.subtitle} unit={figure.unit} source={figure.source} cells={figure.rows.flatMap((row) => row.cells)} />
       <div tabIndex={0} className="overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">{figure.title}</caption>

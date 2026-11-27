@@ -17,3 +17,4 @@ await copyFile(join(dirname(require.resolve("chart.js")), "../LICENSE.md"), new 
 await copyFile(join(dirname(require.resolve("d3")), "../LICENSE"), new URL("d3.LICENSE", output));
 await copyFile(join(dirname(require.resolve("@copilotkit/react-core/package.json")), "LICENSE"), new URL("copilotkit.LICENSE", output));
 await copyFile(join(dirname(require.resolve("@jetbrains/websandbox")), "../LICENSE.txt"), new URL("websandbox.LICENSE.txt", output));
+await copyFile(join(dirname(require.resolve("echarts/package.json")), "LICENSE"), new URL("echarts.LICENSE", output));

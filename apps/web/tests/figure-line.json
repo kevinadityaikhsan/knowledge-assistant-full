@@ -2,7 +2,9 @@
   "kind": "line",
   "status": "ready",
   "title": "Percentage of sessions missed due to Overall absence, 2014/15 to 2018/19",
+  "headline": null,
   "subtitle": "Six half terms",
+  "unit": "%",
   "category": "Category",
   "source": {
     "n": 1,
@@ -93,5 +95,65 @@
       ]
     }
   ],
+  "highlight": null,
+  "baseline": null,
+  "insights": {
+    "series_deltas": [
+      {
+        "name": "State-funded primary schools",
+        "first_period": "2014/15",
+        "last_period": "2018/19",
+        "first_shown": "4.0",
+        "last_shown": "4.0",
+        "delta": 0.01187,
+        "delta_text": "0.0 pp",
+        "pct_change": null,
+        "direction": "flat"
+      },
+      {
+        "name": "State-funded secondary schools",
+        "first_period": "2014/15",
+        "last_period": "2018/19",
+        "first_shown": "5.3",
+        "last_shown": "5.5",
+        "delta": 0.19204,
+        "delta_text": "+0.2 pp",
+        "pct_change": null,
+        "direction": "up"
+      },
+      {
+        "name": "Special schools",
+        "first_period": "2014/15",
+        "last_period": "2018/19",
+        "first_shown": "9.4",
+        "last_shown": "10.1",
+        "delta": 0.76451,
+        "delta_text": "+0.8 pp",
+        "pct_change": null,
+        "direction": "up"
+      }
+    ],
+    "highest_latest": {
+      "label": "Special schools",
+      "value": 10.1274,
+      "shown": "10.1"
+    },
+    "lowest_latest": {
+      "label": "State-funded primary schools",
+      "value": 4.02882,
+      "shown": "4.0"
+    },
+    "largest_move": {
+      "name": "Special schools",
+      "first_period": "2014/15",
+      "last_period": "2018/19",
+      "first_shown": "9.4",
+      "last_shown": "10.1",
+      "delta": 0.76451,
+      "delta_text": "+0.8 pp",
+      "pct_change": null,
+      "direction": "up"
+    }
+  },
   "caveats": []
 }

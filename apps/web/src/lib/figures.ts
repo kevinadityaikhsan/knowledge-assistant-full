@@ -13,18 +13,43 @@ export interface FigureSeries {
   cells: (string | null)[];
 }
 
+export interface FigureExtreme {
+  label: string;
+  value: number;
+  shown: string;
+}
+
+export interface BarInsights {
+  highest?: FigureExtreme | null;
+  lowest?: FigureExtreme | null;
+  spread?: number | null;
+  spread_text?: string | null;
+  multiple?: number | null;
+  mean?: number | null;
+  baseline_label?: string | null;
+  baseline_value?: number | null;
+  baseline_shown?: string | null;
+}
+
 export interface BarFigure {
   kind: "bar";
   status: "ready";
   title: string;
+  /** Optional server-verified takeaway headline displayed above the deterministic title. */
+  headline?: string | null;
   /** The heading level every series shares, stated once. */
   subtitle?: string | null;
+  /** Shared display unit for axis cues and delta formatting without altering displayed cells. */
+  unit?: string | null;
   category: string;
   source: { n: number; document: string; worksheet: string };
   categories: { label: string; row: number }[];
   series: FigureSeries[];
   /** The series that sorts the bars, largest first, or null for the result's order. */
   order: number | null;
+  highlight?: string | null;
+  baseline?: string | null;
+  insights?: BarInsights | null;
   caveats: string[];
   /** The rows of the categories an edit chose to show, or null for all of them. */
   selected?: number[] | null;
@@ -38,17 +63,43 @@ export interface FigureLine {
   cells: (string | null)[];
 }
 
+export interface LineDelta {
+  name: string;
+  first_period: string;
+  last_period: string;
+  first_shown: string;
+  last_shown: string;
+  delta: number;
+  delta_text: string;
+  pct_change?: number | null;
+  direction: "up" | "down" | "flat";
+}
+
+export interface LineInsights {
+  series_deltas: LineDelta[];
+  highest_latest?: FigureExtreme | null;
+  lowest_latest?: FigureExtreme | null;
+  largest_move?: LineDelta | null;
+}
+
 export interface LineFigure {
   kind: "line";
   status: "ready";
   title: string;
+  /** Optional server-verified takeaway headline displayed above the deterministic title. */
+  headline?: string | null;
   /** The heading level every period shares, stated once. */
   subtitle?: string | null;
+  /** Shared display unit for axis cues and delta formatting without altering displayed cells. */
+  unit?: string | null;
   category: string;
   source: { n: number; document: string; worksheet: string };
   /** The period headers, earliest first. */
   periods: string[];
   lines: FigureLine[];
+  highlight?: string | null;
+  baseline?: string | null;
+  insights?: LineInsights | null;
   caveats: string[];
 }
 
@@ -58,6 +109,7 @@ export interface TableFigure {
   title: string;
   /** The heading level every value column shares, stated once. */
   subtitle?: string | null;
+  unit?: string | null;
   source: { n: number; document: string; worksheet: string };
   columns: { name: string; kind: "label" | "value" }[];
   /** Each row's text per column, with a value's number and worksheet cell. */

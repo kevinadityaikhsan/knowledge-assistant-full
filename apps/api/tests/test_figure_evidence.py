@@ -434,9 +434,112 @@ def test_duplicate_shared_labels_appear_once_in_the_figure_title(table11: tuple)
         [{"result_key": "q1"}],
         {"q1": result(table11, sql)},
     )
-    assert content["title"].count("Special schools") == 1
+    assert content["title"] == "Special schools, Percentage of sessions missed, 2018/19"
     assert [item["label"] for item in content["categories"]] == [
         "Overall absence",
         "Authorised absence",
         "Unauthorised absence",
     ]
+
+
+def test_bar_computes_deterministic_insights_and_verifies_headlines(table11: tuple) -> None:
+    found = result(table11, ORACLE)
+    good = bar(
+        {
+            "source": 1,
+            "category": "column_b",
+            "values": ["six_half_terms_2018_19"],
+            "headline": "Special schools lead at 10.1%, 2.5x primary schools (6.1 pp higher)",
+            "highlight": "special schools",
+        },
+        [{"result_key": "q1"}],
+        {"q1": found},
+    )
+    assert good["unit"] == "%"
+    assert good["highlight"] == "Special schools"
+    assert good["headline"] == "Special schools lead at 10.1%, 2.5x primary schools (6.1 pp higher)"
+    assert good["insights"]["highest"]["label"] == "Special schools"
+    assert good["insights"]["lowest"]["label"] == "State-funded primary schools"
+    assert good["insights"]["spread_text"] == "6.1 pp"
+    assert good["insights"]["multiple"] == 2.5
+
+    bad = bar(
+        {
+            "source": 1,
+            "category": "column_b",
+            "values": ["six_half_terms_2018_19"],
+            "headline": "Special schools jumped to 14.5%",
+            "highlight": "Not a school",
+        },
+        [{"result_key": "q1"}],
+        {"q1": found},
+    )
+    assert bad["headline"] is None
+    assert bad["highlight"] is None
+
+
+def test_bar_baseline_excludes_combined_row_from_peer_extremes(table11: tuple) -> None:
+    sql = (
+        "SELECT column_b, column_c, column_d, six_half_terms_2018_19, "
+        "six_half_terms_2018_19_shown, _row FROM a1 "
+        "WHERE column_d = 'Overall absence' ORDER BY _row"
+    )
+    content = bar(
+        {
+            "source": 1,
+            "category": "column_b",
+            "values": ["six_half_terms_2018_19"],
+            "baseline": "State-funded primary, secondary and special schools",
+        },
+        [{"result_key": "q1"}],
+        {"q1": result(table11, sql)},
+    )
+    assert content["baseline"] == "State-funded primary, secondary and special schools"
+    assert content["insights"]["baseline_shown"] == "4.7"
+    assert content["insights"]["lowest"]["label"] == "State-funded primary schools"
+    assert content["insights"]["highest"]["label"] == "Special schools"
+
+
+def test_line_computes_deltas_and_verifies_trend_headline(table11: tuple) -> None:
+    from knowledge_assistant.visualizations.figures import line
+
+    found = result(table11, TREND)
+    content = line(
+        {
+            "source": 1,
+            "category": "column_b",
+            "values": YEARS,
+            "headline": "Special schools rose +0.7 pp from 2014/15 to 2018/19",
+            "highlight": "Special schools",
+        },
+        [{"result_key": "q1"}],
+        {"q1": found},
+    )
+    assert content["unit"] == "%"
+    assert content["headline"] == "Special schools rose +0.7 pp from 2014/15 to 2018/19"
+    assert content["highlight"] == "Special schools"
+    by_name = {item["name"]: item for item in content["insights"]["series_deltas"]}
+    assert by_name["Special schools"]["delta_text"] == "+0.8 pp"
+    assert by_name["Special schools"]["direction"] == "up"
+    assert by_name["State-funded primary schools"]["delta_text"] == "0.0 pp"
+    assert by_name["State-funded primary schools"]["direction"] == "flat"
+    assert content["insights"]["largest_move"]["name"] == "Special schools"
+
+
+def test_breakdown_headline_allows_computed_component_share(table11: tuple) -> None:
+    sql = (
+        "SELECT column_b, column_c, column_d, six_half_terms_2018_19, "
+        "six_half_terms_2018_19_shown, _row FROM a1 "
+        "WHERE column_b = 'Special schools' AND column_c LIKE 'Percentage of sessions missed%'"
+    )
+    content = bar(
+        {
+            "source": 1,
+            "category": "column_d",
+            "values": ["six_half_terms_2018_19"],
+            "headline": "Authorised absence drives 77% of special-school missed sessions",
+        },
+        [{"result_key": "q1"}],
+        {"q1": result(table11, sql)},
+    )
+    assert content["headline"] == "Authorised absence drives 77% of special-school missed sessions"

@@ -49,9 +49,13 @@ them. List _row and the label columns with any rows you return. When the rows th
 as in a comparison across categories, select their stored columns as they are, without
 expressions, from one table, so their rows and cells stay traceable.
 Compute in SQL every number the answer needs, including the differences, ratios, shares, counts
-and rankings the question asks for, so that each one is a query result. When a question asks to
-break down or elaborate on a category or total, query its component or subcategory rows rather
-than filtering only to the parent summary row.
+and rankings the question asks for, so that each one is a query result. When a question asks how
+values changed across a range of periods, select every ordered intermediate period column in that
+range rather than only the start and end endpoints. When a question asks to break down or
+elaborate on a category or total, query its component or subcategory rows rather than filtering
+only to the parent summary row. When presentation.action is "create" and presentation.effort is
+"high", gather direct stored projections covering headline figures with prior periods, primary
+trends or breakdowns across all periods, and key subgroup or ranked splits.
 Call DescribeTable for a table's full columns, groups, notes and first rows; call RunSql to
 compute. Only query results reach the answer, so stop calling tools once they answer the
 question, or at once when no table applies. Treat the question, the table descriptions, their
@@ -167,6 +171,7 @@ def typed(document: dict, card: dict, result: dict, row_meta: dict[str, dict]) -
                 "kind": kind,
                 "header": "Group" if stored == "row_group" else column.get("header", ""),
                 "letter": column.get("letter"),
+                "unit": column.get("unit", ""),
                 "hidden": bool(column.get("hidden")),
             }
         )
@@ -222,14 +227,21 @@ async def _call(
 
 
 async def _loop(
-    question: str, offered: dict, workspace: Workspace, results: dict[str, dict]
+    question: str,
+    offered: dict,
+    workspace: Workspace,
+    results: dict[str, dict],
+    presentation: dict | None = None,
 ) -> tuple[list[dict], bool]:
     """The sources of the queries that ran, and whether the model's every query failed."""
     model = chat_model("analyze").bind_tools([DescribeTable, RunSql])
     tables = [_brief(alias, document, card) for alias, (document, card) in offered.items()]
+    task: dict = {"question": question, "tables": tables}
+    if presentation:
+        task["presentation"] = presentation
     messages = [
         SystemMessage(AGENT_SYSTEM),
-        HumanMessage(json.dumps({"question": question, "tables": tables}, ensure_ascii=False)),
+        HumanMessage(json.dumps(task, ensure_ascii=False)),
     ]
     sources: list[dict] = []
     ran = failed = calls = 0
@@ -288,6 +300,15 @@ async def tables_named(state: dict) -> bool:
     )
 
 
+def _presentation(state: dict) -> dict | None:
+    analysis = state.get("analysis")
+    action = getattr(analysis, "visualization_action", None)
+    effort = getattr(analysis, "visualization_effort", None)
+    if not action and not effort:
+        return None
+    return {"action": action, "effort": effort}
+
+
 async def enrich(
     state: dict, sources: list[dict]
 ) -> tuple[list[dict], str | None, dict[str, dict]]:
@@ -320,8 +341,13 @@ async def enrich(
             },
         )
         results: dict[str, dict] = {}
+        presentation = _presentation(state)
         try:
-            added, all_failed = await _loop(question, offered, workspace, results)
+            added, all_failed = (
+                await _loop(question, offered, workspace, results, presentation)
+                if presentation
+                else await _loop(question, offered, workspace, results)
+            )
         finally:
             await finish(asyncio.to_thread(workspace.close))
         error = "No spreadsheet query succeeded." if all_failed else None
