@@ -225,7 +225,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
     try {
       // The answer reads a targeted view's saved controls, so its pending changes are saved first.
       if (target) await controls.flush(target);
-      await copilotkit.runAgent({ agent, forwardedProps: { reasoning_effort: effort,
+      await copilotkit.runAgent({ agent, forwardedProps: { reasoning_effort: effort, renderers: ["knowledge-figure"],
         visualization_requested: visualizationRequested,
         visualization_id: visualizationId === undefined ? focus?.messageId : visualizationId,
         visualization_activity_id: visualizationId === undefined ? focus?.activityId : undefined } });

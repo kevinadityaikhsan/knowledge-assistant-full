@@ -305,8 +305,22 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("button", { name: "Expand interactive view" })).toBeVisible();
     await page.getByRole("button", { name: "Reload interactive view" }).click();
     await expect(frame.getByLabel("Period")).toHaveValue("2024");
+    const hostSeries = () => page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return [1, 2, 3, 4, 5].map((n) => style.getPropertyValue(`--chart-${n}`).trim());
+    });
+    const iframeSeries = () => frame.locator("html").evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [1, 2, 3, 4, 5].map((n) => style.getPropertyValue(`--color-series-${n}`).trim());
+    });
+    const lightSeries = await hostSeries();
+    expect(lightSeries.every(Boolean)).toBe(true);
+    expect(await iframeSeries()).toEqual(lightSeries);
     await page.emulateMedia({ colorScheme: "dark" });
     await expect.poll(() => frame.locator("html").evaluate((node) => getComputedStyle(node).colorScheme)).toBe("dark");
+    const darkSeries = await hostSeries();
+    expect(darkSeries).not.toEqual(lightSeries);
+    await expect.poll(iframeSeries).toEqual(darkSeries);
     await page.reload();
     await expect(page.frameLocator("iframe").getByLabel("Period")).toHaveValue("2024");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -497,7 +511,11 @@ test("a version older than the listed ones opens in the viewer", async ({ page }
   await page.goto(`/chat/${roomId}?view=${older}`);
   const viewer = page.getByRole("dialog");
   await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await expect(viewer.getByLabel("Visualization version")).toHaveCount(0);
+  // With one listed version, the opened older one still offers the switch to it.
+  const version = viewer.getByLabel("Visualization version");
+  await expect(version).toHaveValue(older);
+  await version.selectOption(answerId);
+  await expect(version).toHaveValue(answerId);
 });
 
 test("an older version stays selectable after switching to a listed one", async ({ page }) => {

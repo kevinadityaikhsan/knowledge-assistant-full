@@ -423,12 +423,13 @@ async def test_new_visual_intent_resolves_uncertain_effort_with_its_own_analysis
     )
 
 
-@pytest.mark.parametrize("boundary", ["evidence", "tools", "override", "retry"])
+@pytest.mark.parametrize("boundary", ["evidence", "tools", "override", "retry", "table"])
 async def test_visual_effort_analysis_only_runs_when_its_decision_will_be_used(
     monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
     raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
-    change_choice(raw, "visualization_action", "create")
+    # A table answer authors no interface, so it needs no visual effort.
+    change_choice(raw, "visualization_action", "table" if boundary == "table" else "create")
     change_choice(raw, "visualization_effort", "medium", confidence=0.1)
     if boundary == "retry":
         raw["answers"]["evidence_sufficient"]["noul"] = 0.01
@@ -721,7 +722,54 @@ async def test_the_table_step_runs_when_figures_may_be_needed(
     state = {"question": "How many enrolments were there?"}
     analysis = decision_analysis(DecisionResult.model_validate(raw), state)
     assert analysis is not None and analysis.table_data is runs
-    enrich = AsyncMock(return_value=([], None))
+    enrich = AsyncMock(return_value=([], None, {}))
     monkeypatch.setattr(chat_graph, "enrich", enrich)
     await chat_graph.table_reasoning({"analysis": analysis, "sources": []})
     assert enrich.await_count == runs
+
+
+@pytest.mark.parametrize(
+    ("probabilities", "choice", "expected"),
+    [
+        ({"none": 0.01, "table": 0.28, "create": 0.71, "edit": 0.0}, "create", "create"),
+        ({"none": 0.02, "table": 0.62, "create": 0.36, "edit": 0.0}, "table", "table"),
+        ({"none": 0.30, "table": 0.20, "create": 0.50, "edit": 0.0}, "create", "none"),
+    ],
+)
+async def test_a_split_visual_review_overrides_prose_only_when_prose_is_ruled_out(
+    monkeypatch: pytest.MonkeyPatch,
+    probabilities: dict[str, float],
+    choice: str,
+    expected: str,
+) -> None:
+    raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
+    count = len(probabilities)
+    raw["answers"]["visualization_action"] = {
+        "type": "choice",
+        "choice": choice,
+        "probabilities": probabilities,
+        "confidence": round((probabilities[choice] - 1 / count) / (1 - 1 / count), 2),
+    }
+    monkeypatch.setattr(
+        evidence.decide, "ainvoke", AsyncMock(return_value=DecisionResult.model_validate(raw))
+    )
+    analysis = chat_graph.Analysis(**{**RESPONSES["analyze"], "visualization_action": "none"})
+    result = await evidence.review_evidence(
+        {**STATE, "analysis": analysis, "sources": [SOURCE], "ui_available": True}
+    )
+    assert result["analysis"].visualization_action == expected
+    assert result["evidence_supported"] is True
+
+
+@pytest.mark.parametrize(("supported", "kept"), [(0.01, False), (0.29, False), (0.30, True)])
+async def test_evidence_review_records_whether_evidence_is_supported(
+    monkeypatch: pytest.MonkeyPatch, supported: float, kept: bool
+) -> None:
+    raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
+    raw["answers"]["evidence_sufficient"]["noul"] = supported
+    monkeypatch.setattr(
+        evidence.decide, "ainvoke", AsyncMock(return_value=DecisionResult.model_validate(raw))
+    )
+    analysis = chat_graph.Analysis(**RESPONSES["analyze"])
+    result = await evidence.review_evidence({**STATE, "analysis": analysis, "sources": [SOURCE]})
+    assert result["evidence_supported"] is kept

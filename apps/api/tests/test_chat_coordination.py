@@ -78,6 +78,9 @@ class StreamRun:
             raise ValueError("save failed")
         return str(ObjectId())
 
+    def figure_events(self) -> list[dict]:
+        return []
+
 
 async def test_concurrent_creations_have_no_chat_count_limit(
     monkeypatch: pytest.MonkeyPatch,
@@ -116,7 +119,7 @@ async def test_renewal_reports_lost_ownership_or_connection_failure(
 
 @pytest.mark.parametrize("renewal", [RuntimeError("lost ownership"), ConnectionError("Redis down")])
 @pytest.mark.parametrize("save_fails", [False, True])
-async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
+async def test_lease_failure_stops_generation_ends_the_stream_and_releases_lock(
     monkeypatch: pytest.MonkeyPatch, renewal: Exception, save_fails: bool
 ) -> None:
     active_streams = stream.CHAT_STREAMS._value.get()
@@ -159,12 +162,9 @@ async def test_lease_failure_stops_generation_saves_failure_and_releases_lock(
         ):
             events.append(event)
 
-    if save_fails:
-        with pytest.raises(ValueError, match="save failed"):
-            await collect()
-    else:
-        await collect()
-        assert '"status": "failed"' in events[-1]
+    await collect()
+    assert '"status": "failed"' in events[-1]
+    assert any("could not be saved" in event for event in events) == save_fails
     assert run.stopped.is_set() and title_stopped.is_set()
     assert run.saved == [("failed", "partial answer")]
     assert released == [(room["_id"], "owner")]
@@ -380,3 +380,61 @@ async def test_coverage_reviews_the_saved_answer_with_its_view_source_once(
     await stream.drain_background(1)
     assert checked == [run.answer]
     assert checked[0].count("Interactive answer source:") == 1
+
+
+class FigureRun(StreamRun):
+    """A run whose answer holds a figure, revealed only by its snapshot after the save."""
+
+    def __init__(self) -> None:
+        super().__init__(save_fails=False)
+        self.revealed_after: list[int] = []
+
+    async def graph_events(self, *_: object):
+        yield {"event": "token", "data": {"text": self.parts[0]}}
+        yield {"event": "protocol", "data": {"type": "ACTIVITY_SNAPSHOT", "messageId": "fig"}}
+
+    async def check_visual(self) -> None:
+        return None
+
+    def citations(self) -> list:
+        return []
+
+    def figure_events(self) -> list[dict]:
+        self.revealed_after.append(len(self.saved))
+        return [{"event": "protocol", "data": {"type": "ACTIVITY_SNAPSHOT", "messageId": "fig"}}]
+
+
+async def test_a_client_leaving_right_after_the_save_keeps_the_saved_figure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    active_streams = stream.CHAT_STREAMS._value.get()
+    released = []
+    run = FigureRun()
+    room = {"_id": ObjectId(), "title": "Absence", "space_ids": ["finance"]}
+
+    async def insert(_: dict) -> SimpleNamespace:
+        return SimpleNamespace(inserted_id=ObjectId())
+
+    async def keep(*_: object) -> None:
+        await asyncio.Event().wait()
+
+    async def release(*args: object) -> None:
+        released.append(args)
+
+    monkeypatch.setattr(stream, "AnswerRun", lambda *_: run)
+    monkeypatch.setattr(stream, "messages", SimpleNamespace(insert_one=insert))
+    monkeypatch.setattr(stream.guard, "repeat_problem", AsyncMock(return_value=None))
+    monkeypatch.setattr(stream, "retitle", AsyncMock(return_value=None))
+    monkeypatch.setattr(stream, "keep_answer_lock", keep)
+    monkeypatch.setattr(stream, "release_answer_lock", release)
+    monkeypatch.setattr(stream, "_after_answer", AsyncMock())
+    source = stream.answer_data(room, {"_id": ObjectId()}, "Compare absence", "owner")
+    snapshots = 0
+    async for event in source:
+        snapshots += event["data"].get("type") == "ACTIVITY_SNAPSHOT"
+        if snapshots == 2:
+            break
+    await source.aclose()
+    assert run.saved == [("completed", "partial answer")] and run.revealed_after == [1]
+    assert released == [(room["_id"], "owner")]
+    assert stream.CHAT_STREAMS._value.get() == active_streams

@@ -1,28 +1,36 @@
 """Spreadsheet tables from layout to the query loop, on the public absence workbook."""
 
 import asyncio
+import io
+import threading
 import time
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import bson
 import duckdb
 import pytest
 from bson import ObjectId
 from langchain_core.messages import AIMessage
+from openpyxl import Workbook
 from openpyxl.utils.cell import get_column_letter
+from openpyxl.worksheet.table import Table as ExcelTable
 
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import agent, compare, sandbox, store, structure
 from knowledge_assistant.tables.layout import (
     CONTEXT_CHARS,
     context,
     layout,
+    position,
     promoted,
     reads_as_text,
 )
+from knowledge_assistant.tables.regions import regions as table_regions
 from knowledge_assistant.tables.store import card, database
 from knowledge_assistant.tables.structure import Column, Table, derived, records
 
@@ -137,7 +145,7 @@ async def test_cancelling_a_table_answer_mid_query_propagates_the_cancellation(
     workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
     started = asyncio.Event()
 
-    async def loop(question: str, offered: dict, workspace: sandbox.Workspace) -> tuple:
+    async def loop(question: str, offered: dict, workspace: object, results: dict) -> tuple:
         started.set()
         await asyncio.to_thread(workspace.run, "SELECT count(*) FROM range(100000000000)")
         return [], False
@@ -256,7 +264,7 @@ async def test_the_query_loop_turns_each_query_that_ran_into_a_cited_source(
     monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=database([table])))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    added, error = await agent.enrich(state, [{"text": "passage"}])
+    added, error, _ = await agent.enrich(state, [{"text": "passage"}])
     assert error is None
     assert "embedding" not in seen[1].content and "LA Code" in seen[1].content
     assert seen[2].content.startswith("Error:")
@@ -274,7 +282,7 @@ async def test_no_spreadsheet_in_scope_costs_no_model_call(monkeypatch: pytest.M
     )
     monkeypatch.setattr(agent, "chat_model", lambda _: pytest.fail("No model call expected"))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Who approves?")}
-    assert await agent.enrich(state, [{"text": "passage"}]) == ([{"text": "passage"}], None)
+    assert await agent.enrich(state, [{"text": "passage"}]) == ([{"text": "passage"}], None, {})
 
 
 async def test_an_unreadable_tables_file_becomes_a_stated_error(
@@ -294,7 +302,7 @@ async def test_an_unreadable_tables_file_becomes_a_stated_error(
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b"not a database"))
     monkeypatch.setattr(agent, "chat_model", lambda _: pytest.fail("No model call expected"))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    added, error = await agent.enrich(state, [{"text": "passage"}])
+    added, error, _ = await agent.enrich(state, [{"text": "passage"}])
     assert added == [{"text": "passage"}] and error.startswith("The spreadsheet tables")
 
 
@@ -430,6 +438,26 @@ def test_citations_follow_the_tables_duckdb_finds_in_the_query(sheets: dict) -> 
         assert workspace.run(joined)["tables"] == ["a1", "a2"]
         named = "WITH a2 AS (SELECT * FROM a1) SELECT count(*) FROM a2"
         assert workspace.run(named)["tables"] == ["a1"]
+        # Scope, shadowing and schema names are DuckDB's own binding, and an empty count cites.
+        scoped = {
+            "WITH a1 AS (SELECT * FROM a1) SELECT count(*) FROM a1": ["a1"],
+            "WITH a1 AS (SELECT 1 AS x) SELECT count(*) FROM main.a1": ["a1"],
+            "WITH a1 AS (SELECT * FROM a2) SELECT count(*) FROM main.a1": ["a1"],
+            "WITH c1 AS (SELECT * FROM a1), a1 AS (SELECT * FROM a2) SELECT count(*) FROM c1": [
+                "a1"
+            ],
+            "SELECT row_group FROM a1 UNION ALL "
+            "(WITH a1 AS (SELECT * FROM a2) SELECT row_group FROM a1)": ["a1", "a2"],
+            "SELECT count(*) FROM a1 WHERE row_group IN "
+            "(WITH a1 AS (SELECT * FROM a2) SELECT row_group FROM a1)": ["a1", "a2"],
+            "WITH x AS (WITH a1 AS (SELECT * FROM a2) SELECT * FROM a1) "
+            "SELECT count(*) FROM a1 JOIN x USING (row_group, row_kind)": ["a1", "a2"],
+            "SELECT count(*) FROM a1 WHERE _row > 1000000": ["a1"],
+        }
+        for sql, tables in scoped.items():
+            assert workspace.run(sql)["tables"] == tables, sql
+        with pytest.raises(sandbox.QueryError):
+            workspace.run("SELECT missing_column FROM a1")
         with pytest.raises(sandbox.QueryError):
             workspace.run("SELECT * FROM f0.t1")
         databases = workspace.run("SELECT path FROM duckdb_databases() WHERE path IS NOT NULL")
@@ -470,13 +498,56 @@ async def test_tool_calls_are_checked_and_unreadable_ones_answered(
         lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
     )
     try:
-        sources, all_failed = await agent._loop("Highest rate?", offered, workspace)
+        sources, all_failed = await agent._loop("Highest rate?", offered, workspace, {})
     finally:
         workspace.close()
     answers = [m for m in sent[-1] if m.type == "tool"]
     assert [m.tool_call_id for m in answers] == ["x", "y", "z"]
     assert all(m.content.startswith("Error:") for m in answers)
     assert sources == [] and all_failed
+
+
+async def test_a_direct_projection_becomes_a_typed_result_its_source_names(
+    sheets: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = regions(sheets)
+    names = {c.letter: c.name for c in table.columns}
+    offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
+    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
+    plain = f'SELECT "{names["D"]}" AS area, "{names["AE"]}", "{names["AE"]}_shown", _row FROM a1'
+    grouped = "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"
+    calls = [
+        {"name": "RunSql", "args": {"sql": f"{plain} WHERE row_kind = 'data' LIMIT 2"}, "id": "x"},
+        {"name": "RunSql", "args": {"sql": grouped}, "id": "y"},
+    ]
+    replies = iter([AIMessage("", tool_calls=calls), AIMessage("Done.")])
+    sent: list = []
+
+    async def reply(messages: list) -> AIMessage:
+        sent.append(list(messages))
+        return next(replies)
+
+    monkeypatch.setattr(
+        agent,
+        "chat_model",
+        lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
+    )
+    results: dict = {}
+    try:
+        sources, _ = await agent._loop("Highest rate?", offered, workspace, results)
+    finally:
+        workspace.close()
+    [key] = results
+    assert [source.get("result_key") for source in sources] == [key, None]
+    found = results[key]
+    assert [(c["name"], c["kind"], c["letter"]) for c in found["columns"]] == [
+        ("area", "label", "D"),
+        (names["AE"], "value", "AE"),
+        (f"{names['AE']}_shown", "shown", "AE"),
+        ("_row", "row", None),
+    ]
+    assert found["limit"] == 2 and set(found["row_meta"]) == {str(r[3]) for r in found["rows"]}
+    assert all("projection" not in m.content for m in sent[-1] if m.type == "tool")
 
 
 async def test_an_embedding_timeout_becomes_a_stated_error(
@@ -492,7 +563,7 @@ async def test_an_embedding_timeout_becomes_a_stated_error(
     )
     monkeypatch.setattr(agent, "embed_query", AsyncMock(side_effect=TimeoutError()))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    assert await agent.enrich(state, []) == ([], agent.UNAVAILABLE)
+    assert await agent.enrich(state, []) == ([], agent.UNAVAILABLE, {})
 
 
 async def test_a_presentation_edit_of_a_view_asks_no_table_question(
@@ -510,20 +581,31 @@ async def test_a_presentation_edit_of_a_view_asks_no_table_question(
     assert await graph.table_reasoning(state) == {"table_error": None}
 
 
-async def test_a_retry_queries_the_tables_a_retrieved_spreadsheet_passage_points_to(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("question", "sources", "queried"),
+    [
+        ("Absence by region", [{"document_id": "d1", "worksheet": "Table 9"}], True),
+        ("Which region is Darlington in?", [{"text": "policy"}], True),
+        ("Which tables are listed?", [{"document_id": "d1", "worksheet": "Index"}], False),
+        ("What does the policy say?", [{"text": "policy"}], False),
+    ],
+)
+async def test_a_retry_queries_tables_it_found_or_the_question_names(
+    monkeypatch: pytest.MonkeyPatch, question: str, sources: list[dict], queried: bool
 ) -> None:
     from knowledge_assistant.chat import graph
 
-    enrich = AsyncMock(return_value=([{"text": "rows"}], None))
+    card = {"worksheet": "Table 9", "title": "Absence by local authority", "values": ["darlington"]}
+    found = SimpleNamespace(to_list=AsyncMock(return_value=[{"_id": "d1", "tables": [card]}]))
+    monkeypatch.setattr(agent, "documents", SimpleNamespace(find=lambda *a, **k: found))
+    enrich = AsyncMock(return_value=([{"text": "rows"}], None, {}))
     monkeypatch.setattr(graph, "enrich", enrich)
-    analysis = SimpleNamespace(table_data=False, visualization_data_change=True)
-    state = {"analysis": analysis, "sources": [{"text": "context", "worksheet": "Table 9"}]}
+    analysis = SimpleNamespace(table_data=False, visualization_data_change=True, question=question)
+    state = {"analysis": analysis, "sources": sources, "space_ids": ["school"]}
     assert await graph.table_reasoning({**state, "retrieval_attempts": 1}) == {"table_error": None}
-    found = await graph.table_reasoning({**state, "retrieval_attempts": 2})
-    assert found["sources"] == [{"text": "rows"}] and enrich.await_count == 1
-    no_sheet = {**state, "retrieval_attempts": 2, "sources": [{"text": "policy"}]}
-    assert await graph.table_reasoning(no_sheet) == {"table_error": None}
+    result = await graph.table_reasoning({**state, "retrieval_attempts": 2})
+    assert (result.get("sources") == [{"text": "rows"}]) is queried
+    assert enrich.await_count == int(queried)
 
 
 async def test_the_query_loop_counts_every_tool_call_against_its_budget(
@@ -545,7 +627,7 @@ async def test_the_query_loop_counts_every_tool_call_against_its_budget(
         lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
     )
     try:
-        sources, all_failed = await agent._loop("How many?", offered, workspace)
+        sources, all_failed = await agent._loop("How many?", offered, workspace, {})
     finally:
         workspace.close()
     # Five calls a turn: the second turn runs three, and the budget of eight ends the loop.
@@ -553,10 +635,11 @@ async def test_the_query_loop_counts_every_tool_call_against_its_budget(
 
 
 def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:
-    contexts = {name: context(layout(sheets[name])) for name in ("Table 9", "Table 3.1")}
+    queried = ("Table 9", "Table 3.1")
+    contexts = {(name, ""): context(layout(sheets[name])) for name in queried}
     chosen = [sheets[name] for name in ("Table 9", "Table 3.1", "Index")]
     passages = spreadsheets.chunks(chosen, contexts)
-    by_sheet = {p["worksheet"]: p["text"] for p in passages if p["worksheet"] in contexts}
+    by_sheet = {p["worksheet"]: p["text"] for p in passages if p["worksheet"] in queried}
     # Titles, headers and footnotes are searchable, while the authorities' rows are not.
     assert "2017/18" in by_sheet["Table 9"] and "Darlington" not in by_sheet["Table 9"]
     assert "Number of enrolments in 2017/18" in by_sheet["Table 3.1"]
@@ -811,7 +894,7 @@ def test_an_edited_data_row_reaches_only_the_table_diff() -> None:
     old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
     new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Hull", 4]], "Counts")
     passages = [
-        spreadsheets.chunks([sheet], {"Counts": context(layout(sheet))})[0]["text"]
+        spreadsheets.chunks([sheet], {("Counts", ""): context(layout(sheet))})[0]["text"]
         for sheet in (old, new)
     ]
     assert passages[0] == passages[1]
@@ -823,3 +906,235 @@ def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -
     rows += [[f"Note {n}: " + "a long explanation " * 10] for n in range(400)]
     text = context(layout(grid(rows)))
     assert len(text) <= CONTEXT_CHARS and text.endswith("explanation ".strip())
+
+
+def test_closing_while_a_query_is_prepared_stops_it_at_once(sheets: dict) -> None:
+    workspace = sandbox.Workspace({"a1": sandbox.Source(database([regions(sheets)]), "t0")})
+    planned, resume = threading.Event(), threading.Event()
+    read = workspace.tables
+
+    def paused(sql: str) -> set[str]:
+        planned.set()
+        resume.wait(5)
+        return read(sql)
+
+    workspace.tables = paused
+    errors: list[str] = []
+
+    def query() -> None:
+        try:
+            workspace.run("SELECT count(*) FROM range(2000000000) x, range(1000) y")
+        except sandbox.QueryError as error:
+            errors.append(str(error))
+
+    runner = threading.Thread(target=query)
+    runner.start()
+    assert planned.wait(5)
+    started = time.perf_counter()
+    closer = threading.Thread(target=workspace.close)
+    closer.start()
+    time.sleep(0.1)
+    resume.set()
+    closer.join(5)
+    runner.join(5)
+    assert time.perf_counter() - started < 2
+    assert errors == ["The tables are closed."]
+    with pytest.raises(sandbox.QueryError, match="closed"):
+        workspace.run("SELECT 1")
+
+
+def test_a_merged_heading_starting_left_of_the_values_heads_them(sheets: dict) -> None:
+    found = layout(sheets["Table 5.4"])
+    assert found.header_rows[0] == 7
+    assert "Persistent absentees (2)" in found.values["E"]
+
+
+def test_a_signalling_decimal_reads_as_non_finite() -> None:
+    assert spreadsheets.display(Decimal("sNaN"), "0.00") == "sNaN [non-finite]"
+
+
+def test_a_merged_range_is_recorded_once_and_a_range_outside_the_sheet_is_refused() -> None:
+    meta: dict = {"merged": []}
+    spreadsheets._merged("A1:B2", meta)
+    spreadsheets._merged("A1:B2", meta)
+    assert meta["merged"] == ["A1:B2"]
+    for ref in ["A1:XFE2", "B2:A1", "not a range"]:
+        with pytest.raises(ApiError):
+            spreadsheets._merged(ref, meta)
+
+
+def test_a_title_far_above_a_headerless_table_is_not_its_header() -> None:
+    rows: list[list[object]] = [[None, "Annual report"]] + [[None] * 3] * 28
+    rows += [[f"Region {n}", n, n + 1] for n in range(6)]
+    found = layout(grid(rows))
+    assert found.header_rows == [] and "Annual report" in found.title
+
+
+def test_a_sparse_first_data_row_stays_data() -> None:
+    rows = [["Name", "Q1", "Q2", "Q3", "Q4", "Q5"], ["North", 5, None, None, None, None]]
+    rows += [[f"Area {n}", n, n, n, n, n] for n in range(5)]
+    found = layout(grid(rows))
+    assert found.header_rows == [1] and found.rows[2]["B"].value == 5
+
+
+def test_a_heading_between_promoted_header_rows_joins_the_label_header() -> None:
+    rows: list[list[object]] = [["Region", "Count", "Rate"], [None, 2020, 2021], ["North"]]
+    rows += [[None, 2022, 2023]] + [[f"Area {n}", n, n + 0.5] for n in range(5)]
+    found = layout(grid(rows))
+    lifted = promoted(found, [2, 4])
+    assert "North" in lifted.labels["A"] and 3 not in lifted.headings
+
+
+def test_a_merged_label_name_just_above_a_headerless_table_names_its_column() -> None:
+    sheet = grid([["Region"], [None]] + [[f"Area {n}", n, n + 1] for n in range(5)])
+    sheet.merged = ["A1:A2"]
+    assert layout(sheet).labels["A"] == "Region"
+
+
+def test_running_text_must_fill_half_the_rows_to_read_as_text() -> None:
+    long = "x" * 60
+    rows = [["Note", "Value"]] + [[long if n < 2 else None, n] for n in range(5)]
+    assert reads_as_text(layout(grid(rows))) is False
+
+
+def test_a_value_whose_format_is_not_understood_has_no_displayed_text() -> None:
+    sheet = grid([["Item", "Cost"]] + [[f"Item {n}", n * 1000] for n in range(4)])
+    sheet.rows[1][1].text, sheet.rows[1][1].rendered = "0 [format: 0.00E+00]", False
+    found = layout(sheet)
+    rows = records(Table(found, "Costs", "", derived(found), set(), set(), set()))
+    assert rows[0]["cost"] == 0 and rows[0]["cost_shown"] is None
+    assert rows[1]["cost_shown"] == "1000"
+
+
+def test_hidden_rows_and_hidden_columns_stay_apart() -> None:
+    book = Workbook()
+    sheet = book.active
+    sheet.append(["Region", "Sales", "Check"])
+    for n in range(5):
+        sheet.append([f"Region {n}", n * 10, n])
+    sheet.row_dimensions[3].hidden = True
+    sheet.column_dimensions["C"].hidden = True
+    buffer = io.BytesIO()
+    book.save(buffer)
+    found = layout(spreadsheets.read(buffer.getvalue(), "xlsx")[0])
+    table = Table(found, "Sales", "", derived(found), set(), set(), set())
+    hidden = {row["_row"]: row["row_hidden"] for row in records(table)}
+    assert hidden[3] is True and hidden[2] is False
+    assert {c["letter"]: c["hidden"] for c in card(0, table)["columns"]} == {
+        "A": False,
+        "B": False,
+        "C": True,
+    }
+
+
+ITEMS = ["Laptop", "Phone", "Tablet", "Monitor", "Mouse"]
+CITIES = ["Jakarta", "Bandung", "Surabaya", "Medan", "Bali"]
+
+
+def two_tables(named: bool) -> list[spreadsheets.Sheet]:
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Report"
+    if named:
+        sheet.append(["Item", "Sales", None, "City", "Budget"])
+        for n, (item, city) in enumerate(zip(ITEMS, CITIES, strict=True)):
+            sheet.append([item, 100 + n, None, city, 900 - n])
+        sheet.add_table(ExcelTable(displayName="Sales", ref="A1:B6"))
+        sheet.add_table(ExcelTable(displayName="Budget", ref="D1:E6"))
+    else:
+        sheet.append(["Sales report"])
+        sheet.append([])
+        sheet.append(["Item", "Sales"])
+        for n, item in enumerate(ITEMS):
+            sheet.append([item, 100 + n])
+        sheet.append([])
+        sheet.append(["City", "Budget"])
+        for n, city in enumerate(CITIES):
+            sheet.append([city, 900 - n])
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return spreadsheets.read(buffer.getvalue(), "xlsx")
+
+
+def region_rows(sheet: spreadsheets.Sheet) -> dict[str, list[dict]]:
+    found = {}
+    for part in table_regions(sheet):
+        laid = layout(part)
+        found[part.region] = records(Table(laid, "", "", derived(laid), set(), set(), set()))
+    return found
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_two_tables_on_one_sheet_keep_their_own_rows_and_headers(named: bool) -> None:
+    [sheet] = two_tables(named)
+    found = region_rows(sheet)
+    first, second = ("Sales", "Budget") if named else ("table 1", "table 2")
+    assert [row["item"] for row in found[first]] == ITEMS
+    assert [row["sales"] for row in found[first]] == [100, 101, 102, 103, 104]
+    assert {row["city"]: row["budget"] for row in found[second]}["Jakarta"] == 900
+    if not named:
+        assert layout(table_regions(sheet)[0]).title == ["Sales report"]
+
+
+@pytest.mark.parametrize("lead", [["Table 2: Forecast"], [None, "FY 2026"]])
+def test_a_table_stacked_under_a_title_or_upper_header_is_its_own_region(lead: list) -> None:
+    first = [["Region", "Q1", "Q2", "Q3"], ["North", 1, 2, 3], ["South", 3, 4, 5], [None]]
+    sheet = grid([*first, lead, ["Region", "Q4", "Q5", "Q6"], ["East", 5, 6, 7], ["West", 7, 8, 9]])
+    sheet.merged = ["B5:D5"] if lead[0] is None else []
+    assert [part.cell_range for part in table_regions(sheet)] == ["A1:D3", "A5:D8"]
+
+
+def test_a_title_above_one_table_stays_with_it(sheets: dict) -> None:
+    assert table_regions(sheets["Table 1.1"]) == [sheets["Table 1.1"]]
+    [sheet] = two_tables(named=False)
+    rows = [row for row in sheet.rows if position(row[0])[0] < 9]
+    alone = spreadsheets.Sheet("Report", 1, rows)
+    assert table_regions(alone) == [alone]
+
+
+def test_each_region_has_its_own_passage_range_and_table_change() -> None:
+    [old] = two_tables(named=False)
+    parts = table_regions(old)
+    contexts = {("Report", part.region): context(layout(part)) for part in parts}
+    passages = spreadsheets.chunks(parts, contexts)
+    assert [p["cell_range"] for p in passages] == ["A1:B8", "A10:B15"]
+    [new] = two_tables(named=False)
+    budget = next(cell for row in new.rows for cell in row if cell.coordinate == "B11")
+    budget.value, budget.text = 950, "950"
+    changes = compare.changes([old], [new])
+    assert [item["summary"] for item in changes] == ["Report · table 2 · Jakarta · Budget"]
+
+
+def test_a_region_turning_to_text_or_an_unrendered_value_still_compares() -> None:
+    first = [["Region", "Q1"], ["North", 1], ["South", 2], [None]]
+    old = grid([*first, ["Region", "Q2"], ["East", 5], ["West", 6]], "S1")
+    prose = "a long note that reads as text " * 2
+    new = grid([*first, ["Region", "Q2"], ["East", prose], ["West", prose]], "S1")
+    assert compare.changes([old], [new]) == []
+    edited = grid([*first, ["Region", "Q2"], ["East", 5], ["West", 7]], "S1")
+    for sheet in (old, edited):
+        for cell in [c for row in sheet.rows for c in row if c.coordinate == "B7"]:
+            cell.rendered = False
+    [item] = compare.changes([old], [edited])
+    assert (item["summary"], item["before"], item["after"]) == (
+        "S1 · table 2 · West · Q2",
+        "6.0",
+        "7.0",
+    )
+
+
+def test_cards_are_trimmed_to_fit_the_document_or_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from knowledge_assistant.tables import index
+
+    rows = [["Area", "Pupils"]] + [[f"Area number {n}", n] for n in range(400)]
+    found = layout(grid(rows))
+    table = Table(found, "Areas", "", derived(found), set(), set(), set())
+    vectors = [[0.5] * 768]
+    whole = bson.encode({"tables": index._fitted([table], vectors)})
+    assert "cut" not in index._fitted([table], vectors)[0]
+    monkeypatch.setattr(index, "MAX_CARDS_BYTES", len(whole) - 2000)
+    [trimmed] = index._fitted([table], vectors)
+    assert trimmed["cut"] and len(trimmed["values"]) < 400 and trimmed["samples"]
+    monkeypatch.setattr(index, "MAX_CARDS_BYTES", 1000)
+    with pytest.raises(ApiError, match="more or wider tables"):
+        index._fitted([table], vectors)

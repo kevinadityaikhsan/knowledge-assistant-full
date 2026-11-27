@@ -19,6 +19,7 @@ from knowledge_assistant.personal_memory.engine import MemoryEngine
 from knowledge_assistant.personal_memory.service import enabled
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, not_found
+from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.shared.time import jakarta_next_midnight, now
 from knowledge_assistant.usage.totals import check_daily_cap
 
@@ -113,11 +114,7 @@ class MemoryRuntime:
             self.writer, partial(operation, *args, **kwargs)
         )
         try:
-            return await asyncio.shield(future)
-        except asyncio.CancelledError:
-            with suppress(Exception):
-                await asyncio.shield(future)
-            raise
+            return await finish(future)
         except (ApiError, HTTPException):
             raise
         except Exception as error:

@@ -38,6 +38,7 @@ from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.index import index_tables
 from knowledge_assistant.tables.layout import Layout, layout, reads_as_text
 from knowledge_assistant.tables.layout import context as table_context
+from knowledge_assistant.tables.regions import regions
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
@@ -163,12 +164,15 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         )
         if len(parsed) != document["page_count"]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
-        layouts.extend(await asyncio.to_thread(lambda: [f for s in parsed if (f := layout(s))]))
+        slices = await asyncio.to_thread(lambda: [part for s in parsed for part in regions(s)])
+        layouts.extend(await asyncio.to_thread(lambda: [f for s in slices if (f := layout(s))]))
         # Table rows are queried with SQL and searched only when they read as text.
         contexts = {
-            found.worksheet: table_context(found) for found in layouts if not reads_as_text(found)
+            (found.worksheet, found.region): table_context(found)
+            for found in layouts
+            if not reads_as_text(found)
         }
-        return await asyncio.to_thread(spreadsheets.chunks, parsed, contexts)
+        return await asyncio.to_thread(spreadsheets.chunks, slices, contexts)
 
     prepared = await run_stage(document, "parse", None, parse)
 

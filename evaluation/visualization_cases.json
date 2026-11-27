@@ -92,5 +92,224 @@
     "question": "Make a line chart of UMC wafer sales for 2023 through 2025.",
     "visual": false,
     "terms": []
+  },
+  {
+    "id": "workbook-absence-chart",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart the overall absence rate in 2018/19 for state-funded primary, state-funded secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+    "visual": true,
+    "chart": true,
+    "terms": [
+      "4.0",
+      "5.5",
+      "10.1"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1",
+        "cells": {
+          "I28": 4.02882,
+          "I39": 5.4899,
+          "I50": 10.1274
+        }
+      }
+    ]
+  },
+  {
+    "id": "workbook-region-counts",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart how many local authorities in each region of Table 9 of the Pupil absence tables workbook have a persistent absence rate of 13% or more.",
+    "visual": null,
+    "chart": false,
+    "terms": [],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18
+      }
+    ]
+  },
+  {
+    "id": "attendance-severe-matrix",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Compare what schools and local authorities are expected to do for persistently absent pupils and for severely absent pupils.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ],
+    "force": true
+  },
+  {
+    "id": "attendance-severe-matrix-id",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Bandingkan apa yang diharapkan dari sekolah dan otoritas lokal untuk murid yang absen terus-menerus dan murid yang absen parah.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ],
+    "force": true
+  },
+  {
+    "id": "workbook-absence-trend",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for state-funded primary, secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+    "visual": true,
+    "chart": true,
+    "terms": [
+      "2014/15",
+      "2018/19"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1",
+        "cells": {
+          "E28": 4.01695,
+          "I28": 4.02882
+        }
+      }
+    ]
+  },
+  {
+    "id": "workbook-darlington-table",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Show Darlington's number and percentage of persistent absentees for state-funded primary, secondary and special schools combined, from Table 9 of the Pupil absence tables workbook, in a table.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "1,596",
+      "11.1"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18,
+        "sheet": "Table 9",
+        "cells": {
+          "D14": "Darlington",
+          "AD14": 1596,
+          "AE14": 11.06566
+        }
+      }
+    ]
+  },
+  {
+    "id": "attendance-compare-table",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Compare in a table what schools and local authorities are expected to do for persistently absent pupils and for severely absent pupils.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ]
+  },
+  {
+    "id": "attendance-compare-table-id",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Bandingkan dalam tabel apa yang diharapkan dari sekolah dan otoritas lokal untuk murid yang absen terus-menerus dan murid yang absen parah.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ]
+  },
+  {
+    "id": "workbook-single-value",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "What was Darlington's persistent absence rate across state-funded primary, secondary and special schools in Table 9 of the Pupil absence tables workbook?",
+    "visual": false,
+    "chart": false,
+    "terms": [
+      "11.1"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18
+      }
+    ]
+  },
+  {
+    "id": "attendance-definition",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "What does the attendance guidance mean by a severely absent pupil?",
+    "visual": false,
+    "chart": false,
+    "terms": [],
+    "sources": []
+  },
+  {
+    "id": "workbook-absence-dashboard",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Create a dashboard for pupil absence data.",
+    "visual": true,
+    "renderer": "sandbox",
+    "chart": false,
+    "terms": [
+      "4.7",
+      "10.1",
+      "10.9"
+    ],
+    "sources": []
   }
 ]

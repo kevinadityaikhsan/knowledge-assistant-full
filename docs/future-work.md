@@ -18,7 +18,8 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Generated document apps
 
-- Evaluate A2UI catalogs for dynamic native surfaces shared across agents or clients.
+- Evaluate A2UI catalogs when a second client or agent needs the same native surfaces; the one web client draws the server-bound figure kinds through its own renderer.
+- Generate the web app's API types from FastAPI's OpenAPI schema once JSON responses are response models; one of 52 is, so `src/lib/types.ts` remains the contract module and Postman the runnable contract.
 - Measure factual accuracy on dense, overlapping policies and total browser memory during extended conversations.
 - Resume interrupted generation across API restarts with idempotent model/tool execution.
 - Adopt patched CopilotKit dependencies when available; the pinned SDK includes dependencies with published security advisories. Keep request sizes bounded and unused runtime operations inaccessible.
@@ -36,7 +37,6 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Spreadsheet analysis tools
 
-- Split worksheets that hold several tables, and read named Excel table definitions, into one stored table each.
 - Add `run_python` for analysis SQL can't express, such as statistics, forecasting and reshaping. It runs in a separate sandbox service:
   - no network, and only the in-scope tables files mounted read-only for each run
   - no capabilities and a non-root user
@@ -54,6 +54,11 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Document evidence quality
 
 - Verify native-table visualization creation and edits on held-out English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
+- Run the policy-matrix meaning cases live in English and Indonesian: a wrong paraphrase of a correct quotation, *must* in place of *should*, a dropped condition, an exception such as "unless approved", two documents and missing evidence.
+- Keep react-markdown for answers: a streamed comparison table measured a layout-shift total of 0.0001 over three runs (`streaming-layout.spec.ts`), so Streamdown has no shift to remove, and its raw-HTML rendering would need its own image rule. Revisit when streamed code blocks or long documents show visible jumps.
+- Measure the figure turn over repeated live runs: how often it draws the figure an answer describes, how often it draws one for an answer that needed none, and the latency and cost it adds.
+- Measure over repeated live runs how many of a cell's points a policy matrix quotes, in English and Indonesian, against the duties its passages state.
+- Measure bar figures over repeated live runs: how often a requested chart is drawn, refused or answered in prose at the aggregate boundary, figure-only answers, `adjustBarFigure` edits that reorder or narrow categories, and the effort a run offering both visual tools needs.
 - Index and verify the remaining public behaviour and medical guidance in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.

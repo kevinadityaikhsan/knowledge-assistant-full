@@ -1,7 +1,13 @@
 import { capturePanel } from "@/lib/generative-ui/sandbox";
 
-export async function downloadPanel(panel: HTMLElement, title: string, format: "pdf" | "png" | "docx"): Promise<void> {
-  const snapshot = await capturePanel(panel, format === "pdf" ? "jpeg" : "png");
+export type DownloadFormat = "pdf" | "png" | "docx";
+
+export async function downloadPanel(panel: HTMLElement, title: string, format: DownloadFormat): Promise<void> {
+  await downloadSnapshot(await capturePanel(panel, format === "pdf" ? "jpeg" : "png"), title, format);
+}
+
+/** Saves a captured image, a JPEG data URL for PDF and a PNG one otherwise, in the chosen format. */
+export async function downloadSnapshot(snapshot: string, title: string, format: DownloadFormat): Promise<void> {
   let blob: Blob;
   if (format === "pdf") {
     const { PDFDocument } = await import("pdf-lib");

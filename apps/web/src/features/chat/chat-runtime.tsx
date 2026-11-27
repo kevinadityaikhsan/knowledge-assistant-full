@@ -31,6 +31,10 @@ interface RuntimeState {
   watch: (activityId: string, reload: () => void) => () => void;
   /** Starts the activity's mounted views again, so each shows the controls it holds now. */
   show: (activityId: string) => void;
+  /** The activity's control selections as last saved or set. */
+  read: (activityId: string) => ControlState;
+  /** Sets and saves the activity's control selections, without a model call. */
+  write: (activityId: string, state: ControlState) => Promise<void>;
 }
 const StateContext = createContext<RuntimeState | null>(null);
 const RenderContext = createContext<{
@@ -141,8 +145,8 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
           if (current.visual && current.visual.revision > visual.revision) continue;
           const settled = !current.dirty && !current.saving;
           const next = visual.view.state[item.id];
-          // A newer revision saved elsewhere replaces what the view shows.
-          const changed = settled && !!current.visual && visual.revision > current.visual.revision
+          // The first saved settings, or a newer revision saved elsewhere, replace what the view shows.
+          const changed = settled && (!current.visual || visual.revision > current.visual.revision)
             && JSON.stringify(next ?? {}) !== JSON.stringify(current.state);
           if (settled) current.state = next ?? {};
           current.visual = { id: visual.id, revision: visual.revision };
@@ -156,6 +160,13 @@ export function ChatRuntime({ children }: { children: React.ReactNode }) {
         }
       },
       show: (activityId) => reload(activityId),
+      read: (activityId) => entry(activityId).state,
+      write: async (activityId, next) => {
+        const current = entry(activityId);
+        current.state = scalarState.parse(next);
+        current.dirty = true;
+        await save(activityId);
+      },
       watch: (activityId, callback) => {
         const callbacks = watchers.current.get(activityId) ?? new Set();
         callbacks.add(callback);

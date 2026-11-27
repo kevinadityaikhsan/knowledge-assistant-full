@@ -232,3 +232,38 @@ async def test_conflict_refresh_keeps_unreviewed_conflicts_whose_statements_rema
     assert await conflicts.find_conflicts("finance", None, UsageTracker(), replace_open=True) == 0
     expected = {pair_key(omitted): "open"} if still_stated else {}
     assert records == {**expected, "dismissed": "dismissed"}
+
+
+def test_a_comparison_keeps_its_sign_and_a_blockquote_marker_does_not() -> None:
+    from knowledge_assistant.knowledge.identity import squash
+
+    assert squash("> Pupils **must** attend.") == squash("Pupils must attend.")
+    assert squash("Absence > 10% is persistent.") != squash("Absence 10% is persistent.")
+    assert squash("> 10 sessions") != squash("10 sessions")
+    old = _chunks("> Absence > 10% is persistent.\n>= 5 sessions are flagged.")
+    new = _chunks("Absence 10% is persistent.\n5 sessions are flagged.")
+    passages = differing(sentences(old), sentences(new))
+    assert [(p["before"], p["after"]) for p in passages] == [
+        (
+            "Absence > 10% is persistent. >= 5 sessions are flagged.",
+            "Absence 10% is persistent. 5 sessions are flagged.",
+        )
+    ]
+
+
+def test_an_edition_turning_10_into_more_than_10_is_a_change() -> None:
+    old, new = (
+        _chunks("Absence of 10 sessions is reviewed."),
+        _chunks("Absence of > 10 sessions is reviewed."),
+    )
+    assert [(p["before"], p["after"]) for p in differing(sentences(old), sentences(new))] == [
+        ("Absence of 10 sessions is reviewed.", "Absence of > 10 sessions is reviewed.")
+    ]
+
+
+def test_a_comparison_before_a_currency_or_after_a_colon_keeps_its_sign() -> None:
+    from knowledge_assistant.knowledge.identity import unmarked
+
+    assert unmarked("> $100 threshold") == "> $100 threshold"
+    assert unmarked("> £50 fine") == "> £50 fine"
+    assert sentences(_chunks("Rule: > average score")) == [("Rule:", 1), ("> average score", 1)]

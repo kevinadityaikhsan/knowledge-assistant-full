@@ -9,7 +9,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal
 from functools import cached_property
 from xml.etree.ElementTree import Element
 
@@ -18,12 +18,12 @@ import xlrd
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
+from knowledge_assistant.documents import number_formats, packages
 from knowledge_assistant.shared.errors import ApiError
 
 FORMATS = {"xlsx", "xls", "csv"}
 MAX_CELLS = 250_000
 MAX_SCAN_CELLS = 2_000_000
-MAX_EXPANDED_BYTES = 128 * 1024 * 1024
 MAX_EVIDENCE_CHARS = 8_000_000
 # The repeated worksheet context stays well inside the 24,000-character excerpt limit.
 MAX_MERGED_CHARS = 2000
@@ -32,54 +32,32 @@ MAX_FORMAT_CHARS = 255
 # A workbook's named tables share the space's table catalog, which holds 200,000 characters.
 MAX_TABLE_CHARS = 20_000
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-NUMBER_FORMAT = re.compile(r"([^0#]*)([0#,]+)(?:\.(0+))?([^0#]*)")
 
 
 def invalid(message: str) -> ApiError:
     return ApiError(422, "SPREADSHEET_INVALID", message)
 
 
-def display(value: object, number_format: str) -> str:
-    """Formats simple fixed-decimal, grouped, percentage, currency and zero-padded numbers."""
+def shown(value: object, number_format: str) -> tuple[str, bool]:
+    """The value as the sheet displays it, and whether its number format was understood."""
     if isinstance(value, (datetime, date, time)):
-        return value.isoformat()
+        return value.isoformat(), True
     if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
-        return "" if value is None else str(value)
-    if isinstance(value, float) and not math.isfinite(value):
-        return f"{value} [non-finite]"
-    return _formatted_number(value, number_format)
-
-
-def _formatted_number(value: int | float | Decimal, number_format: str) -> str:
+        return ("" if value is None else str(value)), True
+    if (isinstance(value, float) and not math.isfinite(value)) or (
+        isinstance(value, Decimal) and not value.is_finite()
+    ):
+        return f"{value} [non-finite]", False
     if len(number_format) > MAX_FORMAT_CHARS:
         raise invalid("The workbook contains a number format longer than Excel allows.")
-    if any(c in number_format for c in ';"'):
-        return f"{value} [format: {number_format}]"
-    code = number_format
-    if code.lower() in {"general", "@"}:
-        return str(value)
-    match = NUMBER_FORMAT.fullmatch(code)
-    if not match or any(c in code for c in "[]_*\\Ee?"):
-        return f"{value} [format: {number_format}]"
-    prefix, digits, decimals, suffix = match.groups()
-    if (
-        digits.endswith(",")
-        or "0" not in digits
-        or prefix not in {"", "$", "£", "€"}
-        or suffix not in {"", "%"}
-    ):
-        return f"{value} [format: {number_format}]"
-    precision = len(decimals or "")
-    amount = Decimal(str(value)) * (100 if "%" in suffix else 1)
-    try:
-        amount = amount.quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
-        grouping = "," if "," in digits else ""
-        rendered = format(amount, f"{grouping}.{precision}f")
-    except InvalidOperation:
-        return f"{value} [format: {number_format}]"
-    if not grouping and digits == "0" * len(digits) and not decimals:
-        rendered = rendered.zfill(len(digits))
-    return prefix + rendered + suffix
+    text = number_formats.render(value, number_format)
+    if text is None:
+        return f"{value} [format: {number_format}]", False
+    return text, True
+
+
+def display(value: object, number_format: str) -> str:
+    return shown(value, number_format)[0]
 
 
 @dataclass(slots=True)
@@ -91,6 +69,8 @@ class Cell:
     formula: str | None = None
     error: str | None = None
     hidden: bool = False
+    # Whether the text is what the sheet displays, which a number format beyond the rules is not.
+    rendered: bool = True
 
 
 @dataclass
@@ -101,6 +81,11 @@ class Sheet:
     merged: list[str] = field(default_factory=list)
     hidden: bool = False
     tables: list[dict] = field(default_factory=list)
+    # The rows and columns the sheet hides, by number.
+    hidden_rows: set[int] = field(default_factory=set)
+    hidden_columns: set[int] = field(default_factory=set)
+    # The table region a slice of the sheet holds, empty for a whole sheet.
+    region: str = ""
 
     @cached_property
     def cell_range(self) -> str:
@@ -136,7 +121,9 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                 table = fromstring(archive.read(path))
                 tables.append(
                     {
-                        "name": table.get("displayName"),
+                        "name": table.get("displayName")
+                        or table.get("name")
+                        or f"table {len(tables) + 1}",
                         "cell_range": table.attrib["ref"],
                         "columns": [c.attrib["name"] for c in table.iter(NS + "tableColumn")],
                     }
@@ -151,13 +138,8 @@ def _xlsx_metadata(data: bytes) -> dict[str, dict]:
     metadata = {}
     scanned = populated = 0
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        if any(
-            i.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}
-            for i in archive.infolist()
-        ):
-            raise invalid("The workbook uses unsupported ZIP compression.")
-        if sum(info.file_size for info in archive.infolist()) > MAX_EXPANDED_BYTES:
-            raise invalid("The expanded workbook exceeds 128 MiB.")
+        if found := packages.problem(archive):
+            raise invalid(f"The workbook {found}.")
         for name in archive.namelist():
             if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", name):
                 continue
@@ -203,6 +185,20 @@ def _worksheet_metadata(
     return meta, coordinates
 
 
+def _merged(ref: str, meta: dict) -> None:
+    """Records a merged range once, refusing one outside the sheet."""
+    try:
+        left, top, right, bottom = range_boundaries(ref)
+    except (TypeError, ValueError):
+        raise invalid("The workbook contains an invalid merged range.") from None
+    if None in (left, top, right, bottom) or not (
+        1 <= left <= right <= 16384 and 1 <= top <= bottom <= 1048576
+    ):
+        raise invalid("The workbook contains an invalid merged range.")
+    if ref not in meta["merged"]:
+        meta["merged"].append(ref)
+
+
 def _metadata_element(element: Element, meta: dict, coordinates: list[tuple[int, int]]) -> None:
     if element.tag == NS + "c":
         coordinate = element.get("r") or f"{get_column_letter(meta['column'])}{meta['row']}"
@@ -218,7 +214,7 @@ def _metadata_element(element: Element, meta: dict, coordinates: list[tuple[int,
             if cached is not None and not cached.text:
                 meta["empty_strings"].add(coordinate)
     elif element.tag == NS + "mergeCell":
-        meta["merged"].append(element.attrib["ref"])
+        _merged(element.get("ref", ""), meta)
     elif element.tag == NS + "row" and element.get("hidden") == "1":
         meta["hidden_rows"].add(meta["row"])
     elif element.tag == NS + "col" and element.get("hidden") == "1":
@@ -249,6 +245,7 @@ def _xlsx(data: bytes) -> list[Sheet]:
                 sheet.title, page, merged=meta["merged"], hidden=sheet.sheet_state != "visible"
             )
             result.tables = definitions.get(sheet._worksheet_path, [])
+            result.hidden_rows, result.hidden_columns = meta["hidden_rows"], meta["hidden_columns"]
             left, top, right, bottom = meta["bounds"]
             scope = {"min_row": top, "max_row": bottom, "min_col": left, "max_col": right}
             cached = values[sheet.title].iter_rows(**scope)
@@ -279,7 +276,7 @@ def _xlsx_cell(cell: object, cached: object, meta: dict) -> Cell:
     error = str(value) if cached.data_type == "e" else None
     if formula and value is None:
         error = "formula result not cached"
-    text = f"[{error}]" if error else display(value, cell.number_format)
+    text, rendered = (f"[{error}]", True) if error else shown(value, cell.number_format)
     return Cell(
         cell.coordinate,
         value,
@@ -288,6 +285,7 @@ def _xlsx_cell(cell: object, cached: object, meta: dict) -> Cell:
         formula,
         error,
         cell.row in meta["hidden_rows"] or cell.column in meta["hidden_columns"],
+        rendered,
     )
 
 
@@ -304,6 +302,8 @@ def _xls(data: bytes) -> list[Sheet]:
             if scanned > MAX_SCAN_CELLS:
                 raise invalid("The workbook's used ranges exceed the parsing limit.")
             sheet = Sheet(source.name, page + 1, hidden=bool(source.visibility))
+            sheet.hidden_rows = {r + 1 for r, info in source.rowinfo_map.items() if info.hidden}
+            sheet.hidden_columns = {c + 1 for c, info in source.colinfo_map.items() if info.hidden}
             sheet.merged = [
                 f"{get_column_letter(c + 1)}{r + 1}:{get_column_letter(d)}{s}"
                 for r, s, c, d in source.merged_cells
@@ -343,13 +343,15 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
         getattr(sheet.rowinfo_map.get(row), "hidden", 0)
         or getattr(sheet.colinfo_map.get(col), "hidden", 0)
     )
+    text, rendered = (f"[{error}]", True) if error else shown(value, code)
     return Cell(
         f"{get_column_letter(col + 1)}{row + 1}",
         value,
-        f"[{error}]" if error else display(value, code),
+        text,
         code,
         error=error,
         hidden=hidden,
+        rendered=rendered,
     )
 
 
@@ -447,14 +449,14 @@ def sheet_context(sheet: Sheet) -> str:
     )
 
 
-def chunks(sheets: list[Sheet], contexts: dict[str, str] | None = None) -> list[dict]:
-    """The workbook's search passages, with the given context passage for a queried worksheet."""
+def chunks(sheets: list[Sheet], contexts: dict[tuple[str, str], str] | None = None) -> list[dict]:
+    """The workbook's search passages, with the given context passage for each queried region."""
     contexts = contexts or {}
     result = []
     total = 0
     for sheet in sheets:
-        if sheet.name in contexts:
-            result.append(_context_chunk(sheet, contexts[sheet.name]))
+        if (sheet.name, sheet.region) in contexts:
+            result.append(_context_chunk(sheet, contexts[(sheet.name, sheet.region)]))
             total += len(result[-1]["text"])
             continue
         context = sheet_context(sheet)

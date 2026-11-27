@@ -32,9 +32,10 @@ VISUALIZATION_EFFORT_CRITERIA = {
         "and independent filters; verify data, geometry and responsive presentation."
     ),
     "high": (
-        "Author branching/merging or cyclic processes, role-based flows, dense labels, linked "
-        "views, dependent controls or a simulation. Include evidence interpretation, layout, "
-        "interaction and code verification; a short question can require a complex interface."
+        "Author branching/merging or cyclic processes, role-based flows, dense labels, "
+        "multi-panel dashboards, linked views, dependent controls or a simulation. Include "
+        "evidence interpretation, layout, interaction and code verification; a short question "
+        "can require a complex interface."
     ),
 }
 # The table step runs from a low probability because a missed table question loses its figures.
@@ -44,6 +45,8 @@ PRESENTATION = (
     "Choose the presentation for latest_message in context, even when the user does not mention "
     "visualization. visualization_requested is the user's preference for this answer."
 )
+# The presentations an answer authors as a chart, diagram or interface, and so need its effort.
+DRAWN = {"create", "edit"}
 # Jev asks each question, and the fallback analysis gets the same text as field descriptions.
 QUESTIONS = {
     "in_scope": {
@@ -120,15 +123,23 @@ QUESTIONS = {
         ),
         "criteria": {
             "none": (
-                "Plain text best serves a simple fact, definition, greeting, memory command, "
-                "ordinary file list or explicit text-only request."
+                "Plain text best serves a simple fact, a single value, a definition, guidance on "
+                "what to do, a greeting, a memory command, a list of documents or saved "
+                "memories, or an explicit text-only request."
+            ),
+            "table": (
+                "A table answers best: the request lists several spreadsheet rows or exact "
+                "values, asks for a table, or compares what documents state for two or more "
+                "actors, groups or cases side by side. Not a request to chart, plot or graph "
+                "values, a single value, a definition, a list of documents or saved memories, or "
+                "a diagram or interactive explanation."
             ),
             "create": (
-                "A new interactive explanation helps compare values or policies, reveal trends "
-                "or relationships, explain a multi-level classification, understand a process, "
-                "explore a scenario or apply dependent "
-                "rules. Include explicit visual requests and visualization_requested=true. "
-                "A new topic creates its own view."
+                "A new chart, diagram or interactive explanation helps compare values, reveal "
+                "trends or relationships, explain a multi-level classification, understand a "
+                "process, explore a scenario or apply dependent rules. Include requests to chart, "
+                "plot, graph or visualize, and visualization_requested=true. A new topic creates "
+                "its own view."
             ),
             "edit": (
                 "The user adjusts an existing visual: its layout, controls, selection or data. "
@@ -242,7 +253,9 @@ class PreparedQuestion(BaseModel):
             "depends on history, room_summary or selected_visual, name what it refers to and "
             "the circumstances it omits; a self-contained question starts its own topic, so "
             "never add a company, file, role or date from an unrelated earlier turn. Preserve "
-            "explicit document scope and relevant user assumptions. A request to search other "
+            "explicit document scope and relevant user assumptions. When a follow-up asks to "
+            "break down or elaborate on a category, ask for its components or subcategories "
+            "rather than repeating only the parent total. A request to search other "
             "documents after an unanswered work question still asks that work question."
         )
     )
@@ -263,7 +276,7 @@ class Analysis(PreparedQuestion):
     continues_visualization: bool = Field(
         default=False, description=described(QUESTIONS["continues_visualization"])
     )
-    visualization_action: Literal["none", "create", "edit"] = Field(
+    visualization_action: Literal["none", "table", "create", "edit"] = Field(
         default="none", description=described(QUESTIONS["visualization_action"])
     )
     in_scope: bool = Field(description=described(QUESTIONS["in_scope"]))
@@ -331,7 +344,7 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         and not state.get("effort_override")
         and (
             choices["reasoning_effort"].confidence < 0.50
-            or (analysis.visualization_action != "none" or state.get("visualization_requested"))
+            or (analysis.visualization_action in DRAWN or state.get("visualization_requested"))
             and choices["visualization_effort"].confidence < 0.50
         )
     ):

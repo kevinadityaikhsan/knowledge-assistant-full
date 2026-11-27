@@ -41,6 +41,32 @@ createServer(async (request, response) => {
   };
   if (input.messages.at(-1)?.role === "tool") return finish();
   event({ type: "CUSTOM", name: "accepted", value: { user_message_id: "question" } });
+  if (item.figure) {
+    const text = (id, delta) => {
+      event({ type: "TEXT_MESSAGE_START", messageId: id, role: "assistant" });
+      event({ type: "TEXT_MESSAGE_CONTENT", messageId: id, delta });
+      event({ type: "TEXT_MESSAGE_END", messageId: id });
+    };
+    const snapshot = (content) => event({ type: "ACTIVITY_SNAPSHOT", messageId: "fig-activity", activityType: "knowledge-figure", content });
+    if (!item.figureOnly) text("before", "Special schools have the highest absence rate.");
+    snapshot({ kind: "bar", status: "pending" });
+    if (!item.figureOnly) text("after", "Primary schools have the lowest rate. [2]");
+    if (item.citations) event({ type: "CUSTOM", name: "citations", value: { citations: item.citations } });
+    const ready = () => { snapshot(item.figure); finish(); };
+    if (item.gated) item.release = ready;
+    else ready();
+    return;
+  }
+  if (item.chunks) {
+    // Text arriving in timed pieces, as a model streams it.
+    event({ type: "TEXT_MESSAGE_START", messageId: "text", role: "assistant" });
+    for (const delta of item.chunks) {
+      event({ type: "TEXT_MESSAGE_CONTENT", messageId: "text", delta });
+      await new Promise((resolve) => setTimeout(resolve, item.delay ?? 40));
+    }
+    event({ type: "TEXT_MESSAGE_END", messageId: "text" });
+    return finish();
+  }
   if (item.compacting) {
     event({ type: "CUSTOM", name: "status", value: { step: "compacting", estimated_tokens: 16042, threshold: 16000 } });
     await new Promise((resolve) => { item.release = resolve; });

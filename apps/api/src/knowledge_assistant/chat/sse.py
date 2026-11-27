@@ -5,7 +5,7 @@ import contextvars
 import json
 from collections.abc import AsyncIterator
 
-import anyio
+from knowledge_assistant.shared.tasks import finish
 
 HEARTBEAT_SECONDS = 15
 SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
@@ -33,11 +33,9 @@ async def with_heartbeat(events: AsyncIterator[str]) -> AsyncIterator[str]:
             except StopAsyncIteration:
                 return
             finally:
-                # The shield keeps a departed client's repeated cancellations from the answer.
-                with anyio.CancelScope(shield=True):
-                    pending.cancel()
-                    await asyncio.gather(pending, return_exceptions=True)
+                # A departed client's repeated cancellations wait for the pending event to stop.
+                pending.cancel()
+                await finish(asyncio.gather(pending, return_exceptions=True))
     finally:
         # Closing the answer runs its cleanup, which the same cancellations would cut short.
-        with anyio.CancelScope(shield=True):
-            await events.aclose()
+        await finish(events.aclose())

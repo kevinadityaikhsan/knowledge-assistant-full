@@ -15,6 +15,7 @@ function colors() {
     "--bg-primary": "--background", "--bg-secondary": "--muted",
     "--text-primary": "--foreground", "--text-secondary": "--muted-foreground",
     "--border-color": "--border",
+    ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`--color-series-${n}`, `--chart-${n}`])),
   };
   return Object.entries(variables).map(([name, source]) => `${name}:${style.getPropertyValue(source).trim()}`).join(";");
 }

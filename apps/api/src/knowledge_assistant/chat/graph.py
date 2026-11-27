@@ -27,7 +27,7 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import enrich
+from knowledge_assistant.tables.agent import enrich, tables_named
 from knowledge_assistant.visualizations import service as visuals
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,8 @@ class ChatState(TypedDict, total=False):
     table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
+    # Whether evidence review found enough support to answer, gating figure recovery.
+    evidence_supported: bool
     counts: dict[str, int]
     reasoning_effort: Effort
     answer: str
@@ -64,6 +66,10 @@ class ChatState(TypedDict, total=False):
     visualization: dict | None
     # The client renders interactive answers.
     ui_available: bool
+    # The activity types the client draws natively, from an allowlist.
+    renderers: list[str]
+    # Typed query results for the run, keyed by the result key their numbered source carries.
+    query_results: dict[str, dict]
     tool_call_ids: list[str]
 
 
@@ -274,14 +280,15 @@ async def retrieve(state: ChatState) -> dict:
 
 
 async def table_reasoning(state: ChatState) -> dict:
-    # A retry after thin evidence queries the tables when a spreadsheet passage was retrieved.
-    retried = state.get("retrieval_attempts", 0) > 1 and any(
-        source.get("worksheet") for source in state["sources"]
-    )
-    if reuses_view_sources(state) or not (state["analysis"].table_data or retried):
+    if reuses_view_sources(state):
         return {"table_error": None}
-    sources, error = await enrich(state, state["sources"])
-    return {"sources": sources, "table_error": error}
+    # A retry after thin evidence queries the tables when it found one or the question names one.
+    retried = state.get("retrieval_attempts", 0) > 1
+    if not (state["analysis"].table_data or (retried and await tables_named(state))):
+        return {"table_error": None}
+    sources, error, results = await enrich(state, state["sources"])
+    typed = {**state.get("query_results", {}), **results}
+    return {"sources": sources, "table_error": error, "query_results": typed}
 
 
 async def catalog(state: ChatState) -> dict:

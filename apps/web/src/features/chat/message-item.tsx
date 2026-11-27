@@ -1,6 +1,6 @@
 "use client";
 
-import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Brain, Copy, CornerDownRight, MessageSquareText, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
+import { figureSources, figureText, isFigure, type FigureContent } from "@/lib/figures";
 import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -179,6 +180,9 @@ function AskNext({ suggestions, onAsk, column }: {
 function plainText(message: Message, visual?: Visualization): string {
   let content = message.visualization_error || message.content;
   if (!content && visual) content = visual.title;
+  // A figure's rows go with the answer, so a copied figure-only answer keeps its values.
+  const drawn = (visual?.activities ?? []).filter(isFigure).map((item) => figureText(item.content as FigureContent)).filter(Boolean);
+  if (drawn.length) content = [content, ...drawn].join("\n\n");
   const sources = (visual?.citations ?? message.citations ?? []).map(
     (citation) => `[${citation.n}] ${citation.filename}, ${citationLocation(citation)}`,
   );
@@ -207,6 +211,13 @@ export function AssistantMessage({ message, question, latest = false, entities =
   const row = useRef<HTMLDivElement>(null);
   const cache = useQueryClient();
   const visual = completed && !!(message.visualization_id || message.visualization_error);
+  // Reads the view that MessageVisualization loads, so a figure's sources, or a source summary's, join the list.
+  const drawn = useQuery({
+    queryKey: queryKeys.visualizations.detail(message.visualization_id ?? ""),
+    queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
+    enabled: false,
+    select: (data) => data.read_only ? data.citations.map((citation) => citation.n) : figureSources(data.activities),
+  }).data;
 
   async function copy() {
     try {
@@ -228,7 +239,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
         {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} /> : <>
           <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
         </>}
-        {!earlierVersion && <CitationList citations={citations} content={message.content} reserveSpace={!!message.visualization_id} />}
+        {!earlierVersion && <CitationList citations={citations} content={message.content} drawn={drawn} reserveSpace={!!message.visualization_id} />}
         {!earlierVersion && (completed || hasDetails) && (
           <div data-read-anchor role="group" aria-label="Answer controls and details"
             className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/35 px-1.5 py-1 text-xs text-muted-foreground">

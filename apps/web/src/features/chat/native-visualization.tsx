@@ -2,13 +2,13 @@
 
 import type { ActivityMessage } from "@ag-ui/core";
 import { OpenGenerativeUIActivityRenderer, OpenGenerativeUIContentSchema } from "@copilotkit/react-core/v2";
-import { Download, FileText, FileType, ImageIcon, LoaderCircle, Maximize2, Minimize2, Pencil, RotateCcw } from "lucide-react";
+import { Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useRetainedView, useViewState } from "@/features/chat/chat-runtime";
+import { FrameControls } from "@/features/chat/frame-controls";
 import { cn } from "@/lib/utils";
 
 export function hasVisualContent(content: ActivityMessage["content"]): boolean {
@@ -95,21 +95,12 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
         {hasMarkup ? retained ? <OpenGenerativeUIActivityRenderer key={version} activityType={activity.activityType} content={content} message={activity} agent={null} /> : <div style={{ height }} /> : <p role="status" className="text-sm text-muted-foreground">Preparing the interactive explanation…</p>}
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-destructive">The interactive controls could not finish. Reload the view or ask for an adjustment.</p>}
-      <div data-read-anchor role="group" aria-label="Interactive view controls" className="mt-1 flex justify-end gap-0.5 text-muted-foreground">
-        {title && <DropdownMenu>
-          <DropdownMenuTrigger openOnHover closeDelay={150} render={<Button size="xs" variant="ghost" disabled={!hasMarkup || !retained || downloading} />}>
-            {downloading ? <LoaderCircle className="animate-spin" /> : <Download />} {downloading ? "Downloading…" : "Download"}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-max min-w-0 p-1">
-            <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("pdf")}><FileType aria-hidden />pdf</DropdownMenuItem>
-            <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("png")}><ImageIcon aria-hidden />img</DropdownMenuItem>
-            <DropdownMenuItem className="min-h-8 gap-2 px-2 pointer-coarse:min-h-10" onClick={() => void download("docx")}><FileText aria-hidden />doc</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>}
-        {onFocus && <Button size="xs" variant="ghost" onClick={() => { if (expanded) { afterClose.current = onFocus; setExpanded(false); } else onFocus(); }}><Pencil /> Adjust</Button>}
+      <FrameControls label="Interactive view controls"
+        download={title ? { busy: downloading, disabled: !hasMarkup || !retained, run: (format) => void download(format) } : undefined}
+        onAdjust={onFocus && (() => { if (expanded) { afterClose.current = onFocus; setExpanded(false); } else onFocus(); })}>
         <Button size="icon-xs" variant="ghost" aria-label="Reload interactive view" title="Reload interactive view" onClick={() => { setError(false); setVersion((current) => current + 1); }}><RotateCcw /></Button>
         {(!title || onExpand) && <Button size="icon-xs" variant="ghost" aria-label={expanded ? "Close expanded view" : "Expand interactive view"} title={expanded ? "Close expanded view" : "Expand interactive view"} onClick={() => { if (onExpand) { onExpand(); return; } if (!expanded) setFlowHeight(root.current?.offsetHeight ?? height); setExpanded((current) => !current); }}>{expanded ? <Minimize2 /> : <Maximize2 />}</Button>}
-      </div>
+      </FrameControls>
     </div>
   </div></div>;
 }

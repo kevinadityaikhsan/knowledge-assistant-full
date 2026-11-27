@@ -14,6 +14,8 @@ ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
 DATA_ROW_SHARE = 0.25
 # Mean characters of a label column's cells from which a table's rows read as text.
 TEXT_LABEL_CHARS = 40
+# Rows between a table's header and its data, such as headings, beyond which text is a title.
+MAX_HEADER_GAP = 10
 # Characters of a table's search passage, two row groups' worth, however long its notes run.
 CONTEXT_CHARS = 6000
 
@@ -35,6 +37,11 @@ class Layout:
     notes: list[str] = field(default_factory=list)
     # The range a query's evidence cites, covering the table and the notes beside it.
     source_range: str = ""
+    # The rows and column letters the sheet hides.
+    hidden_rows: frozenset[int] = frozenset()
+    hidden_columns: frozenset[str] = frozenset()
+    # The table region of its worksheet, empty when the worksheet holds one table.
+    region: str = ""
 
     @property
     def cell_range(self) -> str:
@@ -58,16 +65,25 @@ def _candidates(grid: dict[tuple[int, int], Cell], numeric: set) -> set[int]:
     return {c for c, count in numbers.items() if count >= 2 and count >= words[c]}
 
 
-def _data_rows(grid: dict, numeric: set, candidates: set[int]) -> list[int]:
+def _by_column(keys: set[tuple[int, int]]) -> dict[int, list[int]]:
+    """The rows of each column among the positions, so a pass reads only the columns it keeps."""
+    columns: dict[int, list[int]] = {}
+    for row, column in keys:
+        columns.setdefault(column, []).append(row)
+    return columns
+
+
+def _data_rows(
+    numbers: dict[int, list[int]], populated: set[int], candidates: list[int]
+) -> list[int]:
     """The rows holding DATA_ROW_SHARE of a typical row's numbers, then total rows below them."""
-    per_row = Counter(row for row, column in numeric if column in candidates)
+    per_row = Counter(row for column in candidates for row in numbers.get(column, ()))
     if not per_row:
         return []
     counts = Counter(per_row.values())
     typical = max(counts, key=lambda count: (counts[count], count))
     least = max(1, math.ceil(typical * DATA_ROW_SHARE))
     rows = sorted(row for row, count in per_row.items() if count >= least)
-    populated = {row for row, _ in grid}
     below = rows[-1] + 1
     while below in populated and per_row[below]:
         rows.append(below)
@@ -76,12 +92,19 @@ def _data_rows(grid: dict, numeric: set, candidates: set[int]) -> list[int]:
 
 
 def _value_columns(
-    texted: set, numeric: set, columns: list[int], first: int, last: int
+    numbers: dict[int, list[int]],
+    words: dict[int, list[int]],
+    columns: list[int],
+    first: int,
+    last: int,
 ) -> list[int]:
     """The columns holding two numbers or more in the data rows and no more words than numbers."""
-    inside = Counter(column for row, column in numeric if first <= row <= last)
-    words = Counter(c for r, c in texted - numeric if first <= r <= last)
-    return [c for c in columns if inside[c] >= 2 and inside[c] >= words[c]]
+    kept = []
+    for column in columns:
+        inside = sum(first <= row <= last for row in numbers.get(column, ()))
+        if inside >= 2 and inside >= sum(first <= row <= last for row in words.get(column, ())):
+            kept.append(column)
+    return kept
 
 
 def _bounds(keys: list[tuple[int, int]]) -> str:
@@ -128,9 +151,24 @@ def _header_path(
     return " / ".join(parts)
 
 
-def _header_rows(texted: set[tuple[int, int]], first: int, span: range) -> list[int]:
-    """The contiguous rows with text over the value columns nearest above the data."""
-    above = sorted({row for row, column in texted if row < first and column in span}, reverse=True)
+def _merged_text(sheet: Sheet, texted: set, first: int, span: range) -> set[tuple[int, int]]:
+    """The positions over the value columns that a merged heading above the data covers."""
+    covered = set()
+    for merged in sheet.merged:
+        left, top, right, bottom = range_boundaries(merged)
+        if top >= first or (top, left) not in texted:
+            continue
+        columns = range(max(left, span.start), min(right + 1, span.stop))
+        for row in range(top, min(bottom + 1, first)):
+            covered.update((row, column) for column in columns)
+    return covered
+
+
+def _header_rows(worded: set[tuple[int, int]], first: int, span: range) -> list[int]:
+    """The contiguous rows with words over the value columns, ending just above the data."""
+    above = sorted({row for row, column in worded if row < first and column in span}, reverse=True)
+    if not above or above[0] < first - 1 - MAX_HEADER_GAP:
+        return []
     rows = []
     for row in above:
         if rows and row != rows[0] - 1:
@@ -196,22 +234,29 @@ def layout(sheet: Sheet) -> Layout | None:
     numeric = {key for key, cell in grid.items() if is_number(cell)}
     texted = {key for key, cell in grid.items() if cell.text.strip()}
     value_columns = sorted(_candidates(grid, numeric))
+    numbers, words = _by_column(numeric), _by_column(texted - numeric)
+    populated = {row for row, _ in grid}
     # Columns that read as text within the data rows leave until the data rows hold steady.
     while True:
-        data_rows = _data_rows(grid, numeric, set(value_columns))
+        data_rows = _data_rows(numbers, populated, value_columns)
         if not data_rows:
             return None
         first, last = data_rows[0], data_rows[-1]
-        kept = _value_columns(texted, numeric, value_columns, first, last)
+        kept = _value_columns(numbers, words, value_columns, first, last)
         if kept == value_columns:
             break
         value_columns = kept
     first_value, last_value = value_columns[0], value_columns[-1]
-    header_rows = _header_rows(texted, first, range(first_value, last_value + 1))
+    span = range(first_value, last_value + 1)
+    # Words head the value columns, merged ones starting left of them too, and numbers are data.
+    worded = (texted - numeric) | _merged_text(sheet, texted, first, span)
+    header_rows = _header_rows(worded, first, span)
     after_header = (header_rows[-1] if header_rows else first - 1) + 1
     label_columns = _label_columns(texted, after_header, last, value_columns)
     top = header_rows[0] if header_rows else first
-    origin = _merged_origin(sheet, range(top, last + 1), {*label_columns, *value_columns})
+    # Without header rows, a label column's name is read from the row just above the table.
+    origin_top = top if header_rows else max(1, top - 1)
+    origin = _merged_origin(sheet, range(origin_top, last + 1), {*label_columns, *value_columns})
     title = [grid[key].text.strip() for key in sorted(texted) if key[0] < top]
     # A label column without a header row takes the name written just above the table.
     labels = {
@@ -250,6 +295,9 @@ def layout(sheet: Sheet) -> Layout | None:
         rows=rows,
         notes=[" | ".join(lines[row]) for row in sorted(lines)],
         source_range=_bounds([*noted, *corners]),
+        hidden_rows=frozenset(sheet.hidden_rows),
+        hidden_columns=frozenset(get_column_letter(column) for column in sheet.hidden_columns),
+        region=sheet.region,
     )
 
 
@@ -257,7 +305,7 @@ def reads_as_text(found: Layout) -> bool:
     """Whether a label column filling half the rows holds running text rather than names."""
     for letter in found.labels:
         texts = [cells[letter].text.strip() for cells in found.rows.values() if letter in cells]
-        filled = len(texts) >= max(2, len(found.rows) // 2)
+        filled = len(texts) >= 2 and len(texts) * 2 >= len(found.rows)
         if filled and sum(map(len, texts)) / len(texts) >= TEXT_LABEL_CHARS:
             return True
     return False
@@ -299,7 +347,7 @@ def promoted(found: Layout, rows: list[int]) -> Layout:
         return " / ".join(dict.fromkeys(part for part in parts if part))
 
     def label_header(letter: str) -> str:
-        above = [cells.get(letter, "") for row, cells in found.headings.items() if row < rows[0]]
+        above = [cells.get(letter, "") for row, cells in found.headings.items() if row < max(rows)]
         parts = [found.labels[letter], *above, *(text(row, letter) for row in rows)]
         return " / ".join(dict.fromkeys(part for part in parts if part))
 

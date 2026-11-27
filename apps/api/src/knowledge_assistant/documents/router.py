@@ -1,5 +1,6 @@
 """Document upload, list, review, activation, deletion and citation file links."""
 
+import asyncio
 import logging
 import re
 from contextlib import AsyncExitStack
@@ -22,6 +23,7 @@ from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents import revisions
 from knowledge_assistant.documents.conversion import (
     check_format,
     clean_filename,
@@ -164,6 +166,8 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
         )
     filename = clean_filename(file.filename or "document")
     file_format = check_format(filename, data)
+    if file_format == "docx":
+        await asyncio.to_thread(revisions.check, data)
     pdf = await to_pdf(filename, file_format, data)
     pages = page_count(pdf)
     if pages > settings.max_pages:

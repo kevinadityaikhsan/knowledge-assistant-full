@@ -1,0 +1,97 @@
+{
+  "kind": "line",
+  "status": "ready",
+  "title": "Percentage of sessions missed due to Overall absence, 2014/15 to 2018/19",
+  "subtitle": "Six half terms",
+  "category": "Category",
+  "source": {
+    "n": 1,
+    "document": "Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 1.1"
+  },
+  "periods": [
+    "2014/15",
+    "2015/16",
+    "2016/17",
+    "2017/18",
+    "2018/19"
+  ],
+  "lines": [
+    {
+      "name": "State-funded primary schools",
+      "row": 28,
+      "values": [
+        4.01695,
+        4.00624,
+        4.03011,
+        4.17197,
+        4.02882
+      ],
+      "shown": [
+        "4.0",
+        "4.0",
+        "4.0",
+        "4.2",
+        "4.0"
+      ],
+      "cells": [
+        "E28",
+        "F28",
+        "G28",
+        "H28",
+        "I28"
+      ]
+    },
+    {
+      "name": "State-funded secondary schools",
+      "row": 39,
+      "values": [
+        5.29786,
+        5.20783,
+        5.35203,
+        5.52861,
+        5.4899
+      ],
+      "shown": [
+        "5.3",
+        "5.2",
+        "5.4",
+        "5.5",
+        "5.5"
+      ],
+      "cells": [
+        "E39",
+        "F39",
+        "G39",
+        "H39",
+        "I39"
+      ]
+    },
+    {
+      "name": "Special schools",
+      "row": 50,
+      "values": [
+        9.36289,
+        9.07291,
+        9.72957,
+        10.22074,
+        10.1274
+      ],
+      "shown": [
+        "9.4",
+        "9.1",
+        "9.7",
+        "10.2",
+        "10.1"
+      ],
+      "cells": [
+        "E50",
+        "F50",
+        "G50",
+        "H50",
+        "I50"
+      ]
+    }
+  ],
+  "caveats": []
+}

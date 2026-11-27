@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
 import { AnswerMarkdown } from "@/features/chat/answer";
+import { KnowledgeFigure } from "@/features/chat/knowledge-figure";
 import { NativeVisualization } from "@/features/chat/native-visualization";
+import { isFigure } from "@/lib/figures";
 import { useViewState } from "@/features/chat/chat-runtime";
 import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,6 +42,7 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: { me
       if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} citations={message.citations ?? []} /> : null;
       if (earlier) return null;
       const activity = visual?.activities.find((item) => item.id === part.id);
+      if (activity && isFigure(activity)) return <KnowledgeFigure key={activity.id} activity={activity} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} />;
       return activity ? <NativeVisualization key={activity.id} activity={activity} active={near} title={visual?.title || "Visualization"} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} /> : !query.error && !visual?.read_only ? <Skeleton key={part.id} className="h-64 w-full" /> : null;
     })}
     {earlier && <Button variant="outline" size="sm" onClick={onOpen}><History /> Earlier visualization</Button>}

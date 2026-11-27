@@ -2,7 +2,7 @@
 
 import json
 import math
-from typing import Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -59,3 +59,25 @@ class ControlState(BaseModel):
         ):
             raise ValueError("Control state must contain small finite scalar values.")
         return self
+
+
+class ActivityOut(BaseModel):
+    """A saved view activity: a sandbox interface or a server-bound figure."""
+
+    id: str
+    role: Literal["activity"]
+    activityType: Literal["open-generative-ui", "knowledge-figure"]
+    content: dict[str, Any]
+
+
+class VisualizationOut(BaseModel):
+    """A saved view, whose activities are withheld while it is read-only."""
+
+    id: str
+    title: str
+    activities: list[ActivityOut]
+    read_only: bool
+    view: dict[str, Any]
+    revision: int
+    updated_at: str
+    citations: list[dict[str, Any]]

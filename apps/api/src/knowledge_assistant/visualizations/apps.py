@@ -65,7 +65,8 @@ Only these local script libraries are available through script tags in the HTML 
 /visualization-assets/dagre.min.js. Dagre exposes window.dagre. Use local SVG/CSS icons and
 system fonts. The host supplies theme colors and automatic height measurement.
 Use --color-background-primary, --color-background-secondary, --color-text-primary,
---color-text-secondary, --color-border-tertiary and --color-text-info for application colors.
+--color-text-secondary, --color-border-tertiary and --color-text-info for application colors,
+and --color-series-1 through --color-series-5 for data series.
 Controls and labels wrap within 300px; grid columns use minmax(0, 1fr).
 Put styles in css and include a head and body in html. Define
 helpers in jsFunctions and invoke them incrementally in jsExpressions. Both JavaScript fields

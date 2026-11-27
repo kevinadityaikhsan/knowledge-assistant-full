@@ -82,6 +82,38 @@ def _wait_for(client: httpx.Client, document_id: str, statuses: set[str]) -> dic
     raise AssertionError(f"document {document_id} stayed {document['status']}")
 
 
+# The fixed accounts each run reuses, so repeated runs add none.
+FLOW_EMAIL, OTHER_EMAIL = "flow@example.com", "flow-other@example.com"
+LIVE = ["pending_review", "queued", "indexed", "inactive", "failed"]
+
+
+def _account(admin: httpx.Client, email: str, name: str) -> tuple[str, str]:
+    """The fixed test account, created once and reactivated with a temporary password after."""
+    found = admin.get("/users", params={"q": email}).json()["items"]
+    account = next((item for item in found if item["email"] == email), None)
+    if account is None:
+        created = admin.post("/users", json={"email": email, "name": name, "group_id": "default"})
+        assert created.status_code == 201, created.text
+        return created.json()["user"]["id"], created.json()["temporary_password"]
+    admin.patch(f"/users/{account['id']}", json={"is_active": True, "group_id": "default"})
+    reset = admin.post(f"/users/{account['id']}/reset-password", json={})
+    return account["id"], reset.json()["temporary_password"]
+
+
+def _delete_chatrooms(client: httpx.Client) -> None:
+    while rooms := client.get("/chatrooms", params={"limit": 100}).json()["items"]:
+        for room in rooms:
+            client.delete(f"/chatrooms/{room['id']}")
+
+
+def _delete_documents(admin: httpx.Client, space_id: str, uploader: str | None = None) -> None:
+    """Deletes the live documents a run left in a space, or only one uploader's there."""
+    params = {"space_id": space_id, "status": LIVE, "limit": 100}
+    for document in admin.get("/documents", params=params).json()["items"]:
+        if uploader is None or document["uploaded_by"]["user_id"] == uploader:
+            admin.delete(f"/documents/{document['id']}")
+
+
 def _disable_user(admin: httpx.Client, user_id: str) -> None:
     response = admin.patch(f"/users/{user_id}", json={"is_active": False})
     if response.status_code == 429:
@@ -98,13 +130,10 @@ def admin() -> Iterator[httpx.Client]:
 
 
 @pytest.fixture(scope="module")
-def user(admin: httpx.Client) -> Iterator[httpx.Client]:
-    email = f"flow-{uuid.uuid4().hex[:8]}@example.com"
-    created = admin.post(
-        "/users", json={"email": email, "name": "Flow Tester", "group_id": "default"}
-    )
-    assert created.status_code == 201
-    with closing(_client(email, created.json()["temporary_password"])) as client:
+def user(admin: httpx.Client, catalogs: dict[str, str]) -> Iterator[httpx.Client]:
+    """The flow account, set up after the run's catalogs so its chats are gone before them."""
+    user_id, temporary = _account(admin, FLOW_EMAIL, "Flow Tester")
+    with closing(_client(FLOW_EMAIL, temporary)) as client:
         try:
             assert client.get("/chatrooms").json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
             # The temporary-password sign-in already verified the old password.
@@ -115,18 +144,28 @@ def user(admin: httpx.Client) -> Iterator[httpx.Client]:
             client.patch("/me/memories/settings", json={"enabled": False}).raise_for_status()
             yield client
         finally:
-            _disable_user(admin, created.json()["user"]["id"])
+            _delete_chatrooms(client)
+            _delete_documents(admin, "default", user_id)
+            _disable_user(admin, user_id)
 
 
 @pytest.fixture(scope="module")
-def catalogs(admin: httpx.Client) -> dict[str, str]:
+def catalogs(admin: httpx.Client) -> Iterator[dict[str, str]]:
+    """A space and a group for this run, deleted with the space's documents afterwards."""
     name = f"Integration {uuid.uuid4().hex[:8]}"
     result = {}
     for kind in ("spaces", "groups"):
         response = admin.post(f"/{kind}", json={"name": name})
         assert response.status_code == 201, response.text
         result[kind] = response.json()["id"]
-    return result
+    yield result
+    _delete_documents(admin, result["spaces"])
+    found = admin.get("/users", params={"q": FLOW_EMAIL}).json()["items"]
+    for account in found:
+        admin.patch(f"/users/{account['id']}", json={"group_id": "default"})
+    for kind in ("spaces", "groups"):
+        deleted = admin.delete(f"/{kind}/{result[kind]}")
+        assert deleted.status_code == 204, deleted.text
 
 
 def test_catalog_management(
@@ -149,6 +188,8 @@ def test_catalog_management(
         assert renamed.json()["id"] == catalogs[kind]
         duplicate = admin.post(f"/{kind}", json={"name": renamed.json()["name"].upper()})
         assert duplicate.status_code == 409
+        # A catalog still in use, or the Default entry, cannot be deleted.
+        assert admin.delete(f"/{kind}/default").status_code == 409
     assignment = {"group_id": catalogs["groups"]}
     assert user.patch(f"/users/{account['id']}", json=assignment).status_code == 403
     assert admin.patch(f"/users/{account['id']}", json=assignment).status_code == 200
@@ -415,25 +456,19 @@ def test_upload_slots(admin: httpx.Client, user: httpx.Client) -> None:
     assert full.json()["error"]["code"] == "UPLOAD_SLOTS_FULL"
 
     # Another user's pending upload is hidden from them, and the uploader withdraws their own.
-    email = f"other-{uuid.uuid4().hex[:8]}@example.com"
-    other = admin.post(
-        "/users", json={"email": email, "name": "Other", "group_id": "default"}
-    ).json()
-    with closing(_client(email, other["temporary_password"])) as stranger:
+    other_id, temporary = _account(admin, OTHER_EMAIL, "Other")
+    with closing(_client(OTHER_EMAIL, temporary)) as stranger:
         try:
             stranger.post(
                 "/me/password",
-                json={
-                    "current_password": other["temporary_password"],
-                    "new_password": "other-password-1",
-                },
+                json={"current_password": temporary, "new_password": "other-password-1"},
             )
             assert stranger.get(f"/documents/{pending[0]['id']}").status_code == 404
             assert stranger.delete(f"/documents/{pending[0]['id']}").status_code == 404
             listed = stranger.get("/documents", params={"status": "pending_review"}).json()
             assert pending[0]["id"] not in {d["id"] for d in listed["items"]}
         finally:
-            _disable_user(admin, other["user"]["id"])
+            _disable_user(admin, other_id)
     assert user.delete(f"/documents/{pending[0]['id']}").status_code == 204
     assert user.get(f"/documents/{pending[0]['id']}").json()["status"] == "deleted"
     assert upload(user, "Fits again").status_code == 201
@@ -463,3 +498,76 @@ def test_login_rate_limit() -> None:
         ]
     assert codes[:5] == [401] * 5
     assert codes[5] == 429
+
+
+def _commented_docx(text: str, comment: str) -> bytes:
+    """A Word document whose one paragraph carries a reviewer's comment."""
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    main = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+    parts = {
+        "[Content_Types].xml": (
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+            'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-'
+            'package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            f'<Override PartName="/word/document.xml" ContentType="{main}.document.main+xml"/>'
+            f'<Override PartName="/word/comments.xml" ContentType="{main}.comments+xml"/></Types>'
+        ),
+        "_rels/.rels": (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/'
+            f'2006/relationships"><Relationship Id="rId1" Type="{office}/officeDocument" '
+            'Target="word/document.xml"/></Relationships>'
+        ),
+        "word/_rels/document.xml.rels": (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/'
+            f'2006/relationships"><Relationship Id="rId1" Type="{office}/comments" '
+            'Target="comments.xml"/></Relationships>'
+        ),
+        "word/document.xml": (
+            f'<?xml version="1.0"?><w:document {w}><w:body><w:p><w:commentRangeStart w:id="0"/>'
+            f'<w:r><w:t>{text}</w:t></w:r><w:commentRangeEnd w:id="0"/>'
+            '<w:r><w:commentReference w:id="0"/></w:r></w:p></w:body></w:document>'
+        ),
+        "word/comments.xml": (
+            f'<?xml version="1.0"?><w:comments {w}><w:comment w:id="0" w:author="Reviewer">'
+            f"<w:p><w:r><w:t>{comment}</w:t></w:r></w:p></w:comment></w:comments>"
+        ),
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in parts.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+def test_word_previews_leave_out_comments_and_tracked_changes_are_refused(
+    admin: httpx.Client, user: httpx.Client, catalogs: dict[str, str]
+) -> None:
+    from pypdf import PdfReader
+
+    space, name = catalogs["spaces"], f"Commented {uuid.uuid4().hex[:6]}"
+    data = _commented_docx("Pupils must attend every session.", "Reviewer only remark")
+    uploaded = user.post(
+        "/documents",
+        data={"space_id": space},
+        files={"file": (f"{name}.docx", data, "application/octet-stream")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document = uploaded.json()
+    try:
+        link = user.get(f"/documents/{document['id']}/file-link").json()["url"].split("#")[0]
+        pdf = user.get(API.removesuffix("/api/v1") + link)
+        text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf.content)).pages)
+        assert "Pupils must attend every session." in text
+        assert "Reviewer only remark" not in text
+    finally:
+        admin.post(f"/documents/{document['id']}/reject", json={"note": "Integration check"})
+    deleted = '<w:del w:id="1" w:author="Reviewer"><w:r><w:delText>never</w:delText></w:r></w:del>'
+    tracked = _docx(f"Pupils attend.</w:t></w:r>{deleted}<w:r><w:t>")
+    refused = user.post(
+        "/documents",
+        data={"space_id": space},
+        files={"file": (f"{name} revised.docx", tracked, "application/octet-stream")},
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "DOCUMENT_HAS_REVISIONS"
