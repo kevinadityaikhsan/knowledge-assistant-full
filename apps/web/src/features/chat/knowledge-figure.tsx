@@ -10,6 +10,7 @@ import { useViewState } from "@/features/chat/chat-runtime";
 import { FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
 import { LineFigureView } from "@/features/chat/line-figure";
 import { MatrixFigureView } from "@/features/chat/matrix-figure";
+import { TableFigureView } from "@/features/chat/table-figure";
 import type { BarFigure, FigureContent } from "@/lib/figures";
 import type { ControlState } from "@/lib/visualizations";
 
@@ -20,6 +21,7 @@ export function KnowledgeFigure({ activity, onFocus, onExpand }: { activity: Act
   }
   if (content.status === "refused") return <p role="status" className="rounded-lg border px-3 py-2 text-sm text-muted-foreground">{content.note}</p>;
   if (content.kind === "line") return <LineFigureView id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
+  if (content.kind === "table") return <TableFigureView id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
   if (content.kind === "matrix") return <MatrixFigureView id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
   return <ReadyFigure id={activity.id} figure={content} onFocus={onFocus} onExpand={onExpand} />;
 }

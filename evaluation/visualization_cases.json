@@ -201,5 +201,100 @@
         }
       }
     ]
+  },
+  {
+    "id": "workbook-darlington-table",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Show Darlington's number and percentage of persistent absentees for state-funded primary, secondary and special schools combined, from Table 9 of the Pupil absence tables workbook, in a table.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "1,596",
+      "11.1"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18,
+        "sheet": "Table 9",
+        "cells": {
+          "D14": "Darlington",
+          "AD14": 1596,
+          "AE14": 11.06566
+        }
+      }
+    ]
+  },
+  {
+    "id": "attendance-compare-table",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Compare in a table what schools and local authorities are expected to do for persistently absent pupils and for severely absent pupils.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ]
+  },
+  {
+    "id": "attendance-compare-table-id",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Bandingkan dalam tabel apa yang diharapkan dari sekolah dan otoritas lokal untuk murid yang absen terus-menerus dan murid yang absen parah.",
+    "visual": true,
+    "chart": false,
+    "terms": [
+      "joint approach",
+      "top priority"
+    ],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ]
+  },
+  {
+    "id": "workbook-single-value",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "What was Darlington's persistent absence rate across state-funded primary, secondary and special schools in Table 9 of the Pupil absence tables workbook?",
+    "visual": false,
+    "chart": false,
+    "terms": [
+      "11.1"
+    ],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18
+      }
+    ]
+  },
+  {
+    "id": "attendance-definition",
+    "space": "school-operations",
+    "fresh": true,
+    "question": "What does the attendance guidance mean by a severely absent pupil?",
+    "visual": false,
+    "chart": false,
+    "terms": [],
+    "sources": []
   }
 ]

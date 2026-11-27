@@ -5,10 +5,19 @@ import logging
 from collections.abc import Callable
 from uuid import uuid4
 
-from langchain_core.messages import AIMessageChunk
+import httpx
+import openai
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 
+from knowledge_assistant.chat.analysis import DRAWN
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
-from knowledge_assistant.clients.llm import chat_model
+from knowledge_assistant.clients.llm import chat_model, is_budget_error
 from knowledge_assistant.visualizations import figures, matrix
 from knowledge_assistant.visualizations.apps import SYSTEM, guidance
 from knowledge_assistant.visualizations.capabilities import (
@@ -17,16 +26,25 @@ from knowledge_assistant.visualizations.capabilities import (
     LINE,
     MATRIX,
     SANDBOX,
+    TABLE,
     Capability,
     figures_eligible,
+    line_eligible,
     matrix_eligible,
     selected_figure,
+    table_eligible,
 )
 from knowledge_assistant.visualizations.generate import activity
 
 logger = logging.getLogger(__name__)
 
 MAX_CALLS = 3
+# The output a correction turn may spend, which one figure call's arguments fit within.
+CORRECTION_TOKENS = 2_000
+CORRECTION = """## Correcting a figure
+A figure tool's result can say the figure was not drawn and why, with the source's columns. Call
+a figure tool once more with arguments the source supports, or make no call when it cannot
+support the figure. The answer's text is already written, so write none."""
 MAX_STREAM_CHARS = 128_000
 
 
@@ -93,10 +111,18 @@ class ToolStream:
             )
 
 
-async def _offered(state: dict, visual_intent: bool) -> tuple[list[Capability], str]:
-    """The visual tools the run offers, and the design reference the sandbox tool needs."""
-    if not visual_intent:
+async def _offered(state: dict) -> tuple[list[Capability], str]:
+    """The visual tools the run offers, at most three, and the sandbox's design reference."""
+    action = state["analysis"].visualization_action
+    if action == "none":
         return [], ""
+    if action == "table":
+        # A table answer lists rows or compares clauses natively, with no interface to author.
+        return [
+            capability
+            for capability, eligible in ((TABLE, table_eligible), (MATRIX, matrix_eligible))
+            if eligible(state)
+        ], ""
     if selected_figure(state):
         # A presentation edit of a figure keeps it a figure drawn from what it already holds.
         return [ADJUST], ""
@@ -105,28 +131,26 @@ async def _offered(state: dict, visual_intent: bool) -> tuple[list[Capability], 
         design = await guidance()
         if design:
             offered.append(SANDBOX)
-    # A run offers at most three tools: query results draw bars or lines, and passages a matrix.
-    if figures_eligible(state, visual_intent):
-        offered += [BAR, LINE]
-    elif matrix_eligible(state, visual_intent):
+    if figures_eligible(state):
+        listed = [TABLE] if table_eligible(state) else []
+        offered += [BAR, LINE] if line_eligible(state) else [BAR, *listed]
+    elif matrix_eligible(state):
         offered.append(MATRIX)
     return offered, design
 
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list[Capability]]:
     """The system prompt and the visual tools this run can use."""
-    visual_intent = state["analysis"].visualization_action != "none"
-    offered, design = await _offered(state, visual_intent)
+    action = state["analysis"].visualization_action
+    offered, design = await _offered(state)
     if SANDBOX in offered:
         system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    for capability in (BAR, LINE, MATRIX, ADJUST):
+    for capability in (BAR, LINE, TABLE, MATRIX, ADJUST):
         if capability in offered:
             system += "\n\n" + capability.guidance
     if offered:
-        system += (
-            f"\n## Presentation task\nRequested action: {state['analysis'].visualization_action}."
-        )
-    elif state.get("ui_available") and state.get("sources") and visual_intent:
+        system += f"\n## Presentation task\nRequested action: {action}."
+    elif state.get("ui_available") and state.get("sources") and action in DRAWN:
         system += "\nInteractive UI is unavailable. Answer from the sources in prose."
     elif state.get("visualization_requested"):
         system += (
@@ -179,6 +203,10 @@ def _figure(call: dict, activity_id: str, state: dict, kind: str) -> dict:
             content = figures.line(
                 call["args"], state.get("sources", []), state.get("query_results", {})
             )
+        elif call["name"] == TABLE.tool["name"]:
+            content = figures.table(
+                call["args"], state.get("sources", []), state.get("query_results", {})
+            )
         elif call["name"] == MATRIX.tool["name"]:
             content = matrix.materialize(call["args"], state.get("sources", []))
         else:
@@ -210,6 +238,59 @@ def _activities(stream: ToolStream, calls: list[dict], state: dict) -> tuple[lis
         else:
             activities.append(_figure(call, started["activity_id"], state, started["kind"]))
     return activities, acknowledged
+
+
+async def _corrected(
+    activities: list[dict],
+    calls: list[dict],
+    prompt: list[tuple[str, str]],
+    offered: list[Capability],
+    state: dict,
+) -> list[dict]:
+    """The activities with a refused figure redrawn by one corrected call the model makes."""
+    tools = {
+        capability.tool["name"]: capability
+        for capability in offered
+        if capability.delivery == "snapshot"
+    }
+    refused = next(
+        (
+            item
+            for item in activities
+            if item["activityType"] == figures.FIGURE_TYPE
+            and item["content"]["status"] == "refused"
+        ),
+        None,
+    )
+    call = next((c for c in calls if refused and f"{c['id']}-activity" == refused["id"]), None)
+    if not tools or refused is None or call is None:
+        return activities
+    sources, results = state.get("sources", []), state.get("query_results", {})
+    note = refused["content"]["note"] + figures.result_columns(call["args"], sources, results)
+    messages = [
+        SystemMessage(prompt[0][1] + "\n\n" + CORRECTION),
+        HumanMessage(prompt[1][1]),
+        AIMessage(content="", tool_calls=[call]),
+        ToolMessage(f"The figure was not drawn. {note}", tool_call_id=call["id"]),
+    ]
+    # Repairing named arguments needs little reasoning, which the small output limit also counts.
+    model = chat_model("chat", reasoning_effort="low", timeout=120).bind_tools(
+        [capability.tool for capability in tools.values()],
+        parallel_tool_calls=False,
+        max_completion_tokens=CORRECTION_TOKENS,
+    )
+    try:
+        reply = await model.ainvoke(messages)
+    except (openai.OpenAIError, httpx.HTTPError, TimeoutError, ValueError) as error:
+        if is_budget_error(error):
+            raise
+        logger.warning("The figure correction turn failed", exc_info=True)
+        return activities
+    fixed = next((c for c in reply.tool_calls if c["name"] in tools), None)
+    if fixed is None:
+        return activities
+    redrawn = _figure(fixed, refused["id"], state, tools[fixed["name"]].kind)
+    return [redrawn if item is refused else item for item in activities]
 
 
 async def respond(
@@ -249,6 +330,7 @@ async def respond(
     if response.invalid_tool_calls or len(response.tool_calls) != len(stream.calls):
         raise ValueError("The model returned an incomplete UI tool call.")
     activities, acknowledged = _activities(stream, response.tool_calls, state)
+    activities = await _corrected(activities, response.tool_calls, prompt, offered, state)
     previous = state.get("visualization_context") or {}
     built = [
         item["content"].get("title")

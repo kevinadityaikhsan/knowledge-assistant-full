@@ -9,6 +9,7 @@ import openai
 from pydantic import BaseModel, ConfigDict, Field
 
 from knowledge_assistant.chat.analysis import (
+    DRAWN,
     PRESENTATION,
     QUESTIONS,
     VISUALIZATION_EFFORT_CRITERIA,
@@ -167,7 +168,7 @@ async def review_evidence(state: dict) -> dict:
     retry = min(aligned, supported) < 0.70 and state.get("retrieval_attempts", 0) < 2
     if (
         not retry
-        and updated.visualization_action != "none"
+        and updated.visualization_action in DRAWN
         and state.get("ui_available")
         and state.get("sources")
         and not state.get("effort_override")

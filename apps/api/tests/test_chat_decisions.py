@@ -423,12 +423,13 @@ async def test_new_visual_intent_resolves_uncertain_effort_with_its_own_analysis
     )
 
 
-@pytest.mark.parametrize("boundary", ["evidence", "tools", "override", "retry"])
+@pytest.mark.parametrize("boundary", ["evidence", "tools", "override", "retry", "table"])
 async def test_visual_effort_analysis_only_runs_when_its_decision_will_be_used(
     monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
     raw = decision_response({"state": {}, "questions": evidence.REVIEW_QUESTIONS}).json()
-    change_choice(raw, "visualization_action", "create")
+    # A table answer authors no interface, so it needs no visual effort.
+    change_choice(raw, "visualization_action", "table" if boundary == "table" else "create")
     change_choice(raw, "visualization_effort", "medium", confidence=0.1)
     if boundary == "retry":
         raw["answers"]["evidence_sufficient"]["noul"] = 0.01

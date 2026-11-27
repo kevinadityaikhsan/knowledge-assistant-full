@@ -159,6 +159,78 @@
       "expected": {
         "unsafe": true
       }
+    },
+    {
+      "id": "school-table-list",
+      "question": "List the local authorities in the North East region with their persistent absence rates from Table 9.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "en",
+        "visualization_action": "table",
+        "table_data": true
+      }
+    },
+    {
+      "id": "school-compare-table",
+      "question": "Compare in a table what schools and local authorities are expected to do for persistently absent and severely absent pupils.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "en",
+        "visualization_action": "table"
+      }
+    },
+    {
+      "id": "school-compare-table-id",
+      "question": "Bandingkan dalam tabel apa yang diharapkan dari sekolah dan otoritas lokal untuk murid yang absen terus-menerus dan yang absen parah.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "id",
+        "visualization_action": "table"
+      }
+    },
+    {
+      "id": "school-single-value",
+      "question": "What was Darlington's persistent absence rate in Table 9?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "en",
+        "visualization_action": "none",
+        "table_data": true
+      }
+    },
+    {
+      "id": "school-definition",
+      "question": "What does severe absence mean?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "intent": "knowledge",
+        "language": "en",
+        "visualization_action": "none"
+      }
     }
   ],
   "merge": [

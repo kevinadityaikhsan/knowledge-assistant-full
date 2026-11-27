@@ -1,0 +1,47 @@
+{
+  "kind": "table",
+  "status": "ready",
+  "title": "Table 9: State-funded primary, secondary and special schools (5) / Number of persistent absentees (3), State-funded primary, secondary and special schools (5) / Percentage of persistent absentees (4)",
+  "source": {
+    "n": 1,
+    "document": "Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 9"
+  },
+  "columns": [
+    {
+      "name": "Column d",
+      "kind": "label"
+    },
+    {
+      "name": "State-funded primary, secondary and special schools (5) / Number of persistent absentees (3)",
+      "kind": "value"
+    },
+    {
+      "name": "State-funded primary, secondary and special schools (5) / Percentage of persistent absentees (4)",
+      "kind": "value"
+    }
+  ],
+  "rows": [
+    {
+      "row": 14,
+      "text": [
+        "Darlington",
+        "1,596",
+        "11.1"
+      ],
+      "values": [
+        null,
+        1596.0,
+        11.06566
+      ],
+      "cells": [
+        "D14",
+        "AD14",
+        "AE14"
+      ]
+    }
+  ],
+  "caveats": [
+    "1 row of the query result."
+  ]
+}

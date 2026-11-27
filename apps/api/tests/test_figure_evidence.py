@@ -318,3 +318,76 @@ def test_a_line_follows_each_school_type_across_the_years_with_its_cells(table11
         "Percentage of sessions missed due to (2), Overall absence, "
         "Six half terms / 2014/15 to Six half terms / 2018/19"
     )
+
+
+AD = "state_funded_primary_secondary_and_special_schools_ad"
+AE = "state_funded_primary_secondary_and_special_schools_ae"
+PRIMARY = "state_funded_primary_schools_number_of_persistent_"
+DARLINGTON = (
+    f"SELECT column_d, {AD}, {AD}_shown, {AE}, {AE}_shown, _row FROM a1 "
+    "WHERE column_d = 'Darlington'"
+)
+TABLE_FIXTURE = Path(__file__).resolve().parents[2] / "web" / "tests" / "figure-table.json"
+
+
+@pytest.fixture(scope="module")
+def table9() -> tuple[bytes, dict]:
+    sheet = {s.name: s for s in spreadsheets.read(WORKBOOK.read_bytes(), "xlsx")}["Table 9"]
+    found = layout(sheet)
+    table = Table(found, "Table 9", "", derived(found), set(), set(), set())
+    return database([table]), card(0, table)
+
+
+def listed(table9: tuple, sql: str, columns: list[str]) -> dict:
+    from knowledge_assistant.visualizations.figures import table
+
+    found = result(table9, sql)
+    if found is None:
+        raise FigureRefused("The query projects no stored rows.")
+    return table({"source": 1, "columns": columns}, [{"result_key": "q1"}], {"q1": found})
+
+
+def test_a_table_lists_darlingtons_row_from_its_cells(table9: tuple) -> None:
+    import json
+    import os
+
+    content = listed(table9, DARLINGTON, ["column_d", AD, AE])
+    if os.environ.get("UPDATE_FIXTURES"):
+        TABLE_FIXTURE.write_text(json.dumps(content, indent=2) + "\n", "utf-8", newline="\n")
+    assert json.loads(TABLE_FIXTURE.read_text(encoding="utf-8")) == content
+    [row] = content["rows"]
+    assert row["text"] == ["Darlington", "1,596", "11.1"]
+    assert row["cells"] == ["D14", "AD14", "AE14"] and row["values"] == [None, 1596, 11.06566]
+    assert content["columns"][0]["name"] == "Column d"
+    assert [column["kind"] for column in content["columns"]] == ["label", "value", "value"]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # The primary-only columns in place of the combined ones.
+        DARLINGTON.replace(
+            f"{AD}, {AD}_shown",
+            f"{PRIMARY} AS {AD}, {PRIMARY}_shown AS {AD}_shown",
+        ),
+        # Another authority's displayed text.
+        DARLINGTON.replace(
+            f"{AE}_shown,",
+            f"(SELECT max(t.{AE}_shown) FROM a1 t WHERE t._row = a1._row + 1) AS {AE}_shown,",
+        ),
+        # A literal under the stored column's name.
+        f"SELECT 'Darlington' AS column_d, 1596 AS {AD}, '1,596' AS {AD}_shown, 14 AS _row FROM a1",
+    ],
+)
+def test_table_negative_controls_do_not_list_darlington(table9: tuple, sql: str) -> None:
+    try:
+        content = listed(table9, sql, ["column_d", AD, AE])
+    except FigureRefused:
+        return
+    [row] = content["rows"]
+    assert (row["text"], row["cells"]) != (["Darlington", "1,596", "11.1"], ["D14", "AD14", "AE14"])
+
+
+def test_a_single_value_is_answered_in_prose(table9: tuple) -> None:
+    with pytest.raises(FigureRefused, match="single value"):
+        listed(table9, DARLINGTON, [AD])

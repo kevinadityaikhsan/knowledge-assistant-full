@@ -57,6 +57,16 @@ createServer(async (request, response) => {
     else ready();
     return;
   }
+  if (item.chunks) {
+    // Text arriving in timed pieces, as a model streams it.
+    event({ type: "TEXT_MESSAGE_START", messageId: "text", role: "assistant" });
+    for (const delta of item.chunks) {
+      event({ type: "TEXT_MESSAGE_CONTENT", messageId: "text", delta });
+      await new Promise((resolve) => setTimeout(resolve, item.delay ?? 40));
+    }
+    event({ type: "TEXT_MESSAGE_END", messageId: "text" });
+    return finish();
+  }
   if (item.compacting) {
     event({ type: "CUSTOM", name: "status", value: { step: "compacting", estimated_tokens: 16042, threshold: 16000 } });
     await new Promise((resolve) => { item.release = resolve; });

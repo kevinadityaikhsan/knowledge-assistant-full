@@ -67,15 +67,16 @@ test("a figure saved in the table view draws its chart when switched back", asyn
   await expect.poll(() => shown.locator("svg").evaluate((svg) => svg.getBoundingClientRect().width)).toBeLessThan(380);
 });
 
-test("large values and twenty periods keep their labels inside the chart", async ({ page }) => {
+test("large values and many periods keep their labels inside the chart and apart", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  const periods = Array.from({ length: 20 }, (_, n) => `Year / ${2001 + n}`);
+  // Eighteen periods put a stepped label next to the last one unless the rule leaves it out.
+  const periods = Array.from({ length: 18 }, (_, n) => `Year / ${2001 + n}`);
   const lines = figure.lines.slice(0, 2).map((item, at) => ({ ...item, values: periods.map((_, n) => 1_500_000 + at * 900_000 + n * 1000),
     shown: periods.map(() => "Rp 1,500,000"), cells: periods.map((_, n) => `B${n + 2}`) }));
   await savedLine(page, { ...figure, periods, lines });
   await page.goto(`/chat/${roomId}`);
   const svg = page.locator('[data-figure="line-activity"] svg');
-  await expect(svg.locator("circle")).toHaveCount(40);
+  await expect(svg.locator("circle")).toHaveCount(36);
   const fits = await svg.evaluate((node) => {
     const box = node.getBoundingClientRect();
     const labels = [...node.querySelectorAll("text")].map((text) => text.getBoundingClientRect());
@@ -87,5 +88,5 @@ test("large values and twenty periods keep their labels inside the chart", async
     };
   });
   expect(fits.inside && fits.apart).toBe(true);
-  expect(fits.shown).toBeLessThan(20);
+  expect(fits.shown).toBeLessThan(18);
 });

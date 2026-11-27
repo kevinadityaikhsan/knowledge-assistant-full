@@ -12,6 +12,8 @@ MAX_CATEGORIES = 100
 MAX_SERIES = 5
 LINE_TOOL_NAME = "showLineFigure"
 MAX_POINTS = 20
+TABLE_TOOL_NAME = "showTable"
+MAX_TABLE_COLUMNS = 8
 MAX_FIGURE_BYTES = 32_000
 MAX_CALL_CHARS = 4000
 TITLE_CHARS = 200
@@ -87,6 +89,29 @@ class LineCall(BaseModel):
     )
 
 
+class TableCall(BaseModel):
+    """The table's arguments: the result's columns to show, which the server fills row by row."""
+
+    model_config = ConfigDict(extra="forbid")
+    source: int = Field(ge=1, description="The number of the query-result source to list.")
+    columns: list[str] = Field(
+        min_length=1,
+        max_length=MAX_TABLE_COLUMNS,
+        description=(
+            "The label and value columns to show, in order, as the result names them. The server "
+            "shows each value with its displayed text and cell."
+        ),
+    )
+    include: list[Literal["totals", "hidden"]] = Field(
+        default_factory=list,
+        max_length=2,
+        description=(
+            "Rows a figure leaves out unless the question asks for them: 'totals' for total and "
+            "subtotal rows, 'hidden' for rows and columns the workbook hides."
+        ),
+    )
+
+
 class AdjustCall(BaseModel):
     """A change to the selected bar figure's presentation, which needs no new evidence."""
 
@@ -120,6 +145,19 @@ LINE_TOOL = {
     ),
     "parameters": LineCall.model_json_schema(),
 }
+TABLE_TOOL = {
+    "name": TABLE_TOOL_NAME,
+    "description": (
+        "List the rows of one query-result source with each value's displayed text and cell. Not "
+        "for a single value, policy wording or numbers outside that result."
+    ),
+    "parameters": TableCall.model_json_schema(),
+}
+TABLE_GUIDANCE = """## Table
+showTable lists the rows of one query-result source, for answers that list or look up stored
+rows. Use it rather than a Markdown table of those rows, and never retype the result's values.
+Name the label and value columns to show, in order, as the result names them. A single value is
+answered in prose. State the takeaway in prose before the call and leave the rows to the table."""
 LINE_GUIDANCE = """## Line figure
 showLineFigure draws how values change across ordered periods from one query-result source, one
 line per result row. Use it rather than an interface when that source holds the rows to follow and
@@ -177,6 +215,33 @@ class LineContent(BaseModel):
     caveats: list[str]
 
 
+class TableColumn(BaseModel):
+    name: str
+    kind: Literal["label", "value"]
+
+
+class TableRow(BaseModel):
+    """One result row: each column's text and worksheet cell, and a value's number."""
+
+    row: int
+    text: list[str | None]
+    values: list[float | None]
+    cells: list[str | None]
+
+
+class TableContent(BaseModel):
+    """A table as saved and drawn, with the result's rows, displayed text and cells."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["table"] = "table"
+    status: Literal["ready"] = "ready"
+    title: str
+    source: dict[str, str | int]
+    columns: list[TableColumn] = Field(min_length=1, max_length=MAX_TABLE_COLUMNS)
+    rows: list[TableRow] = Field(min_length=1, max_length=MAX_CATEGORIES)
+    caveats: list[str]
+
+
 class BarContent(BaseModel):
     """A bar figure as saved and drawn, with the result's values and their cells."""
 
@@ -201,6 +266,30 @@ def pending(kind: str = "bar") -> dict:
 
 def refused(reason: str, kind: str = "bar") -> dict:
     return {"kind": kind, "status": "refused", "note": reason}
+
+
+COLUMN_KINDS = {
+    "label": "label",
+    "value": "value",
+    "shown": "displayed text",
+    "row": "worksheet row",
+    "other": "other",
+}
+
+
+def result_columns(arguments: dict, sources: list[dict], results: dict[str, dict]) -> str:
+    """The columns of the query result a figure call names, with their kinds, or nothing."""
+    number = arguments.get("source") if isinstance(arguments, dict) else None
+    if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= len(sources):
+        return ""
+    result = results.get(sources[number - 1].get("result_key") or "")
+    if result is None:
+        return ""
+    listed = ", ".join(
+        f"{c['name']} ({COLUMN_KINDS[c['kind']]}{', hidden' if c.get('hidden') else ''})"
+        for c in result["columns"]
+    )
+    return f" Source {number}'s columns: {listed}."
 
 
 def cited(content: dict) -> list[int]:
@@ -335,9 +424,8 @@ def _bind(call: BarCall | LineCall, result: dict) -> tuple[list, list, set[str],
 LEFT_OUT = {"total": "total rows", "subtotal": "subtotal rows", "hidden": "rows the workbook hides"}
 
 
-def _caveats(
-    call: BarCall | LineCall, result: dict, left_out: set[str], rows: list[int]
-) -> list[str]:
+def _caveats(result: dict, left_out: set[str], rows: list[int], drawn: set[str]) -> list[str]:
+    """The row count, limit and truncation, and the left-out or included totals and hidden rows."""
     caveats = [f"{len(rows)} {'row' if len(rows) == 1 else 'rows'} of the query result."]
     if result.get("truncated"):
         caveats.append("The result has more rows than the figure shows.")
@@ -350,7 +438,6 @@ def _caveats(
     meta = [result.get("row_meta", {}).get(str(row), {}) for row in rows]
     if any(item.get("kind", "data") != "data" for item in meta):
         caveats.append("Includes total or subtotal rows.")
-    drawn = {call.category, *call.values}
     hidden = [c for c in result["columns"] if c["name"] in drawn and c.get("hidden")]
     if hidden or any(item.get("hidden") for item in meta):
         caveats.append("Includes rows or columns the workbook hides.")
@@ -396,7 +483,9 @@ def bar(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
         categories=categories,
         series=series,
         order=None if call.order == "result" else call.values.index(call.order),
-        caveats=_caveats(call, result, left_out, [item.row for item in categories]),
+        caveats=_caveats(
+            result, left_out, [item.row for item in categories], {call.category, *call.values}
+        ),
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The figure is too large to draw.")
@@ -439,10 +528,122 @@ def line(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict
         },
         periods=[period.name for period in periods],
         lines=lines,
-        caveats=_caveats(call, result, left_out, [item.row for item in rows]),
+        caveats=_caveats(
+            result, left_out, [item.row for item in rows], {call.category, *call.values}
+        ),
     ).model_dump()
     if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
         raise FigureRefused("The figure is too large to draw.")
+    return content
+
+
+def _table_columns(call: TableCall, result: dict) -> tuple[str, dict[str, str]]:
+    """The result's row column, and the displayed-text column of each value column named."""
+    columns = _columns(result)
+    if len(set(call.columns)) != len(call.columns):
+        raise FigureRefused("Each column appears once.")
+    row = next((c["name"] for c in result["columns"] if c["kind"] == "row"), None)
+    if row is None:
+        raise FigureRefused("The result does not say which rows its values come from.")
+    shown = {}
+    for name in call.columns:
+        column = columns.get(name, {})
+        if column.get("hidden") and "hidden" not in call.include:
+            raise FigureRefused(f"{name} is a column the workbook hides.")
+        if column.get("kind") == "label":
+            continue
+        if column.get("kind") != "value" or not column.get("letter"):
+            raise FigureRefused(f"{name} is not a stored label or value column of the result.")
+        text = f"{_stored(column)}_shown"
+        found = [
+            c["name"] for c in result["columns"] if c["kind"] == "shown" and _stored(c) == text
+        ]
+        if not found:
+            raise FigureRefused(f"{name} has no displayed text in the result.")
+        shown[name] = found[0]
+    return row, shown
+
+
+def _table_row(
+    call: TableCall,
+    record: list,
+    number: int,
+    index: dict[str, int],
+    shown: dict[str, str],
+    columns: dict[str, dict],
+) -> TableRow:
+    """One result row's text in the named columns, with each value's number and cell."""
+    text, values, cells = [], [], []
+    for name in call.columns:
+        if name in shown:
+            value, displayed = _value(record, index[name], index[shown[name]], name)
+            text.append(displayed)
+            values.append(value)
+            cells.append(None if value is None else f"{columns[name]['letter']}{number}")
+        else:
+            label = record[index[name]]
+            letter = columns[name].get("letter")
+            text.append(None if label in (None, "") else str(label))
+            values.append(None)
+            cells.append(f"{letter}{number}" if letter and label not in (None, "") else None)
+    return TableRow(row=number, text=text, values=values, cells=cells)
+
+
+def table(arguments: dict, sources: list[dict], results: dict[str, dict]) -> dict:
+    """The table's content, every value with its displayed text and cell, or FigureRefused."""
+    try:
+        call = TableCall.model_validate(arguments)
+    except ValidationError:
+        raise FigureRefused("The table request was incomplete.") from None
+    result = _result(call, sources, results)
+    by_stored = {_stored(c): c["name"] for c in result["columns"] if c["kind"] == "value"}
+    named = {
+        c["name"]: by_stored.get(_stored(c).removesuffix("_shown"))
+        for c in result["columns"]
+        if c["kind"] == "shown"
+    }
+    call = call.model_copy(update={"columns": [named.get(n) or n for n in call.columns]})
+    row_column, shown = _table_columns(call, result)
+    columns = _columns(result)
+    index = {column["name"]: at for at, column in enumerate(result["columns"])}
+    rows, left_out, seen = [], set(), set()
+    for record in result["rows"]:
+        number = record[index[row_column]]
+        whole = isinstance(number, int) and not isinstance(number, bool) and number >= 1
+        if not whole or number in seen:
+            raise FigureRefused("Every row of the table needs its own worksheet row.")
+        seen.add(number)
+        if reason := _left_out(number, result, call.include):
+            left_out.add(reason)
+            continue
+        rows.append(_table_row(call, record, number, index, shown, columns))
+    if not rows:
+        raise FigureRefused("The result has no rows to list.")
+    if len(rows) > MAX_CATEGORIES:
+        raise FigureRefused(f"A table lists at most {MAX_CATEGORIES} rows.")
+    if len(rows) == 1 and len(shown) <= 1:
+        raise FigureRefused("A single value is answered in prose.")
+    headers = [columns[name].get("header") or name for name in call.columns if name in shown]
+    title = f"{result.get('worksheet') or result['filename']}: {', '.join(headers) or 'rows'}"
+    content = TableContent(
+        title=title[:TITLE_CHARS],
+        source={
+            "n": call.source,
+            "document": result["filename"],
+            "worksheet": result.get("worksheet") or "",
+        },
+        columns=[
+            TableColumn(
+                name=columns[name].get("header") or name.replace("_", " ").capitalize(),
+                kind="value" if name in shown else "label",
+            )
+            for name in call.columns
+        ],
+        rows=rows,
+        caveats=_caveats(result, left_out, [item.row for item in rows], set(call.columns)),
+    ).model_dump()
+    if len(json.dumps(content, ensure_ascii=False)) > MAX_FIGURE_BYTES:
+        raise FigureRefused("The table is too large to draw.")
     return content
 
 

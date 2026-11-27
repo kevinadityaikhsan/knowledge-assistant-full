@@ -44,6 +44,8 @@ PRESENTATION = (
     "Choose the presentation for latest_message in context, even when the user does not mention "
     "visualization. visualization_requested is the user's preference for this answer."
 )
+# The presentations an answer authors as a chart, diagram or interface, and so need its effort.
+DRAWN = {"create", "edit"}
 # Jev asks each question, and the fallback analysis gets the same text as field descriptions.
 QUESTIONS = {
     "in_scope": {
@@ -120,15 +122,23 @@ QUESTIONS = {
         ),
         "criteria": {
             "none": (
-                "Plain text best serves a simple fact, definition, greeting, memory command, "
-                "ordinary file list or explicit text-only request."
+                "Plain text best serves a simple fact, a single value, a definition, guidance on "
+                "what to do, a greeting, a memory command, a list of documents or saved "
+                "memories, or an explicit text-only request."
+            ),
+            "table": (
+                "A table answers best: several spreadsheet rows or values to list or compare, or "
+                "a side-by-side comparison of what documents state for two or more actors, "
+                "groups or cases. Include requests to compare or list such things in a table. "
+                "Not a single value, a definition, a list of documents or saved memories, or a "
+                "chart, diagram or interactive explanation."
             ),
             "create": (
-                "A new interactive explanation helps compare values or policies, reveal trends "
-                "or relationships, explain a multi-level classification, understand a process, "
-                "explore a scenario or apply dependent "
-                "rules. Include explicit visual requests and visualization_requested=true. "
-                "A new topic creates its own view."
+                "A new chart, diagram or interactive explanation helps compare values, reveal "
+                "trends or relationships, explain a multi-level classification, understand a "
+                "process, explore a scenario or apply dependent rules. Include explicit chart or "
+                "visual requests and visualization_requested=true. A new topic creates its own "
+                "view."
             ),
             "edit": (
                 "The user adjusts an existing visual: its layout, controls, selection or data. "
@@ -263,7 +273,7 @@ class Analysis(PreparedQuestion):
     continues_visualization: bool = Field(
         default=False, description=described(QUESTIONS["continues_visualization"])
     )
-    visualization_action: Literal["none", "create", "edit"] = Field(
+    visualization_action: Literal["none", "table", "create", "edit"] = Field(
         default="none", description=described(QUESTIONS["visualization_action"])
     )
     in_scope: bool = Field(description=described(QUESTIONS["in_scope"]))
@@ -331,7 +341,7 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         and not state.get("effort_override")
         and (
             choices["reasoning_effort"].confidence < 0.50
-            or (analysis.visualization_action != "none" or state.get("visualization_requested"))
+            or (analysis.visualization_action in DRAWN or state.get("visualization_requested"))
             and choices["visualization_effort"].confidence < 0.50
         )
     ):

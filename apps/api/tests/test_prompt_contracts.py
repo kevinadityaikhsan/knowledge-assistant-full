@@ -530,23 +530,67 @@ FIGURE = {
 }
 
 
+ROWS = {**RESULT, "rows": [*RESULT["rows"], ["untrusted-other", 5.0, "5.0", 39]]}
+YEARS = {
+    **ROWS,
+    "columns": [
+        *RESULT["columns"][:3],
+        {"name": "prior", "stored": "prior", "kind": "value", "header": "2017/18", "letter": "H"},
+        {"name": "prior_shown", "stored": "prior_shown", "kind": "shown", "header": "2017/18"},
+        RESULT["columns"][3],
+    ],
+    "rows": [["untrusted-school", 4.0, "4.0", 4.1, "4.1", 28]],
+}
+PASSAGE = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1, "page_end": 1}
+
+
+def case_state(case: str) -> dict:
+    """The answer state each provider-boundary case starts from."""
+    action = case.split(" ")[0]
+    state = answer_state(query_results={"q1": ROWS})
+    if action in {"table", "prose"}:
+        state["analysis"].visualization_action = "table" if action == "table" else "none"
+    if case in {"single value", "table of one value", "prose value"}:
+        state["query_results"] = {"q1": RESULT}
+    if case == "periods":
+        state["query_results"] = {"q1": YEARS}
+    if case in {"sandbox only", "table of clauses", "prose definition"}:
+        state["query_results"] = {}
+    if case in {"table of clauses", "table of rows and clauses", "prose definition"}:
+        state["sources"] = [*state["sources"], PASSAGE] if case != "table of clauses" else [PASSAGE]
+    if case == "figure edit":
+        view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
+        state |= {"visualization_target": "m1", "visualization_context": view}
+    if case == "missing evidence":
+        state |= {"sources": [], "query_results": {}, "visualization_requested": True}
+    if case == "document passages":
+        state |= {"sources": [PASSAGE], "query_results": {}}
+    if case == "topic switch":
+        # A new question beside an earlier figure, which no Adjust selected, draws afresh.
+        view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
+        state |= {"visualization_context": view}
+    return state
+
+
 @pytest.mark.parametrize(
     ("case", "design", "tools", "effort"),
     [
+        ("single value", "design-reference", ["generateSandboxedUi", "showBarFigure"], "low"),
+        ("rows", "design-reference", ["generateSandboxedUi", "showBarFigure", "showTable"], "low"),
         (
-            "fresh",
+            "periods",
             "design-reference",
             ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
             "low",
         ),
-        ("no design server", "", ["showBarFigure", "showLineFigure"], "low"),
+        ("no design server", "", ["showBarFigure", "showTable"], "low"),
         ("sandbox only", "design-reference", ["generateSandboxedUi"], "high"),
         ("figure edit", "design-reference", ["adjustBarFigure"], "low"),
         ("missing evidence", "design-reference", [], "low"),
         (
             "topic switch",
             "design-reference",
-            ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
+            ["generateSandboxedUi", "showBarFigure", "showTable"],
             "low",
         ),
         (
@@ -555,37 +599,22 @@ FIGURE = {
             ["generateSandboxedUi", "showPolicyMatrix"],
             "high",
         ),
-        (
-            "passages",
-            "design-reference",
-            ["generateSandboxedUi", "showBarFigure", "showLineFigure"],
-            "low",
-        ),
+        ("table of rows", "design-reference", ["showTable"], "low"),
+        ("table of clauses", "design-reference", ["showPolicyMatrix"], "low"),
+        ("table of rows and clauses", "design-reference", ["showTable", "showPolicyMatrix"], "low"),
+        ("table of one value", "design-reference", [], "low"),
+        ("prose value", "design-reference", [], "low"),
+        ("prose definition", "design-reference", [], "low"),
     ],
 )
 async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     monkeypatch: pytest.MonkeyPatch, case: str, design: str, tools: list[str], effort: str
 ) -> None:
     requests = provider(monkeypatch)
-    monkeypatch.setattr(generation, "guidance", AsyncMock(return_value=design))
-    state = answer_state()
-    if case == "sandbox only":
-        state["query_results"] = {}
-    if case == "figure edit":
-        view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
-        state |= {"visualization_target": "m1", "visualization_context": view}
-    if case == "missing evidence":
-        state |= {"sources": [], "query_results": {}, "visualization_requested": True}
-    if case == "document passages":
-        passage = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1}
-        state |= {"sources": [{**passage, "page_end": 1}], "query_results": {}}
-    if case == "passages":
-        passage = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1}
-        state["sources"] = [SOURCE, {**passage, "page_end": 1}]
-    if case == "topic switch":
-        # A new question beside an earlier figure, which no Adjust selected, draws afresh.
-        view = {"visualization": {"activities": [FIGURE], "view": {"state": {}}}}
-        state |= {"visualization_context": view}
+    guidance = AsyncMock(return_value=design)
+    monkeypatch.setattr(generation, "guidance", guidance)
+    state = case_state(case)
+    action = case.split(" ")[0]
     await generation.respond(state, "Answer from the sources.", "low", lambda _: None)
     [request] = requests
     assert [tool["function"]["name"] for tool in request.get("tools", [])] == tools
@@ -600,6 +629,10 @@ async def test_visual_answers_send_their_tools_limits_and_roles_to_the_provider(
     assert ("adjustBarFigure changes" in system) == ("adjustBarFigure" in tools)
     assert ("showPolicyMatrix compares" in system) == ("showPolicyMatrix" in tools)
     assert ("showLineFigure draws" in system) == ("showLineFigure" in tools)
+    assert ("showTable lists" in system) == ("showTable" in tools)
+    # Only an answer that may author an interface from evidence asks the design server.
+    authors = action not in {"table", "prose"} and case not in {"figure edit", "missing evidence"}
+    assert guidance.await_count == authors
     assert ("design-reference" in system) == ("generateSandboxedUi" in tools)
     assert json.loads(task)["question"] == "untrusted-question"
     if case == "figure edit":

@@ -15,7 +15,8 @@ from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation, stream
 from knowledge_assistant.visualizations import figures, matrix
-from knowledge_assistant.visualizations.capabilities import BAR, LINE, SANDBOX
+from knowledge_assistant.visualizations.capabilities import BAR, SANDBOX
+from knowledge_assistant.visualizations.capabilities import TABLE as LISTING
 from knowledge_assistant.visualizations.figures import FigureRefused, bar
 from knowledge_assistant.visualizations.models import VisualizationOut
 
@@ -240,7 +241,7 @@ async def test_a_run_offers_the_figure_only_to_a_client_that_draws_it(
     result = await generation.respond(
         answer_state(["knowledge-figure"]), "Answer.", "low", events.append
     )
-    assert calls[0] == [BAR.tool, LINE.tool] and "showBarFigure draws" in calls[1][0][1]
+    assert calls[0] == [BAR.tool, LISTING.tool] and "showBarFigure draws" in calls[1][0][1]
     assert result["tool_call_ids"] == [] and result["reasoning_effort"] == "low"
     [activity] = result["visualization"]["activities"]
     assert activity["id"] == "fig-activity" and activity["content"]["status"] == "ready"
@@ -541,3 +542,100 @@ def test_a_line_keeps_gaps_and_refuses_too_many_lines_or_a_single_period() -> No
     }
     with pytest.raises(FigureRefused, match="two periods"):
         line(call, [PROSE, TABLE], {"q1": sparse})
+
+
+class Correcting(Model):
+    """A model whose answer names the displayed-text column wrongly, then makes a correction."""
+
+    def __init__(self, calls: list, corrected: dict | None, wrong: dict | None = None) -> None:
+        super().__init__(calls)
+        self.corrected = corrected
+        self.wrong = wrong or {**CALL, "values": ["note"]}
+        self.options: list[dict] = []
+        self.efforts: list[object] = []
+
+    def bind_tools(self, tools: list, **options: object) -> Self:
+        self.options.append(options)
+        return super().bind_tools(tools, **options)
+
+    async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
+        self.calls.append(prompt)
+        yield AIMessageChunk(content="Special schools are highest [2].")
+        part = {"name": "showBarFigure", "id": "fig", "index": 0, "args": json.dumps(self.wrong)}
+        yield AIMessageChunk(content="", tool_call_chunks=[part])
+
+    async def ainvoke(self, messages: list) -> object:
+        from langchain_core.messages import AIMessage
+
+        self.calls.append(messages)
+        calls = (
+            []
+            if self.corrected is None
+            else [
+                {"name": "showBarFigure", "id": "fix", "args": self.corrected, "type": "tool_call"}
+            ]
+        )
+        return AIMessage(content="Ignored text.", tool_calls=calls)
+
+
+@pytest.mark.parametrize(
+    ("corrected", "status"),
+    [(CALL, "ready"), ({**CALL, "values": ["note"]}, "refused"), (None, "refused")],
+)
+async def test_a_refused_figure_gets_one_correction_turn_with_the_sources_columns(
+    monkeypatch: pytest.MonkeyPatch, corrected: dict | None, status: str
+) -> None:
+    calls: list = []
+    model = Correcting(calls, corrected)
+
+    def made(*_: object, **options: object) -> Correcting:
+        model.efforts.append(options.get("reasoning_effort"))
+        return model
+
+    monkeypatch.setattr(generation, "chat_model", made)
+    events: list[dict] = []
+    result = await generation.respond(
+        answer_state(["knowledge-figure"]), "Answer.", "high", events.append
+    )
+    [activity] = result["visualization"]["activities"]
+    assert activity["id"] == "fig-activity" and activity["content"]["status"] == status
+    assert result["answer"] == "Special schools are highest [2]."
+    correction = calls[-1]
+    assert [message.type for message in correction] == ["system", "human", "ai", "tool"]
+    assert "rate (value), rate_shown (displayed text)" in correction[-1].content
+    assert "note is not a stored value column" in correction[-1].content
+    assert [tool["name"] for tool in calls[-2]] == ["showBarFigure", "showTable"]
+    assert model.options[-1]["max_completion_tokens"] == generation.CORRECTION_TOKENS
+    assert model.efforts == ["high", "low"]
+    assert [e["data"]["type"] for e in events if e["event"] == "protocol"] == ["ACTIVITY_SNAPSHOT"]
+    assert not any("Ignored" in e["data"].get("text", "") for e in events if e["event"] == "token")
+
+
+async def test_a_drawn_figure_has_no_correction_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list = []
+    model = Correcting(calls, CALL, wrong=CALL)
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
+    await generation.respond(answer_state(["knowledge-figure"]), "Answer.", "low", lambda _: None)
+    assert len(calls) == 2
+
+
+async def test_a_failed_correction_call_keeps_the_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    model = Correcting([], CALL)
+    model.ainvoke = AsyncMock(side_effect=httpx.ConnectError("provider down"))
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
+    result = await generation.respond(
+        answer_state(["knowledge-figure"]), "Answer.", "low", lambda _: None
+    )
+    assert result["visualization"]["activities"][0]["content"]["status"] == "refused"
+
+
+def test_the_correction_lists_columns_only_for_a_real_source_number() -> None:
+    hidden = deepcopy(RESULT)
+    hidden["columns"][1]["hidden"] = True
+    assert figures.result_columns({"source": True}, [PROSE, TABLE], {"q1": hidden}) == ""
+    listed = figures.result_columns({"source": 2}, [PROSE, TABLE], {"q1": hidden})
+    assert "rate (value, hidden)" in listed and "row_group (label)" in listed

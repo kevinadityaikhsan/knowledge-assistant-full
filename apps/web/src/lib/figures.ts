@@ -46,6 +46,17 @@ export interface LineFigure {
   caveats: string[];
 }
 
+export interface TableFigure {
+  kind: "table";
+  status: "ready";
+  title: string;
+  source: { n: number; document: string; worksheet: string };
+  columns: { name: string; kind: "label" | "value" }[];
+  /** Each row's text per column, with a value's number and worksheet cell. */
+  rows: { row: number; text: (string | null)[]; values: (number | null)[]; cells: (string | null)[] }[];
+  caveats: string[];
+}
+
 export interface MatrixCell {
   /** The passage's whole sentence holding the verified quotation, or null when unverified. */
   clause: string | null;
@@ -68,9 +79,9 @@ export interface MatrixFigure {
   caveats: string[];
 }
 
-export type FigureKind = "bar" | "line" | "matrix";
+export type FigureKind = "bar" | "line" | "table" | "matrix";
 
-export type FigureContent = BarFigure | LineFigure | MatrixFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
+export type FigureContent = BarFigure | LineFigure | TableFigure | MatrixFigure | { kind: FigureKind; status: "pending" } | { kind: FigureKind; status: "refused"; note: string };
 
 export function isFigure(activity: Pick<ActivityMessage, "activityType">): boolean {
   return activity.activityType === FIGURE_TYPE;
@@ -83,4 +94,29 @@ export function figureSources(activities: Pick<ActivityMessage, "activityType" |
     if (!isFigure(item) || content.status !== "ready") return [];
     return content.kind === "matrix" ? content.sources : [content.source.n];
   });
+}
+
+const clean = (text: string | null | undefined) => (text ?? "").replace(/[\t\r\n]+/g, " ").trim();
+
+/** A ready figure as plain text: tab-separated rows for a table, one line per point otherwise. */
+export function figureText(content: FigureContent): string {
+  if (content.status !== "ready") return "";
+  if (content.kind === "table") {
+    const shown = (row: TableFigure["rows"][number]) =>
+      row.text.map((text, at) => content.columns[at].kind === "value" && row.values[at] === null ? "Missing" : text);
+    const rows = [content.columns.map((column) => column.name), ...content.rows.map(shown)];
+    return rows.map((cells) => cells.map(clean).join("\t")).join("\n");
+  }
+  if (content.kind === "matrix") {
+    return content.rows.flatMap((row, at) => content.columns.map((column, index) => {
+      const cell = content.cells[at][index];
+      return `${row} · ${column}: ${cell.clause ? `${clean(cell.clause)} [${cell.source}]` : "Not verified from the selected passages"}`;
+    })).join("\n");
+  }
+  if (content.kind === "line") {
+    return content.lines.map((line) => `${line.name}: ${content.periods.map((period, at) =>
+      `${clean(period)} ${line.values[at] === null ? "missing" : clean(line.shown[at])}`).join("; ")}`).join("\n");
+  }
+  return content.categories.map((category, at) => `${category.label}: ${content.series.map((series) =>
+    `${series.name} ${series.values[at] === null ? "missing" : clean(series.shown[at])}`).join("; ")}`).join("\n");
 }

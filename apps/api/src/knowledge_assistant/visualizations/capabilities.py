@@ -11,6 +11,8 @@ from knowledge_assistant.visualizations.figures import (
     FIGURE_TYPE,
     LINE_GUIDANCE,
     LINE_TOOL,
+    TABLE_GUIDANCE,
+    TABLE_TOOL,
 )
 from knowledge_assistant.visualizations.matrix import MATRIX_GUIDANCE, MATRIX_TOOL
 from knowledge_assistant.visualizations.models import UI_TOOL
@@ -31,27 +33,40 @@ SANDBOX = Capability(UI_TOOL, "stream", "open-generative-ui", "")
 BAR = Capability(BAR_TOOL, "snapshot", FIGURE_TYPE, BAR_GUIDANCE)
 ADJUST = Capability(ADJUST_TOOL, "snapshot", FIGURE_TYPE, ADJUST_GUIDANCE)
 LINE = Capability(LINE_TOOL, "snapshot", FIGURE_TYPE, LINE_GUIDANCE, "line")
+TABLE = Capability(TABLE_TOOL, "snapshot", FIGURE_TYPE, TABLE_GUIDANCE, "table")
 MATRIX = Capability(MATRIX_TOOL, "snapshot", FIGURE_TYPE, MATRIX_GUIDANCE, "matrix")
 
 
-def figures_eligible(state: dict, visual_intent: bool) -> bool:
-    """Whether the run can offer the bar figure: the client draws it and a typed result exists."""
-    return (
-        visual_intent
-        and FIGURE_TYPE in state.get("renderers", [])
-        and bool(state.get("query_results"))
+def _draws(state: dict) -> bool:
+    return FIGURE_TYPE in state.get("renderers", [])
+
+
+def _value_columns(result: dict) -> int:
+    return sum(column["kind"] == "value" for column in result["columns"])
+
+
+def figures_eligible(state: dict) -> bool:
+    """Whether the run can offer charts: the client draws figures and a typed result exists."""
+    return _draws(state) and bool(state.get("query_results"))
+
+
+def line_eligible(state: dict) -> bool:
+    """Whether a typed result has the two or more value columns a line needs as its periods."""
+    return any(_value_columns(result) > 1 for result in state.get("query_results", {}).values())
+
+
+def table_eligible(state: dict) -> bool:
+    """Whether a typed result holds more than a single value for a table to list."""
+    return _draws(state) and any(
+        len(result["rows"]) > 1 or _value_columns(result) > 1
+        for result in state.get("query_results", {}).values()
     )
 
 
-def matrix_eligible(state: dict, visual_intent: bool) -> bool:
+def matrix_eligible(state: dict) -> bool:
     """Whether the run can offer the policy matrix: the client draws it and a passage exists."""
-    return (
-        visual_intent
-        and FIGURE_TYPE in state.get("renderers", [])
-        and any(
-            not source.get("worksheet") and source.get("text")
-            for source in state.get("sources", [])
-        )
+    return _draws(state) and any(
+        not source.get("worksheet") and source.get("text") for source in state.get("sources", [])
     )
 
 

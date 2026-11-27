@@ -67,7 +67,8 @@ export function LineFigureView({ id, figure, onFocus, onExpand }: { id: string; 
   const x = (at: number) => left + (at * (width - left - PAD.right)) / Math.max(1, figure.periods.length - 1);
   // Crowded periods show every step-th label, always with the first and the last.
   const step = Math.max(1, Math.ceil((figure.periods.length * LABEL_GAP) / Math.max(1, width - left - PAD.right)));
-  const labelled = (at: number) => at % step === 0 || at === figure.periods.length - 1;
+  const last = figure.periods.length - 1;
+  const labelled = (at: number) => at === last || (at % step === 0 && last - at >= step);
   const anchor = (at: number) => (at === 0 ? "start" : at === figure.periods.length - 1 ? "end" : "middle");
   const y = (value: number) => PAD.top + ((high - value) * (HEIGHT - PAD.top - PAD.bottom)) / (high - low || 1);
   function change(next: ControlState) {

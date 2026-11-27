@@ -23,9 +23,13 @@ export function useSnapshotDownload<T extends HTMLElement>(title: string) {
     setBusy(true);
     try {
       const [{ toJpeg, toPng }, { downloadSnapshot }] = await Promise.all([import("html-to-image"), import("@/lib/generative-ui/download")]);
-      const { offsetWidth: width, offsetHeight: height } = captured.current;
+      const node = captured.current;
+      // A table scrolled sideways on a phone exports whole, at the width its widest scroller needs.
+      const width = Math.max(node.offsetWidth, ...[...node.querySelectorAll<HTMLElement>(".overflow-x-auto")]
+        .map((scroller) => node.offsetWidth + scroller.scrollWidth - scroller.clientWidth));
+      const height = node.offsetHeight;
       // Browsers refuse canvases much beyond 12 megapixels, so a tall figure exports at a lower ratio.
-      const options = { pixelRatio: Math.min(2, Math.sqrt(12_000_000 / (width * height))), backgroundColor: getComputedStyle(document.body).backgroundColor };
+      const options = { width, style: { width: `${width}px` }, pixelRatio: Math.min(2, Math.sqrt(12_000_000 / (width * height))), backgroundColor: getComputedStyle(document.body).backgroundColor };
       const snapshot = format === "pdf" ? await toJpeg(captured.current, { ...options, quality: 0.95 }) : await toPng(captured.current, options);
       await downloadSnapshot(snapshot, title, format);
     } catch (error) {

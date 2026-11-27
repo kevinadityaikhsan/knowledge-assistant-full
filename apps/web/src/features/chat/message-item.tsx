@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
-import { figureSources } from "@/lib/figures";
+import { figureSources, figureText, isFigure, type FigureContent } from "@/lib/figures";
 import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -180,6 +180,9 @@ function AskNext({ suggestions, onAsk, column }: {
 function plainText(message: Message, visual?: Visualization): string {
   let content = message.visualization_error || message.content;
   if (!content && visual) content = visual.title;
+  // A figure's rows go with the answer, so a copied figure-only answer keeps its values.
+  const drawn = (visual?.activities ?? []).filter(isFigure).map((item) => figureText(item.content as FigureContent)).filter(Boolean);
+  if (drawn.length) content = [content, ...drawn].join("\n\n");
   const sources = (visual?.citations ?? message.citations ?? []).map(
     (citation) => `[${citation.n}] ${citation.filename}, ${citationLocation(citation)}`,
   );
