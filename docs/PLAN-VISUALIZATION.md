@@ -266,6 +266,20 @@ The first case is the golden question `attendance-severe` ([golden.jsonl](../eva
   - The analysis decision cases cover the `table` choice alongside `none`, `create` and `edit`.
   - Streamdown is adopted or declined with its measurements recorded in [future-work.md](future-work.md).
 
+**Slice 6: complete answers and presentation-ready figures.** From five live demo sessions: an answer that announced a figure and drew none, matrix cells that kept one duty of several, and figures that read as engineering output.
+- *Work:*
+  - **A figure the answer describes is drawn.** A run offered figure tools that drew no visual gets one low-effort follow-up with figure tools only: the model receives its own answer as data and either calls the figure that answer describes or makes no call. The figure guidance asks for the call in the same answer that refers to it, and every visual tool, the sandbox included, keeps the takeaway in prose.
+  - **Every duty in a matrix cell.** A cell holds several verified points, one per quotation, merged when two quotations land in one point, shown as a list with its source once per cell. Quotations that cannot be verified are counted in a caveat. The guidance asks for each distinct point of a cell as its own quotation.
+  - **Titles, headers and caveats people read.** Built titles drop footnote markers such as "(2)", a label ending in a colon joins the next one, and a heading prefix shared by every value column becomes a subtitle rather than repeating in each header. The row count is stated only when a limit or truncation makes it matter.
+  - **Provenance on demand.** By default a figure's caption states its worksheet and cell range, such as "Table 1.1 · cells I28:I50", and each value's address appears on hover, focus and in the data. A Cells control, saved with the view, shows every address inline, and exports follow it.
+  - **Figure craft.** The line legend shows each line's name and latest value, a pointer or arrow keys read out a period's values, and axis steps are 1, 2 or 5 times a power of ten. Table numbers are right-aligned under a header band, and a one-row table has no sort control. Bars keep their readout on hover and focus.
+  - **Office-ready copies.** Copy table writes an HTML table and tab-separated text, so it pastes as a formatted table into Word, Outlook and Docs and as columns into spreadsheets, for tables, matrices and the table views of bars and lines. A CSV download sits beside PDF, image and Word.
+- *Gate:*
+  - An offline test whose first turn returns prose with no call draws the figure on the follow-up, and a second empty turn leaves the prose as it was.
+  - "Compare in a table" over pages 7 and 8 shows each of the schools' five persistent-absence duties that the model quotes, every one verified.
+  - The five demo queries render at 390 and 1440 px in both themes with no footnote markers, repeated prefixes or row-count caveat, and screenshots are checked by eye.
+  - A pasted table keeps its columns in a word processor (HTML) and in a spreadsheet (tab-separated text), checked in a browser test.
+
 Each slice updates [architecture.md](architecture.md), the engineering guide's chapters and the Postman collection with the code. Paid runs use an evaluation account with its own cost limit.
 
 ## 11. Measures
