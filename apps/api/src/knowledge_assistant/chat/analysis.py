@@ -84,6 +84,18 @@ QUESTIONS = {
         ),
         "criteria": TEXT_EFFORT_CRITERIA,
     },
+    "follows_visual": {
+        "type": "noul",
+        "instructions": (
+            "Does latest_message refer to, filter, re-sort, re-format or modify the visual "
+            "in the latest assistant turn of history (or selected_visual)? Answer false when "
+            "there is no prior visual or when latest_message moves to a different topic."
+        ),
+        "criteria": {
+            "true": "Modifies, filters, re-sorts, changes form of, or refers to the latest visual.",
+            "false": "No prior visual exists, or latest_message asks an unrelated question.",
+        },
+    },
     "unsafe": {
         "type": "noul",
         "instructions": (
@@ -171,7 +183,12 @@ class Analysis(PreparedQuestion):
         description=described(QUESTIONS["intent"])
     )
     reasoning_effort: Effort = Field(description=described(QUESTIONS["reasoning_effort"]))
+    follows_visual: bool = Field(default=False, description=described(QUESTIONS["follows_visual"]))
     unsafe: bool = Field(description=described(QUESTIONS["unsafe"]))
+
+
+def _has_prior_visual(state: dict) -> bool:
+    return bool(state.get("visualization_context") or state.get("has_prior_visual"))
 
 
 def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
@@ -182,14 +199,20 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     }
     scope = cast(NoulAnswer, result.answers["in_scope"]).noul
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
+    follows_ans = result.answers.get("follows_visual")
+    follows_score = cast(NoulAnswer, follows_ans).noul if follows_ans is not None else 0.0
     if choices["language"].confidence < 0.80 or 0.10 < unsafe < 0.95:
         return None
+    follows = bool(state.get("visualization_context")) or (
+        _has_prior_visual(state) and follows_score >= 0.50
+    )
     analysis = Analysis(
         in_scope=scope >= 0.90,
         unsafe=unsafe >= 0.95,
         language=choices["language"].choice,
         intent=choices["intent"].choice,
         reasoning_effort=choices["reasoning_effort"].choice,
+        follows_visual=follows,
         catalog_topic="",
         question=state["question"],
         entity_keywords=[],
@@ -224,6 +247,19 @@ def saved_memories(state: dict) -> list[dict]:
     return kept
 
 
+def _selected_visual_summary(ctx: dict | None) -> dict | None:
+    if not ctx:
+        return None
+    vis = ctx.get("visualization", {})
+    acts = vis.get("activities") or []
+    state = acts[0].get("content", {}).get("state") if acts else None
+    return {
+        "title": vis.get("title", "Document view"),
+        "state": state,
+        "view": vis.get("view", {}),
+    }
+
+
 def decision_context(state: dict) -> dict:
     return {
         "latest_message": state["question"],
@@ -235,12 +271,7 @@ def decision_context(state: dict) -> dict:
         "room_summary": state.get("memory", ""),
         "saved_memories": saved_memories(state),
         "history": state["history"],
-        "selected_visual": {
-            "title": state["visualization_context"]["visualization"].get("title", "Document view"),
-            "view": state["visualization_context"]["visualization"]["view"],
-        }
-        if state.get("visualization_context")
-        else None,
+        "selected_visual": _selected_visual_summary(state.get("visualization_context")),
     }
 
 
@@ -263,11 +294,16 @@ async def analyze_question(state: dict) -> Analysis:
         tracing.tag_trace({"analysis_provider": "luna_fallback"})
         model = chat_model("analyze").with_structured_output(Analysis, method="json_schema")
         analysis = await model.ainvoke(prompt)
+        if isinstance(analysis, Analysis):
+            if not _has_prior_visual(state):
+                analysis = analysis.model_copy(update={"follows_visual": False})
+            elif state.get("visualization_context"):
+                analysis = analysis.model_copy(update={"follows_visual": True})
     elif analysis.in_scope and not analysis.unsafe:
         tracing.tag_trace({"analysis_provider": "jev"})
         model = chat_model("analyze").with_structured_output(PreparedQuestion, method="json_schema")
         prepared = await model.ainvoke(prompt)
         analysis = analysis.model_copy(update=prepared.model_dump())
-    if not analysis.question.strip():
+    if isinstance(analysis, Analysis) and not analysis.question.strip():
         analysis = analysis.model_copy(update={"question": state["question"]})
     return analysis

@@ -336,9 +336,9 @@ async def test_header_rows_written_as_numbers_become_headers(
         title="Sales",
         description="",
         columns=[
-            structure.ColumnRole(letter="A", name="region", kind="label", unit=""),
-            structure.ColumnRole(letter="B", name="sales_2019", kind="value", unit="count"),
-            structure.ColumnRole(letter="C", name="sales_2020", kind="value", unit="count"),
+            structure.ColumnRole(letter="A", name="region", type="category", label="Region"),
+            structure.ColumnRole(letter="B", name="sales_2019", type="count", label="2019"),
+            structure.ColumnRole(letter="C", name="sales_2020", type="count", label="2020"),
         ],
         header_rows=[1],
         group_rows=[],

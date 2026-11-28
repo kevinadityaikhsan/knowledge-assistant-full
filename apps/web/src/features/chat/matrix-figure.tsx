@@ -7,7 +7,7 @@ import type { MatrixBlock, MatrixCell, MatrixPoint } from "@/lib/figures";
 import { cn } from "@/lib/utils";
 
 const UNVERIFIED = "Not verified from the selected passages";
-const SCAN_CHARS = 108;
+const SCAN_CHARS = 96;
 
 const joinPlace = (parts: (string | null | undefined)[], point: MatrixPoint) =>
   [...parts.filter(Boolean), `[${point.source}]${point.page ? `, p. ${point.page}` : ""}`].join(" · ");
@@ -46,7 +46,11 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
 
 function PointText({ point, scan, query }: { point: MatrixPoint; scan: boolean; query: string }) {
   const [expanded, setExpanded] = useState(false);
-  const { short, trimmed } = scan && !expanded ? condensed(point.text) : { short: point.text, trimmed: false };
+  const { short, trimmed } = !scan || expanded
+    ? { short: point.text, trimmed: false }
+    : point.quote && point.quote.length < point.text.length
+      ? { short: point.quote, trimmed: true }
+      : condensed(point.text);
   return (
     <>
       <HighlightedText text={short} query={query} />
@@ -70,30 +74,30 @@ function Clause({ cell, labels, scan, query }: { cell: MatrixCell; labels: strin
   const sharedFull = full.size === 1 ? [...full][0] : undefined;
   const needle = query.trim().toLowerCase();
   const matches = (point: MatrixPoint) => !needle || point.text.toLowerCase().includes(needle) || point.heading.toLowerCase().includes(needle);
-  return <div className="grid gap-1">
+  return <div className="grid gap-0.5">
     {cell.points.length === 1
-      ? <p className={cn("text-sm leading-snug", !matches(cell.points[0]) && "opacity-30")}>
+      ? <p className={cn(scan ? "text-[13px] leading-snug" : "text-sm leading-snug", !matches(cell.points[0]) && "opacity-30")}>
           <PointText point={cell.points[0]} scan={scan} query={query.trim()} />
         </p>
-      : <ul className="grid list-disc gap-1 pl-4 text-sm leading-snug marker:text-muted-foreground">
+      : <ul className={cn("grid list-disc pl-4 leading-snug marker:text-muted-foreground", scan ? "gap-0.5 text-[13px]" : "gap-1 text-sm")}>
         {cell.points.map((point) => <li key={`${point.source}:${point.text}`} className={cn(!matches(point) && "opacity-30")}>
           <PointText point={point} scan={scan} query={query.trim()} />
-          {!shared && <span title={fullPlace(point)} className="block text-xs text-muted-foreground">{shownPlace(point, labels)}</span>}
+          {!shared && <span title={fullPlace(point)} className="block text-[11px] text-muted-foreground">{shownPlace(point, labels)}</span>}
         </li>)}
       </ul>}
-    {shared && <p title={sharedFull} className="text-xs text-muted-foreground">{shared}</p>}
+    {shared && <p title={sharedFull} className="text-[11px] text-muted-foreground">{shared}</p>}
   </div>;
 }
 
 /** Verbatim policy clause matrix block, showing filter controls only for dense matrices. */
 export function MatrixBlockView({ block }: { block: MatrixBlock }) {
-  const [scan, setScan] = useState(false);
-  const [query, setQuery] = useState("");
   const totalPoints = block.cells.reduce((sum, row) => sum + row.reduce((acc, cell) => acc + cell.points.length, 0), 0);
   const totalChars = block.cells.reduce((sum, row) => sum + row.reduce((acc, cell) => acc + cell.points.reduce((n, p) => n + p.text.length, 0), 0), 0);
   const dense = totalPoints >= 8 || totalChars > 1200;
+  const [scan, setScan] = useState(dense);
+  const [query, setQuery] = useState("");
 
-  return <div className="grid gap-3">
+  return <div className="grid gap-2">
     {dense && (
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         <div className="relative">
@@ -145,8 +149,8 @@ export function MatrixBlockView({ block }: { block: MatrixBlock }) {
           {block.columns.map((column) => <th key={column} scope="col" className="py-1.5 pr-3 font-medium">{column}</th>)}
         </tr></thead>
         <tbody>{block.rows.map((row, at) => <tr key={row} className="border-b align-top last:border-0">
-          <th scope="row" className="py-2 pr-3 text-sm font-medium wrap-anywhere">{row}</th>
-          {block.cells[at].map((cell, column) => <td key={block.columns[column]} className="py-2 pr-3 wrap-anywhere"><Clause cell={cell} labels={[row, block.columns[column]]} scan={scan} query={query} /></td>)}
+          <th scope="row" className={cn("pr-3 font-medium wrap-anywhere", scan ? "py-1.5 text-[13px]" : "py-2 text-sm")}>{row}</th>
+          {block.cells[at].map((cell, column) => <td key={block.columns[column]} className={cn("pr-3 wrap-anywhere", scan ? "py-1.5" : "py-2")}><Clause cell={cell} labels={[row, block.columns[column]]} scan={scan} query={query} /></td>)}
         </tr>)}</tbody>
       </table>
     </div>

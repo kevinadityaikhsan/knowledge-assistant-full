@@ -1,117 +1,111 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "UMC Wafer Sales by Application (2017 to 2019)",
-  "subtitle": "Share of wafer sales",
-  "blocks": [
+  "form": "bar",
+  "title": "Wafer sales by application by application, 2019",
+  "caption": "Wafer sales by application (%) \u00b7 2019 \u00b7 [1] UMC annual report 2019 - page 24.pdf, p. 1",
+  "unit": "%",
+  "type": "percent",
+  "x_label": "Application",
+  "items": [
     {
-      "kind": "bar",
-      "title": "2017, 2018, 2019",
-      "subtitle": null,
-      "unit": "%",
-      "category": "Category",
-      "provenance": "passage",
-      "source": {
-        "n": 1,
-        "document": "UMC 2019 Annual Report.pdf",
-        "worksheet": "",
-        "page": 12
-      },
-      "categories": [
-        {
-          "label": "Communication",
-          "row": 1
-        },
-        {
-          "label": "Consumer",
-          "row": 2
-        },
-        {
-          "label": "Computer",
-          "row": 3
-        },
-        {
-          "label": "Others",
-          "row": 4
-        }
-      ],
-      "series": [
-        {
-          "name": "2017",
-          "values": [
-            46.0,
-            28.0,
-            15.0,
-            11.0
-          ],
-          "shown": [
-            "46",
-            "28",
-            "15",
-            "11"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
-        },
-        {
-          "name": "2018",
-          "values": [
-            45.0,
-            29.0,
-            14.0,
-            12.0
-          ],
-          "shown": [
-            "45",
-            "29",
-            "14",
-            "12"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
-        },
-        {
-          "name": "2019",
-          "values": [
-            53.0,
-            25.0,
-            13.0,
-            9.0
-          ],
-          "shown": [
-            "53",
-            "25",
-            "13",
-            "9"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
-        }
-      ],
-      "sort": "source",
-      "highlight": null,
-      "baseline": null,
-      "caveats": []
+      "label": "Communication",
+      "row": 1,
+      "emphasized": false
+    },
+    {
+      "label": "Consumer",
+      "row": 2,
+      "emphasized": false
+    },
+    {
+      "label": "Computer",
+      "row": 3,
+      "emphasized": false
+    },
+    {
+      "label": "Others",
+      "row": 4,
+      "emphasized": false
     }
   ],
-  "notes": [],
+  "series": [
+    {
+      "name": "2019",
+      "values": [
+        52.2,
+        26.4,
+        13.6,
+        7.8
+      ],
+      "shown": [
+        "52.2%",
+        "26.4%",
+        "13.6%",
+        "7.8%"
+      ],
+      "cells": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "emphasized": false,
+      "reference": false,
+      "color_slot": 2
+    }
+  ],
+  "reference_line": {
+    "label": "Total",
+    "value": 100.0,
+    "shown": "100.0%"
+  },
+  "palette_mode": "categorical",
+  "y_range": null,
+  "end_labels": false,
+  "show_legend": false,
+  "height": 154,
+  "facts": [
+    "Communication: 52.2%",
+    "Consumer: 26.4%",
+    "Computer: 13.6%",
+    "Others: 7.8%",
+    "Highest: Communication (52.2%); lowest: Others (7.8%); spread: +44.4 pp (6.69x)"
+  ],
   "sources": [
     1
   ],
   "documents": {
-    "1": "UMC 2019 Annual Report.pdf"
+    "1": "UMC annual report 2019 - page 24.pdf"
   },
-  "caveats": []
+  "state": {
+    "question": "Only 2019, largest first",
+    "task": "compare",
+    "sql": "SELECT application, c_2019 FROM p1",
+    "tables": [
+      {
+        "alias": "p1",
+        "document_id": "d-umc",
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "table": "p1",
+        "worksheet": ""
+      }
+    ],
+    "x": "application",
+    "y": [
+      "c_2019"
+    ],
+    "series": null,
+    "focus": null,
+    "form": "bar",
+    "items": [
+      "Communication",
+      "Consumer",
+      "Computer",
+      "Others"
+    ],
+    "series_colors": {
+      "2019": 2
+    }
+  }
 }

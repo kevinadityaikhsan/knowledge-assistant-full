@@ -67,6 +67,7 @@ class Point(BaseModel):
     """One verified point: the passage's own text around a quotation, with where it sits."""
 
     text: str
+    quote: str | None = None
     heading: str
     section: str | None = None
     source: int
@@ -178,6 +179,18 @@ def _names(heading: str, named: list[str]) -> bool:
     )
 
 
+def _exact_span(text: str, raw_quote: str) -> str | None:
+    """The passage's own substring matching raw_quote when it is shorter than the full sentence."""
+    words = raw_quote.strip().split()
+    if len(words) < MIN_QUOTE_WORDS:
+        return None
+    match = re.search(r"\s+".join(re.escape(w) for w in words), text, re.I)
+    if not match:
+        return None
+    span = match.group(0).strip()
+    return span if len(span) < len(text) else None
+
+
 def _verify(clause: Clause, sources: list[dict]) -> Point | None:
     """The clause as its passage states it, when the quotation sits under its heading there."""
     quote = squash(clause.quote)
@@ -188,8 +201,10 @@ def _verify(clause: Clause, sources: list[dict]) -> Point | None:
         return None
     for named, block, table in _blocks(source["text"], source.get("section")):
         if quote in squash(plain(block)) and _names(clause.heading, named):
+            full = _sentence(block, quote, table)
             return Point(
-                text=_sentence(block, quote, table),
+                text=full,
+                quote=_exact_span(full, clause.quote),
                 heading=clause.heading.strip().rstrip(":").strip(),
                 section=source.get("section"),
                 source=clause.source,
@@ -290,7 +305,18 @@ def build_matrix(
         "title": title.strip(),
         "rows": [label.strip()[:LABEL_CHARS] for label in rows],
         "columns": [label.strip()[:LABEL_CHARS] for label in columns],
-        "cells": [[cell.model_dump() for cell in row] for row in grid],
+        "cells": [
+            [
+                {
+                    "points": [
+                        {k: v for k, v in p.model_dump().items() if k != "quote" or v is not None}
+                        for p in cell.points
+                    ]
+                }
+                for cell in row
+            ]
+            for row in grid
+        ],
         "sources": cited,
         "caveats": caveats,
     }

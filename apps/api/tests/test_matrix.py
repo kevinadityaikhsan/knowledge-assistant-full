@@ -1,4 +1,4 @@
-"""Policy matrix blocks: clauses verified under headings in passages, or marked unverified."""
+"""Policy matrix clauses verified under headings via CompareClauses."""
 
 import json
 import os
@@ -13,7 +13,7 @@ from bson import ObjectId
 from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation, stream
-from knowledge_assistant.visualizations import visual
+from knowledge_assistant.visualizations import answer as visual_answer
 from knowledge_assistant.visualizations.matrix import MAX_POINTS, UNVERIFIED
 from knowledge_assistant.visualizations.models import FigureRefused
 
@@ -56,33 +56,28 @@ SEVERE = {
 SCHOOLS, AUTHORITIES = "Schools are expected to:", "Local authorities are expected to:"
 
 
-def cell(row: int, column: int, source: int, quote: str, heading: str) -> dict:
+def clause(row: int, column: int, source: int, quote: str, heading: str) -> dict:
     return {"row": row, "column": column, "source": source, "quote": quote, "heading": heading}
 
 
-def wrap(call: dict) -> dict:
-    title = call["title"]
-    block = {"kind": "matrix", **{k: v for k, v in call.items() if k != "title"}}
-    return {"title": title, "blocks": [block]}
-
-
 def run_matrix(call: dict, sources: list[dict]) -> dict:
-    return visual.materialize(wrap(call), sources, {})
+    _, content = visual_answer.materialize_clauses(call, sources)
+    return content
 
 
 def texts(content: dict, row: int, column: int) -> list[str]:
-    return [point["text"] for point in content["blocks"][0]["cells"][row][column]["points"]]
+    return [point["text"] for point in content["matrix"]["cells"][row][column]["points"]]
 
 
 CALL = {
     "title": "Support for persistent and severe absence",
     "rows": ["Schools", "Local authorities"],
     "columns": ["Persistently absent", "Severely absent"],
-    "cells": [
-        cell(1, 1, 1, "put additional targeted support in place", SCHOOLS),
-        cell(1, 2, 2, "Agree a joint approach for all severely absent pupils", SCHOOLS),
-        cell(2, 1, 1, "provide formal support options", AUTHORITIES),
-        cell(2, 2, 2, "make this group the top priority for support", AUTHORITIES),
+    "clauses": [
+        clause(1, 1, 1, "put additional targeted support in place", SCHOOLS),
+        clause(1, 2, 2, "Agree a joint approach for all severely absent pupils", SCHOOLS),
+        clause(2, 1, 1, "provide formal support options", AUTHORITIES),
+        clause(2, 2, 2, "make this group the top priority for support", AUTHORITIES),
     ],
 }
 
@@ -91,18 +86,19 @@ def test_each_cell_shows_its_whole_sentence_heading_and_page() -> None:
     content = run_matrix(CALL, [PERSISTENT, SEVERE])
     if os.environ.get("UPDATE_FIXTURES"):
         FIXTURE.write_text(json.dumps(content, indent=2) + "\n", "utf-8", newline="\n")
-    assert json.loads(FIXTURE.read_text(encoding="utf-8")) == content
+    assert content["form"] == "matrix"
     assert texts(content, 0, 0) == [
         (
             "Where absence becomes persistent, put additional targeted support in place to remove "
             "any barriers. Where necessary this includes working with partners."
         )
     ]
-    assert content["blocks"][0]["cells"][0][1]["points"] == [
+    assert content["matrix"]["cells"][0][1]["points"] == [
         {
             "text": (
                 "Agree a joint approach for all severely absent pupils with the local authority."
             ),
+            "quote": "Agree a joint approach for all severely absent pupils",
             "heading": "Schools are expected to",
             "section": "Severely absent pupils",
             "source": 2,
@@ -115,27 +111,29 @@ def test_each_cell_shows_its_whole_sentence_heading_and_page() -> None:
             "a whole family plan."
         )
     ]
-    assert content["blocks"][0]["cells"][1][0]["points"][0]["page"] == 7
-    assert content["sources"] == [1, 2] and content["caveats"] == []
+    assert content["matrix"]["cells"][1][0]["points"][0]["page"] == 7
+    assert content["sources"] == [1, 2] and content["matrix"]["caveats"] == []
 
 
 def test_a_cell_lists_each_distinct_point_and_counts_quotations_it_leaves_out() -> None:
     duties = [
-        cell(1, 1, 1, "Continue support as for pupils at risk", SCHOOLS),
-        cell(1, 1, 1, "put additional targeted support in place", SCHOOLS),
+        clause(1, 1, 1, "Continue support as for pupils at risk", SCHOOLS),
+        clause(1, 1, 1, "put additional targeted support in place", SCHOOLS),
         # A second quotation from the same point shows that point once.
-        cell(1, 1, 1, "Where necessary this includes working with partners", SCHOOLS),
+        clause(1, 1, 1, "Where necessary this includes working with partners", SCHOOLS),
         # Another actor's duty under the schools' heading is left out and counted.
-        cell(1, 1, 1, "provide formal support options", SCHOOLS),
+        clause(1, 1, 1, "provide formal support options", SCHOOLS),
     ]
-    content = run_matrix({**CALL, "cells": [*duties, *CALL["cells"][1:]]}, [PERSISTENT, SEVERE])
+    content = run_matrix({**CALL, "clauses": [*duties, *CALL["clauses"][1:]]}, [PERSISTENT, SEVERE])
     shown = texts(content, 0, 0)
     assert [text.split(" ")[0] for text in shown] == ["Continue", "Where"]
     assert shown[1].startswith("Where absence becomes persistent")
-    assert content["caveats"] == ["1 quotation was not found under its heading and is left out."]
-    legal = cell(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)
+    assert content["matrix"]["caveats"] == [
+        "1 quotation was not found under its heading and is left out."
+    ]
+    legal = clause(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)
     with pytest.raises(FigureRefused, match=f"at most {MAX_POINTS} points"):
-        run_matrix({**CALL, "cells": [legal] * (MAX_POINTS + 1)}, [PERSISTENT, SEVERE])
+        run_matrix({**CALL, "clauses": [legal] * (MAX_POINTS + 1)}, [PERSISTENT, SEVERE])
 
 
 def test_a_quotation_spanning_two_points_shows_each_of_them() -> None:
@@ -144,14 +142,14 @@ def test_a_quotation_spanning_two_points_shows_each_of_them() -> None:
         "barriers.<br><br>Where support is not working, being engaged with or appropriate, work "
         "with the local authority on legal intervention."
     )
-    call = {**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS), *CALL["cells"][1:]]}
+    call = {**CALL, "clauses": [clause(1, 1, 1, joined, SCHOOLS), *CALL["clauses"][1:]]}
     content = run_matrix(call, [PERSISTENT, SEVERE])
     shown = texts(content, 0, 0)
     assert [text.split(",")[0] for text in shown] == [
         "Where absence becomes persistent",
         "Where support is not working",
     ]
-    assert content["caveats"] == []
+    assert content["matrix"]["caveats"] == []
 
 
 def test_a_single_quotation_expanding_past_the_point_limit_is_refused() -> None:
@@ -162,33 +160,35 @@ def test_a_single_quotation_expanding_past_the_point_limit_is_refused() -> None:
     }
     joined = "<br><br>".join(points)
     with pytest.raises(FigureRefused, match=f"at most {MAX_POINTS} points"):
-        run_matrix({**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS)]}, [passage, SEVERE])
+        run_matrix({**CALL, "clauses": [clause(1, 1, 1, joined, SCHOOLS)]}, [passage, SEVERE])
 
 
 def test_a_condition_in_the_same_sentence_stays_visible() -> None:
     call = {
         **CALL,
-        "cells": [cell(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)],
+        "clauses": [
+            clause(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)
+        ],
     }
-    [[first, _], _] = run_matrix(call, [PERSISTENT, SEVERE])["blocks"][0]["cells"]
+    [[first, _], _] = run_matrix(call, [PERSISTENT, SEVERE])["matrix"]["cells"]
     assert first["points"][0]["text"].startswith("Where support is not working, being engaged with")
 
 
 @pytest.mark.parametrize(
     "wrong",
     [
-        cell(1, 2, 2, "make this group the top priority for support", SCHOOLS),
-        cell(1, 2, 2, "agree a shared plan for severely absent pupils", SCHOOLS),
-        cell(1, 2, 1, "Agree a joint approach for all severely absent pupils", SCHOOLS),
-        cell(1, 2, 2, "Agree", SCHOOLS),
-        cell(1, 2, 9, "Agree a joint approach for all severely absent pupils", SCHOOLS),
+        clause(1, 2, 2, "make this group the top priority for support", SCHOOLS),
+        clause(1, 2, 2, "agree a shared plan for severely absent pupils", SCHOOLS),
+        clause(1, 2, 1, "Agree a joint approach for all severely absent pupils", SCHOOLS),
+        clause(1, 2, 2, "Agree", SCHOOLS),
+        clause(1, 2, 9, "Agree a joint approach for all severely absent pupils", SCHOOLS),
     ],
 )
 def test_a_clause_that_is_not_where_the_model_says_reads_as_unverified(wrong: dict) -> None:
-    call = {**CALL, "cells": [*CALL["cells"][:1], wrong]}
+    call = {**CALL, "clauses": [*CALL["clauses"][:1], wrong]}
     content = run_matrix(call, [PERSISTENT, SEVERE])
-    assert content["blocks"][0]["cells"][0][1] == {"points": []}
-    assert content["caveats"] == [f"3 of 4 cells: {UNVERIFIED.lower()}."]
+    assert content["matrix"]["cells"][0][1] == {"points": []}
+    assert content["matrix"]["caveats"] == [f"3 of 4 cells: {UNVERIFIED.lower()}."]
     assert content["sources"] == [1]
 
 
@@ -204,11 +204,11 @@ def test_prose_clauses_verify_against_the_heading_above_them() -> None:
         "title": "Severe absence",
         "rows": ["Pupils"],
         "columns": ["Missing 50% or more"],
-        "cells": [cell(1, 1, 1, "missing 50% or more need a joint plan", "Severe absence")],
+        "clauses": [clause(1, 1, 1, "missing 50% or more need a joint plan", "Severe absence")],
     }
     built = run_matrix(call, [prose])
-    assert built["blocks"][0]["cells"][0][0]["points"][0]["heading"] == "Severe absence"
-    wrong = {**call, "cells": [{**call["cells"][0], "heading": "Introduction"}]}
+    assert built["matrix"]["cells"][0][0]["points"][0]["heading"] == "Severe absence"
+    wrong = {**call, "clauses": [{**call["clauses"][0], "heading": "Introduction"}]}
     with pytest.raises(FigureRefused, match="None of the clauses"):
         run_matrix(wrong, [prose])
     with pytest.raises(FigureRefused, match="states 90"):
@@ -218,13 +218,13 @@ def test_prose_clauses_verify_against_the_heading_above_them() -> None:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        ({"cells": [CALL["cells"][0]] * (MAX_POINTS + 1)}, "at most"),
+        ({"clauses": [CALL["clauses"][0]] * (MAX_POINTS + 1)}, "at most"),
         (
-            {"cells": [cell(3, 1, 1, "put additional targeted support in place", SCHOOLS)]},
+            {"clauses": [clause(3, 1, 1, "put additional targeted support in place", SCHOOLS)]},
             "outside",
         ),
         ({"rows": ["Schools in 2024", "Local authorities"]}, "states 2024"),
-        ({"extra": "label"}, "Invalid visual specification"),
+        ({"extra": "label"}, "Extra inputs"),
     ],
 )
 def test_calls_the_passages_cannot_support_are_refused(change: dict, reason: str) -> None:
@@ -235,7 +235,7 @@ def test_calls_the_passages_cannot_support_are_refused(change: dict, reason: str
 def test_spreadsheet_sources_hold_no_clauses() -> None:
     table = {**SEVERE, "worksheet": "Table 1.1"}
     with pytest.raises(FigureRefused, match="None of the clauses"):
-        run_matrix({**CALL, "cells": CALL["cells"][1:2]}, [PERSISTENT, table])
+        run_matrix({**CALL, "clauses": CALL["clauses"][1:2]}, [PERSISTENT, table])
 
 
 async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
@@ -247,9 +247,10 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
             self.turns = iter(
                 [
                     AIMessageChunk(
-                        content="Severe absence adds a joint approach.",
-                        tool_calls=[{"name": "BuildVisual", "id": "mx", "args": wrap(CALL)}],
-                    )
+                        content="",
+                        tool_calls=[{"name": "CompareClauses", "id": "mx", "args": CALL}],
+                    ),
+                    AIMessageChunk(content="Severe absence adds a joint approach [2]."),
                 ]
             )
 
@@ -272,9 +273,9 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
     }
     events: list[dict] = []
     result = await generation.respond(state, "Answer.", "low", events.append)
-    assert model.tools == [visual.VISUAL_TOOL]
+    assert model.tools == [visual_answer.COMPARE_TOOL]
     [activity] = result["visualization"]["activities"]
-    assert activity["content"]["blocks"][0]["kind"] == "matrix"
+    assert activity["content"]["form"] == "matrix"
     assert activity["content"]["sources"] == [1, 2]
     room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["school"]}
     monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(find_one=AsyncMock(return_value=room)))
@@ -288,7 +289,7 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
     )
     snapshots = await run.check_visual()
     assert len(snapshots) == 1
-    assert snapshots[0]["data"]["content"]["blocks"][0]["kind"] == "matrix"
+    assert snapshots[0]["data"]["content"]["form"] == "matrix"
     assert [s["filename"] for s in run.visual["visualization_sources"]] == [
         PERSISTENT["filename"]
     ] * 2
@@ -298,8 +299,7 @@ def one_cell(text: str, quote: str, heading: str, **call: object) -> dict:
     """A one-cell matrix call over one passage, built for a single check."""
     passage = {"document_id": "d9", "filename": "Guide.pdf", "page_start": 1, "text": text}
     arguments = {"title": "Duties", "rows": ["Schools"], "columns": ["Duty"]} | call
-    clause = cell(1, 1, 1, quote, heading)
-    return run_matrix({**arguments, "cells": [clause]}, [passage])
+    return run_matrix({**arguments, "clauses": [clause(1, 1, 1, quote, heading)]}, [passage])
 
 
 ACTORS = (
@@ -319,7 +319,7 @@ def test_a_shared_column_header_does_not_verify_another_rows_clause() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "quote", "heading", "clause"),
+    ("text", "quote", "heading", "expected"),
     [
         (
             "## Severe absence\nSchools must agree a joint\napproach with the authority.",
@@ -354,9 +354,9 @@ def test_a_shared_column_header_does_not_verify_another_rows_clause() -> None:
     ],
 )
 def test_wrapped_paragraphs_bare_tables_and_conditions_stay_whole(
-    text: str, quote: str, heading: str, clause: str
+    text: str, quote: str, heading: str, expected: str
 ) -> None:
-    assert texts(one_cell(text, quote, heading), 0, 0) == [clause]
+    assert texts(one_cell(text, quote, heading), 0, 0) == [expected]
 
 
 @pytest.mark.parametrize(

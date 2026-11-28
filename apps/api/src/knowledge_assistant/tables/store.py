@@ -10,6 +10,8 @@ from knowledge_assistant.tables.structure import Table, records
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
 SAMPLE_ROWS = 3
+# Distinct row labels carried in table briefs so a first visual call can name rows directly.
+BRIEF_LABELS = 30
 # Characters of one header or sample value on a card, keeping cards small in MongoDB.
 CARD_CHARS = 200
 NOTE_CHARS = 500
@@ -42,20 +44,23 @@ def table_name(index: int) -> str:
     return f"t{index}"
 
 
-def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> None:
+def write_rows(
+    connection: duckdb.DuckDBPyConnection, name: str, columns_meta: list[dict], found: list[dict]
+) -> None:
+    """Create one typed DuckDB table from column metadata and row dictionaries."""
     columns = [
         '"_row" INTEGER',
         '"row_kind" VARCHAR',
         '"row_group" VARCHAR',
         '"row_hidden" BOOLEAN',
+        '"row_unit" VARCHAR',
     ]
-    for column in table.columns:
-        if column.kind == "label":
-            columns.append(f'"{column.name}" VARCHAR')
+    for column in columns_meta:
+        if column["kind"] == "label":
+            columns.append(f'"{column["name"]}" VARCHAR')
         else:
-            columns += [f'"{column.name}" DOUBLE', f'"{column.name}_shown" VARCHAR']
+            columns += [f'"{column["name"]}" DOUBLE', f'"{column["name"]}_shown" VARCHAR']
     connection.execute(f'CREATE TABLE "{name}" ({", ".join(columns)})')
-    found = records(table)
     if not found:
         return
     keys = list(found[0])
@@ -69,6 +74,11 @@ def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> N
             f'INSERT INTO "{name}" ({listed}) VALUES {", ".join([marks] * len(batch))}',
             [row[key] for row in batch for key in keys],
         )
+
+
+def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> None:
+    meta = [{"name": col.name, "kind": col.kind} for col in table.columns]
+    write_rows(connection, name, meta, records(table))
 
 
 def database(tables: list[Table]) -> bytes:
@@ -100,6 +110,18 @@ def _values(table: Table, found: list[dict], limit: int) -> list[str]:
     return kept[:limit]
 
 
+def _row_labels(table: Table, found: list[dict]) -> list[str]:
+    """Up to BRIEF_LABELS distinct raw label values in sheet order for table briefs."""
+    names = [column.name for column in table.columns if column.kind == "label"]
+    seen = dict.fromkeys(
+        row[name].strip()[:CARD_CHARS]
+        for row in found
+        for name in names
+        if isinstance(row.get(name), str) and row[name].strip()
+    )
+    return list(seen)[:BRIEF_LABELS]
+
+
 def _short(value: object) -> object:
     return value[:CARD_CHARS] if isinstance(value, str) else value
 
@@ -123,7 +145,10 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
                 "letter": column.letter,
                 "header": column.header[:CARD_CHARS],
                 "kind": column.kind,
+                "type": column.type,
+                "label": column.label[:CARD_CHARS],
                 "unit": column.unit,
+                "period": column.period,
                 "hidden": column.letter in table.layout.hidden_columns,
             }
             for column in table.columns
@@ -131,6 +156,7 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
         "groups": [
             _short(group) for group in sorted({r["row_group"] for r in found if r["row_group"]})
         ][:50],
+        "row_labels": _row_labels(table, found),
         "samples": [
             {
                 key: _short(value)
@@ -146,6 +172,8 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
 
 def card_text(found: dict) -> str:
     """A card as text for the search that finds tables by meaning."""
-    headers = "; ".join(column["header"] or column["name"] for column in found["columns"])
+    headers = "; ".join(
+        column.get("label") or column["header"] or column["name"] for column in found["columns"]
+    )
     text = f"{found['worksheet']}: {found['title']}. {found['description']} Columns: {headers}"
     return text[:CARD_TEXT_CHARS]

@@ -1,443 +1,189 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "Pupil Absence Overview (England 2018/19)",
-  "subtitle": "Six half terms",
-  "blocks": [
+  "form": "overview",
+  "title": "UMC overview",
+  "caption": "[1] UMC annual report 2019 - page 24.pdf",
+  "views": [
     {
-      "kind": "kpi_row",
+      "form": "stat",
+      "title": "Communication led at 52.2%",
+      "caption": "Communication \u00b7 [1] UMC annual report 2019 - page 24.pdf, p. 1",
+      "stat": {
+        "label": "Communication",
+        "value": 52.2,
+        "shown": "52.2%",
+        "cell": null,
+        "change": null,
+        "change_period": null
+      },
+      "facts": [
+        "Communication: 52.2%"
+      ],
+      "view_title": "Communication led at 52.2%"
+    },
+    {
+      "form": "bar",
+      "title": "Wafer sales by application by application, 2019",
+      "caption": "Wafer sales by application (%) \u00b7 2019 \u00b7 [1] UMC annual report 2019 - page 24.pdf, p. 1",
+      "unit": "%",
+      "type": "percent",
+      "x_label": "Application",
       "items": [
         {
-          "label": "Overall absence",
-          "value": 4.7,
-          "shown": "4.7",
-          "unit": "%",
-          "cell": "I17",
-          "provenance": "cells",
-          "source": {
-            "n": 1,
-            "document": "Pupil absence tables - England 2018-2019.xlsx",
-            "worksheet": "Table 1.1",
-            "page": 2
-          },
-          "prior_label": "2014/15",
-          "prior_shown": "4.6",
-          "prior_cell": "E17",
-          "delta_text": "+0.1 pp",
-          "direction": "up",
-          "context": "All state-funded schools"
+          "label": "Communication",
+          "row": 1,
+          "emphasized": false
         },
         {
-          "label": "Special schools",
-          "value": 10.1,
-          "shown": "10.1",
-          "unit": "%",
-          "cell": "I50",
-          "provenance": "cells",
-          "source": {
-            "n": 1,
-            "document": "Pupil absence tables - England 2018-2019.xlsx",
-            "worksheet": "Table 1.1",
-            "page": 2
-          },
-          "prior_label": "2014/15",
-          "prior_shown": "9.4",
-          "prior_cell": "E50",
-          "delta_text": "+0.7 pp",
-          "direction": "up",
-          "context": null
+          "label": "Consumer",
+          "row": 2,
+          "emphasized": false
         },
         {
-          "label": "Primary schools",
-          "value": 4.0,
-          "shown": "4.0",
-          "unit": "%",
-          "cell": "I28",
-          "provenance": "cells",
-          "source": {
-            "n": 1,
-            "document": "Pupil absence tables - England 2018-2019.xlsx",
-            "worksheet": "Table 1.1",
-            "page": 2
-          },
-          "prior_label": "2014/15",
-          "prior_shown": "4.0",
-          "prior_cell": "E28",
-          "delta_text": "0.0 pp",
-          "direction": "flat",
-          "context": null
-        }
-      ]
-    },
-    {
-      "kind": "line",
-      "title": "Five-year absence trend",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "periods": [
-        "2014/15",
-        "2016/17",
-        "2018/19"
-      ],
-      "lines": [
-        {
-          "name": "State-funded primary",
-          "row": 28,
-          "values": [
-            4.0,
-            4.0,
-            4.0
-          ],
-          "shown": [
-            "4.0",
-            "4.0",
-            "4.0"
-          ],
-          "cells": [
-            "E28",
-            "G28",
-            "I28"
-          ],
-          "delta_text": "0.0 pp",
-          "direction": "flat"
+          "label": "Computer",
+          "row": 3,
+          "emphasized": false
         },
         {
-          "name": "State-funded secondary",
-          "row": 39,
-          "values": [
-            5.3,
-            5.4,
-            5.5
-          ],
-          "shown": [
-            "5.3",
-            "5.4",
-            "5.5"
-          ],
-          "cells": [
-            "E39",
-            "G39",
-            "I39"
-          ],
-          "delta_text": "+0.2 pp",
-          "direction": "up"
-        },
-        {
-          "name": "Special schools",
-          "row": 50,
-          "values": [
-            9.4,
-            9.7,
-            10.1
-          ],
-          "shown": [
-            "9.4",
-            "9.7",
-            "10.1"
-          ],
-          "cells": [
-            "E50",
-            "G50",
-            "I50"
-          ],
-          "delta_text": "+0.7 pp",
-          "direction": "up"
-        },
-        {
-          "name": "Total",
-          "row": 17,
-          "values": [
-            4.6,
-            4.7,
-            4.7
-          ],
-          "shown": [
-            "4.6",
-            "4.7",
-            "4.7"
-          ],
-          "cells": [
-            "E17",
-            "G17",
-            "I17"
-          ],
-          "delta_text": "+0.1 pp",
-          "direction": "up"
-        }
-      ],
-      "highlight": null,
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
-      ]
-    },
-    {
-      "kind": "bar",
-      "title": "2018/19 comparison by school type",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "categories": [
-        {
-          "label": "Special schools",
-          "row": 50
-        },
-        {
-          "label": "State-funded secondary",
-          "row": 39
-        },
-        {
-          "label": "Total",
-          "row": 17
-        },
-        {
-          "label": "State-funded primary",
-          "row": 28
+          "label": "Others",
+          "row": 4,
+          "emphasized": false
         }
       ],
       "series": [
         {
-          "name": "2018/19",
+          "name": "2019",
           "values": [
-            10.1,
-            5.5,
-            4.7,
-            4.0
+            52.2,
+            26.4,
+            13.6,
+            7.8
           ],
           "shown": [
-            "10.1",
-            "5.5",
-            "4.7",
-            "4.0"
+            "52.2%",
+            "26.4%",
+            "13.6%",
+            "7.8%"
           ],
           "cells": [
-            "I50",
-            "I39",
-            "I17",
-            "I28"
-          ]
+            null,
+            null,
+            null,
+            null
+          ],
+          "emphasized": false,
+          "reference": false,
+          "color_slot": 0
         }
       ],
-      "sort": "largest",
-      "highlight": "Special schools",
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
-      ]
-    },
-    {
-      "kind": "table",
-      "title": "Authorities by region",
-      "subtitle": null,
-      "unit": null,
-      "provenance": "sql",
-      "source": {
-        "n": 2,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 9",
-        "page": 9
+      "reference_line": {
+        "label": "Total",
+        "value": 100.0,
+        "shown": "100.0%"
       },
-      "columns": [
-        {
-          "name": "Region",
-          "kind": "label"
-        },
-        {
-          "name": "Authorities",
-          "kind": "value"
-        }
+      "palette_mode": "categorical",
+      "y_range": null,
+      "end_labels": false,
+      "show_legend": false,
+      "height": 154,
+      "facts": [
+        "Communication: 52.2%",
+        "Consumer: 26.4%",
+        "Computer: 13.6%",
+        "Others: 7.8%",
+        "Highest: Communication (52.2%); lowest: Others (7.8%); spread: +44.4 pp (6.69x)"
       ],
-      "rows": [
-        {
-          "row": 1,
-          "text": [
-            "Region 1",
-            "2"
-          ],
-          "values": [
-            null,
-            2.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 2,
-          "text": [
-            "Region 2",
-            "4"
-          ],
-          "values": [
-            null,
-            4.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 3,
-          "text": [
-            "Region 3",
-            "6"
-          ],
-          "values": [
-            null,
-            6.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 4,
-          "text": [
-            "Region 4",
-            "8"
-          ],
-          "values": [
-            null,
-            8.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 5,
-          "text": [
-            "Region 5",
-            "10"
-          ],
-          "values": [
-            null,
-            10.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 6,
-          "text": [
-            "Region 6",
-            "12"
-          ],
-          "values": [
-            null,
-            12.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 7,
-          "text": [
-            "Region 7",
-            "14"
-          ],
-          "values": [
-            null,
-            14.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 8,
-          "text": [
-            "Region 8",
-            "16"
-          ],
-          "values": [
-            null,
-            16.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 9,
-          "text": [
-            "Region 9",
-            "18"
-          ],
-          "values": [
-            null,
-            18.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 10,
-          "text": [
-            "Region 10",
-            "20"
-          ],
-          "values": [
-            null,
-            20.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        }
-      ],
-      "caveats": [
-        "Shows 10 of 15 rows."
-      ]
+      "view_title": "2019 share by application"
     }
   ],
-  "notes": [
-    {
-      "text": "Total row included as benchmark.",
-      "source": 1
-    }
+  "facts": [
+    "Communication: 52.2%",
+    "Communication: 52.2%",
+    "Consumer: 26.4%",
+    "Computer: 13.6%",
+    "Others: 7.8%",
+    "Highest: Communication (52.2%); lowest: Others (7.8%); spread: +44.4 pp (6.69x)"
   ],
   "sources": [
-    1,
-    2
+    1
   ],
   "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx",
-    "2": "Pupil absence tables - England 2018-2019.xlsx"
+    "1": "UMC annual report 2019 - page 24.pdf"
   },
-  "caveats": [
-    "Leaves out rows the workbook hides.",
-    "Includes total or subtotal rows.",
-    "Shows 10 of 15 rows."
-  ]
+  "state": {
+    "task": "overview",
+    "views": [
+      {
+        "question": "Communication 2019",
+        "task": "compare",
+        "sql": "SELECT application, c_2019 FROM p1 WHERE application = 'Communication'",
+        "tables": [
+          {
+            "alias": "p1",
+            "document_id": "d-umc",
+            "document": "UMC annual report 2019 - page 24.pdf",
+            "table": "p1",
+            "worksheet": ""
+          }
+        ],
+        "x": "application",
+        "y": [
+          "c_2019"
+        ],
+        "series": null,
+        "focus": null,
+        "form": "stat",
+        "items": [
+          "Communication"
+        ]
+      },
+      {
+        "question": "All applications 2019",
+        "task": "compare",
+        "sql": "SELECT application, c_2019 FROM p1",
+        "tables": [
+          {
+            "alias": "p1",
+            "document_id": "d-umc",
+            "document": "UMC annual report 2019 - page 24.pdf",
+            "table": "p1",
+            "worksheet": ""
+          }
+        ],
+        "x": "application",
+        "y": [
+          "c_2019"
+        ],
+        "series": null,
+        "focus": null,
+        "form": "bar",
+        "items": [
+          "Communication",
+          "Consumer",
+          "Computer",
+          "Others"
+        ],
+        "series_colors": {
+          "2019": 0
+        }
+      }
+    ],
+    "tables": [
+      {
+        "alias": "p1",
+        "document_id": "d-umc",
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "table": "p1",
+        "worksheet": ""
+      },
+      {
+        "alias": "p1",
+        "document_id": "d-umc",
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "table": "p1",
+        "worksheet": ""
+      }
+    ]
+  }
 }

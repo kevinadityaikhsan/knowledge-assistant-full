@@ -28,7 +28,9 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import discover
+from knowledge_assistant.tables.agent import brief, discover
+from knowledge_assistant.tables.passages import extract_tables
+from knowledge_assistant.visualizations import service as visuals
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +51,7 @@ class ChatState(TypedDict, total=False):
     sources: list[dict]
     available_tables: list[dict]
     table_candidates: dict
+    passage_tables: dict
     table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
@@ -63,6 +66,9 @@ class ChatState(TypedDict, total=False):
     memory_result: str
     visualization_target: str | None
     visualization_context: dict | None
+    latest_visual_context: dict | None
+    has_prior_visual: bool
+    current_visual: dict | None
     visualization: dict | None
     # The client renders visuals and diagrams.
     ui_available: bool
@@ -82,6 +88,12 @@ def _counts(counts: dict[str, int], space_ids: list[str], names: dict[str, str])
     )
 
 
+def _visual_state(ctx: dict | None) -> dict | None:
+    acts = (ctx or {}).get("visualization", {}).get("activities") or []
+    state = acts[0].get("content", {}).get("state") if acts else None
+    return state if isinstance(state, dict) else None
+
+
 async def prepare(state: ChatState) -> dict:
     write = get_stream_writer()
     memory, history = await recall(
@@ -98,9 +110,19 @@ async def prepare(state: ChatState) -> dict:
             }
         ),
     )
+    latest_ctx = state.get("visualization_context")
+    if latest_ctx is None and history and state.get("chatroom_id") and state.get("user"):
+        room_stub = {
+            "_id": ObjectId(state["chatroom_id"]),
+            "space_ids": state["space_ids"],
+            "documents": [{"id": i} for i in (state.get("document_ids") or [])],
+        }
+        latest_ctx = await visuals.context(room_stub, state["user"], target=None)
     return {
         "memory": memory,
         "history": history,
+        "has_prior_visual": latest_ctx is not None,
+        "latest_visual_context": latest_ctx,
         "space_names": {key: entry["name"] for key, entry in (await space_catalog()).items()},
     }
 
@@ -112,7 +134,17 @@ async def analyze(state: ChatState) -> dict:
         analysis = analysis.model_copy(update={"memory_action": "list"})
     result: dict = {"analysis": analysis}
     if analysis.intent != "knowledge":
-        result.update(visualization_target=None, visualization_context=None)
+        result.update(visualization_target=None, visualization_context=None, current_visual=None)
+    elif analysis.follows_visual:
+        ctx = state.get("visualization_context") or state.get("latest_visual_context")
+        if ctx is not None:
+            result.update(
+                visualization_target=ctx["id"],
+                visualization_context=ctx,
+                current_visual=_visual_state(ctx),
+            )
+    else:
+        result.update(visualization_target=None, visualization_context=None, current_visual=None)
     if analysis.in_scope and not analysis.unsafe and analysis.memory_action != "none":
         result["memory_result"] = await manage(state, analysis)
         if analysis.memory_action == "clear":
@@ -183,6 +215,13 @@ def route(state: ChatState) -> str:
     return "catalog" if analysis.intent == "catalog" else "retrieve"
 
 
+def route_after_retrieve(state: ChatState) -> str:
+    # A visual follow-up already holds its carried tables and goes straight to generation.
+    if state["analysis"].follows_visual and state.get("current_visual"):
+        return "generate"
+    return "review_evidence"
+
+
 def route_evidence(state: ChatState) -> str:
     return "refine_search" if state.get("retry_retrieval") else "generate"
 
@@ -200,15 +239,23 @@ async def refuse(state: ChatState) -> dict:
 
 
 def _merge_selected_sources(found: list[dict], previous: dict | None) -> list[dict]:
-    """Preserve passages already attached to an explicitly adjusted view alongside fresh search."""
+    """Preserve passages already attached to an active visual without duplicating sheets."""
     if not previous or not previous.get("sources"):
         return found
     seen = {(s.get("document_id"), s.get("chunk_id"), (s.get("text") or "")[:80]) for s in found}
+    seen_sheets = {
+        (str(s.get("document_id")), s.get("worksheet")) for s in found if s.get("worksheet")
+    }
     merged = list(found)
     for source in previous["sources"]:
+        sheet_key = (str(source.get("document_id")), source.get("worksheet"))
+        if source.get("worksheet") and sheet_key in seen_sheets:
+            continue
         key = (source.get("document_id"), source.get("chunk_id"), (source.get("text") or "")[:80])
         if key not in seen:
             seen.add(key)
+            if source.get("worksheet"):
+                seen_sheets.add(sheet_key)
             merged.append(source)
     return merged
 
@@ -219,17 +266,24 @@ async def retrieve(state: ChatState) -> dict:
     analysis = state["analysis"]
     attempt = state.get("retrieval_attempts", 0) + 1
     keywords = analysis.entity_keywords + analysis.theme_keywords
+    carried = (state.get("current_visual") or {}).get("tables") or []
     found, (briefs, offered, table_error) = await asyncio.gather(
         search(analysis.question, keywords, state["space_ids"], state.get("document_ids")),
-        discover(state),
+        discover(state, carried=carried),
     )
     sources = found or state.get("sources", [])
     if state.get("visualization_target"):
         sources = _merge_selected_sources(sources, state.get("visualization_context"))
+    passage_tables = await asyncio.to_thread(extract_tables, sources)
+    all_briefs = list(briefs) + [
+        brief(alias, doc, card, include_labels=True)
+        for alias, (doc, card, _) in passage_tables.items()
+    ]
     return {
         "sources": sources,
-        "available_tables": briefs,
+        "available_tables": all_briefs,
         "table_candidates": offered,
+        "passage_tables": passage_tables,
         "table_error": table_error,
         "retrieval_attempts": attempt,
     }
@@ -256,8 +310,7 @@ async def generate(state: ChatState) -> dict:
     if any(source.get("worksheet") for source in state["sources"]) or state.get("available_tables"):
         system += (
             "\nNative spreadsheet excerpts show sample context and are not complete datasets. "
-            "Query candidate tables with RunSql for exact lookups, calculations, rankings and "
-            "visuals, preserving displayed precision, units, totals, blanks and caveats."
+            "Query candidate tables for exact lookups, calculations, rankings and visuals."
         )
     if state.get("table_error"):
         system += (
@@ -295,7 +348,7 @@ def build_graph() -> CompiledStateGraph:
     builder.add_conditional_edges(
         "analyze", route, ["retrieve", "catalog", "refuse", "memory_reply"]
     )
-    builder.add_edge("retrieve", "review_evidence")
+    builder.add_conditional_edges("retrieve", route_after_retrieve, ["review_evidence", "generate"])
     builder.add_conditional_edges(
         "review_evidence",
         route_evidence,

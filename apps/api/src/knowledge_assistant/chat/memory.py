@@ -47,14 +47,14 @@ def context_message(message: dict) -> tuple[str, str]:
     if files := list(dict.fromkeys(c["filename"] for c in message.get("citations", []))):
         text += "\nSources: " + ", ".join(files)
     if (visual := message.get("visualization")) and visual.get("activities"):
-        text += "\nCurrent visual " + json.dumps(
-            {
-                "id": str(message["_id"]),
-                "title": visual.get("title", "Document view"),
-                "view": json.dumps(visual.get("view", {}), ensure_ascii=False)[:1600],
-            },
-            ensure_ascii=False,
-        )
+        acts = visual.get("activities", [])
+        state = acts[0].get("content", {}).get("state") if acts else None
+        payload: dict = {"id": str(message["_id"]), "title": visual.get("title", "Document view")}
+        if isinstance(state, dict):
+            payload["state"] = state
+        else:
+            payload["view"] = json.dumps(visual.get("view", {}), ensure_ascii=False)[:1600]
+        text += "\nCurrent visual " + json.dumps(payload, ensure_ascii=False)[:2400]
     return "ai", text
 
 
@@ -95,6 +95,7 @@ def _unsummarized(chatroom: dict, exclude_id: ObjectId | None) -> AsyncCursor[di
             "visualization.title": 1,
             "visualization.view": 1,
             "visualization.activities.id": 1,
+            "visualization.activities.content.state": 1,
         },
     )
 

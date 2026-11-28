@@ -1,81 +1,97 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "Overall absence rate by school type (2018/19)",
-  "subtitle": "Six half terms",
-  "blocks": [
+  "form": "bar",
+  "title": "Pupil absence by type of school by column b, 2018/19",
+  "caption": "Pupil absence by type of school (%) \u00b7 2018/19 \u00b7 Pupil absence tables - England 2018-2019.xlsx, Table 1.1",
+  "unit": "%",
+  "type": "percent",
+  "x_label": "Column b",
+  "items": [
     {
-      "kind": "bar",
-      "title": "Overall absence percentage, 2018/19 by School type",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "categories": [
-        {
-          "label": "Special schools",
-          "row": 50
-        },
-        {
-          "label": "State-funded secondary",
-          "row": 39
-        },
-        {
-          "label": "Total",
-          "row": 17
-        },
-        {
-          "label": "State-funded primary",
-          "row": 28
-        }
-      ],
-      "series": [
-        {
-          "name": "2018/19",
-          "values": [
-            10.1,
-            5.5,
-            4.7,
-            4.0
-          ],
-          "shown": [
-            "10.1",
-            "5.5",
-            "4.7",
-            "4.0"
-          ],
-          "cells": [
-            "I50",
-            "I39",
-            "I17",
-            "I28"
-          ]
-        }
-      ],
-      "sort": "largest",
-      "highlight": "Special schools",
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
-      ]
+      "label": "Special schools",
+      "row": 50,
+      "emphasized": false
+    },
+    {
+      "label": "State-funded secondary schools",
+      "row": 39,
+      "emphasized": false
+    },
+    {
+      "label": "State-funded primary schools",
+      "row": 28,
+      "emphasized": false
     }
   ],
-  "notes": [],
-  "sources": [
-    1
+  "series": [
+    {
+      "name": "2018/19",
+      "values": [
+        10.1274,
+        5.4899,
+        4.02882
+      ],
+      "shown": [
+        "10.1%",
+        "5.5%",
+        "4.0%"
+      ],
+      "cells": [
+        "I50",
+        "I39",
+        "I28"
+      ],
+      "emphasized": false,
+      "reference": false,
+      "color_slot": 0
+    }
   ],
-  "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx"
+  "reference_line": {
+    "label": "None",
+    "value": 4.72613,
+    "shown": "4.7%"
   },
-  "caveats": [
-    "Leaves out rows the workbook hides.",
-    "Includes total or subtotal rows."
-  ]
+  "palette_mode": "categorical",
+  "y_range": null,
+  "end_labels": false,
+  "show_legend": false,
+  "height": 126,
+  "facts": [
+    "Special schools: 10.1%",
+    "State-funded secondary schools: 5.5%",
+    "State-funded primary schools: 4.0%",
+    "Highest: Special schools (10.1%); lowest: State-funded primary schools (4.0%); spread: +6.1 pp (2.51x)"
+  ],
+  "sources": [],
+  "documents": {},
+  "state": {
+    "question": "Overall absence rate in 2018/19 by school type",
+    "task": "compare",
+    "sql": "SELECT column_b, six_half_terms_2018_19 FROM a1 WHERE column_d LIKE '%Overall absence%' AND row_unit = 'percent'",
+    "tables": [
+      {
+        "alias": "a1",
+        "document_id": "d-absence",
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "table": "t0",
+        "worksheet": "Table 1.1"
+      }
+    ],
+    "x": "column_b",
+    "y": [
+      "six_half_terms_2018_19"
+    ],
+    "series": null,
+    "focus": null,
+    "form": "bar",
+    "items": [
+      "Special schools",
+      "State-funded secondary schools",
+      "State-funded primary schools"
+    ],
+    "series_colors": {
+      "2018/19": 0
+    }
+  }
 }

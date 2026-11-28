@@ -1,104 +1,101 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "Overall absence rates by school type",
-  "subtitle": null,
-  "blocks": [
+  "form": "table",
+  "title": "Pupil absence by type of school",
+  "caption": "Pupil absence by type of school \u00b7 Pupil absence tables - England 2018-2019.xlsx, Table 1.1",
+  "columns": [
     {
-      "kind": "table",
-      "title": "Overall absence percentage: 2014/15, 2018/19",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "columns": [
-        {
-          "name": "School type",
-          "kind": "label"
-        },
-        {
-          "name": "2014/15",
-          "kind": "value"
-        },
-        {
-          "name": "2018/19",
-          "kind": "value"
-        }
+      "name": "column_b",
+      "label": "Column b",
+      "numeric": false
+    },
+    {
+      "name": "six_half_terms_2018_19",
+      "label": "Six half terms - 2018 - 19",
+      "numeric": true
+    }
+  ],
+  "rows": [
+    {
+      "row": 28,
+      "text": [
+        "State-funded primary schools",
+        "4.0"
       ],
-      "rows": [
-        {
-          "row": 28,
-          "text": [
-            "State-funded primary",
-            "4.0",
-            "4.0"
-          ],
-          "values": [
-            null,
-            4.0,
-            4.0
-          ],
-          "cells": [
-            "B28",
-            "E28",
-            "I28"
-          ]
-        },
-        {
-          "row": 39,
-          "text": [
-            "State-funded secondary",
-            "5.3",
-            "5.5"
-          ],
-          "values": [
-            null,
-            5.3,
-            5.5
-          ],
-          "cells": [
-            "B39",
-            "E39",
-            "I39"
-          ]
-        },
-        {
-          "row": 50,
-          "text": [
-            "Special schools",
-            "9.4",
-            "10.1"
-          ],
-          "values": [
-            null,
-            9.4,
-            10.1
-          ],
-          "cells": [
-            "B50",
-            "E50",
-            "I50"
-          ]
-        }
+      "cells": [
+        "B28",
+        "I28"
+      ]
+    },
+    {
+      "row": 39,
+      "text": [
+        "State-funded secondary schools",
+        "5.5"
       ],
-      "caveats": [
-        "Leaves out total rows and rows the workbook hides."
+      "cells": [
+        "B39",
+        "I39"
+      ]
+    },
+    {
+      "row": 50,
+      "text": [
+        "Special schools",
+        "10.1"
+      ],
+      "cells": [
+        "B50",
+        "I50"
+      ]
+    },
+    {
+      "row": 17,
+      "text": [
+        "",
+        "4.7"
+      ],
+      "cells": [
+        "B17",
+        "I17"
       ]
     }
   ],
-  "notes": [],
-  "sources": [
-    1
+  "facts": [
+    "4 rows",
+    "Column b: State-funded primary schools, Six half terms - 2018 - 19: 4.0",
+    "Column b: State-funded secondary schools, Six half terms - 2018 - 19: 5.5",
+    "Column b: Special schools, Six half terms - 2018 - 19: 10.1",
+    "Six half terms - 2018 - 19: 4.7"
   ],
-  "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx"
-  },
-  "caveats": [
-    "Leaves out total rows and rows the workbook hides."
-  ]
+  "sources": [],
+  "documents": {},
+  "state": {
+    "question": "Table of 2018/19 absence rates",
+    "task": "table",
+    "sql": "SELECT column_b, six_half_terms_2018_19 FROM a1 WHERE column_d LIKE '%Overall absence%' AND row_unit = 'percent'",
+    "tables": [
+      {
+        "alias": "a1",
+        "document_id": "d-absence",
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "table": "t0",
+        "worksheet": "Table 1.1"
+      }
+    ],
+    "x": "column_b",
+    "y": [
+      "six_half_terms_2018_19"
+    ],
+    "series": null,
+    "focus": null,
+    "form": "table",
+    "items": [
+      "State-funded primary schools",
+      "State-funded secondary schools",
+      "Special schools",
+      ""
+    ]
+  }
 }

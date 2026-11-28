@@ -1,130 +1,202 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "Overall absence trend across school types (2014/15 to 2018/19)",
-  "subtitle": null,
-  "blocks": [
+  "form": "small_multiples",
+  "title": "Pupil absence by type of school by column b, 2014/15",
+  "caption": "Pupil absence by type of school (%) \u00b7 2014/15 \u00b7 Pupil absence tables - England 2018-2019.xlsx, Table 1.1",
+  "unit": "%",
+  "type": "percent",
+  "x_label": "Column b",
+  "items": [
     {
-      "kind": "line",
-      "title": "Overall absence percentage, 2014/15 to 2018/19 by School type",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "periods": [
-        "2014/15",
-        "2016/17",
-        "2018/19"
-      ],
-      "lines": [
-        {
-          "name": "State-funded primary",
-          "row": 28,
-          "values": [
-            4.0,
-            4.0,
-            4.0
-          ],
-          "shown": [
-            "4.0",
-            "4.0",
-            "4.0"
-          ],
-          "cells": [
-            "E28",
-            "G28",
-            "I28"
-          ],
-          "delta_text": "0.0 pp",
-          "direction": "flat"
-        },
-        {
-          "name": "State-funded secondary",
-          "row": 39,
-          "values": [
-            5.3,
-            5.4,
-            5.5
-          ],
-          "shown": [
-            "5.3",
-            "5.4",
-            "5.5"
-          ],
-          "cells": [
-            "E39",
-            "G39",
-            "I39"
-          ],
-          "delta_text": "+0.2 pp",
-          "direction": "up"
-        },
-        {
-          "name": "Special schools",
-          "row": 50,
-          "values": [
-            9.4,
-            9.7,
-            10.1
-          ],
-          "shown": [
-            "9.4",
-            "9.7",
-            "10.1"
-          ],
-          "cells": [
-            "E50",
-            "G50",
-            "I50"
-          ],
-          "delta_text": "+0.7 pp",
-          "direction": "up"
-        },
-        {
-          "name": "Total",
-          "row": 17,
-          "values": [
-            4.6,
-            4.7,
-            4.7
-          ],
-          "shown": [
-            "4.6",
-            "4.7",
-            "4.7"
-          ],
-          "cells": [
-            "E17",
-            "G17",
-            "I17"
-          ],
-          "delta_text": "+0.1 pp",
-          "direction": "up"
-        }
-      ],
-      "highlight": null,
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
-      ]
+      "label": "2014/15",
+      "row": 0,
+      "emphasized": false
+    },
+    {
+      "label": "2015/16",
+      "row": 1,
+      "emphasized": false
+    },
+    {
+      "label": "2016/17",
+      "row": 2,
+      "emphasized": false
+    },
+    {
+      "label": "2017/18",
+      "row": 3,
+      "emphasized": false
+    },
+    {
+      "label": "2018/19",
+      "row": 4,
+      "emphasized": false
     }
   ],
-  "notes": [],
-  "sources": [
-    1
+  "series": [
+    {
+      "name": "State-funded primary schools",
+      "values": [
+        4.01695,
+        4.00624,
+        4.03011,
+        4.17197,
+        4.02882
+      ],
+      "shown": [
+        "4.0%",
+        "4.0%",
+        "4.0%",
+        "4.2%",
+        "4.0%"
+      ],
+      "cells": [
+        "E28",
+        "F28",
+        "G28",
+        "H28",
+        "I28"
+      ],
+      "emphasized": false,
+      "reference": false,
+      "color_slot": 0
+    },
+    {
+      "name": "State-funded secondary schools",
+      "values": [
+        5.29786,
+        5.20783,
+        5.35203,
+        5.52861,
+        5.4899
+      ],
+      "shown": [
+        "5.3%",
+        "5.2%",
+        "5.4%",
+        "5.5%",
+        "5.5%"
+      ],
+      "cells": [
+        "E39",
+        "F39",
+        "G39",
+        "H39",
+        "I39"
+      ],
+      "emphasized": false,
+      "reference": false,
+      "color_slot": 1
+    },
+    {
+      "name": "Special schools",
+      "values": [
+        9.36289,
+        9.07291,
+        9.72957,
+        10.22074,
+        10.1274
+      ],
+      "shown": [
+        "9.4%",
+        "9.1%",
+        "9.7%",
+        "10.2%",
+        "10.1%"
+      ],
+      "cells": [
+        "E50",
+        "F50",
+        "G50",
+        "H50",
+        "I50"
+      ],
+      "emphasized": false,
+      "reference": false,
+      "color_slot": 2
+    },
+    {
+      "name": "None",
+      "values": [
+        4.61866,
+        4.56669,
+        4.65021,
+        4.8136,
+        4.72613
+      ],
+      "shown": [
+        "4.6%",
+        "4.6%",
+        "4.7%",
+        "4.8%",
+        "4.7%"
+      ],
+      "cells": [
+        "E17",
+        "F17",
+        "G17",
+        "H17",
+        "I17"
+      ],
+      "emphasized": false,
+      "reference": true,
+      "color_slot": 3
+    }
   ],
-  "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx"
-  },
-  "caveats": [
-    "Leaves out rows the workbook hides.",
-    "Includes total or subtotal rows."
-  ]
+  "reference_line": null,
+  "palette_mode": "categorical",
+  "y_range": [
+    3.1362,
+    11.0908
+  ],
+  "end_labels": false,
+  "show_legend": true,
+  "height": 496,
+  "facts": [
+    "State-funded primary schools: 2014/15 4.0% to 2018/19 4.0% (+0.0 pp; peak 2017/18 4.2%; low 2015/16 4.0%; last step \u22120.1 pp)",
+    "State-funded secondary schools: 2014/15 5.3% to 2018/19 5.5% (+0.2 pp; peak 2017/18 5.5%; low 2015/16 5.2%; last step \u22120.0 pp)",
+    "Special schools: 2014/15 9.4% to 2018/19 10.1% (+0.8 pp; peak 2017/18 10.2%; low 2015/16 9.1%; last step \u22120.1 pp)",
+    "None: 2014/15 4.6% to 2018/19 4.7% (+0.1 pp; peak 2017/18 4.8%; low 2015/16 4.6%; last step \u22120.1 pp)"
+  ],
+  "sources": [],
+  "documents": {},
+  "state": {
+    "question": "Absence rate trend 2014/15 to 2018/19",
+    "task": "trend",
+    "sql": "SELECT column_b, six_half_terms_2014_15, six_half_terms_2015_16, six_half_terms_2016_17, six_half_terms_2017_18, six_half_terms_2018_19 FROM a1 WHERE column_d LIKE '%Overall absence%' AND row_unit = 'percent'",
+    "tables": [
+      {
+        "alias": "a1",
+        "document_id": "d-absence",
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "table": "t0",
+        "worksheet": "Table 1.1"
+      }
+    ],
+    "x": "column_b",
+    "y": [
+      "six_half_terms_2014_15",
+      "six_half_terms_2015_16",
+      "six_half_terms_2016_17",
+      "six_half_terms_2017_18",
+      "six_half_terms_2018_19"
+    ],
+    "series": null,
+    "focus": null,
+    "form": "small_multiples",
+    "items": [
+      "2014/15",
+      "2015/16",
+      "2016/17",
+      "2017/18",
+      "2018/19"
+    ],
+    "series_colors": {
+      "State-funded primary schools": 0,
+      "State-funded secondary schools": 1,
+      "Special schools": 2,
+      "None": 3
+    }
+  }
 }

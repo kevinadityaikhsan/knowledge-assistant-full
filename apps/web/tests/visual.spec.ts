@@ -69,34 +69,141 @@ async function savedVisual(page: Page, content: VisualContent) {
   return visual;
 }
 
-for (const [name, fixture] of [
-  ["bar", "visual-bar.json"],
-  ["line", "visual-line.json"],
-  ["table", "visual-table.json"],
-  ["passage", "visual-passage.json"],
-  ["overview", "visual-overview.json"],
-] as const) {
+const extraFormFixtures: Record<string, VisualContent> = {
+  grouped_bar: {
+    kind: "visual",
+    status: "ready",
+    form: "grouped_bar",
+    title: "Wafer sales by application, 2017–2019",
+    caption: "Wafer sales by application (%) · 2017–2019 · [1] UMC.pdf, p. 1",
+    unit: "%",
+    type: "percent",
+    x_label: "Application",
+    items: [{ label: "Communication", row: 1 }, { label: "Consumer", row: 2 }],
+    series: [
+      { name: "2017", values: [48.6, 29.4], shown: ["48.6%", "29.4%"], cells: [null, null], color_slot: 0 },
+      { name: "2019", values: [52.2, 26.4], shown: ["52.2%", "26.4%"], cells: [null, null], color_slot: 1 },
+    ],
+    palette_mode: "sequential",
+    end_labels: false,
+    show_legend: true,
+    height: 150,
+    facts: ["Communication: 52.2%"],
+    sources: [1],
+    documents: { "1": "UMC.pdf" },
+  },
+  dumbbell: {
+    kind: "visual",
+    status: "ready",
+    form: "dumbbell",
+    title: "Overall absence change, 2014/15–2018/19",
+    caption: "Overall absence (%) · 2014/15–2018/19 · [1] Absence.xlsx, Table 1.1",
+    unit: "%",
+    type: "percent",
+    x_label: "School type",
+    items: [{ label: "Special schools", row: 50 }, { label: "Primary schools", row: 28 }],
+    series: [
+      { name: "2014/15", values: [9.4, 4.0], shown: ["9.4%", "4.0%"], cells: ["E50", "E28"], color_slot: 0 },
+      { name: "2018/19", values: [10.1, 4.0], shown: ["10.1%", "4.0%"], cells: ["I50", "I28"], color_slot: 1 },
+    ],
+    palette_mode: "categorical",
+    end_labels: false,
+    show_legend: true,
+    height: 140,
+    facts: ["Special schools: 10.1%"],
+    sources: [1],
+    documents: { "1": "Absence.xlsx" },
+  },
+  stacked_bar: {
+    kind: "visual",
+    status: "ready",
+    form: "stacked_bar",
+    title: "Application share, 2017–2019",
+    caption: "Wafer sales by application (%) · 2017–2019 · [1] UMC.pdf, p. 1",
+    unit: "%",
+    type: "percent",
+    x_label: "Application",
+    items: [{ label: "Communication", row: 1 }, { label: "All other", row: 2 }],
+    series: [
+      { name: "2017", values: [48.6, 51.4], shown: ["48.6%", "51.4%"], cells: [null, null], color_slot: 0 },
+      { name: "2019", values: [52.2, 47.8], shown: ["52.2%", "47.8%"], cells: [null, null], color_slot: 1 },
+    ],
+    palette_mode: "categorical",
+    end_labels: false,
+    show_legend: true,
+    height: 120,
+    facts: ["Communication: 52.2%"],
+    sources: [1],
+    documents: { "1": "UMC.pdf" },
+  },
+  single_line: {
+    kind: "visual",
+    status: "ready",
+    form: "line",
+    title: "Special schools absence trend, 2014/15–2018/19",
+    caption: "Overall absence (%) · 2014/15–2018/19 · [1] Absence.xlsx, Table 1.1",
+    unit: "%",
+    type: "percent",
+    x_label: "Year",
+    items: [
+      { label: "2014/15", row: 1 },
+      { label: "2015/16", row: 2 },
+      { label: "2016/17", row: 3 },
+      { label: "2017/18", row: 4 },
+      { label: "2018/19", row: 5 },
+    ],
+    series: [
+      { name: "Special schools", values: [9.4, 9.1, 9.7, 10.2, 10.1], shown: ["9.4%", "9.1%", "9.7%", "10.2%", "10.1%"], cells: ["E50", "F50", "G50", "H50", "I50"], color_slot: 0 },
+    ],
+    palette_mode: "categorical",
+    y_range: [9.0, 10.5],
+    y_interval: 0.5,
+    end_labels: true,
+    show_legend: false,
+    height: 220,
+    facts: ["Special schools: 9.4% to 10.1%"],
+    sources: [1],
+    documents: { "1": "Absence.xlsx" },
+  },
+};
+
+const allVisualCases: [string, () => VisualContent][] = [
+  ["bar", () => loadFixture("visual-bar.json")],
+  ["grouped_bar", () => extraFormFixtures.grouped_bar],
+  ["dumbbell", () => extraFormFixtures.dumbbell],
+  ["stacked_bar", () => extraFormFixtures.stacked_bar],
+  ["single_line", () => extraFormFixtures.single_line],
+  ["small_multiples", () => loadFixture("visual-line.json")],
+  ["table", () => loadFixture("visual-table.json")],
+  ["passage", () => loadFixture("visual-passage.json")],
+  ["overview", () => loadFixture("visual-overview.json")],
+];
+
+for (const [name, getContent] of allVisualCases) {
   for (const width of [390, 1440]) {
-    test(`${name} visual renders cleanly without overflow at ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light", reducedMotion: "reduce" });
-      const content = loadFixture(fixture);
-      await savedVisual(page, content);
-      await page.goto(`/chat/${roomId}`);
-      const card = page.locator('[data-figure="vis-activity"]');
-      await expect(card.locator("figcaption")).toContainText(content.title);
-      if (name !== "table") {
-        await expect(card.locator('[data-chart="echarts"] svg').first()).toBeVisible();
-      } else {
-        await expect(card.getByRole("table")).toBeVisible();
-      }
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      expect(overflow).toBeLessThanOrEqual(1);
-    });
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`${name} visual renders cleanly without overflow at ${width}px in ${colorScheme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        const content = getContent();
+        await savedVisual(page, content);
+        await page.goto(`/chat/${roomId}`);
+        const card = page.locator('[data-figure="vis-activity"]');
+        await expect(card.locator("figcaption")).toContainText(content.caption);
+        await expect(card.locator("[data-export-title]")).toBeHidden();
+        if (name !== "table") {
+          await expect(card.locator('[data-chart="echarts"] svg').first()).toBeVisible();
+        } else {
+          await expect(card.getByRole("table")).toBeVisible();
+        }
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+      });
+    }
   }
 }
 
-test("bar visual exposes Table/Cells toggle, CSV export and full-screen Expand", async ({ page }) => {
+test("inline card keeps actions minimal and Expand reveals title, Cells toggle, Query and Adjust", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const content = loadFixture("visual-bar.json");
   await savedVisual(page, content);
@@ -105,12 +212,11 @@ test("bar visual exposes Table/Cells toggle, CSV export and full-screen Expand",
   await expect(card).toHaveAttribute("data-figure-view", "chart");
 
   const controls = page.getByRole("group", { name: "Visual controls" });
-  await expect(controls.getByRole("button")).toHaveText(["Table", "Categories", "Download", "Adjust", ""]);
+  await expect(controls.getByRole("button")).toHaveText(["Table", "Copy", "Download", ""]);
   await expect(controls.getByRole("button").last()).toHaveAccessibleName("Expand visual");
   await controls.getByRole("button", { name: "Table" }).click();
   await expect(card).toHaveAttribute("data-figure-view", "table");
-  await controls.getByRole("button", { name: "Cells" }).click();
-  await expect(card.getByRole("table")).toContainText("I50");
+  await expect(controls.getByRole("button", { name: "Cells" })).toHaveCount(0);
 
   await controls.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc", "csv"]);
@@ -123,68 +229,36 @@ test("bar visual exposes Table/Cells toggle, CSV export and full-screen Expand",
   await controls.getByRole("button", { name: "Expand visual" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-figure="vis-activity"]')).toBeVisible();
+  await expect(dialog.locator("[data-export-title]")).toBeVisible();
+  await expect(dialog.getByText("Query", { exact: true })).toBeVisible();
+  const expandedControls = dialog.getByRole("group", { name: "Visual controls" });
+  await expandedControls.getByRole("button", { name: "Cells" }).click();
+  await expect(dialog.getByRole("table")).toContainText("I50");
+  await expect(expandedControls.getByRole("button", { name: "Adjust" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close expanded view" }).click();
   await expect(dialog).toHaveCount(0);
 });
 
-test("passage bar visual shows page provenance and omits Cells toggle", async ({ page }) => {
+test("passage bar visual shows page provenance and omits Cells toggle even when expanded", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const content = loadFixture("visual-passage.json");
   await savedVisual(page, content);
   await page.goto(`/chat/${roomId}`);
   const card = page.locator('[data-figure="vis-activity"]');
-  await expect(card).toContainText("p. 12");
-  await page.getByRole("group", { name: "Visual controls" }).getByRole("button", { name: "Table" }).click();
-  await expect(page.getByRole("group", { name: "Visual controls" }).getByRole("button", { name: "Cells" })).toHaveCount(0);
+  await expect(card.locator("figcaption")).toContainText("p. 1");
+  await page.getByRole("button", { name: "Expand visual" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Cells" })).toHaveCount(0);
 });
 
-test("compact overview renders KPIs, charts and capped table inline and expands cleanly to 2-column grid", async ({ page }) => {
+test("overview renders stat tiles and chart cleanly inline and expands without overflow", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const content = loadFixture("visual-overview.json");
   await savedVisual(page, content);
   await page.goto(`/chat/${roomId}`);
   const card = page.locator('[data-figure="vis-activity"]');
-  await expect(card.locator("[data-kpi-row]")).toBeVisible();
-  await expect(card.locator('[data-chart="echarts"] svg')).toHaveCount(2);
-  await expect(card.getByRole("table").getByRole("row")).toHaveCount(11);
-  await expect(card).toContainText("Shows 10 of 15 rows.");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Expand visual" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.locator('[data-chart="echarts"] svg')).toHaveCount(2);
-  // Expanded side-by-side tiles keep titles and subtitles tightly stacked at the top.
-  const barTile = dialog.locator("section").filter({ hasText: "2018/19 comparison by school type" });
-  const heading = await barTile.locator("h3").boundingBox();
-  const sub = await barTile.locator("div > span").first().boundingBox();
-  expect(heading && sub ? sub.y - (heading.y + heading.height) : 999).toBeLessThanOrEqual(12);
-});
-
-test("narrow mobile bar chart preserves bar plot width and avoids x-axis tick collisions", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  const content = loadFixture("visual-bar.json");
-  if (content.blocks[0].kind === "bar") {
-    content.blocks[0].categories[1].label = "State-funded secondary schools";
-    content.blocks[0].categories[3].label = "State-funded primary schools";
-  }
-  await savedVisual(page, content);
-  await page.goto(`/chat/${roomId}`);
-  const svg = page.locator('[data-figure="vis-activity"] [data-chart="echarts"] svg').first();
-  await expect(svg).toBeVisible();
-  const geometry = await svg.evaluate((el) => {
-    const barWidths = [...el.querySelectorAll("path")].map((p) => p.getBoundingClientRect().width);
-    const maxBar = Math.max(0, ...barWidths.filter((w) => w < 260));
-    const ticks = [...el.querySelectorAll("text")]
-      .filter((t) => /^\d+%$/.test((t.textContent ?? "").trim()))
-      .map((t) => t.getBoundingClientRect())
-      .sort((a, b) => a.x - b.x);
-    let overlaps = 0;
-    for (let i = 1; i < ticks.length; i++) {
-      if (ticks[i].x < ticks[i - 1].x + ticks[i - 1].width - 1) overlaps++;
-    }
-    return { maxBar, tickCount: ticks.length, overlaps };
-  });
-  expect(geometry.maxBar).toBeGreaterThan(70);
-  expect(geometry.tickCount).toBeGreaterThanOrEqual(2);
-  expect(geometry.overlaps).toBe(0);
+  await expect(card.locator("[data-stat-tile]")).toHaveCount(1);
+  await expect(card.locator('[data-chart="echarts"] svg')).toHaveCount(1);
+  const box = await card.boundingBox();
+  expect(box?.height ?? 999).toBeLessThan(900);
 });

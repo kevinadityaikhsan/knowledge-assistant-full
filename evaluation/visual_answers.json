@@ -1,0 +1,325 @@
+[
+  {
+    "id": "absence-2018-compare",
+    "number": 1,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1",
+    "expected_visual": true,
+    "expected_task": "compare",
+    "expected_form": "bar",
+    "expected_focus": [],
+    "key_facts": ["4.0", "5.5", "10.1"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1",
+        "cells": {
+          "I28": 4.02882,
+          "I39": 5.4899,
+          "I50": 10.1274
+        }
+      }
+    ]
+  },
+  {
+    "id": "absence-special-breakdown",
+    "number": 2,
+    "space": "school-operations",
+    "follows": "absence-2018-compare",
+    "question": "Show only special schools and sort largest first",
+    "expected_visual": true,
+    "expected_task": "breakdown",
+    "expected_form": "bar",
+    "expected_focus": ["Special schools"],
+    "key_facts": ["7.8", "2.3"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1"
+      }
+    ]
+  },
+  {
+    "id": "absence-special-table",
+    "number": 3,
+    "space": "school-operations",
+    "follows": "absence-special-breakdown",
+    "question": "Show it as a table",
+    "expected_visual": true,
+    "expected_task": "table",
+    "expected_form": "table",
+    "expected_focus": ["Special schools"],
+    "key_facts": ["7.8", "2.3"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1"
+      }
+    ]
+  },
+  {
+    "id": "absence-trend",
+    "number": 4,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for the three school types",
+    "expected_visual": true,
+    "expected_task": "trend",
+    "expected_form": "line",
+    "expected_focus": [],
+    "key_facts": ["2014/15", "2018/19", "4.0", "5.5", "10.1"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1",
+        "cells": {
+          "E28": 4.01695,
+          "I28": 4.02882
+        }
+      }
+    ]
+  },
+  {
+    "id": "absence-trend-special",
+    "number": 5,
+    "space": "school-operations",
+    "follows": "absence-trend",
+    "question": "Only special schools",
+    "expected_visual": true,
+    "expected_task": "trend",
+    "expected_form": "line",
+    "expected_focus": ["Special schools"],
+    "key_facts": ["9.4", "10.1"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1"
+      }
+    ]
+  },
+  {
+    "id": "darlington-table",
+    "number": 6,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Darlington's number and percentage of persistent absentees from Table 9, in a table",
+    "expected_visual": true,
+    "expected_task": "table",
+    "expected_form": "table",
+    "expected_focus": ["Darlington"],
+    "key_facts": ["1,596", "11.1"],
+    "no_prose_repeat": ["1,596", "11.1"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 18,
+        "sheet": "Table 9",
+        "cells": {
+          "D14": "Darlington",
+          "AD14": 1596,
+          "AE14": 11.06566
+        }
+      }
+    ]
+  },
+  {
+    "id": "umc-application-shares",
+    "number": 7,
+    "space": "financial-reports",
+    "fresh": true,
+    "question": "Visualize UMC wafer sales by application across 2017, 2018 and 2019, making the percentages easy to compare",
+    "expected_visual": true,
+    "expected_task": ["compare", "share"],
+    "expected_form": ["grouped_bar", "stacked_bar"],
+    "expected_focus": [],
+    "key_facts": ["48.6", "45.2", "52.2", "29.4", "28.6", "26.4"],
+    "exclude_items": ["Total"],
+    "sources": [
+      {
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "id": "umc-2019-only",
+    "number": 8,
+    "space": "financial-reports",
+    "follows": "umc-application-shares",
+    "question": "Only 2019, largest first",
+    "expected_visual": true,
+    "expected_task": "compare",
+    "expected_form": "bar",
+    "expected_focus": [],
+    "key_facts": ["52.2", "26.4", "13.6", "7.8"],
+    "sources": [
+      {
+        "document": "UMC annual report 2019 - page 24.pdf",
+        "page": 1
+      }
+    ]
+  },
+  {
+    "id": "attendance-duties-matrix",
+    "number": 9,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Compare in a table what schools and local authorities do for persistently and severely absent pupils",
+    "expected_visual": true,
+    "expected_task": "matrix",
+    "expected_form": "matrix",
+    "expected_focus": [],
+    "key_facts": ["joint approach", "top priority"],
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      },
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 8
+      }
+    ]
+  },
+  {
+    "id": "absence-dashboard",
+    "number": 10,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Create a dashboard for pupil absence data",
+    "expected_visual": true,
+    "expected_task": "overview",
+    "expected_form": "overview",
+    "expected_focus": [],
+    "key_facts": ["4.7", "10.1"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1"
+      }
+    ]
+  },
+  {
+    "id": "single-value-prose",
+    "number": 11,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "What was the overall absence rate for special schools in 2018/19?",
+    "expected_visual": false,
+    "expected_task": null,
+    "expected_form": null,
+    "expected_focus": ["Special schools"],
+    "key_facts": ["10.1"],
+    "sources": []
+  },
+  {
+    "id": "definition-prose",
+    "number": 12,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "What is persistent absence?",
+    "expected_visual": false,
+    "expected_task": null,
+    "expected_form": null,
+    "expected_focus": [],
+    "key_facts": ["10%"],
+    "sources": []
+  },
+  {
+    "id": "missing-monthly-prose",
+    "number": 13,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart pupil absence by month",
+    "expected_visual": false,
+    "expected_task": null,
+    "expected_form": null,
+    "expected_focus": [],
+    "key_facts": ["month"],
+    "sources": []
+  },
+  {
+    "id": "absence-2018-compare-id",
+    "number": 14,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Bandingkan tingkat ketidakhadiran sekolah dasar, menengah dan sekolah luar biasa tahun 2018/19 dalam grafik",
+    "expected_visual": true,
+    "expected_task": "compare",
+    "expected_form": "bar",
+    "expected_focus": [],
+    "key_facts": ["4.0", "5.5", "10.1"],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx"
+      }
+    ]
+  },
+  {
+    "id": "topic-switch-parents",
+    "number": 15,
+    "space": "school-operations",
+    "follows": "absence-2018-compare",
+    "question": "What are parents expected to do for persistently absent pupils?",
+    "expected_visual": false,
+    "expected_task": null,
+    "expected_form": null,
+    "expected_focus": [],
+    "key_facts": ["Work with the school"],
+    "carries_visual": false,
+    "sources": [
+      {
+        "document": "School attendance responsibilities - August 2024.pdf",
+        "page": 7
+      }
+    ]
+  },
+  {
+    "id": "mixed-unit-table11",
+    "number": 16,
+    "space": "school-operations",
+    "fresh": true,
+    "question": "Chart all rows for state-funded primary schools from Table 1.1 in 2018/19",
+    "expected_visual": null,
+    "expected_task": null,
+    "expected_form": null,
+    "expected_focus": ["State-funded primary"],
+    "key_facts": [],
+    "sources": [
+      {
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "page": 2,
+        "sheet": "Table 1.1"
+      }
+    ]
+  },
+  {
+    "id": "absence-driver-followup",
+    "number": 17,
+    "space": "school-operations",
+    "follows": "absence-2018-compare",
+    "question": "What was the main driver of overall absence in that chart, and how many days did special-school pupils miss on average?",
+    "expected_visual": false,
+    "expected_task": null,
+    "expected_form": null,
+    "expected_focus": [],
+    "key_facts": ["illness", "17.8"],
+    "sources": [
+      {
+        "document": "Pupil absence - England 2018-2019.pdf",
+        "page": 4
+      },
+      {
+        "document": "Pupil absence - England 2018-2019.pdf",
+        "page": 7
+      }
+    ]
+  }
+]

@@ -63,6 +63,7 @@ def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         chat_graph, "space_catalog", AsyncMock(return_value={"finance": {"name": "Finance"}})
     )
+    monkeypatch.setattr(chat_graph.visuals, "context", AsyncMock(return_value=None))
     monkeypatch.setattr(
         chat_graph, "recall", AsyncMock(return_value=(STATE["memory"], STATE["history"]))
     )
@@ -149,7 +150,10 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
     assert run.tracker.input_tokens == 50
 
 
-@pytest.mark.parametrize("ambiguous", [*QUESTIONS, "malformed", "unavailable"])
+@pytest.mark.parametrize(
+    "ambiguous",
+    [*(q for q in QUESTIONS if q != "follows_visual"), "malformed", "unavailable"],
+)
 async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
 ) -> None:

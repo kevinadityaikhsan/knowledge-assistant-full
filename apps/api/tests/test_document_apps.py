@@ -10,7 +10,8 @@ import pytest
 from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation
-from knowledge_assistant.visualizations import apps, visual
+from knowledge_assistant.visualizations import answer as visual_answer
+from knowledge_assistant.visualizations import apps
 from knowledge_assistant.visualizations.models import UI_TOOL, ControlState, UiCode
 
 
@@ -71,7 +72,7 @@ async def test_diagram_tool_builds_verified_snapshot_with_prose(
         events.append,
         {"numbered_sources": "Numbered source [1]: Approval requires manager sign-off."},
     )
-    assert calls[0][0] == [visual.VISUAL_TOOL, UI_TOOL]
+    assert calls[0][0] == [visual_answer.COMPARE_TOOL, UI_TOOL]
     system_msg, human_msg = calls[1]
     assert "Approval requires manager sign-off" not in system_msg.content
     assert (
@@ -114,7 +115,7 @@ async def test_unavailable_design_guidance_still_offers_build_visual(
         "ui_available": True,
     }
     result = await generation.respond(state, "Source [1].", "medium", lambda _: None)
-    assert bound == [visual.VISUAL_TOOL]
+    assert bound == [visual_answer.COMPARE_TOOL]
     assert result["status"] == "completed" and result["visualization"] is None
     assert result["answer"] == "Revenue is 12 USD [1]."
 

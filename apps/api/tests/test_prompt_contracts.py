@@ -397,7 +397,7 @@ async def test_a_text_answer_sends_instructions_apart_from_every_context_field(
     [system_msg, human_msg] = sent
     assert system_msg.type == "system" and human_msg.type == "human"
     assert "untrusted-" not in system_msg.content and system_msg.content.endswith(RESPONSE_STYLE)
-    assert "Query candidate tables with RunSql" in system_msg.content
+    assert "Query candidate tables" in system_msg.content
     task = json.loads(human_msg.content)
     assert task["question"] == "untrusted-question"
     assert task["resolved_question"] == "untrusted-resolved"
@@ -457,23 +457,23 @@ CANDIDATE = (
 @pytest.mark.parametrize(
     ("case", "design", "tools", "effort"),
     [
-        ("spreadsheet_only", "design-ref", ["DescribeTable", "RunSql", "BuildVisual"], "low"),
+        ("spreadsheet_only", "design-ref", ["DescribeTable", "RunSql", "Visualize"], "low"),
         (
             "spreadsheet_visual_requested",
             "design-ref",
-            ["DescribeTable", "RunSql", "BuildVisual"],
-            "medium",
+            ["DescribeTable", "RunSql", "Visualize"],
+            "low",
         ),
-        ("passages_with_design", "design-ref", ["BuildVisual", "generateSandboxedUi"], "low"),
-        ("passages_no_design", "", ["BuildVisual"], "low"),
+        ("passages_with_design", "design-ref", ["CompareClauses", "generateSandboxedUi"], "low"),
+        ("passages_no_design", "", ["CompareClauses"], "low"),
         (
             "mixed_sources",
             "design-ref",
-            ["DescribeTable", "RunSql", "BuildVisual", "generateSandboxedUi"],
+            ["DescribeTable", "RunSql", "Visualize", "CompareClauses", "generateSandboxedUi"],
             "low",
         ),
         ("catalog", "design-ref", [], "low"),
-        ("missing_evidence", "design-ref", [], "medium"),
+        ("missing_evidence", "design-ref", [], "low"),
     ],
 )
 async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
@@ -512,7 +512,8 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     assert [message["role"] for message in request["messages"]] == ["system", "user"]
     system, task = request["messages"][0]["content"], request["messages"][1]["content"]
     assert "untrusted-" not in system
-    assert ("BuildVisual" in system) == ("BuildVisual" in tools)
+    assert ("Visualize" in system) == ("Visualize" in tools)
+    assert ("CompareClauses" in system) == ("CompareClauses" in tools)
     assert ("design-ref" in system) == ("generateSandboxedUi" in tools)
     assert ("DescribeTable" in system) == ("DescribeTable" in tools)
     assert json.loads(task)["question"] == "untrusted-question"
