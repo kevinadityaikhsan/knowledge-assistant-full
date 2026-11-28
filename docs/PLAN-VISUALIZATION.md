@@ -1,305 +1,364 @@
-# Plan: grounded native figures and capabilities
+# Plan: visual answers
 
-Chat figures are drawn from evidence the answer already holds:
-- The answer model chooses what to show by pointing at a numbered source.
-- The API binds the numbers, the workbook's displayed text and the citations, and saves the figure before showing its content.
-- The browser draws the figure natively in the transcript, in plain SVG and CSS with the app's theme tokens.
-- Generated interfaces in the sandbox remain the tool for explanations whose structure is the answer, such as a branching procedure.
+A visual answer replies to a question about document data with a chart, when a chart is the clearest way to show the answer. It has three visible parts:
+- one or two sentences that answer the question;
+- one chart that makes the same point visible;
+- one caption line naming the measure, its unit and the source.
 
-The presentation, capability and testing patterns come from [CopilotKit/OpenBot][head] at `c7d0380`, and slice 5's from its main branch at `3a802e3`. The workbook and Word evidence that figures depend on is fixed first, in this plan (section 10). The rest of document ingestion, edition history and the "what changed" recipe are planned in [PLAN-INGESTION.md](PLAN-INGESTION.md).
+The data table, cell addresses, the query, downloads and earlier versions are one action away. A single value, a definition, a rule or a yes-or-no answer gets prose, with the number in bold, unless the user asks for a chart or a table.
 
-## 1. Patterns from OpenBot
+This plan replaces the visual layer of the answer loop. These stay as they are:
+- retrieval and table discovery;
+- the DuckDB workspace and typed results with cell lineage;
+- the activity protocol;
+- clause verification;
+- sandbox diagrams;
+- the ECharts renderer with theme tokens.
 
-| OpenBot pattern | In this plan |
-|---|---|
-| Fixed gallery components are frontend tools, and the model writes only their arguments ([registry][gallery], [charts][charts]). | A figure tool's arguments are references to evidence, and the server binds every number (section 3). |
-| Components render in the host page with theme tokens, inside one frame that holds the title, actions and sources ([frame][frame]). | One `FigureFrame` for figures and sandbox views (section 6). |
-| Markdown by default and a component when asked for or clearly better. The prose never repeats a card or names a tool ([bot-prompt.ts][prompt]). | The answer rules (section 7). |
-| The server decides which tools a run is offered, and a skill is instructions plus tool references ([skills.yaml][skills], [tool_runtime.py][runtime]). | One capability module, and recipes for tasks with their own evidence step (section 4). |
-| Component definitions live with their preview fixtures, a fake model provider tests the harness, and guard tests enforce conventions ([conversation contract][contract], [app guidelines][guidelines]). | The working practices (section 9). |
-| A component call with arguments the component doesn't take is answered to the bot, which can call again ([#2251][correction]). | One correction turn for a refused figure call (slice 5). |
-| A native, sortable table renders rows the bot read ([table][table]). | A table kind bound to query-result cells (slice 5). |
+## 1. The bar
 
-## 2. Delivery
+Every stage is judged on the cases in section 6, rendered at 1440 and 390 px.
 
-- **Transport.** The installed runtime's generative-UI middleware handles only `generateSandboxedUi` tool calls and passes other events through. The AG-UI client stores any `ACTIVITY_SNAPSHOT` as an activity message, and replaces its content when a snapshot with the same ID follows.
-- **A placeholder at the call's position.** When the answer model starts a figure call, the API sends an `ACTIVITY_SNAPSHOT` with pending content. It carries a server-issued `messageId` and `activityType: "knowledge-figure"`, and the activity part is recorded at that point in the answer. The browser reserves the figure's height there, so text that follows the call streams below it.
-- **Content after the commit.**
-  - When the graph finishes, the stream materializes the call, checks the figure's sources against the room, and saves the answer with its ordered parts (`run.save()` in [stream.py](../apps/api/src/knowledge_assistant/chat/stream.py)).
-  - Only then does it send a second `ACTIVITY_SNAPSHOT` with the same `messageId` and the figure's content, before the completion event.
-  - A refused materialization or a failed source check ends the placeholder as a one-line status, and the prose stays.
-- **One visual per answer.**
-  - The first visual call to start is the answer's visual. A later call is never sent to the browser, and the API logs that it was dropped.
-  - `ToolStream` in [generation.py](../apps/api/src/knowledge_assistant/chat/generation.py) accepts up to three calls today.
-  - Only a sandbox call that reached the browser enters `tool_call_ids`, which the acknowledgment handler in [router.py](../apps/api/src/knowledge_assistant/chat/router.py) matches exactly against the browser's tool results.
-- **Declared renderers.** The browser lists the activity types it draws in the run's forwarded properties, checked against an allowlist. The `generateSandboxedUi` client tool declares the sandbox, and the plain SSE route receives prose.
-- **Design guidance.** Only the sandbox tool uses the MCP design guidance (`authoring_context()` in generation.py), so figures stay available while that server is down.
-- **Pending view.** The pending answer dispatches activities by `activityType`, and renders a figure-only answer like any other. `hasVisualContent()` in [native-visualization.tsx](../apps/web/src/features/chat/native-visualization.tsx) tests sandbox fields, so it applies to sandbox views.
-- **Figure-only answers.** A figure call can arrive without prose. The figure then stands with its built title, caveats and source shortcut. The prompt asks for the takeaway in prose before the call, and live evaluation counts figure-only answers.
-- **Reopening.** Opening a saved figure checks its own sources against the room.
-
-## 3. The evidence a figure is drawn from
-
-The table agent's query results become numbered sources (`_source` in [agent.py](../apps/api/src/knowledge_assistant/tables/agent.py)). Each result's typed form lives in a run-local lookup keyed by the final source numbers, apart from the sources themselves, because `evidence()` in [generate.py](../apps/api/src/knowledge_assistant/visualizations/generate.py) copies every field of a source into the saved `visualization_sources`. The chat graph runs without a checkpointer, so the lookup ends with the run.
-- **Identity:** the source's number in the answer.
-- **Columns, in result order:** each with its stored column, header path and kind (label, raw value, displayed text or `_row`).
-- **Rows** as returned, at most 100, with `truncated`.
-
-**What is saved.** The figure's bounded content, and the citation fields of the sources that the figure uses or the prose cites. Retrieved sources that neither uses stay out, so withdrawing one leaves the figure available.
-
-**The supported query shape is a direct projection from one offered table.**
-- The parse tree that `Workspace.tables()` walks ([sandbox.py](../apps/api/src/knowledge_assistant/tables/sandbox.py)) maps each plain column reference to its stored column, under any alias.
-  - A literal aliased to a stored column's name returns the same columns and rows, so only the parse tree tells the two apart. The literal gives no lineage.
-  - Two select items under one alias are refused.
-- The stored column letter (`card()` in [store.py](../apps/api/src/knowledge_assistant/tables/store.py)) and the same table's physical `_row` give each value's cell address.
-- A value comes from a stored value column, labelled with the same row's `<name>_shown`. A category comes from a label column or `row_group`, read from the same row as its value.
-- The materializer reads `row_kind` and `row_hidden` for each `_row` from the stored table, so a query that leaves them out still has them. Total and subtotal rows and hidden rows enter a figure only when the question asks for them, and the caveats name them.
-- `row_group` holds a heading's text (`records()` in [structure.py](../apps/api/src/knowledge_assistant/tables/structure.py)), so a figure cites the value cell and shows the heading's text.
-- Results from expressions, aggregates, joins, CTEs and subqueries answer in prose.
-
-**The aggregate boundary.** A chart of an aggregate, such as total spend by department, answers in prose with its verified SQL. Slice 2's evaluation records how often a requested chart meets this boundary. A verified aggregate figure (slice 4) carries its query, population, unit and supporting range, and has no single-cell address.
-
-**Scope of a result.** A `LIMIT` or a narrower filter returns a short result as well, so `truncated: false` leaves the population open. The figure states its row count, and its limit when the parse tree has one.
-
-**Test oracle: Table 1.1 of the pupil absence workbook.** The value cells' number format is `0.0`, so the displayed text has no percent sign.
-
-| Category (heading cell) | Value cell | Raw value | Displayed |
-|---|---|---:|---|
-| State-funded primary schools (B21) | I28 | 4.02882 | `4.0` |
-| State-funded secondary schools (B32) | I39 | 5.4899 | `5.5` |
-| Special schools (B43) | I50 | 10.1274 | `10.1` |
-
-- The measure is named by the labels C27 "Percentage of sessions missed due to (2):" and D28 "Overall absence", and the period by I8 "2018/19". The label states the unit, and the figure shows the cells' own text.
-- The difference at displayed precision, 6.1 percentage points, is computed in SQL by the table agent, as its prompt requires, and stated in the prose.
-- Negative controls, each of which must fail:
-  - the headings swapped with the numbers kept;
-  - another period's column (H);
-  - percent scaling applied twice;
-  - another row's displayed text (I29, `2.9`);
-  - the same values selected as literals under the stored columns' names.
-
-**Company workbook fixture.** A synthetic workbook holds:
-- two tables stacked on one sheet, and two named tables side by side;
-- an `Rp` accounting format, and a General number;
-- a hidden row, and a hidden column on a visible row;
-- a subtotal row and a total row;
-- a missing value and an uncached formula.
-
-Each of its questions draws the right figure, or none.
-
-## 4. Capabilities and recipes
-
-**One capability module lists the answer model's tools.** Each entry holds:
-- its name, a description of what it is for and what it is not for, and its argument schema;
-- its delivery: a server snapshot for figures, or a client stream for the sandbox;
-- `eligible(state)`, and `materialize(call, state)`, which returns an activity or a stated refusal;
-- the guidance that enters the prompt while the tool is offered, the sandbox's including the MCP design reference;
-- the IDs of the evaluation cases that cover it.
-
-`ToolStream`, `authoring_context()` and `activity()` read the module. A run is offered the intersection of the browser's renderers, the eligible evidence and the request, at most three tools. The module arrives with its second entry, the bar figure. Its arguments are:
-- a source number;
-- the category column and the value columns;
-- an ordering, which either names the series that sorts the bars or keeps the result's order.
-
-**Text inside figures.**
-- A bar figure's title is built from the measure label and period, and its caveats from the result: row count, limit and truncation.
-- The takeaway lives in the prose.
-- A matrix's row and column labels come from the model, and carry only numbers that appear in their verified clauses.
-
-**Recipes.** A task with its own evidence step is a recipe. A recipe holds:
-- a slug, and a title and summary for people;
-- instructions, sent as labelled task data in the human message, as OpenBot's [`_as_conversation`][runtime] does;
-- its evidence step and allowed tools;
-- what to tell the reader when evidence is missing, as in OpenBot's [expense review][expense];
-- its evaluation cases.
-
-A choice in the Jev analysis ([analysis.py](../apps/api/src/knowledge_assistant/chat/analysis.py)) selects the recipe without an extra model call, and its routing is measured on held-out topic switches. A `/` override in the composer follows when measured routing misses call for one. The first recipe, "what changed", is in [PLAN-INGESTION.md](PLAN-INGESTION.md).
-
-## 5. The activity and its storage
-
-- **Content.** It is discriminated by `kind`: bar, then matrix, then line when an ordered-series case shows its value. A bar holds:
-  - its title, measure label, period and caveats;
-  - every category of the result, with cell references and citation numbers;
-  - its series, with raw values and displayed text;
-  - its presentation settings: the ordering and the categories shown.
-- **Bounds.** 100 categories by 5 series, one per chart colour token, and 32 KB, and one visual per answer. The saved content is the figure's only persisted copy of its data.
-- **Light listings.** The room's visualization list and a view's version list project figure content out (S4-1 and S4-2 in [STRUCTURE.md](STRUCTURE.md)).
-- **Typed response.** `GET /messages/{id}/visualization` gets a response model for sandbox content, figure content and the read-only shape with activities withheld. It is checked against the fixture the browser test renders, and the Postman collection changes with it.
-
-## 6. Web
-
-- **One frame.** `FigureFrame` carries the title, status, Adjust, Expand and Download for figures and sandbox views. The four-frame retention cache applies to sandbox frames.
-- **The bar figure.**
-  - Ranked horizontal bars from a visible zero baseline, in plain SVG and CSS with theme tokens.
-  - Two or more series group per category, with a legend in the series tokens.
-  - A negative value extends left of the baseline, and zero draws an empty bar with its label. A missing value, an uncached formula included, is labelled as missing.
-  - A table toggle shows the same values as a semantic table.
-- **Dispatch** by `activityType` in [pending-message.tsx](../apps/web/src/features/chat/pending-message.tsx), [visualization.tsx](../apps/web/src/features/chat/visualization.tsx) and [visualization-viewer.tsx](../apps/web/src/features/chat/visualization-viewer.tsx).
-- **Sources.**
-  - The answer's citation list keeps one entry per used source, and includes the figure's sources when the prose cites none.
-  - Each bar, and each row of the table view, shows its own cell address ("Table 1.1, I28").
-  - A citation opens the sheet's page in the PDF preview and offers the original workbook beside it, as [citation-card.tsx](../apps/web/src/features/chat/citation-card.tsx) does.
-  - Fullscreen views and exports carry the document, worksheet, cell addresses, period, measure label and caveats.
-- **Export.** html-to-image captures the host element for the existing PDF, PNG and Word encoders ([download.ts](../apps/web/src/lib/generative-ui/download.ts)), and leaves out the controls.
-- **Local controls.** Sorting, the categories shown and the table toggle save through the existing control state, with no model call.
-
-## 7. Prompts and edits
-
-- **Guidance** names kinds of answer and enters the prompt for the tools on offer.
-- **Answer rules.**
-  - Markdown by default, and a figure when asked for or clearly clearer.
-  - The prose states the takeaway and caveats before the figure call, and leaves the figure's values to the figure.
-  - Plain words, without tool names or raw errors.
-- **Edits.**
-  - A new ordering or a different subset of the saved categories changes the presentation settings, so a category dropped earlier comes back without new evidence.
-  - A category outside the saved result, or a new period, population or document, gathers fresh evidence through the `visualization_data_change` decision.
-  - Both stay in the selected view's family.
-- **Review.** Each prompt change is checked against [prompt-quality.md](prompt-quality.md) and covered by a contract test.
-
-## 8. Policy comparisons
-
-The first case is the golden question `attendance-severe` ([golden.jsonl](../evaluation/golden.jsonl)): severe against persistent absence. Pages 7 and 8 of the attendance guidance each hold one table of duties by actor.
-
-- **Each cell is a verified clause under its heading.**
-  - The model gives, for each cell, the shortest quotation that states the point, its passage number, and the heading it sits under. For a table passage, that is the column and row headers of the cell that holds it. For prose, it is the section heading above it.
-  - The server checks that the passage contains the quotation under that heading. A quotation under a different heading, or one whose heading cannot be established, leaves the cell unverified.
-  - The cell displays the whole sentence or table cell that contains the quotation, with its heading. So a condition in the same sentence, and the actor it applies to, stay visible. Paraphrase belongs to the prose.
-- **Unverified cells.** A cell without a verified clause reads "Not verified from the selected passages", since the selected passages are a retrieval subset. A contradiction is two verified clauses that disagree.
-- **One markup rule.**
-  - Quotation checks and the edition differ each strip `>` anywhere in the text (`squash` in [identity.py](../apps/api/src/knowledge_assistant/knowledge/identity.py), `sentences()` in [changes.py](../apps/api/src/knowledge_assistant/indexing/changes.py)), so `Rate > 10` and `Rate 10` compare as equal.
-  - One shared rule treats a `>` at the start of a line as a blockquote marker, unless a number or `=` follows it, and keeps every other comparison operator. Quotation checks, the edition differ and the matrix all use it.
-  - Tests cover a genuine blockquote, a `> 10` at the start of a line, an inline `Rate > 10`, and an edition change from `10` to `> 10`.
-- **Meaning.** Containment proves where a clause came from. Entailment is tested through cases:
-  - a wrong paraphrase of a correct quotation;
-  - *must* in place of *should*, a dropped condition, and an exception such as "unless approved";
-  - a quotation placed under another actor's heading;
-  - English and Indonesian questions;
-  - two documents, and missing evidence.
-
-## 9. Working practices
-
-1. **Definitions with fixtures.** An API test writes each figure kind's fixture from the real materializer. Playwright renders it at 390 and 1440 px in both themes, with keyboard use, reduced motion and text zoom.
-2. **Contract tests at the provider boundary.** [test_prompt_contracts.py](../apps/api/tests/test_prompt_contracts.py) gains a local fake OpenAI-compatible server. It asserts tool schemas, `parallel_tool_calls`, the token limit and message roles for:
-   - a fresh question and a selected-view edit;
-   - a topic switch and missing evidence;
-   - an unavailable design server.
-3. **Prompt rules backed by cases.** Each rule has a decision, visualization or golden case that fails without it, and its reason in [prompt-quality.md](prompt-quality.md).
-4. **Guard tests on the new surfaces.** Figure code uses theme tokens only, and user-facing strings name no internal tool.
-5. **Typed client.** The web app's types come from FastAPI's OpenAPI schema once the responses are typed models, and Postman stays the runnable contract.
-6. **Streaming Markdown experiment.** Streamdown replaces react-markdown in the answer if citations, entity links and the image rule behave as today, and streamed tables stop jumping.
-
-## 10. Delivery
-
-**Evidence first.** A figure presents its evidence with authority, so evidence that can be wrong while looking right is fixed before the slice that draws it. IDs are from [AUDIT.md](AUDIT.md).
-
-- **Before slice 2, on the table path:** `R6-H-02` (CTE scope in citations), `R6-M-02` (workspace teardown), `R6-M-01` (Table 5.4's merged header), `R6-M-04` (the retry route that decides whether table SQL runs) and `R6-L-01` (layout edge cases). `R6-M-07` (layout performance) lands with the layout work below.
-
-- **Before slice 2, in workbook reading:**
-  - *Two tables on one sheet.*
-    - Today a table stacked below another is read as more rows of the first, under the first table's headers.
-    - Named table ranges, which the reader collects (`table_definitions()` in [spreadsheets.py](../apps/api/src/knowledge_assistant/documents/spreadsheets.py)), become one table each. An unnamed sheet splits at a blank band where the region beyond it starts with its own header row, and otherwise stays one table. Layout reads each region's own cells.
-    - A region's identity, its worksheet and range, keys everything that keys by worksheet today. That means the context passages (`contexts` in [pipeline.py](../apps/api/src/knowledge_assistant/indexing/pipeline.py), `chunks()` in spreadsheets.py), the SQL tables and cards, and the edition comparison (`_tables()` in [compare.py](../apps/api/src/knowledge_assistant/tables/compare.py)).
-    - Each region gets its own context passage, with its range, notes and footnotes. The sheet's text outside its tables keeps its passages.
-  - *Card size.* Until the cards move to Neo4j ([PLAN-INGESTION.md](PLAN-INGESTION.md)), a byte guard on the serialized cards keeps the document record within MongoDB's limit. It trims sample values first, and states the cut.
-  - *Company number formats.*
-    - Multi-section, quoted-literal, `[$Rp-421]`-style locale and scaled formats render with the separators of the locale the format names. They are tested on real company format strings.
-    - `Cell` records whether its format rendered, General included, and a figure declines a value whose format did not.
-  - *Visibility.* `Cell.hidden` combines row and column visibility today. Records carry `row_hidden` beside `row_kind`, cards mark hidden columns, and the table agent's prompt describes both.
-  - Indexed workbooks are re-indexed once these land, as an operation.
-
-- **Before slice 3:**
-  - *Word revisions.*
-    - A tracked deletion renders as plain text in the preview that OCR reads, in the body, headers, footers and notes.
-    - Upload refuses a .docx whose `word/document.xml`, headers, footers, footnotes or endnotes hold insertions, deletions or moves. The check bounds the package's expanded size before parsing, as the workbook reader does, and reads the parts with defusedxml.
-    - A stated error asks for revisions to be accepted or rejected in Word, and the Postman collection records it.
-    - Comments are absent from the preview, which a fixture keeps checking.
-    - The upload guidance asks for revisions in a `.doc` file to be resolved before upload.
-  - The shared markup rule (section 8).
-
-- **With slice 1:** the viewer-selector item of `R6-L-03`.
-
-**Slice 1: vertical slice.**
-- *First:* record the baseline. Run the visualization cases and Table 1.1 through the sandbox, recording time to first figure, completion tokens, cost and live frames. Upgrade CopilotKit before the slice if its newest release clears the advisories listed in [future-work.md](future-work.md).
-- *Work:* one fixed figure from a recorded result, through the real writer and route. It covers the placeholder, the committed snapshot, saving, reload, replay, the version viewer, source withdrawal and export. The typed response and the listing projections come with it.
-- *Gate:*
-  - A figure-only answer and a text, figure, text answer each keep their order live, on reload and on replay.
-  - A forced save failure, a disconnect right after a save, a withdrawn source and two injected tool calls each end as specified. The activity's identity, order and access, and the acknowledgment count, are checked in each.
-  - An unused result carrying a distinctive value is absent from the stored message and from the next edit request.
-  - Withdrawing an unrelated source leaves the figure available.
-  - The PDF, PNG and DOCX exports open with the right title, values and source.
-  - Replay and export make no model call, and the sandbox diagram case passes through the same viewer.
-
-**Slice 2: live workbook comparison.**
-- *Work:* typed results with lineage, the capability module with two entries, eligibility, guidance, presentation edits and contract tests.
-- *Gate:*
-  - The oracle passes and every negative control fails.
-  - The company workbook fixture draws the right figure, or none, for each of its questions.
-  - These draw nothing: unknown source numbers, sources that are not query results, another room's references and model-written labels.
-  - A group-by question answers in prose, and the evaluation records how often requested charts meet the aggregate boundary.
-  - On the baseline cases, the figure arrives earlier and with fewer completion tokens.
-
-**Slice 3: policy matrix.**
-- *Work:* the matrix kind, the clause and heading check, and the `attendance-severe` case.
-- *Gate:*
-  - The right actor, modality, scope and citations, in English and Indonesian.
-  - A quotation placed under another heading stays unverified, and a clause with an exception shows it.
-  - Failed checks show as not verified, and branching procedures stay in the sandbox.
-
-**Slice 4: breadth.**
-- *Work:*
-  - a line figure when an ordered-series case shows its value, with missing periods drawn as gaps;
-  - verified aggregate figures, when slice 2's boundary records call for them;
-  - recorded decisions on A2UI and the typed client.
-- *Gate:* each addition passes its case, and each decision is recorded with its evidence.
-
-**Slice 5: corrections, tables and comparisons.** The same answer drawn more often, and fewer numbers or clauses retyped by the model.
-- *Work:*
-  - **One correction turn.** A refused figure call goes back to the answer model as a tool result stating the reason and the result's columns with their kinds. The model may make one corrected call with figure tools only, never the sandbox. The correction turn streams no text, has its own small output limit and counts toward the run's usage. The corrected figure keeps the original placeholder's ID, so no second placeholder appears, and a second refusal ends it as today.
-  - **A table kind.** `showTable` draws the rows of one query result: up to 8 label and value columns, each value with its displayed text and cell, at most 100 rows. It reuses the bar's lineage, totals and hidden-row rules, sorts in the browser through the saved control state, scrolls sideways on a phone, and copies as tab-separated text. A single value is answered in prose. The answer rules say to list stored rows through it rather than retype them in a Markdown table.
-  - **Tables and comparisons without a visual request.** The analysis's presentation decision gains a fourth choice, `table`, for a table of rows or a side-by-side comparison of what documents state, decided in the same analysis call. A `table` turn offers the table while the run holds a typed result and the matrix while it holds passages, with no sandbox, no design reference and the answer's own effort. A prose turn offers no tools. A visual turn with typed results offers the sandbox, the bar and the line when a result has two or more value columns, or the sandbox, the bar and the table otherwise.
-  - **Streamdown experiment.** Working practice 6, decided by three measures: citations, entity links and the image rule behave as today; the build stays clean with no new high advisory; and a streamed Markdown table shifts the layout less than with react-markdown.
-- *Gate:*
-  - A refused call corrected in one turn draws its figure, a second refusal ends as refused, and replay makes no model call. An offline test with a fake provider covers both, and the live cases record how often a correction is used.
-  - The table draws `workbook-local-authority` (Darlington, cells D14, AD14 and AE14) from its cells, and its negative controls fail as the bar's do.
-  - "Compare in a table" over pages 7 and 8 of the attendance guidance draws the verified matrix without Visualize, in English and Indonesian.
-  - A single value and a definition answer in prose with no tools offered, checked at the provider boundary and live.
-  - The analysis decision cases cover the `table` choice alongside `none`, `create` and `edit`.
-  - Streamdown is adopted or declined with its measurements recorded in [future-work.md](future-work.md).
-
-**Slice 6: complete answers and presentation-ready figures.** From five live demo sessions: an answer that announced a figure and drew none, matrix cells that kept one duty of several, and figures that read as engineering output.
-- *Work:*
-  - **A figure the answer describes is drawn.** A run offered figure tools that drew no visual gets one low-effort follow-up with figure tools only: the model receives its own answer as data and either calls the figure that answer describes or makes no call. The figure guidance asks for the call in the same answer that refers to it, and every visual tool, the sandbox included, keeps the takeaway in prose.
-  - **Every duty in a matrix cell.** A cell holds several verified points, one per quotation, merged when two quotations land in one point, shown as a list with its source once per cell. Quotations that cannot be verified are counted in a caveat. The guidance asks for each distinct point of a cell as its own quotation.
-  - **Titles, headers and caveats people read.** Built titles drop footnote markers such as "(2)", a label ending in a colon joins the next one, and a heading prefix shared by every value column becomes a subtitle rather than repeating in each header. The row count is stated only when a limit or truncation makes it matter.
-  - **Provenance on demand.** By default a figure's caption states its worksheet and cell range, such as "Table 1.1 · cells I28:I50", and each value's address appears on hover, focus and in the data. A Cells control, saved with the view, shows every address inline, and exports follow it.
-  - **Figure craft.** The line legend shows each line's name and latest value, a pointer or arrow keys read out a period's values, and axis steps are 1, 2 or 5 times a power of ten. Table numbers are right-aligned under a header band, and a one-row table has no sort control. Bars keep their readout on hover and focus.
-  - **Office-ready copies.** Copy table writes an HTML table and tab-separated text, so it pastes as a formatted table into Word, Outlook and Docs and as columns into spreadsheets, for tables, matrices and the table views of bars and lines. A CSV download sits beside PDF, image and Word.
-- *Gate:*
-  - An offline test whose first turn returns prose with no call draws the figure on the follow-up, and a second empty turn leaves the prose as it was.
-  - "Compare in a table" over pages 7 and 8 shows each of the schools' five persistent-absence duties that the model quotes, every one verified.
-  - The five demo queries render at 390 and 1440 px in both themes with no footnote markers, repeated prefixes or row-count caveat, and screenshots are checked by eye.
-  - A pasted table keeps its columns in a word processor (HTML) and in a spreadsheet (tab-separated text), checked in a browser test.
-
-Each slice updates [architecture.md](architecture.md), the engineering guide's chapters and the Postman collection with the code. Paid runs use an evaluation account with its own cost limit.
-
-## 11. Measures
-
-| Area | Method | Pass condition |
+| Measure | How it is read | Pass |
 |---|---|---|
-| Grounding | API tests with the oracle, its negative controls and the company workbook fixture | Values, categories, period, measure label and cell references match the workbook. A reference from another room, a replaced source or a model-written label draws no figure. |
-| Agent behavior | Provider-boundary contract tests, then authorized live turns | The run offers only eligible tools, and system messages hold no task data. The prose leaves the figure's values to the figure and names no tool. Figure-only answers and aggregate-boundary hits are counted. |
-| Browser and export | Playwright on API fixtures, and [evaluate-visualizations.mjs](../apps/web/scripts/evaluate-visualizations.mjs) reading values inside figures | Long labels, grouped series, and missing, zero and negative values hold, with focus, zoom and reduced motion, at 390 and 1440 px in both themes. Exports hold the selected version and its sources. |
-| Cost and speed | Recorded inputs for layout, first correct paint and memory in a long chat. Paired live turns for renderer choice, output tokens, calls, cost and latency. | Reports carry sample counts and separate browser time from retrieval, SQL and generation. Choosing the renderer adds no model call. A gain counts when repeated runs show it. |
+| Answers the question | Your rating of each rendered answer, with a rubric judge between your reviews | Every case rated as answering |
+| One point | The prose's subject is the emphasized or first-ranked mark, read from the saved visual state | Every drawn case |
+| Compact | Visible text blocks and repeated values or sources, from the DOM; answer height at 1440 × 900 | No value or source shown twice; a single view fits one viewport with its prose |
+| Grounded | Chart numbers come from a query result. Prose numbers come from the result, the facts (3.5), the question or a cited passage. | No untraceable number |
+| Follow-ups | Scripted conversations reach the intended visual | Every conversation |
+| Speed and cost | Answer-model turns, first token, total time, input tokens and cost per answer | Two answer-model turns for a single view when the table brief suffices; median time and input tokens below today's (single views: 13.6 to 17.4 s, and up to 108,000 input tokens for a workbook chart) |
+| Size | Lines in the visual path; characters of the visual tool's schema | The section 4 budgets hold; the schema stays under 3,000 characters (14,016 today) |
 
-[head]: https://github.com/CopilotKit/OpenBot/tree/c7d0380ec83e45faef1e7575c839e9e8b0364b62
-[gallery]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/app/src/lib/copilot/gallery-registry.ts
-[charts]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/app/src/components/gallery/charts.tsx
-[frame]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/app/src/components/gallery/frame.tsx
-[prompt]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/shared/bot-prompt.ts
-[skills]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/examples/fintech/skills.yaml
-[runtime]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/agent-langgraph-agui/src/tool_runtime.py
-[expense]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/examples/fintech/catalog/expense-review.yaml
-[contract]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/agent-langgraph-agui/tests/test_conversation_contract.py
-[guidelines]: https://github.com/CopilotKit/OpenBot/blob/c7d0380ec83e45faef1e7575c839e9e8b0364b62/docs/app-guidelines.md
-[correction]: https://github.com/CopilotKit/OpenBot/commit/b452754
-[table]: https://github.com/CopilotKit/OpenBot/blob/3a802e3/app/src/components/gallery/table.tsx
+## 2. Principles
+
+| Principle | Basis |
+|---|---|
+| **The question decides the chart.** The call states the task (compare, trend, share, breakdown, table) and the focus, and the form follows. | Saket, Endert and Demiralp: which chart works depends on the task. nvBench 2.0: most real requests are ambiguous until their task is explicit. |
+| **Code decides the design.** Column types and the task choose the form, scale, order, emphasis and labels. The model never chooses colors, axes or sort order. | Flint: a compiler derives design from semantic types. DracoGPT: model design preferences diverge from guidelines from human-subject studies. |
+| **One place computes.** SQL selects and computes the data, over workbook tables and over tables read from passages. The visual only encodes the result. Code computes every difference, ratio and rank the prose uses. | Data Formulator 2 separates transformation from encoding. AGENTS.md: computation runs in code. |
+| **Words and picture make one point.** The prose's subject is the emphasized mark. | Kim, Setlur and Agrawala: when caption and chart disagree, readers take away the chart's most prominent feature. |
+| **Declare, then check.** The server checks the result against the declared task and focus. A failed check returns its reason and the options the data offers. | RADAR validates declared inputs against observations. The agentic visual analytics survey counts a reviewer only when its verdict changes the next step. |
+| **The visual is conversation state.** A follow-up edits the current visual's query or encoding. | Evizeon resolves follow-ups against the current view. Data Formulator 2 iterates from an existing chart. |
+| **Compact by default.** Draw when it helps. Show the comparison set with the focus emphasized. Everything else is on demand. | Hearst and Tory: about 40% preferred no charts in chat, and most who wanted charts wanted context. |
+| **Judge what people see.** Cases are judged on rendered answers. | The VisEval rubric; CoDA's visual evaluator. |
+
+## 3. How a visual answer is made
+
+```text
+question
+ -> analysis (Jev): scope, language, intent, effort, follows_visual
+ -> retrieval: passages and table cards; Markdown tables in passages become passage tables
+ -> answer loop (terra), with the tools the scope supports:
+      DescribeTable, RunSql   explore a table or look up a value
+      Visualize               the visual answer
+      CompareClauses          a clause matrix from passages
+      generateSandboxedUi     a process or flow diagram
+    Visualize, on the server:
+      run the SQL -> type the result -> check it against the call
+      -> design -> facts -> reply with what was drawn and the facts
+    last turn: the prose, written from the facts
+ -> save, then show
+```
+
+### 3.1 What the data means
+
+Each column has one type from a closed set. Types replace free-text units and every unit and title heuristic.
+
+| Type | Meaning | What follows from it |
+|---|---|---|
+| `percent` | a percentage | bars from zero; differences in percentage points |
+| `count` | a number of things | bars from zero; sums allowed |
+| `amount` | money, with its currency | bars from zero; sums allowed; the currency in the caption |
+| `measure` | another quantity with a unit, such as days or an index | the unit in the caption |
+| `mixed` | the unit changes by row | a chart uses rows of one unit |
+| `period` | an ordered time label: year, term, month | natural order; the trend axis |
+| `ordinal` | ordered categories, such as age bands | natural order |
+| `category` | unordered labels | sorted by value in comparisons |
+| `text` | running text | never on an axis |
+
+- **Workbook columns.**
+  - The table structure step (`tables/structure.py`) returns, per column, its type and a short label for people: sentence case, no footnote marks, for example "Overall absence rate". It also returns the unit for `amount` and `measure` columns.
+  - For a table with a `mixed` column, every stored row carries its unit (`row_unit`). The structure step reads it from the label or heading that names the row's measure.
+  - Cards carry all of it. Indexed workbooks are indexed again once, as an operation.
+- **Passage tables.** OCR writes tables as Markdown (`indexing/ocr.py`). Each Markdown table in a retrieved passage is read into a table:
+  - The header row names the columns.
+  - A `%` in a header or its cells makes `percent`; a currency code or symbol makes `amount`; year or term headers name periods.
+  - Numbers are read with the separators the table uses consistently; a table that mixes them stays text. Parentheses mean negative, and a lone dash means missing. Each cell keeps its displayed text.
+  - A row whose label names a total (Total, Jumlah, All ...) is a total row. A column holding a cell that isn't a number stays text.
+  - Passage tables join the answer's workspace as read-only tables `p1`, `p2` and so on. They are cited by their passage, and briefs list them beside workbook tables.
+- **Query results.**
+  - A projected column keeps its stored type and cell lineage, as today.
+  - `SUM`, `AVG`, `MIN` and `MAX` of one typed column keep its type, and `COUNT` is `count`.
+  - Any other expression takes the type the call declares for it, or `measure` without a unit.
+
+### 3.2 The call
+
+`Visualize` takes:
+
+| Field | Meaning |
+|---|---|
+| `question` | The question this visual answers, resolved from the conversation |
+| `task` | `compare` (values across items), `trend` (values across ordered periods), `share` (parts of a whole), `breakdown` (the parts of one item) or `table` (rows to read) |
+| `sql` | One read-only SELECT over the offered tables |
+| `x` | The column naming the items or the periods |
+| `y` | One to five value columns |
+| `series` | Optional: a column whose values become separate series |
+| `focus` | Optional: the items or series the question is about |
+| `form` | Optional, only when the user named one: `bar`, `line` or `table` |
+| `types` | Optional: the types of computed columns |
+
+An overview (3.9) passes `views` instead: two or three of these. The query becomes a numbered source, as `RunSql` results do.
+
+The reply to the model is either one line saying what was drawn plus its facts (3.5), or a refusal from the checks (3.3). A refused call gets one corrected call. A second refusal ends without a visual, and the prose says what the documents hold.
+
+The guidance that offers `Visualize` holds the draw rule (3.6), the task meanings and the prose rule, and nothing about colors, axes or layout.
+
+### 3.3 Checks
+
+Each check returns its reason and the options the data offers, so the corrected call can act on it.
+
+| Check | Reply |
+|---|---|
+| The query fails | The DuckDB error and the table's columns |
+| A declared field is not in the result | The result's columns |
+| A focus item is not among the items | The closest labels in the result |
+| A comparison, share or breakdown has fewer than two items | The options the table holds. Example: "The filter leaves Special schools only. Table 1.1 holds its parts, authorised and unauthorised absence, so a breakdown can draw them. Or keep the three school types with Special schools as the focus." |
+| A trend skips periods the table holds between its first and last period | The missing period columns |
+| Value columns of different types, or `mixed` rows of different units | Draw one unit, or two views |
+| Total or subtotal rows among the items | They are drawn as a reference, not as peers, unless the question is about them |
+| Hidden rows or columns | Left out unless asked, as today |
+| More than 12 items in a chart, or more than 50 rows in a table | The largest ten are kept and the caption says "10 of N", or the query is limited |
+| The parts of a share don't add up to their whole | Draw a comparison instead |
+| One label on two items | Add the column that tells them apart |
+
+### 3.4 Design
+
+`visualizations/design.py` turns the task, the types and the result's shape into a render spec. The spec holds the form, the items in order, the series, the emphasized marks, value labels, the axis range, reference lines, the caption and the saved title. It follows the dataviz skill's form table and mark specs. The browser draws the spec and makes no design decision of its own.
+
+| Task and shape | Form |
+|---|---|
+| `compare`: one value column, 2 to 12 items | Horizontal bars from zero, largest first, with the value at each bar's end and no value axis. Periods and ordinal items keep their order. |
+| `compare`: 2 or 3 value columns of one type | Grouped bars. Period columns use one hue, light (earliest) to dark (latest). |
+| `compare`: two periods per item | Dumbbell: before and after for each item |
+| `trend`: 3 or more periods, 1 to 5 series | Line, y-range fitted to the data. Up to four series get end labels with name and last value; two or more series also get a legend. Series that sit far apart, compared with how much each moves, are drawn as small multiples. |
+| `share`: one whole, up to 6 parts | Ranked bars of the parts, largest first, "Other" last |
+| `share`: several wholes or periods | Stacked bars, one per whole or period |
+| `breakdown` | Ranked bars of the parts, with the whole as a reference line or in the caption |
+| `table`, or a request for a table | Labels left; numbers right-aligned in their displayed text; 12 rows, the rest on demand |
+
+Rules for every form:
+- **Emphasis.** When there is a focus, its marks take the accent color and the rest the neutral. Without one, a single series takes one color. Series that are entities keep their color across follow-ups.
+- **Labels.** Bars show their value at the tip, and lines label their ends. Numbers appear in the cells' displayed text. Text uses text tokens, never the series color.
+- **Axes and grid.** Bars always start at zero; lines fit the data. A chart has one axis, never two. Gridlines are solid hairlines.
+- **Caption.** "{label} ({unit}) · {scope or period} · [n] {document}, {table or page}", plus a caveat from the checks when one applies.
+- **Saved title.** Built from the label, the items' header and the period, for example "Overall absence rate by school type, 2018/19". It names the visual in lists, the viewer and exports. The chat card shows no title, because the answer above it says what it shows.
+- **Size.** About 28 px per bar row, 220 px for a line chart. The card never scrolls on its own.
+
+### 3.5 Facts for the words
+
+After design, code computes the facts the prose may use, at displayed precision:
+- `compare`: each item's value; the largest and smallest; the focus's value and rank; its difference from and ratio to the others (in percentage points for `percent`);
+- `trend`: per series, the first and last value, the change, the highest and lowest period, and the change in the last period;
+- `share`: each part's share and the largest part;
+- `breakdown`: each part's value, and its share of the whole when the whole is known.
+
+The facts go to the model in the call's reply and are saved with the visual. The prose:
+- leads with the answer in one or two sentences;
+- adds one sentence only for a caveat the reader needs;
+- never describes the chart, and repeats no value the chart labels beyond the key one.
+
+A check lists prose numbers found in neither the result, the facts, the question nor a cited passage, and the evaluation counts them.
+
+### 3.6 When to draw
+
+The answer model draws in three cases:
+- the Visualize control is on;
+- the question asks, in any words, for a chart, graph, table, visual or overview;
+- the answer compares three or more values or follows three or more periods.
+
+It does not draw for a single value, a definition, a rule or a yes-or-no answer. With the Visualize control on and nothing to chart, the prose says why. The rule lives once, in the guidance that offers `Visualize`, and decision cases cover it.
+
+### 3.7 The visual as conversation state
+
+Each visual saves its state: question, task, query, the tables it read (document, table and alias), `x`, `y`, `series`, `focus`, form, and its first 30 item labels.
+- History describes the latest visual by this state, not by its title alone.
+- Jev's analysis answers `follows_visual`: does the latest message refer to or change the visual in the latest answer?
+  - When it does, the visual's tables are offered again under the aliases its query uses, and the loop receives the state as `current_visual`.
+  - When it doesn't, nothing of the visual carries over.
+- A follow-up edit is a new `Visualize` call. Its message links to the previous visual through the existing parent and root fields, so the viewer shows versions.
+- Sometimes two readings of a request lead to different answers, the checks leave both open, and the conversation picks neither. The reply then asks one short question naming both, and draws nothing.
+
+### 3.8 The card
+
+- **Visible:** the chart and its caption line.
+- **Actions:** Table or Chart, Copy, Download (PNG, PDF, Word, CSV) and Expand. They show on hover and keyboard focus, and stay visible on touch screens.
+- **Expand:** the larger view, cell addresses, the query, versions, and Adjust for an older visual. Exports add the saved title above the chart.
+- **Removed from the card:** the title, subtitle, unit line, notes, separate source line, Categories filter and Cells toggle.
+- **Sources:** the answer's citation list keeps one entry per source, and the caption's `[n]` points into it.
+- **Accessibility:** the chart's accessible name is the saved title, its description is the facts, and every chart keeps its table view and keyboard reading.
+
+### 3.9 Overviews and clause matrices
+
+- **Overview.** A request for a dashboard or overview calls `Visualize` with `views`: two or three calls of the same shape.
+  - Each view carries a short title that states its point, and a number in that title must be among the view's facts.
+  - A view of a single value is a stat tile: label, value, and an optional change against a named period.
+  - Views sit side by side when the card is at least 900 px wide, and stack below that.
+  - No tabs, filters or cross-highlighting.
+- **Clause matrix.** `CompareClauses` keeps today's arguments and clause verification (`visualizations/matrix.py`). It is drawn in the same card, with a caption line.
+
+### 3.10 Model calls
+
+Analysis and evidence review stay as they are. A single view takes two answer-model turns, `Visualize` and then the prose, when the table brief suffices. It takes three when a table must be described or a check refuses. The brief of the two best candidate tables includes up to 30 row labels each, so the first call can name rows. Today, a single view takes about four turns.
+
+## 4. Changes in the code
+
+**API**
+- New `visualizations/answer.py`: the `Visualize` contract, binding through `TableSession`, the checks, the facts and the visual state.
+- New `visualizations/design.py`: the design rules, as pure functions.
+- New `tables/passages.py`: reads Markdown tables in passages into typed tables.
+- `tables/structure.py` and `tables/store.py`: types, labels, units and `row_unit` in place of free-text units.
+- `tables/agent.py`:
+  - briefs with types, labels and row labels;
+  - passage tables in the session;
+  - typed computed results.
+- `chat/generation.py`:
+  - the tools `Visualize` and `CompareClauses`, and the draw rule;
+  - the effort bump, `TOOL_LOOP_RULE` and the early-exit heuristics go.
+- `chat/analysis.py`: the `follows_visual` question.
+- `chat/memory.py`: the visual state in history.
+- Delete `visualizations/visual.py`.
+
+**Web**
+- `features/chat/visual-card.tsx` draws a render spec. `lib/chart-options.ts` maps each form to ECharts options and leaves label layout to ECharts.
+- `frame-controls.tsx` becomes the action group.
+- `lib/figures.ts` holds the render spec types.
+- Deleted: the KPI row, the multi-block layout, the Categories popover, the notes and caveat stack, and the per-kind label-width arithmetic.
+
+**Budgets**
+- `answer.py`, `design.py` and `passages.py` together stay under 800 lines; `visual.py` is 1,393 today.
+- `visual-card.tsx`, `chart-options.ts` and the action group stay under 450 lines; `visual-card.tsx` and `frame-controls.tsx` are 875 today.
+- A stage that needs more says why in its gate.
+
+**Contracts and docs.** These change with the code:
+- `architecture.md` and guide chapter 05;
+- the Postman visualization response;
+- the prompt ownership table in `prompt-quality.md`;
+- `future-work.md`.
+
+Saved visuals from earlier builds are not converted; the test chats that hold them are deleted by hand.
+
+## 5. Delivery
+
+**Stage 0: the bar, before any product code.**
+- *Work:*
+  - Write `evaluation/visual_answers.json` with the cases in section 6. Each case gives the question or conversation, the expected task, focus, form (or no visual) and key facts.
+  - Extend `evaluate-visualizations.mjs` to record, per case:
+    - screenshots at 1440 and 390 px;
+    - visible text blocks, repeated values and sources, and answer height, from the DOM;
+    - the saved visual state and any untraceable prose numbers;
+    - turns, timings, input tokens and cost;
+    - a rubric judge's scores on each screenshot.
+  - The script also writes a review page with every case's screenshots, for your ratings.
+  - Run it once on the current branch as the baseline, with an evaluation account that has its own cost limit.
+- *Gate:* you agree that the cases and measures express your bar, and the baseline is recorded.
+
+**Stage 1: what the data means.**
+- *Work:* types, labels, units and `row_unit` from the structure step, then the operation that indexes workbooks again; passage tables; typed query results; briefs.
+- *Gate:*
+  - Table 1.1's year columns are `mixed`, and every row carries its unit, percent or count.
+  - Every one of today's 20 free-text units maps to a type.
+  - The UMC page reads as a table of four parts and a total, in percent, for 2017 to 2019.
+  - Indonesian "1.234,5" reads as 1234.5, and a malformed table stays text.
+  - No model call is added at answer time.
+
+**Stage 2: the single visual answer.**
+- *Work:* `answer.py`, `design.py`, the `Visualize` tool and its guidance, the draw rule, the card, and the deletions in section 4.
+- *Gate:*
+  - The single-view and no-visual cases meet the bar against the baseline.
+  - The grounding oracle in Table 1.1 passes, and its negative controls fail: headings swapped, another period's column, percent scaled twice, another row's displayed text, literals under stored column names.
+  - Every form renders at 390 and 1440 px in both themes, with keyboard use and the table view.
+  - The budgets hold.
+
+**Stage 3: conversation.**
+- *Work:* the visual state in history, `follows_visual`, carried tables, the check options for edits that leave one item, and the clarifying question.
+- *Gate:* the follow-up conversations reach their intended visual in English and Indonesian, and a topic switch carries nothing over.
+
+**Stage 4: overviews and matrices on the same core.**
+- *Work:* `views`, stat tiles and their layout; `CompareClauses` in the card.
+- *Gate:*
+  - The overview fits one viewport at 1440 × 900 below its prose, with every number traceable.
+  - The matrix cases keep every point verified.
+  - You accept both.
+
+**Stage 5: only when the evaluation calls for it.**
+- A judge inside the answer loop, with charts rendered on the server, if the checks miss problems the judge finds in more than one case in ten.
+- A one-click chart on numeric prose answers, if you want charts more often than the draw rule gives them.
+- Flint as the design layer, once it reaches 1.0 and its ECharts output meets the card's rules.
+
+Each stage updates the docs and contracts with its code. Paid runs use an evaluation account with its own cost limit and delete what they create.
+
+## 6. Evaluation cases
+
+| # | Request | Expected |
+|---|---|---|
+| 1 | Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1 | `compare`: three bars, largest first |
+| 2 | Follow-up to 1: Show only special schools and sort largest first | `breakdown` of special schools: authorised and unauthorised absence, with the overall rate as the whole |
+| 3 | Follow-up to 2: Show it as a table | The same rows as a table |
+| 4 | Chart how the overall absence rate changed from 2014/15 to 2018/19 for the three school types | `trend`: the change the prose describes is visible; the combined row is a reference |
+| 5 | Follow-up to 4: Only special schools | `trend`, one series |
+| 6 | Darlington's number and percentage of persistent absentees from Table 9, in a table | `table`: one row, with no value repeated in the prose |
+| 7 | Visualize UMC wafer sales by application across 2017, 2018 and 2019, making the percentages easy to compare | `compare` or `share` from the passage table, total row left out |
+| 8 | Follow-up to 7: Only 2019, largest first | `compare`: four bars |
+| 9 | Compare in a table what schools and local authorities do for persistently and severely absent pupils | Clause matrix, every point verified |
+| 10 | Create a dashboard for pupil absence data | Overview: stat tiles and two views in one viewport |
+| 11 | What was the overall absence rate for special schools in 2018/19? | Prose, no visual |
+| 12 | What is persistent absence? | Prose, no visual |
+| 13 | Chart pupil absence by month | Prose naming the periods the documents hold |
+| 14 | Bandingkan tingkat ketidakhadiran sekolah dasar, menengah dan sekolah luar biasa tahun 2018/19 dalam grafik | Case 1 in Indonesian |
+| 15 | After case 1: What does the attendance guidance say about part-time timetables? | Prose, with nothing of the visual carried over |
+| 16 | A chart from Table 1.1, which mixes count and percent rows | Rows of one unit, or a refusal naming the units |
+
+The judge and your ratings use one rubric, 0 to 5 on each line:
+- answers the question as asked;
+- makes the prose's point the most visible thing;
+- can be read in five seconds;
+- nothing is repeated or unneeded;
+- no chart errors (wrong form, cut bars, unreadable labels, wrong units).
+
+## 7. Not in this plan
+
+- Multi-agent pipelines with personas, and code-writing plot agents. They take about fifteen model calls per chart, and free plotting code bypasses the server's grounding.
+- Vega-Lite or Flint as dependencies. ECharts stays, and stage 5 reconsiders Flint at 1.0.
+- Split panes, cross-filtering, drill-down popovers, analytical lenses, tabs, insight pills, and delta badges outside stat tiles.
+- Scatter, area, pie, waterfall and map forms.
+- `run_python`.
+
+## 8. Working rules
+
+1. Each change starts from a case or test that fails without it.
+2. A stage deletes what it replaces; old and new paths never run side by side.
+3. A defect is fixed where it starts:
+   - units in the type step;
+   - wrong rows in the checks;
+   - emphasis in the design rules.
+
+   Never in the renderer, and never with a prompt sentence where code can decide.
+4. A prompt sentence needs a case that fails without it ([prompt-quality.md](prompt-quality.md)).
+5. A visible element needs a reason stated in a gate.
+6. Each stage reports its net lines in the visual path.
+
+## References
+
+- Chen et al., [CoDA: Agentic Systems for Collaborative Data Visualization](https://arxiv.org/abs/2510.03194), with [its repository](https://github.com/google-research/agentic-visualization)
+- Luo et al., [Exploring Agentic Visual Analytics: A Co-Evolutionary Framework of Roles and Workflows](https://arxiv.org/abs/2604.15813)
+- Wang et al., [Flint: A Semantics-Driven Data Visualization Intermediate Language](https://arxiv.org/abs/2607.20775), with [its repository](https://github.com/microsoft/flint-chart)
+- Wang et al., [DracoGPT: Extracting Visualization Design Preferences from Large Language Models](https://arxiv.org/abs/2408.06845)
+- Kim, Setlur and Agrawala, [Towards Understanding How Readers Integrate Charts and Captions](https://hci.stanford.edu/publications/paper.php?id=429)
+- Hearst and Tory, [Would You Like A Chart With That?](https://www.tableau.com/research/publications/would-you-chart-incorporating-visualizations-conversational-interfaces)
+- [nvBench 2.0: Resolving Ambiguity in Text-to-Visualization through Stepwise Reasoning](https://arxiv.org/abs/2503.12880)
+- Hoque, Setlur, Tory and Dykeman, [Applying Pragmatics Principles for Interaction with Visual Analytics](https://www.tableau.com/en-gb/research/publications/applying-pragmatics-principles-interaction-visual-analytics)
+- Wang et al., [Data Formulator 2](https://arxiv.org/abs/2408.16119)
+- [Fail Loudly: An Auditable Runtime for Agentic Data Analysis](https://arxiv.org/abs/2609.32528)
+- Saket, Endert and Demiralp, [Task-Based Effectiveness of Basic Visualizations](https://arxiv.org/abs/1709.08546)
+- Lundgard and Satyanarayan, [Accessible Visualization via Natural Language Descriptions](https://arxiv.org/abs/2110.04406)
+- [VisEval: A Benchmark for Data Visualization in the Era of Large Language Models](https://arxiv.org/abs/2407.00981)
