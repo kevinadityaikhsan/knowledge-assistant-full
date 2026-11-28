@@ -13,7 +13,6 @@ import bson
 import duckdb
 import pytest
 from bson import ObjectId
-from langchain_core.messages import AIMessage
 from openpyxl import Workbook
 from openpyxl.utils.cell import get_column_letter
 from openpyxl.worksheet.table import Table as ExcelTable
@@ -137,36 +136,25 @@ async def test_closing_during_a_query_stops_it_and_keeps_the_cancellation(sheets
         workspace.connection.execute("SELECT 1")
 
 
-async def test_cancelling_a_table_answer_mid_query_propagates_the_cancellation(
+async def test_cancelling_a_table_session_mid_query_propagates_and_closes_duckdb(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     table = regions(sheets)
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
     workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
-    started = asyncio.Event()
-
-    async def loop(question: str, offered: dict, workspace: object, results: dict) -> tuple:
-        started.set()
-        await asyncio.to_thread(workspace.run, "SELECT count(*) FROM range(100000000000)")
-        return [], False
-
-    monkeypatch.setattr(agent, "_loop", loop)
-    monkeypatch.setattr(agent, "candidates", AsyncMock(return_value=list(offered.values())))
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b""))
     monkeypatch.setattr(agent, "Workspace", lambda sources: workspace)
-    found = [offered["a1"][0] | {"tables": [offered["a1"][1]]}]
-    monkeypatch.setattr(
-        agent.documents,
-        "find",
-        lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=found)),
+    session = agent.TableSession(offered)
+    task = asyncio.create_task(
+        session.run_sql({"sql": "SELECT count(*) FROM range(100000000000)"}, {}, 1)
     )
-    state = {"analysis": SimpleNamespace(question="How many?"), "space_ids": ["s"]}
-    task = asyncio.create_task(agent.enrich(state, []))
-    await started.wait()
     await asyncio.sleep(0.3)
     task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        await session.close()
     with pytest.raises(duckdb.ConnectionException):
         workspace.connection.execute("SELECT 1")
 
@@ -209,7 +197,7 @@ async def test_a_structure_that_misses_columns_gets_one_correction_then_header_n
     assert [c.name for c in table.columns] == [c.name for c in derived(found)]
 
 
-async def test_the_query_loop_turns_each_query_that_ran_into_a_cited_source(
+async def test_table_session_describes_and_runs_sql_into_cited_sources(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     table = regions(sheets)
@@ -220,40 +208,6 @@ async def test_the_query_loop_turns_each_query_that_ran_into_a_cited_source(
         "tables": [{**found, "embedding": [1.0]}],
     }
     pct = {c.letter: c.name for c in table.columns}["AE"]
-    replies = iter(
-        [
-            AIMessage(
-                "", tool_calls=[{"name": "DescribeTable", "args": {"alias": "a1"}, "id": "d"}]
-            ),
-            AIMessage(
-                "", tool_calls=[{"name": "RunSql", "args": {"sql": "SELECT nope"}, "id": "e"}]
-            ),
-            AIMessage(
-                "",
-                tool_calls=[
-                    {
-                        "name": "RunSql",
-                        "args": {
-                            "sql": f"SELECT max(\"{pct}\") AS top FROM a1 WHERE row_kind = 'data'"
-                        },
-                        "id": "q",
-                    }
-                ],
-            ),
-            AIMessage("The evidence is complete."),
-        ]
-    )
-    seen = []
-
-    async def reply(messages: list) -> AIMessage:
-        seen.append(messages[-1])
-        return next(replies)
-
-    monkeypatch.setattr(
-        agent,
-        "chat_model",
-        lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
-    )
     monkeypatch.setattr(
         agent,
         "documents",
@@ -264,46 +218,52 @@ async def test_the_query_loop_turns_each_query_that_ran_into_a_cited_source(
     monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=database([table])))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    added, error, _ = await agent.enrich(state, [{"text": "passage"}])
-    assert error is None
-    assert "embedding" not in seen[1].content and "LA Code" in seen[1].content
-    assert seen[2].content.startswith("Error:")
-    assert [s.get("worksheet") for s in added] == ["Table 9", None]
-    # The source cites the table with the notes it quotes.
-    assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
-    assert "16.07" in added[0]["text"]
+    briefs, offered, error = await agent.discover(state)
+    assert error is None and len(briefs) == 1 and "a1" in offered
+    session = agent.TableSession(offered)
+    results: dict = {}
+    try:
+        described, failed = session.describe({"alias": "a1"})
+        assert not failed and "embedding" not in described and "LA Code" in described
+        bad_reply, bad_sources, bad_failed = await session.run_sql(
+            {"sql": "SELECT nope"}, results, 1
+        )
+        assert bad_failed and bad_reply.startswith("Error:") and bad_sources == []
+        reply, added, ok_failed = await session.run_sql(
+            {"sql": f"SELECT max(\"{pct}\") AS top FROM a1 WHERE row_kind = 'data'"}, results, 1
+        )
+        assert not ok_failed and '"mode": "computed"' in reply
+        assert [s.get("worksheet") for s in added] == ["Table 9"]
+        assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
+        assert "16.07" in added[0]["text"]
+    finally:
+        await session.close()
 
 
-async def test_no_spreadsheet_in_scope_costs_no_model_call(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_no_spreadsheet_in_scope_returns_empty_discovery(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(
         agent,
         "documents",
         SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
     )
-    monkeypatch.setattr(agent, "chat_model", lambda _: pytest.fail("No model call expected"))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Who approves?")}
-    assert await agent.enrich(state, [{"text": "passage"}]) == ([{"text": "passage"}], None, {})
+    assert await agent.discover(state) == ([], {}, None)
 
 
-async def test_an_unreadable_tables_file_becomes_a_stated_error(
+async def test_an_unreadable_tables_file_becomes_a_tool_error(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     table = regions(sheets)
-    document = {"_id": ObjectId(), "filename": "Absence.xlsx", "tables": [card(0, table)]}
-    document["tables"][0]["embedding"] = [1.0]
-    monkeypatch.setattr(
-        agent,
-        "documents",
-        SimpleNamespace(
-            find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[document]))
-        ),
-    )
-    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
+    offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b"not a database"))
-    monkeypatch.setattr(agent, "chat_model", lambda _: pytest.fail("No model call expected"))
-    state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    added, error, _ = await agent.enrich(state, [{"text": "passage"}])
-    assert added == [{"text": "passage"}] and error.startswith("The spreadsheet tables")
+    session = agent.TableSession(offered)
+    try:
+        reply, sources, failed = await session.run_sql({"sql": "SELECT count(*) FROM a1"}, {}, 1)
+    finally:
+        await session.close()
+    assert failed and sources == [] and reply.startswith("Error: The spreadsheet tables")
 
 
 def grid(rows: list[list[object]], name: str = "Sheet") -> spreadsheets.Sheet:
@@ -469,85 +429,47 @@ def test_citations_follow_the_tables_duckdb_finds_in_the_query(sheets: dict) -> 
         workspace.close()
 
 
-async def test_tool_calls_are_checked_and_unreadable_ones_answered(
-    sheets: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    table = regions(sheets)
-    offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
-    unreadable = {"name": "RunSql", "args": "{", "id": "z", "error": "bad"}
-    replies = iter(
-        [
-            AIMessage(
-                "", tool_calls=[{"name": "describe_table", "args": {"alias": "a1"}, "id": "x"}]
-            ),
-            AIMessage("", tool_calls=[{"name": "RunSql", "args": {"sql": 5}, "id": "y"}]),
-            AIMessage("", invalid_tool_calls=[{**unreadable, "type": "invalid_tool_call"}]),
-            AIMessage("Done."),
-        ]
-    )
-    sent = []
-
-    async def reply(messages: list) -> AIMessage:
-        sent.append(list(messages))
-        return next(replies)
-
-    monkeypatch.setattr(
-        agent,
-        "chat_model",
-        lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
-    )
-    try:
-        sources, all_failed = await agent._loop("Highest rate?", offered, workspace, {})
-    finally:
-        workspace.close()
-    answers = [m for m in sent[-1] if m.type == "tool"]
-    assert [m.tool_call_id for m in answers] == ["x", "y", "z"]
-    assert all(m.content.startswith("Error:") for m in answers)
-    assert sources == [] and all_failed
-
-
-async def test_a_direct_projection_becomes_a_typed_result_its_source_names(
+async def test_table_session_validates_arguments_and_records_stored_and_computed_results(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     table = regions(sheets)
     names = {c.letter: c.name for c in table.columns}
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
-    plain = f'SELECT "{names["D"]}" AS area, "{names["AE"]}", "{names["AE"]}_shown", _row FROM a1'
-    grouped = "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"
-    calls = [
-        {"name": "RunSql", "args": {"sql": f"{plain} WHERE row_kind = 'data' LIMIT 2"}, "id": "x"},
-        {"name": "RunSql", "args": {"sql": grouped}, "id": "y"},
-    ]
-    replies = iter([AIMessage("", tool_calls=calls), AIMessage("Done.")])
-    sent: list = []
-
-    async def reply(messages: list) -> AIMessage:
-        sent.append(list(messages))
-        return next(replies)
-
-    monkeypatch.setattr(
-        agent,
-        "chat_model",
-        lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
-    )
+    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=database([table])))
+    session = agent.TableSession(offered)
     results: dict = {}
     try:
-        sources, _ = await agent._loop("Highest rate?", offered, workspace, results)
+        bad_alias, alias_failed = session.describe({"alias": "a9"})
+        assert alias_failed and "no table" in bad_alias
+        bad_sql, _, sql_failed = await session.run_sql({"sql": 5}, results, 1)
+        assert sql_failed and bad_sql.startswith("Error:")
+        plain = f'SELECT "{names["D"]}" AS area, "{names["AE"]}", _row FROM a1'
+        r1, s1, f1 = await session.run_sql(
+            {"sql": f"{plain} WHERE row_kind = 'data' LIMIT 2"}, results, 1
+        )
+        r2, s2, f2 = await session.run_sql(
+            {"sql": "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"}, results, 2
+        )
     finally:
-        workspace.close()
-    [key] = results
-    assert [source.get("result_key") for source in sources] == [key, None]
-    found = results[key]
-    assert [(c["name"], c["kind"], c["letter"]) for c in found["columns"]] == [
+        await session.close()
+    assert not f1 and not f2
+    assert "projection" not in r1 and "projection" not in r2
+    k1, k2 = s1[0]["result_key"], s2[0]["result_key"]
+    stored_res, comp_res = results[k1], results[k2]
+    assert stored_res["mode"] == "stored" and comp_res["mode"] == "computed"
+    # Companion displayed-text column is auto-attached for projected value columns.
+    assert [(c["name"], c["kind"], c["letter"]) for c in stored_res["columns"]] == [
         ("area", "label", "D"),
         (names["AE"], "value", "AE"),
-        (f"{names['AE']}_shown", "shown", "AE"),
         ("_row", "row", None),
+        (f"{names['AE']}_shown", "shown", "AE"),
     ]
-    assert found["limit"] == 2 and set(found["row_meta"]) == {str(r[3]) for r in found["rows"]}
-    assert all("projection" not in m.content for m in sent[-1] if m.type == "tool")
+    assert stored_res["limit"] == 2
+    assert set(stored_res["row_meta"]) == {str(r[2]) for r in stored_res["rows"]}
+    assert [(c["name"], c["kind"]) for c in comp_res["columns"]] == [
+        ("row_group", "label"),
+        ("n", "value"),
+    ]
 
 
 async def test_an_embedding_timeout_becomes_a_stated_error(
@@ -563,75 +485,7 @@ async def test_an_embedding_timeout_becomes_a_stated_error(
     )
     monkeypatch.setattr(agent, "embed_query", AsyncMock(side_effect=TimeoutError()))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    assert await agent.enrich(state, []) == ([], agent.UNAVAILABLE, {})
-
-
-async def test_a_presentation_edit_of_a_view_asks_no_table_question(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from knowledge_assistant.chat import graph
-
-    monkeypatch.setattr(graph, "enrich", AsyncMock(side_effect=AssertionError("no table step")))
-    state = {
-        "analysis": SimpleNamespace(visualization_data_change=False),
-        "visualization_target": "view",
-        "visualization_context": {"sources": [{"text": "view source"}]},
-        "sources": [{"text": "view source"}],
-    }
-    assert await graph.table_reasoning(state) == {"table_error": None}
-
-
-@pytest.mark.parametrize(
-    ("question", "sources", "queried"),
-    [
-        ("Absence by region", [{"document_id": "d1", "worksheet": "Table 9"}], True),
-        ("Which region is Darlington in?", [{"text": "policy"}], True),
-        ("Which tables are listed?", [{"document_id": "d1", "worksheet": "Index"}], False),
-        ("What does the policy say?", [{"text": "policy"}], False),
-    ],
-)
-async def test_a_retry_queries_tables_it_found_or_the_question_names(
-    monkeypatch: pytest.MonkeyPatch, question: str, sources: list[dict], queried: bool
-) -> None:
-    from knowledge_assistant.chat import graph
-
-    card = {"worksheet": "Table 9", "title": "Absence by local authority", "values": ["darlington"]}
-    found = SimpleNamespace(to_list=AsyncMock(return_value=[{"_id": "d1", "tables": [card]}]))
-    monkeypatch.setattr(agent, "documents", SimpleNamespace(find=lambda *a, **k: found))
-    enrich = AsyncMock(return_value=([{"text": "rows"}], None, {}))
-    monkeypatch.setattr(graph, "enrich", enrich)
-    analysis = SimpleNamespace(table_data=False, visualization_data_change=True, question=question)
-    state = {"analysis": analysis, "sources": sources, "space_ids": ["school"]}
-    assert await graph.table_reasoning({**state, "retrieval_attempts": 1}) == {"table_error": None}
-    result = await graph.table_reasoning({**state, "retrieval_attempts": 2})
-    assert (result.get("sources") == [{"text": "rows"}]) is queried
-    assert enrich.await_count == int(queried)
-
-
-async def test_the_query_loop_counts_every_tool_call_against_its_budget(
-    sheets: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    table = regions(sheets)
-    offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
-    query = {"name": "RunSql", "args": {"sql": "SELECT count(*) FROM a1"}}
-    turns = []
-
-    async def reply(messages: list) -> AIMessage:
-        turns.append(len(messages))
-        return AIMessage("", tool_calls=[{**query, "id": f"q{len(turns)}-{n}"} for n in range(5)])
-
-    monkeypatch.setattr(
-        agent,
-        "chat_model",
-        lambda _: SimpleNamespace(bind_tools=lambda *a, **k: SimpleNamespace(ainvoke=reply)),
-    )
-    try:
-        sources, all_failed = await agent._loop("How many?", offered, workspace, {})
-    finally:
-        workspace.close()
-    # Five calls a turn: the second turn runs three, and the budget of eight ends the loop.
-    assert len(turns) == 2 and len(sources) == agent.MAX_CALLS and not all_failed
+    assert await agent.discover(state) == ([], {}, agent.UNAVAILABLE)
 
 
 def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:

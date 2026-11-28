@@ -1,4 +1,4 @@
-"""Native frontend tool streaming and bounded UI snapshots."""
+"""Sandboxed diagram authoring inside the unified loop and bounded UI snapshots."""
 
 import json
 from collections.abc import AsyncIterator
@@ -10,25 +10,32 @@ import pytest
 from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation
-from knowledge_assistant.visualizations import apps
-from knowledge_assistant.visualizations.capabilities import SANDBOX
+from knowledge_assistant.visualizations import apps, visual
 from knowledge_assistant.visualizations.models import UI_TOOL, ControlState, UiCode
 
 
 @pytest.mark.parametrize("override", [None, "low"])
-async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
+async def test_diagram_tool_builds_verified_snapshot_with_prose(
     monkeypatch: pytest.MonkeyPatch,
     override: str | None,
 ) -> None:
     code = {
         "initialHeight": 320,
-        "css": "body{color:red}",
-        "html": "<head></head><body><p>Revenue 12 [1]</p></body>",
+        "css": "body{color:var(--color-text-primary)}",
+        "html": "<head></head><body><p>Approval flow [1]</p></body>",
         "jsFunctions": "",
         "jsExpressions": ["document.body.dataset.ready='yes'"],
     }
-    raw = json.dumps(code)
     calls = []
+    replies = iter(
+        [
+            AIMessageChunk(
+                content="",
+                tool_calls=[{"name": "generateSandboxedUi", "id": "call-ui", "args": code}],
+            ),
+            AIMessageChunk(content="Approval requires manager sign-off [1]."),
+        ]
+    )
 
     class Model:
         def bind_tools(self, tools: list, **options: object) -> Self:
@@ -36,20 +43,8 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
             return self
 
         async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
-            calls.append(prompt)
-            yield AIMessageChunk(content="Revenue is 12 USD [1].")
-            for index, fragment in enumerate([raw[:30], raw[30:90], raw[90:]]):
-                yield AIMessageChunk(
-                    content="",
-                    tool_call_chunks=[
-                        {
-                            "name": "generateSandboxedUi" if index == 0 else None,
-                            "id": "call-ui" if index == 0 else None,
-                            "index": 0,
-                            "args": fragment,
-                        }
-                    ],
-                )
+            calls.append(list(prompt))
+            yield next(replies)
 
     model = Mock()
 
@@ -60,52 +55,48 @@ async def test_frontend_tool_streams_with_prose_and_uses_document_excerpts(
     monkeypatch.setattr(generation, "chat_model", create_model)
     monkeypatch.setattr(generation, "guidance", AsyncMock(return_value="Design guidance"))
     state = {
-        "question": "Visualize revenue",
+        "question": "Draw approval process",
         "analysis": SimpleNamespace(
-            question="Visualize revenue", visualization_action="create", visualization_effort="high"
+            intent="knowledge", question="Draw approval process", reasoning_effort="medium"
         ),
         "effort_override": override,
-        "sources": [{"text": "Revenue is 12 USD."}],
+        "sources": [{"text": "Approval requires manager sign-off."}],
         "ui_available": True,
     }
     events = []
     result = await generation.respond(
         state,
         "Answer from the supplied evidence.",
-        "medium",
+        override or "medium",
         events.append,
-        {"numbered_sources": "Numbered source [1]: Revenue is 12 USD."},
+        {"numbered_sources": "Numbered source [1]: Approval requires manager sign-off."},
     )
-    assert calls[0][0] == [UI_TOOL] and calls[0][1]["parallel_tool_calls"] is False
-    assert "tool_choice" not in calls[0][1]
-    system, task = calls[1]
-    assert system[0] == "system" and task[0] == "human"
-    assert "Revenue is 12 USD" not in system[1]
-    assert json.loads(task[1])["numbered_sources"] == "Numbered source [1]: Revenue is 12 USD."
-    assert system[1].count("## Presentation task") == 1
-    assert "## Runtime and output" in system[1]
-    assert model.call_args.kwargs["reasoning_effort"] == (override or "high")
-    assert result["reasoning_effort"] == (override or "high")
-    assert [item["event"] for item in events] == ["status", "token", *["protocol"] * 5]
-    assert events[0]["data"] == {"step": "writing", "effort": override or "high"}
-    assert events[2]["data"]["type"] == "TOOL_CALL_START"
-    assert events[-1]["data"] == {"type": "TOOL_CALL_END", "toolCallId": "call-ui"}
+    assert calls[0][0] == [visual.VISUAL_TOOL, UI_TOOL]
+    system_msg, human_msg = calls[1]
+    assert "Approval requires manager sign-off" not in system_msg.content
     assert (
-        "".join(
-            item["data"]["delta"] for item in events if item["data"].get("type") == "TOOL_CALL_ARGS"
-        )
-        == raw
+        json.loads(human_msg.content)["numbered_sources"]
+        == "Numbered source [1]: Approval requires manager sign-off."
     )
+    assert "## Runtime and output" in system_msg.content
+    assert model.call_args.kwargs["reasoning_effort"] == (override or "medium")
+    assert result["reasoning_effort"] == (override or "medium")
     assert result["visualization"]["activities"][0]["id"] == "call-ui-activity"
-    assert result["tool_call_ids"] == ["call-ui"] and result["answer"].startswith("Revenue")
+    assert result["visualization"]["activities"][0]["activityType"] == "open-generative-ui"
+    assert result["answer"].startswith("Approval requires")
 
 
-async def test_unavailable_design_guidance_keeps_the_grounded_prose_path(
+async def test_unavailable_design_guidance_still_offers_build_visual(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    bound: list = []
+
     class Model:
+        def bind_tools(self, tools: list, **_: object) -> Self:
+            bound.extend(tools)
+            return self
+
         async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
-            assert "Answer from the sources in prose" in prompt[0][1]
             yield AIMessageChunk(content="Revenue is 12 USD [1].")
 
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Model())
@@ -114,39 +105,40 @@ async def test_unavailable_design_guidance_keeps_the_grounded_prose_path(
         raise RuntimeError("Unavailable")
 
     monkeypatch.setattr(apps, "_guidance", None)
+    monkeypatch.setattr(apps, "_failed_at", -apps.RETRY_SECONDS)
     monkeypatch.setattr(apps, "streamable_http_client", unavailable)
     state = {
         "question": "Visualize revenue",
-        "analysis": SimpleNamespace(question="Revenue", visualization_action="create"),
+        "analysis": SimpleNamespace(intent="knowledge", question="Revenue"),
         "sources": [{"text": "Revenue is 12 USD."}],
         "ui_available": True,
     }
-    result = await generation.respond(
-        state, "Source [1]: Revenue is 12 USD.", "medium", lambda _: None
-    )
+    result = await generation.respond(state, "Source [1].", "medium", lambda _: None)
+    assert bound == [visual.VISUAL_TOOL]
     assert result["status"] == "completed" and result["visualization"] is None
     assert result["answer"] == "Revenue is 12 USD [1]."
-    assert result["reasoning_effort"] == "medium"
 
 
 @pytest.mark.parametrize(
-    "visual_intent,sources", [("none", [{"text": "Revenue: 12"}]), ("create", [])]
+    "intent,sources", [("catalog", [{"text": "Revenue: 12"}]), ("knowledge", [])]
 )
-async def test_text_intent_and_missing_evidence_never_bind_ui_tools(
-    monkeypatch: pytest.MonkeyPatch, visual_intent: str, sources: list[dict]
+async def test_catalog_and_missing_evidence_never_bind_visual_tools(
+    monkeypatch: pytest.MonkeyPatch, intent: str, sources: list[dict]
 ) -> None:
     guidance = AsyncMock()
     monkeypatch.setattr(generation, "guidance", guidance)
 
     class Model:
+        def bind_tools(self, *args: object, **kwargs: object) -> Self:
+            raise AssertionError("No tools expected")
+
         async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
-            assert "Assess the current source excerpts first" in prompt[0][1]
-            yield AIMessageChunk(content="The documents do not support the requested comparison.")
+            yield AIMessageChunk(content="No visual built.")
 
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Model())
     state = {
         "question": "Compare revenue",
-        "analysis": SimpleNamespace(question="Revenue", visualization_action=visual_intent),
+        "analysis": SimpleNamespace(intent=intent, question="Revenue"),
         "sources": sources,
         "ui_available": True,
         "visualization_requested": True,
@@ -156,23 +148,21 @@ async def test_text_intent_and_missing_evidence_never_bind_ui_tools(
     guidance.assert_not_awaited()
 
 
-async def test_model_cannot_stream_an_unbound_visual_tool() -> None:
+async def test_model_cannot_invoke_unbound_tool() -> None:
     class Model:
         async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
             yield AIMessageChunk(
                 content="",
-                tool_call_chunks=[
-                    {"name": "generateSandboxedUi", "id": "call", "index": 0, "args": "{}"}
-                ],
+                tool_calls=[{"name": "generateSandboxedUi", "id": "call", "args": {}}],
             )
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(generation, "chat_model", lambda *_, **__: Model())
         events = []
-        with pytest.raises(ValueError, match="unavailable frontend tool"):
+        with pytest.raises(ValueError, match="unavailable tool"):
             await generation.respond(
                 {
-                    "analysis": SimpleNamespace(question="Unknown", visualization_action="create"),
+                    "analysis": SimpleNamespace(intent="knowledge", question="Unknown"),
                     "question": "Unknown",
                     "sources": [],
                     "visualization_requested": True,
@@ -182,22 +172,6 @@ async def test_model_cannot_stream_an_unbound_visual_tool() -> None:
                 events.append,
             )
     assert all(item["event"] == "status" for item in events)
-
-
-@pytest.mark.parametrize("name", ["delete_document", "fetch"])
-def test_model_cannot_introduce_server_tools(name: str) -> None:
-    with pytest.raises(ValueError, match="unsupported"):
-        generation.ToolStream(lambda _: None, [SANDBOX]).append(
-            {"name": name, "id": "call", "args": "{}"}
-        )
-
-
-def test_stream_code_limit_is_enforced_before_forwarding_excess_bytes() -> None:
-    events = []
-    stream = generation.ToolStream(events.append, [SANDBOX])
-    with pytest.raises(ValueError, match="size limit"):
-        stream.append({"name": "generateSandboxedUi", "id": "call", "args": "x" * 128001})
-    assert len(events) == 1 and events[0]["data"]["type"] == "TOOL_CALL_START"
 
 
 @pytest.mark.parametrize(

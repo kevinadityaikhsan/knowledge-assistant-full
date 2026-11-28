@@ -1,200 +1,76 @@
-"""Stream model text and visual tool calls in conversational order."""
+"""Unified grounded answering and visual authoring loop over DuckDB, BuildVisual and diagrams."""
 
 import json
 import logging
 from collections.abc import Callable
 from uuid import uuid4
 
-import httpx
-import openai
-from langchain_core.messages import (
-    AIMessage,
-    AIMessageChunk,
-    HumanMessage,
-    SystemMessage,
-    ToolMessage,
-)
+from langchain_core.messages import AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
+from pydantic import ValidationError
 
-from knowledge_assistant.chat.analysis import DRAWN
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
-from knowledge_assistant.clients.llm import chat_model, is_budget_error
-from knowledge_assistant.visualizations import dashboard, figures, matrix
-from knowledge_assistant.visualizations.apps import SYSTEM, guidance
-from knowledge_assistant.visualizations.capabilities import (
-    ADJUST,
-    BAR,
-    DASHBOARD,
-    LINE,
-    MATRIX,
-    SANDBOX,
-    TABLE,
-    Capability,
-    dashboard_eligible,
-    figures_eligible,
-    line_eligible,
-    matrix_eligible,
-    selected_figure,
-    table_eligible,
-)
-from knowledge_assistant.visualizations.generate import activity
+from knowledge_assistant.clients.llm import chat_model
+from knowledge_assistant.tables.agent import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
+from knowledge_assistant.visualizations import generate as diagram_gen
+from knowledge_assistant.visualizations import visual
+from knowledge_assistant.visualizations.apps import SYSTEM as DIAGRAM_SYSTEM
+from knowledge_assistant.visualizations.apps import guidance
+from knowledge_assistant.visualizations.models import UI_TOOL, FigureRefused
 
 logger = logging.getLogger(__name__)
 
-MAX_CALLS = 3
-# The rule every visual tool shares, so the answer's text and its visual agree.
-VISUAL_RULE = (
-    "State the takeaway and its caveats in prose before a visual tool's call and leave the values "
-    "it shows to it. When the prose refers to a figure, table or view, make that call in this "
-    "answer."
+MAX_TOOL_CALLS = 8
+TOOL_LOOP_RULE = (
+    "Call any needed data or visual tools before writing the final prose answer. "
+    "Never promise a chart, table or diagram in prose unless the tool call succeeded in this turn."
 )
-# The output a correction turn may spend, which one figure call's arguments fit within.
-CORRECTION_TOKENS = 2_000
-MISSING = """## Drawing the figure the answer describes
-The task's answer_without_figure is this answer's text, written without a figure call. When it
-refers to a figure or table, or leaves out values it says a figure shows, call the figure tool that
-shows them from the sources. When the sources cannot support a figure, make no call. The answer's
-text is already written, so write none."""
-CORRECTION = """## Correcting a figure
-A figure tool's result can say the figure was not drawn and why, with the source's columns. Call
-a figure tool once more with arguments the source supports, or make no call when it cannot
-support the figure. The answer's text is already written, so write none."""
-TOO_LONG = "The figure request was too long to draw."
 
 
-class ToolStream:
-    """The answer's visual calls as they arrive, of which the first to start is its visual."""
-
-    def __init__(self, write: Callable[[dict], None], offered: list[Capability]) -> None:
-        self.write = write
-        self.offered = {capability.tool["name"]: capability for capability in offered}
-        self.calls: dict[int, dict] = {}
-        self.message_id = str(uuid4())
-
-    def emit(self, event: dict) -> None:
-        self.write({"event": "protocol", "data": event})
-
-    def append(self, part: dict) -> None:
-        index = part.get("index") or 0
-        if index not in self.calls:
-            self._start(index, part)
-        call = self.calls[index]
-        if args := part.get("args"):
-            call["size"] += len(args)
-            if call["size"] > call["max_chars"]:
-                # A figure call too long to draw is refused, and a streaming interface fails.
-                if call["delivery"] == "stream":
-                    raise ValueError("The visual tool call exceeds its size limit.")
-                call["too_long"] = True
-            if call["delivery"] == "stream" and not call["dropped"]:
-                self.emit({"type": "TOOL_CALL_ARGS", "toolCallId": call["id"], "delta": args})
-
-    def _start(self, index: int, part: dict) -> None:
-        name = part.get("name")
-        if len(self.calls) >= MAX_CALLS or name not in self.offered or not part.get("id"):
-            raise ValueError("The model returned an unsupported frontend tool call.")
-        capability = self.offered[name]
-        # A call after the answer's visual never reaches the browser.
-        dropped = any(not call["dropped"] for call in self.calls.values())
-        call = {
-            "id": part["id"],
-            "delivery": capability.delivery,
-            "size": 0,
-            "max_chars": capability.max_chars,
-            "too_long": False,
-            "dropped": dropped,
-            "activity_id": f"{part['id']}-activity",
-            "kind": capability.kind,
-        }
-        self.calls[index] = call
-        if dropped:
-            logger.warning("A second visual call was dropped: %s", name)
-        elif capability.delivery == "stream":
-            self.emit(
-                {
-                    "type": "TOOL_CALL_START",
-                    "toolCallId": part["id"],
-                    "toolCallName": name,
-                    "parentMessageId": self.message_id,
-                }
-            )
-        else:
-            self.emit(
-                {
-                    "type": "ACTIVITY_SNAPSHOT",
-                    "messageId": call["activity_id"],
-                    "activityType": capability.activity_type,
-                    "content": figures.pending(capability.kind),
-                }
-            )
+def _has_passages(state: dict) -> bool:
+    return any(not source.get("worksheet") for source in state.get("sources", []))
 
 
-def _composite_interface(state: dict) -> bool:
-    """Whether multi-result high-effort runs belong in a dashboard rather than one chart."""
-    analysis = state["analysis"]
-    results = state.get("query_results") or {}
-    if getattr(analysis, "visualization_effort", None) != "high" or len(results) < 2:
-        return False
-    if analysis.visualization_action == "create":
-        return True
+def _editing_diagram(state: dict) -> bool:
     previous = (state.get("visualization_context") or {}).get("visualization", {})
     return any(
-        item.get("content", {}).get("kind") == "dashboard"
-        for item in previous.get("activities", [])
+        item.get("activityType") == "open-generative-ui" for item in previous.get("activities", [])
     )
 
 
-async def _offered(state: dict) -> tuple[list[Capability], str]:
-    """The visual tools the run offers, at most three, and the sandbox's design reference."""
-    action = state["analysis"].visualization_action
-    if action == "none":
-        return [], ""
-    if action == "table":
-        # A table answer lists rows or compares clauses natively, with no interface to author.
-        return [
-            capability
-            for capability, eligible in ((TABLE, table_eligible), (MATRIX, matrix_eligible))
-            if eligible(state)
-        ], ""
-    if selected_figure(state):
-        # A presentation edit of a figure keeps it a figure drawn from what it already holds.
-        return [ADJUST], ""
-    offered, design = [], ""
-    if state.get("ui_available") and state.get("sources"):
-        design = await guidance()
-        if design:
-            offered.append(SANDBOX)
-    # High-effort workbook runs compose a server-bound dashboard or sandboxed interface.
-    if _composite_interface(state):
-        if dashboard_eligible(state):
-            offered.append(DASHBOARD)
-    elif figures_eligible(state):
-        listed = [TABLE] if table_eligible(state) else []
-        offered += [BAR, LINE] if line_eligible(state) else [BAR, *listed]
-    elif not state.get("query_results") and matrix_eligible(state):
-        offered.append(MATRIX)
-    return offered, design
-
-
-async def authoring_context(state: dict, system: str) -> tuple[str, list[Capability]]:
-    """The system prompt and the visual tools this run can use."""
-    action = state["analysis"].visualization_action
-    offered, design = await _offered(state)
-    if SANDBOX in offered:
-        system = SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    for capability in (BAR, LINE, TABLE, MATRIX, DASHBOARD, ADJUST):
-        if capability in offered:
-            system += "\n\n" + capability.guidance
-    if offered:
-        system += f"\n## Presentation task\nRequested action: {action}.\n{VISUAL_RULE}"
-    elif state.get("ui_available") and state.get("sources") and action in DRAWN:
-        system += "\nInteractive UI is unavailable. Answer from the sources in prose."
+async def authoring_context(state: dict, system: str) -> tuple[str, list]:
+    """Assemble the system prompt and tool list from what this run actually has in scope."""
+    if state["analysis"].intent == "catalog":
+        return system + "\n\n" + RESPONSE_STYLE, []
+    tools: list = []
+    has_tables = bool(state.get("table_candidates"))
+    has_sources = bool(state.get("sources"))
+    ui_available = bool(state.get("ui_available"))
+    if has_tables:
+        tools.extend([DescribeTable, RunSql])
+        system += "\n\n" + TABLE_GUIDANCE
+    if ui_available and (has_sources or has_tables):
+        tools.append(visual.VISUAL_TOOL)
+        system += "\n\n" + visual.VISUAL_GUIDANCE
+        if _has_passages(state) or _editing_diagram(state):
+            design = await guidance()
+            if design:
+                tools.append(UI_TOOL)
+                system = DIAGRAM_SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
     elif state.get("visualization_requested"):
         system += (
-            "\nThe user requested a visual answer. Assess the current source excerpts first. "
-            "Answer what the evidence supports and explain why a visual cannot be provided "
-            "with the available sources and tools."
+            "\nThe user requested a visual answer, but interactive visuals are unavailable for "
+            "this run. Answer what the evidence supports in clear prose and note the limitation."
         )
-    return system, offered
+    if tools:
+        if state.get("visualization_requested"):
+            system += (
+                "\nThe user explicitly requested a visual answer. Build a grounded visual with "
+                "BuildVisual (or generateSandboxedUi for a process diagram) if the evidence "
+                "supports one; otherwise explain the evidence gap plainly."
+            )
+        system += "\n\n" + TOOL_LOOP_RULE
+    system += "\n\n" + RESPONSE_STYLE
+    return system, tools
 
 
 def _answer_context(state: dict, context: dict | None, include_visual: bool) -> dict:
@@ -202,186 +78,117 @@ def _answer_context(state: dict, context: dict | None, include_visual: bool) -> 
         **(context or {}),
         "question": state["question"],
         "resolved_question": state["analysis"].question,
+        "visualization_requested": bool(state.get("visualization_requested")),
     }
     if previous := state.get("visualization_context"):
-        # Every answer sees the view's settings, and only one that can edit it sees its source.
         task["selected_visual"] = {"controls": previous["visualization"].get("view", {})}
         if include_visual:
+            task["selected_visual"]["title"] = previous["visualization"].get("title", "")
             task["selected_visual"]["source"] = json.dumps(
                 previous["visualization"].get("activities", []), ensure_ascii=False
-            )[:140_000]
+            )[:64_000]
     return task
 
 
-def _adjusted(call: dict, state: dict) -> dict:
-    """The selected figure changed as the call asks, citing its source by this run's number."""
-    selected = selected_figure(state)
-    if selected is None:
-        raise figures.FigureRefused("No figure is selected to change.")
-    content = figures.adjust(call["args"], selected["content"])
-    # The view's reused sources keep the numbers they were saved with, in a new order.
-    saved = content["source"]["n"]
-    numbers = [
-        n for n, source in enumerate(state.get("sources", []), 1) if source.get("n") == saved
-    ]
-    if not numbers:
-        raise figures.FigureRefused("The figure's source is no longer available.")
-    content["source"]["n"] = numbers[0]
-    return content
+async def _stream_turn(
+    model: object, messages: list, write: Callable[[dict], None]
+) -> AIMessageChunk:
+    response: AIMessageChunk | None = None
+    async for chunk in model.astream(messages):
+        response = chunk if response is None else response + chunk
+        if chunk.text:
+            write({"event": "token", "data": {"text": chunk.text}})
+    if response is None:
+        raise ValueError("The model returned no answer.")
+    return response
 
 
-def _figure(call: dict, activity_id: str, state: dict, kind: str) -> dict:
-    """The figure activity for a call, ready or refused with its reason."""
-    try:
-        if call["name"] == ADJUST.tool["name"]:
-            content = _adjusted(call, state)
-        elif call["name"] == LINE.tool["name"]:
-            content = figures.line(
-                call["args"], state.get("sources", []), state.get("query_results", {})
-            )
-        elif call["name"] == TABLE.tool["name"]:
-            content = figures.table(
-                call["args"], state.get("sources", []), state.get("query_results", {})
-            )
-        elif call["name"] == MATRIX.tool["name"]:
-            content = matrix.materialize(call["args"], state.get("sources", []))
-        elif call["name"] == DASHBOARD.tool["name"]:
-            content = dashboard.materialize(
-                call["args"], state.get("sources", []), state.get("query_results", {})
-            )
+async def _execute_call(
+    call: dict,
+    session: TableSession,
+    sources: list[dict],
+    query_results: dict[str, dict],
+    write: Callable[[dict], None],
+) -> tuple[str, dict | None]:
+    """Run one tool call inside the unified loop and return its message text and optional visual."""
+    name = call["name"]
+    args = call.get("args") if isinstance(call.get("args"), dict) else {}
+    call_id = call.get("id") or uuid4().hex
+    if name == "DescribeTable":
+        write({"event": "status", "data": {"step": "querying"}})
+        reply, _ = session.describe(args)
+        return reply, None
+    if name == "RunSql":
+        write({"event": "status", "data": {"step": "querying"}})
+        reply, added, _ = await session.run_sql(args, query_results, len(sources) + 1)
+        sources.extend(added)
+        return reply, None
+    if name == visual.VISUAL_TOOL_NAME:
+        write({"event": "status", "data": {"step": "visualizing"}})
+        try:
+            content = visual.materialize(args, sources, query_results)
+        except FigureRefused as reason:
+            logger.info("BuildVisual refused: %s", reason)
+            hint = visual.describe_results(sources, query_results)
+            return f"Visual refused: {reason}{hint}", None
+        built = visual.activity(f"{call_id}-activity", content)
+        summary = (
+            f"Visual ready: {content['title']} ({len(content['blocks'])} block(s), "
+            f"sources {content['sources']}). Write concise prose summarizing the takeaway "
+            "and caveats without repeating the visual as a Markdown table."
+        )
+        return summary, built
+    if name == UI_TOOL["name"]:
+        write({"event": "status", "data": {"step": "visualizing"}})
+        try:
+            built = diagram_gen.activity({"id": call_id, "name": name, "args": args})
+        except (ValidationError, ValueError) as error:
+            return f"Diagram refused: {error}", None
+        return "Diagram ready. Write concise prose summarizing the takeaway and caveats.", built
+    return f"Error: unknown tool '{name}'.", None
+
+
+def _visual_title(built: dict, state: dict) -> str:
+    content = built.get("content", {})
+    if isinstance(content.get("title"), str) and content["title"].strip():
+        return content["title"].strip()[:160]
+    previous = (state.get("visualization_context") or {}).get("visualization", {})
+    if isinstance(previous.get("title"), str) and previous["title"].strip():
+        return previous["title"].strip()[:160]
+    return state["analysis"].question[:160]
+
+
+async def _run_turn_tools(
+    reply: AIMessageChunk,
+    budget: int,
+    session: TableSession,
+    sources: list[dict],
+    query_results: dict[str, dict],
+    write: Callable[[dict], None],
+    messages: list,
+) -> tuple[dict | None, bool, int]:
+    """Execute one turn's tool calls within the remaining budget and append ToolMessages."""
+    visual_built: dict | None = None
+    ran_visual_only = bool(reply.tool_calls)
+    for call in reply.tool_calls[:budget]:
+        if call["name"] not in {visual.VISUAL_TOOL_NAME, UI_TOOL["name"]}:
+            ran_visual_only = False
+        reply_text, built = await _execute_call(call, session, sources, query_results, write)
+        if built is not None:
+            visual_built = built
         else:
-            content = figures.bar(
-                call["args"], state.get("sources", []), state.get("query_results", {})
+            ran_visual_only = False
+        messages.append(ToolMessage(reply_text, tool_call_id=call.get("id") or ""))
+    for bad in reply.invalid_tool_calls:
+        ran_visual_only = False
+        messages.append(
+            ToolMessage(
+                "Error: tool arguments were not valid JSON.",
+                tool_call_id=bad.get("id") or "",
             )
-    except figures.FigureRefused as reason:
-        content = figures.refused(str(reason), kind)
-    return _activity(activity_id, content)
-
-
-def _activity(activity_id: str, content: dict) -> dict:
-    return {
-        "id": activity_id,
-        "role": "activity",
-        "activityType": figures.FIGURE_TYPE,
-        "content": content,
-    }
-
-
-def _activities(stream: ToolStream, calls: list[dict], state: dict) -> tuple[list, list[str]]:
-    """The answer's visual activity and the browser tool calls the client acknowledges."""
-    by_id = {call["id"]: call for call in calls}
-    activities, acknowledged = [], []
-    for started in stream.calls.values():
-        if started["dropped"]:
-            continue
-        call = by_id[started["id"]]
-        if started["delivery"] == "stream":
-            activities.append(activity(call))
-            stream.emit({"type": "TOOL_CALL_END", "toolCallId": call["id"]})
-            acknowledged.append(call["id"])
-        elif started["too_long"]:
-            activities.append(
-                _activity(started["activity_id"], figures.refused(TOO_LONG, started["kind"]))
-            )
-        else:
-            activities.append(_figure(call, started["activity_id"], state, started["kind"]))
-    return activities, acknowledged
-
-
-def _figure_tools(offered: list[Capability]) -> dict[str, Capability]:
-    return {c.tool["name"]: c for c in offered if c.delivery == "snapshot"}
-
-
-async def _figure_turn(messages: list, tools: dict[str, Capability]) -> dict | None:
-    """One low-effort figure call on a follow-up turn, or None when none is made."""
-    # Naming arguments needs little reasoning, which the small output limit also counts.
-    model = chat_model("chat", reasoning_effort="low", timeout=120).bind_tools(
-        [capability.tool for capability in tools.values()],
-        parallel_tool_calls=False,
-        max_completion_tokens=CORRECTION_TOKENS,
-    )
-    try:
-        reply = await model.ainvoke(messages)
-    except (openai.OpenAIError, httpx.HTTPError, TimeoutError, ValueError) as error:
-        if is_budget_error(error):
-            raise
-        logger.warning("A figure follow-up turn failed", exc_info=True)
-        return None
-    return next((c for c in reply.tool_calls if c["name"] in tools), None)
-
-
-async def _drawn(
-    activities: list[dict],
-    response: AIMessageChunk,
-    prompt: list[tuple[str, str]],
-    offered: list[Capability],
-    state: dict,
-    stream: ToolStream,
-) -> list[dict]:
-    """The answer's figure when it drew no visual, from one follow-up turn with figure tools."""
-    tools = _figure_tools(offered)
-    if activities or response.tool_calls or not tools or state.get("evidence_supported") is False:
-        return activities
-    task = {**json.loads(prompt[1][1]), "answer_without_figure": response.text}
-    messages = [
-        SystemMessage(prompt[0][1] + "\n\n" + MISSING),
-        HumanMessage(json.dumps(task, ensure_ascii=False)),
-    ]
-    call = await _figure_turn(messages, tools)
-    if call is None:
-        return activities
-    capability = tools[call["name"]]
-    activity_id = f"{call.get('id') or uuid4().hex}-activity"
-    built = _figure(call, activity_id, state, capability.kind)
-    # A recovered call the evidence cannot support is dropped so prose stays clean.
-    if built["content"]["status"] != "ready":
-        return activities
-    # The figure's placeholder follows the prose already streamed.
-    stream.emit(
-        {
-            "type": "ACTIVITY_SNAPSHOT",
-            "messageId": activity_id,
-            "activityType": capability.activity_type,
-            "content": figures.pending(capability.kind),
-        }
-    )
-    return [built]
-
-
-async def _corrected(
-    activities: list[dict],
-    calls: list[dict],
-    prompt: list[tuple[str, str]],
-    offered: list[Capability],
-    state: dict,
-) -> list[dict]:
-    """The activities with a refused figure redrawn by one corrected call the model makes."""
-    tools = _figure_tools(offered)
-    refused = next(
-        (
-            item
-            for item in activities
-            if item["activityType"] == figures.FIGURE_TYPE
-            and item["content"]["status"] == "refused"
-        ),
-        None,
-    )
-    call = next((c for c in calls if refused and f"{c['id']}-activity" == refused["id"]), None)
-    if not tools or refused is None or call is None:
-        return activities
-    sources, results = state.get("sources", []), state.get("query_results", {})
-    note = refused["content"]["note"] + figures.result_columns(call["args"], sources, results)
-    messages = [
-        SystemMessage(prompt[0][1] + "\n\n" + CORRECTION),
-        HumanMessage(prompt[1][1]),
-        AIMessage(content="", tool_calls=[call]),
-        ToolMessage(f"The figure was not drawn. {note}", tool_call_id=call["id"]),
-    ]
-    fixed = await _figure_turn(messages, tools)
-    if fixed is None:
-        return activities
-    redrawn = _figure(fixed, refused["id"], state, tools[fixed["name"]].kind)
-    return [redrawn if item is refused else item for item in activities]
+        )
+    count = len(reply.tool_calls) + len(reply.invalid_tool_calls)
+    return visual_built, ran_visual_only, count
 
 
 async def respond(
@@ -391,63 +198,68 @@ async def respond(
     write: Callable[[dict], None],
     context: dict | None = None,
 ) -> dict:
-    system, offered = await authoring_context(state, system)
-    system += "\n\n" + RESPONSE_STYLE
-    # Authoring an interface takes the visual effort, unless a native figure or dashboard fits.
-    if DASHBOARD in offered:
-        effort = state.get("effort_override") or "medium"
-    elif SANDBOX in offered and BAR not in offered:
-        effort = state.get("effort_override") or state["analysis"].visualization_effort
+    """Run the unified grounded agent loop and stream the final prose answer."""
+    system, tools = await authoring_context(state, system)
+    if (
+        not state.get("effort_override")
+        and state.get("visualization_requested")
+        and effort == "low"
+    ):
+        effort = "medium"
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
-    model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
-    if offered:
-        model = model.bind_tools(
-            [capability.tool for capability in offered],
-            parallel_tool_calls=False,
-            max_completion_tokens=16_000,
-        )
-    task = _answer_context(state, context, bool(offered))
-    prompt = [("system", system), ("human", json.dumps(task, ensure_ascii=False))]
-    stream = ToolStream(write, offered)
-    response: AIMessageChunk | None = None
-    async for chunk in model.astream(prompt):
-        response = chunk if response is None else response + chunk
-        if chunk.text:
-            write({"event": "token", "data": {"text": chunk.text}})
-        for part in chunk.tool_call_chunks:
-            if not offered:
-                raise ValueError("The model returned an unavailable frontend tool.")
-            stream.append(part)
-    if response is None:
-        raise ValueError("The model returned no answer.")
-    if response.invalid_tool_calls or len(response.tool_calls) != len(stream.calls):
-        raise ValueError("The model returned an incomplete UI tool call.")
-    activities, acknowledged = _activities(stream, response.tool_calls, state)
-    activities = await _corrected(activities, response.tool_calls, prompt, offered, state)
-    activities = await _drawn(activities, response, prompt, offered, state, stream)
-    previous = state.get("visualization_context") or {}
-    built = [
-        item["content"].get("title")
-        for item in activities
-        if item["activityType"] == figures.FIGURE_TYPE
-    ]
-    # An edit drawing new evidence takes its new figure's title, and other edits keep the view's.
-    kept = None if getattr(state["analysis"], "visualization_data_change", False) else previous
-    title = (
-        (kept or {}).get("visualization", {}).get("title")
-        or next(filter(None, built), None)
-        or state["analysis"].question[:160]
+    base_model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
+    bound_model = (
+        base_model.bind_tools(tools, max_completion_tokens=16_000) if tools else base_model
     )
-    return {
-        "answer": response.text,
-        "status": "completed",
-        "reasoning_effort": effort,
-        "tool_call_ids": acknowledged,
-        "visualization": {
-            "title": title,
-            "activities": activities,
+    task = _answer_context(state, context, bool(tools))
+    messages: list = [
+        SystemMessage(system),
+        HumanMessage(json.dumps(task, ensure_ascii=False)),
+    ]
+    sources = list(state.get("sources", []))
+    query_results = dict(state.get("query_results", {}))
+    session = TableSession(state.get("table_candidates") or {})
+    built_visual: dict | None = None
+    answer_parts: list[str] = []
+    calls = 0
+    try:
+        while True:
+            model = bound_model if tools and calls < MAX_TOOL_CALLS else base_model
+            reply = await _stream_turn(model, messages, write)
+            if reply.text:
+                answer_parts.append(reply.text)
+            if not reply.tool_calls and not reply.invalid_tool_calls:
+                break
+            if not tools:
+                raise ValueError("The model returned an unavailable tool call.")
+            messages.append(reply)
+            turn_visual, visual_only, used = await _run_turn_tools(
+                reply, MAX_TOOL_CALLS - calls, session, sources, query_results, write, messages
+            )
+            if turn_visual is not None:
+                built_visual = turn_visual
+            calls += used
+            # If the model already streamed prose alongside a valid visual call, finish cleanly.
+            if visual_only and built_visual is not None and "".join(answer_parts).strip():
+                break
+            write({"event": "status", "data": {"step": "writing", "effort": effort}})
+    finally:
+        await session.close()
+    visualization = (
+        {
+            "title": _visual_title(built_visual, state),
+            "activities": [built_visual],
             "view": {"state": {}},
         }
-        if activities
-        else None,
+        if built_visual is not None
+        else None
+    )
+    return {
+        "answer": "".join(answer_parts),
+        "status": "completed",
+        "reasoning_effort": effort,
+        "sources": sources,
+        "query_results": query_results,
+        "tool_call_ids": [],
+        "visualization": visualization,
     }

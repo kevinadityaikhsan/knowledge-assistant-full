@@ -4,7 +4,7 @@ import type { Message as AgentMessage } from "@ag-ui/core";
 import { useRenderToolCall } from "@copilotkit/react-core/v2";
 import { LoaderCircle } from "lucide-react";
 
-import { KnowledgeFigure } from "@/features/chat/knowledge-figure";
+import { VisualCard } from "@/features/chat/visual-card";
 import { hasVisualContent, NativeVisualization } from "@/features/chat/native-visualization";
 import { figureSources, isFigure } from "@/lib/figures";
 import { AnswerMarkdown, CitationList } from "@/features/chat/answer";
@@ -27,7 +27,8 @@ export interface PendingAnswer {
 
 export function statusText(event: { step: string; space_ids?: string[]; effort?: ReasoningEffort }, names: Record<string, string>): string {
   if (event.step === "compacting") return "Compacting conversation…";
-  if (event.step === "visualizing") return "Preparing the visual explanation…";
+  if (event.step === "querying") return "Querying spreadsheet tables…";
+  if (event.step === "visualizing") return "Preparing the visual…";
   if (event.step === "searching") {
     const label = (event.space_ids ?? []).map((id) => names[id] ?? id).join(", ");
     return `Searching ${label}…`;
@@ -49,7 +50,7 @@ export function PendingMessage({ pending, messages }: { pending: PendingAnswer; 
       <AssistantAvatar />
       <div className="min-w-0 flex-1 space-y-3 pt-0.5">
         {parts.map((part) => part.role === "activity"
-          ? isFigure(part) ? <KnowledgeFigure key={part.id} activity={part} /> : <NativeVisualization key={part.id} activity={part} />
+          ? isFigure(part) ? <VisualCard key={part.id} activity={part} /> : <NativeVisualization key={part.id} activity={part} />
           : part.role === "assistant" && typeof part.content === "string"
             ? <AnswerMarkdown key={part.id} content={part.content} citations={pending.citations} /> : null)}
         {tools.map((call) => <div key={call.id} role="status"><div className="native-tool-loading">{renderToolCall({ toolCall: call })}</div><p className="text-sm text-muted-foreground">{pending.status}</p></div>)}

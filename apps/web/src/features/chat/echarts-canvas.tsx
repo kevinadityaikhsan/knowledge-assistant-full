@@ -26,6 +26,7 @@ export function EChartsCanvas({
   onBlur,
   onHoverIndex,
   onElementClick,
+  onResize,
 }: {
   option: ECBasicOption | null;
   height: number;
@@ -35,21 +36,29 @@ export function EChartsCanvas({
   onBlur?: () => void;
   onHoverIndex?: (index: number | null) => void;
   onElementClick?: (event: ChartElementClick) => void;
+  onResize?: (width: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
   const hoverRef = useRef(onHoverIndex);
   const clickRef = useRef(onElementClick);
+  const resizeRef = useRef(onResize);
   useEffect(() => {
     hoverRef.current = onHoverIndex;
     clickRef.current = onElementClick;
-  }, [onHoverIndex, onElementClick]);
+    resizeRef.current = onResize;
+  }, [onHoverIndex, onElementClick, onResize]);
 
   useEffect(() => {
     const node = host.current;
     if (!node) return;
     const instance = echarts.init(node, undefined, { renderer: "svg" });
     chart.current = instance;
+    const notifyWidth = () => {
+      const width = Math.round(node.clientWidth);
+      if (width > 0) resizeRef.current?.(width);
+    };
+    notifyWidth();
     const handleAxisPointer = (payload: unknown) => {
       const info = payload as { axesInfo?: { value?: unknown }[] };
       const value = info.axesInfo?.[0]?.value;
@@ -71,7 +80,10 @@ export function EChartsCanvas({
     instance.on("globalout", handleOut);
     instance.on("click", handleClick);
     const observer = new ResizeObserver(() => {
-      if (!instance.isDisposed()) instance.resize();
+      if (!instance.isDisposed()) {
+        instance.resize();
+        notifyWidth();
+      }
     });
     observer.observe(node);
     return () => {

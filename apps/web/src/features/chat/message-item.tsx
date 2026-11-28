@@ -189,7 +189,7 @@ function plainText(message: Message, visual?: Visualization): string {
   return sources.length ? `${content}\n\nSources:\n${sources.join("\n")}` : content;
 }
 
-export function AssistantMessage({ message, question, latest = false, entities = null, onAsk, onFocusView, earlierVersion, onOpenView, onOpenCanvas, onDrillDown }: {
+export function AssistantMessage({ message, question, latest = false, entities = null, onAsk, onFocusView, earlierVersion, onOpenView }: {
   message: Message;
   /** The question this message answers. */
   question?: string;
@@ -200,8 +200,6 @@ export function AssistantMessage({ message, question, latest = false, entities =
   onFocusView?: (messageId: string, activityId: string) => void;
   earlierVersion?: boolean;
   onOpenView?: () => void;
-  onOpenCanvas?: () => void;
-  onDrillDown?: (question: string, messageId: string, activityId: string) => void;
 }) {
   const citations = message.citations ?? NO_CITATIONS;
   const effort = message.reasoning_effort;
@@ -238,7 +236,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
     <div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="flex scroll-mt-4 gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       <AssistantAvatar />
       <div className="min-w-0 flex-1 pt-0.5">
-        {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} onOpenCanvas={onOpenCanvas} onDrillDown={onDrillDown} /> : <>
+        {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} /> : <>
           <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />
         </>}
         {!earlierVersion && <CitationList citations={citations} content={message.content} drawn={drawn} reserveSpace={!!message.visualization_id} />}

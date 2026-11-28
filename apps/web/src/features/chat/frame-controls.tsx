@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cellRange, copyGrid, type FigureGrid } from "@/lib/figure-grid";
+import type { Provenance, SourceRef } from "@/lib/figures";
 import type { DownloadFormat } from "@/lib/generative-ui/download";
 
 const FORMATS: { format: DownloadFormat; label: string; icon: ReactNode }[] = [
@@ -29,12 +30,12 @@ export function useSnapshotDownload<T extends HTMLElement>(title: string) {
       const width = Math.max(node.offsetWidth, ...[...node.querySelectorAll<HTMLElement>(".overflow-x-auto")]
         .map((scroller) => node.offsetWidth + scroller.scrollWidth - scroller.clientWidth));
       const height = node.offsetHeight;
-      // Browsers refuse canvases much beyond 12 megapixels, so a tall figure exports at a lower ratio.
+      // Browsers refuse canvases much beyond 12 megapixels, so a tall visual exports at a lower ratio.
       const options = { width, style: { width: `${width}px` }, pixelRatio: Math.min(2, Math.sqrt(12_000_000 / (width * height))), backgroundColor: getComputedStyle(document.body).backgroundColor };
       const snapshot = format === "pdf" ? await toJpeg(captured.current, { ...options, quality: 0.95 }) : await toPng(captured.current, options);
       await downloadSnapshot(snapshot, title, format);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "The figure could not be downloaded.");
+      toast.error(error instanceof Error ? error.message : "The visual could not be downloaded.");
     } finally {
       setBusy(false);
     }
@@ -42,47 +43,24 @@ export function useSnapshotDownload<T extends HTMLElement>(title: string) {
   return { captured, busy, run: (format: DownloadFormat) => void run(format) };
 }
 
-/** A figure's verified headline or title, subtitle, unit cue, and source with its cell range. */
-export function FigureCaption({ titleId, title, headline, subtitle, unit, source, cells }: {
-  titleId: string;
-  title: string;
-  headline?: string | null;
-  subtitle?: string | null;
-  unit?: string | null;
-  source: { n: number; document: string; worksheet: string };
-  cells?: (string | null)[];
-}) {
-  const range = cells && cellRange(cells);
-  const meta = [headline ? title : null, subtitle, unit && !title.includes(unit) && !(subtitle ?? "").includes(unit) ? `Unit: ${unit}` : null]
-    .filter(Boolean)
-    .join(" · ");
-  return <figcaption className="grid gap-0.5">
-    <span id={titleId} className="text-sm font-semibold leading-snug">{headline || title}</span>
-    {meta && <span className="text-xs font-medium text-muted-foreground">{meta}</span>}
-    <span className="text-xs text-muted-foreground">
-      Source [{source.n}] · {source.document}{source.worksheet ? ` · ${source.worksheet}` : ""}{range ? ` · ${range.includes(":") ? "cells" : "cell"} ${range}` : ""}
-    </span>
-  </figcaption>;
+/** Format one source provenance line cleanly across cells, SQL and passages. */
+export function formatProvenance(source: SourceRef, provenance: Provenance, cells?: (string | null)[]): string {
+  const range = provenance === "cells" && cells ? cellRange(cells) : null;
+  const parts = [`Source [${source.n}]`, source.document];
+  if (provenance === "sql") parts.push("Verified SQL");
+  if (source.worksheet) parts.push(source.worksheet);
+  if (range) parts.push(`${range.includes(":") ? "cells" : "cell"} ${range}`);
+  else if (provenance === "passage" && source.page) parts.push(`p. ${source.page}`);
+  return parts.filter(Boolean).join(" · ");
 }
 
-/** Compact deterministic metrics computed on the server from the figure's bound values. */
-export function InsightStrip({ items }: { items: { label: string; value: string }[] }) {
-  if (!items.length) return null;
-  return <ul aria-label="Key metrics" data-insights className="flex flex-wrap gap-1.5 text-xs">
-    {items.map((item) => <li key={item.label} className="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 rounded-md border bg-muted/35 px-2 py-0.5 wrap-anywhere">
-      <span className="text-muted-foreground">{item.label}</span>
-      <span className="font-medium text-foreground tabular-nums">{item.value}</span>
-    </li>)}
-  </ul>;
-}
-
-/** A value's worksheet address: inline when the reader shows cells, and otherwise only to assistive technology. */
+/** A value's worksheet address: inline when shown, otherwise only to assistive technology. */
 export function CellAddress({ cell, shown }: { cell: string | null; shown: boolean }) {
   if (!cell) return null;
   return shown ? <span data-address className="ml-2 text-xs text-muted-foreground"><span className="sr-only">, cell </span>{cell}</span> : <span className="sr-only">, cell {cell}</span>;
 }
 
-/** The figure's Cells and Copy table controls, the copy following the order and cells shown. */
+/** The Cells and Copy table controls, following the order and cells currently shown. */
 export function DataControls({ cells, onCells, grid, copy: copyable = true }: { cells?: boolean; onCells?: () => void; grid: () => FigureGrid; copy?: boolean }) {
   async function copy() {
     try {
@@ -98,7 +76,7 @@ export function DataControls({ cells, onCells, grid, copy: copyable = true }: { 
   </>;
 }
 
-/** The controls every answer view shares: its own controls, Download, Adjust, then the rest. */
+/** Shared compact footer controls: block actions, Download, Adjust and Expand. */
 export function FrameControls({ label, own, download, onAdjust, children }: {
   label: string;
   own?: ReactNode;

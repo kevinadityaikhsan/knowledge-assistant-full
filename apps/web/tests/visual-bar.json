@@ -1,0 +1,81 @@
+{
+  "kind": "visual",
+  "status": "ready",
+  "title": "Overall absence rate by school type (2018/19)",
+  "subtitle": "Six half terms",
+  "blocks": [
+    {
+      "kind": "bar",
+      "title": "Overall absence percentage, 2018/19 by School type",
+      "subtitle": "Six half terms",
+      "unit": "%",
+      "category": "School type",
+      "provenance": "cells",
+      "source": {
+        "n": 1,
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "worksheet": "Table 1.1",
+        "page": 2
+      },
+      "categories": [
+        {
+          "label": "Special schools",
+          "row": 50
+        },
+        {
+          "label": "State-funded secondary",
+          "row": 39
+        },
+        {
+          "label": "Total",
+          "row": 17
+        },
+        {
+          "label": "State-funded primary",
+          "row": 28
+        }
+      ],
+      "series": [
+        {
+          "name": "2018/19",
+          "values": [
+            10.1,
+            5.5,
+            4.7,
+            4.0
+          ],
+          "shown": [
+            "10.1",
+            "5.5",
+            "4.7",
+            "4.0"
+          ],
+          "cells": [
+            "I50",
+            "I39",
+            "I17",
+            "I28"
+          ]
+        }
+      ],
+      "sort": "largest",
+      "highlight": "Special schools",
+      "baseline": "Total",
+      "caveats": [
+        "Leaves out rows the workbook hides.",
+        "Includes total or subtotal rows."
+      ]
+    }
+  ],
+  "notes": [],
+  "sources": [
+    1
+  ],
+  "documents": {
+    "1": "Pupil absence tables - England 2018-2019.xlsx"
+  },
+  "caveats": [
+    "Leaves out rows the workbook hides.",
+    "Includes total or subtotal rows."
+  ]
+}

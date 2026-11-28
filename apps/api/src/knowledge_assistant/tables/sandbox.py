@@ -184,6 +184,29 @@ class Workspace:
             ).fetchall()
         return {str(row): {"kind": kind, "hidden": bool(hidden)} for row, kind, hidden in found}
 
+    def row_shown(
+        self, alias: str, rows: list[int], columns: list[str]
+    ) -> tuple[list[str], dict[int, list]]:
+        """Each stored row's displayed text for companion columns missing from a projection."""
+        if alias not in self.aliases or not columns or not rows:
+            return [], {}
+        with self.lock:
+            if self.closed:
+                raise QueryError("The tables are closed.")
+            present = {
+                row[1]
+                for row in self.connection.execute(f'PRAGMA table_info("{alias}")').fetchall()
+            }
+            valid = [col for col in columns if col in present]
+            if not valid:
+                return [], {}
+            quoted = ", ".join(f'"{col}"' for col in valid)
+            found = self.connection.execute(
+                f'SELECT _row, {quoted} FROM "{alias}" WHERE list_contains(?, _row)',
+                [rows],
+            ).fetchall()
+        return valid, {int(row[0]): [_value(val) for val in row[1:]] for row in found}
+
     def _interrupt(self) -> None:
         # A timer firing as the query ends can find the connection already closed.
         with contextlib.suppress(duckdb.ConnectionException):

@@ -8,18 +8,17 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useViewState } from "@/features/chat/chat-runtime";
-import { KnowledgeFigure } from "@/features/chat/knowledge-figure";
 import { NativeVisualization } from "@/features/chat/native-visualization";
+import { VisualCard } from "@/features/chat/visual-card";
 import { isFigure } from "@/lib/figures";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import type { Visualization, VisualizationVersionPage } from "@/lib/visualizations";
 
-export function VisualizationViewer({ roomId, initialId, onClose, onAdjust, onDrillDown }: {
+export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   roomId: string; initialId: string; onClose: () => void;
   onAdjust: (id: string, activityId: string) => void;
-  onDrillDown?: (question: string, messageId: string, activityId: string) => void;
 }) {
   const [id, setId] = useState(initialId);
   const [activityId, setActivityId] = useState("");
@@ -88,7 +87,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust, onDr
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
           {active && (isFigure(active)
-            ? <KnowledgeFigure key={`${id}:${active.id}`} activity={active} inCanvas onFocus={current ? () => onAdjust(id, active.id) : undefined} onDrillDown={current && onDrillDown ? (question) => { onClose(); onDrillDown(question, id, active.id); } : undefined} />
+            ? <VisualCard key={`${id}:${active.id}`} activity={active} expanded onFocus={current ? () => onAdjust(id, active.id) : undefined} />
             : <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
               onFocus={current ? () => onAdjust(id, active.id) : undefined} />)}
         </div>

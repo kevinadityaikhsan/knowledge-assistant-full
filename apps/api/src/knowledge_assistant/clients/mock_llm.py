@@ -17,9 +17,6 @@ RESPONSES: dict[str, str | dict] = {
         "entity_keywords": ["reimbursement"],
         "theme_keywords": ["expense policy"],
         "reasoning_effort": "low",
-        "visualization_effort": "low",
-        "continues_visualization": False,
-        "visualization_data_change": False,
         "unsafe": False,
     },
     "ocr": OCR,
@@ -147,8 +144,6 @@ def decision_response(payload: dict) -> httpx.Response:
         "language": "en",
         "intent": "knowledge",
         "reasoning_effort": payload["state"].get("initial_effort", "low"),
-        "visualization_effort": payload["state"].get("initial_visualization_effort", "low"),
-        "visualization_action": payload["state"].get("initial_presentation", "none"),
     }
     answers = {}
     for name, question in payload["questions"].items():
@@ -156,7 +151,7 @@ def decision_response(payload: dict) -> httpx.Response:
             answers[name] = {
                 "type": "noul",
                 "noul": 0.99
-                if name in {"in_scope", "query_aligned", "evidence_sufficient", "table_data"}
+                if name in {"in_scope", "query_aligned", "evidence_sufficient"}
                 else 0.01,
             }
         else:

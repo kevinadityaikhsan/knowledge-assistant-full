@@ -1,5 +1,6 @@
 """The chat graph that answers from document evidence, the document catalog or saved memory."""
 
+import asyncio
 import logging
 from collections import Counter
 from typing import TypedDict
@@ -27,8 +28,7 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import enrich, tables_named
-from knowledge_assistant.visualizations import service as visuals
+from knowledge_assistant.tables.agent import discover
 
 logger = logging.getLogger(__name__)
 
@@ -47,11 +47,11 @@ class ChatState(TypedDict, total=False):
     visualization_requested: bool
     analysis: Analysis
     sources: list[dict]
+    available_tables: list[dict]
+    table_candidates: dict
     table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
-    # Whether evidence review found enough support to answer, gating figure recovery.
-    evidence_supported: bool
     counts: dict[str, int]
     reasoning_effort: Effort
     answer: str
@@ -64,11 +64,8 @@ class ChatState(TypedDict, total=False):
     visualization_target: str | None
     visualization_context: dict | None
     visualization: dict | None
-    # The client renders interactive answers.
+    # The client renders visuals and diagrams.
     ui_available: bool
-    # The activity types the client draws natively, from an allowlist.
-    renderers: list[str]
-    # Typed query results for the run, keyed by the result key their numbered source carries.
     query_results: dict[str, dict]
     tool_call_ids: list[str]
 
@@ -111,37 +108,11 @@ async def prepare(state: ChatState) -> dict:
 async def analyze(state: ChatState) -> dict:
     get_stream_writer()({"event": "status", "data": {"step": "analyzing"}})
     analysis = await analyze_question(state)
-    if (
-        analysis.in_scope
-        and not analysis.unsafe
-        and analysis.intent == "knowledge"
-        and analysis.continues_visualization
-        and state.get("visualization_context")
-    ):
-        analysis = analysis.model_copy(update={"visualization_action": "edit"})
     if analysis.intent == "memory" and analysis.memory_action == "none":
         analysis = analysis.model_copy(update={"memory_action": "list"})
-    if (
-        state.get("visualization_requested")
-        and analysis.in_scope
-        and not analysis.unsafe
-        and analysis.intent != "memory"
-        and analysis.visualization_action == "none"
-    ):
-        analysis = analysis.model_copy(update={"visualization_action": "create"})
-    # Only a knowledge answer edits a view, so another intent's view is a new one.
-    if analysis.visualization_action == "edit" and analysis.intent != "knowledge":
-        analysis = analysis.model_copy(update={"visualization_action": "create"})
     result: dict = {"analysis": analysis}
-    if analysis.visualization_action != "edit":
+    if analysis.intent != "knowledge":
         result.update(visualization_target=None, visualization_context=None)
-    if (
-        analysis.in_scope
-        and not analysis.unsafe
-        and analysis.intent == "knowledge"
-        and analysis.visualization_action == "edit"
-    ):
-        result.update(await edited_view(state, analysis))
     if analysis.in_scope and not analysis.unsafe and analysis.memory_action != "none":
         result["memory_result"] = await manage(state, analysis)
         if analysis.memory_action == "clear":
@@ -153,28 +124,6 @@ async def analyze(state: ChatState) -> dict:
                 if record["id"] not in analysis.memory_ids
             ]
     return result
-
-
-async def edited_view(state: ChatState, analysis: Analysis) -> dict:
-    """The saved view an edit changes, which is the selected one or else the chat's latest."""
-    context = state.get("visualization_context") or await visuals.context(
-        {
-            "_id": state["chatroom_id"],
-            "space_ids": state["space_ids"],
-            "documents": [{"id": key} for key in state.get("document_ids") or []],
-        },
-        state["user"],
-        state.get("visualization_target"),
-    )
-    if context is None:
-        return {
-            "analysis": analysis.model_copy(update={"visualization_action": "create"}),
-            "visualization_target": None,
-            "visualization_context": None,
-        }
-    if context["visualization"].get("activities"):
-        return {"visualization_context": context, "visualization_target": context["id"]}
-    return {"visualization_context": context}
 
 
 async def manage(state: ChatState, analysis: Analysis) -> str:
@@ -250,15 +199,18 @@ async def refuse(state: ChatState) -> dict:
     return {"answer": text, "status": "refused", "sources": [], "guarded": analysis.unsafe}
 
 
-def reuses_view_sources(state: ChatState) -> bool:
-    """A presentation-only edit of the selected view answers from the view's own sources."""
-    previous = state.get("visualization_context")
-    return bool(
-        state.get("visualization_target")
-        and previous
-        and previous["sources"]
-        and not state["analysis"].visualization_data_change
-    )
+def _merge_selected_sources(found: list[dict], previous: dict | None) -> list[dict]:
+    """Preserve passages already attached to an explicitly adjusted view alongside fresh search."""
+    if not previous or not previous.get("sources"):
+        return found
+    seen = {(s.get("document_id"), s.get("chunk_id"), (s.get("text") or "")[:80]) for s in found}
+    merged = list(found)
+    for source in previous["sources"]:
+        key = (source.get("document_id"), source.get("chunk_id"), (source.get("text") or "")[:80])
+        if key not in seen:
+            seen.add(key)
+            merged.append(source)
+    return merged
 
 
 async def retrieve(state: ChatState) -> dict:
@@ -266,29 +218,21 @@ async def retrieve(state: ChatState) -> dict:
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
     attempt = state.get("retrieval_attempts", 0) + 1
-    if reuses_view_sources(state):
-        sources = state["visualization_context"]["sources"]
-        return {"sources": sources, "retrieval_attempts": attempt}
     keywords = analysis.entity_keywords + analysis.theme_keywords
-    sources = await search(
-        analysis.question, keywords, state["space_ids"], state.get("document_ids")
+    found, (briefs, offered, table_error) = await asyncio.gather(
+        search(analysis.question, keywords, state["space_ids"], state.get("document_ids")),
+        discover(state),
     )
+    sources = found or state.get("sources", [])
+    if state.get("visualization_target"):
+        sources = _merge_selected_sources(sources, state.get("visualization_context"))
     return {
-        "sources": sources or state.get("sources", []),
+        "sources": sources,
+        "available_tables": briefs,
+        "table_candidates": offered,
+        "table_error": table_error,
         "retrieval_attempts": attempt,
     }
-
-
-async def table_reasoning(state: ChatState) -> dict:
-    if reuses_view_sources(state):
-        return {"table_error": None}
-    # A retry after thin evidence queries the tables when it found one or the question names one.
-    retried = state.get("retrieval_attempts", 0) > 1
-    if not (state["analysis"].table_data or (retried and await tables_named(state))):
-        return {"table_error": None}
-    sources, error, results = await enrich(state, state["sources"])
-    typed = {**state.get("query_results", {}), **results}
-    return {"sources": sources, "table_error": error, "query_results": typed}
 
 
 async def catalog(state: ChatState) -> dict:
@@ -309,14 +253,11 @@ async def generate(state: ChatState) -> dict:
     effort = state.get("effort_override") or ("low" if listing else analysis.reasoning_effort)
     template = CATALOG_SYSTEM if listing else GENERATE_SYSTEM
     system = template.format(language=LANGUAGES[analysis.language])
-    if any(source.get("worksheet") for source in state["sources"]):
+    if any(source.get("worksheet") for source in state["sources"]) or state.get("available_tables"):
         system += (
-            "\nNative spreadsheet rows carry exact cell addresses. Opening rows and footnotes "
-            "repeat as context; never count them as additional observations. Row excerpts are "
-            "not a complete dataset. Use the sources holding verified SQL results for "
-            "calculations and dataset-wide rankings. If none supports the requested "
-            "calculation, explain that it cannot be verified from the sources. Preserve "
-            "displayed versus raw precision, units, source-year conflicts, errors and blanks."
+            "\nNative spreadsheet excerpts show sample context and are not complete datasets. "
+            "Query candidate tables with RunSql for exact lookups, calculations, rankings and "
+            "visuals, preserving displayed precision, units, totals, blanks and caveats."
         )
     if state.get("table_error"):
         system += (
@@ -329,6 +270,7 @@ async def generate(state: ChatState) -> dict:
         "active_document_counts": _counts(
             state.get("counts", {}), state["space_ids"], state.get("space_names", {})
         ),
+        "available_tables": state.get("available_tables") or [],
         "table_error": state.get("table_error"),
         "room_summary": state.get("memory", ""),
         "history": state["history"],
@@ -343,7 +285,6 @@ def build_graph() -> CompiledStateGraph:
     builder.add_node(analyze)
     builder.add_node(refuse)
     builder.add_node(retrieve)
-    builder.add_node(table_reasoning)
     builder.add_node(review_evidence)
     builder.add_node(refine_search)
     builder.add_node(catalog)
@@ -354,8 +295,7 @@ def build_graph() -> CompiledStateGraph:
     builder.add_conditional_edges(
         "analyze", route, ["retrieve", "catalog", "refuse", "memory_reply"]
     )
-    builder.add_edge("retrieve", "table_reasoning")
-    builder.add_edge("table_reasoning", "review_evidence")
+    builder.add_edge("retrieve", "review_evidence")
     builder.add_conditional_edges(
         "review_evidence",
         route_evidence,

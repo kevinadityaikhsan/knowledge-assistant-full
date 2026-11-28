@@ -1,6 +1,6 @@
-import type { BarFigure, DashboardFigure, LineFigure, MatrixFigure, TableFigure } from "@/lib/figures";
+import type { BarBlock, KpiRowBlock, LineBlock, MatrixBlock, TableBlock, VisualBlock, VisualContent } from "@/lib/figures";
 
-/** A ready figure as rows of text, the form every copy and download of its data shares. */
+/** A ready block as rows of text, shared by clipboard copy and CSV export. */
 export interface FigureGrid {
   title: string;
   header: string[];
@@ -12,7 +12,7 @@ export interface FigureGrid {
 const MISSING = "Missing";
 const UNVERIFIED = "Not verified from the selected passages";
 
-/** Each column that has addresses followed by its worksheet cells when the reader asked for them. */
+/** Each column that has addresses followed by its worksheet cells when shown. */
 function withCells(header: string[], rows: string[][], cells: (string | null)[][], numeric: boolean[], shown: boolean) {
   if (!shown) return { header, rows, numeric };
   const addressed = header.map((_, at) => cells.some((row) => row[at]));
@@ -24,47 +24,58 @@ function withCells(header: string[], rows: string[][], cells: (string | null)[][
   };
 }
 
-export function tableGrid(figure: TableFigure, cells: boolean, order?: number[]): FigureGrid {
-  const rows = (order ?? figure.rows.map((_, at) => at)).map((at) => figure.rows[at]);
-  const numeric = figure.columns.map((column) => column.kind === "value");
+export function tableGrid(block: TableBlock, cells: boolean, order?: number[]): FigureGrid {
+  const rows = (order ?? block.rows.map((_, at) => at)).map((at) => block.rows[at]);
+  const numeric = block.columns.map((column) => column.kind === "value");
   const text = rows.map((row) => row.text.map((item, at) => numeric[at] && row.values[at] === null ? MISSING : item ?? ""));
-  return { title: figure.title, ...withCells(figure.columns.map((column) => column.name), text, rows.map((row) => row.cells), numeric, cells) };
+  return { title: block.title, ...withCells(block.columns.map((column) => column.name), text, rows.map((row) => row.cells), numeric, cells) };
 }
 
-export function barGrid(figure: BarFigure, cells: boolean, order?: number[]): FigureGrid {
-  const rows = order ?? figure.categories.map((_, at) => at);
-  const numeric = [false, ...figure.series.map(() => true)];
-  const text = rows.map((at) => [figure.categories[at].label, ...figure.series.map((item) => item.values[at] === null ? MISSING : item.shown[at] ?? "")]);
-  const addresses = rows.map((at) => [null, ...figure.series.map((item) => item.cells[at])]);
-  return { title: figure.title, ...withCells([figure.category, ...figure.series.map((item) => item.name)], text, addresses, numeric, cells) };
+export function barGrid(block: BarBlock, cells: boolean, order?: number[]): FigureGrid {
+  const rows = order ?? block.categories.map((_, at) => at);
+  const numeric = [false, ...block.series.map(() => true)];
+  const text = rows.map((at) => [block.categories[at].label, ...block.series.map((item) => item.values[at] === null ? MISSING : item.shown[at] ?? "")]);
+  const addresses = rows.map((at) => [null, ...block.series.map((item) => item.cells[at])]);
+  return { title: block.title, ...withCells([block.category, ...block.series.map((item) => item.name)], text, addresses, numeric, cells) };
 }
 
-export function lineGrid(figure: LineFigure, cells: boolean): FigureGrid {
-  const numeric = [false, ...figure.periods.map(() => true)];
-  const text = figure.lines.map((line) => [line.name, ...line.values.map((value, at) => value === null ? MISSING : line.shown[at] ?? "")]);
-  const addresses = figure.lines.map((line) => [null, ...line.cells]);
-  return { title: figure.title, ...withCells([figure.category, ...figure.periods], text, addresses, numeric, cells) };
+export function lineGrid(block: LineBlock, cells: boolean): FigureGrid {
+  const numeric = [false, ...block.periods.map(() => true)];
+  const text = block.lines.map((line) => [line.name, ...line.values.map((value, at) => value === null ? MISSING : line.shown[at] ?? "")]);
+  const addresses = block.lines.map((line) => [null, ...line.cells]);
+  return { title: block.title, ...withCells([block.category, ...block.periods], text, addresses, numeric, cells) };
 }
 
-export function matrixGrid(figure: MatrixFigure): FigureGrid {
-  const rows = figure.rows.map((row, at) => [row, ...figure.cells[at].map((cell) =>
+export function matrixGrid(block: MatrixBlock): FigureGrid {
+  const rows = block.rows.map((row, at) => [row, ...block.cells[at].map((cell) =>
     cell.points.map((point) => `${point.text} [${point.source}]`).join("\n") || UNVERIFIED)]);
-  return { title: figure.title, header: ["", ...figure.columns], rows, numeric: [false, ...figure.columns.map(() => false)] };
+  return { title: block.title, header: ["", ...block.columns], rows, numeric: [false, ...block.columns.map(() => false)] };
 }
 
-/** A dashboard's active tab as a spreadsheet grid, preferring its first table or chart panel. */
-export function dashboardGrid(figure: DashboardFigure, cells: boolean, tabIndex: number): FigureGrid {
-  const tab = figure.tabs[tabIndex] ?? figure.tabs[0];
-  const tablePanel = tab?.panels.find((panel) => panel.figure.kind === "table");
-  if (tablePanel && tablePanel.figure.kind === "table") return tableGrid(tablePanel.figure, cells);
-  const first = tab?.panels[0]?.figure;
-  if (first?.kind === "bar") return barGrid(first, cells);
-  if (first?.kind === "line") return lineGrid(first, cells);
-  const header = cells ? ["Metric", "Value", "Cell", "Change"] : ["Metric", "Value", "Change"];
-  const rows = figure.kpis.map((kpi) => cells
+export function kpiGrid(title: string, block: KpiRowBlock, cells: boolean): FigureGrid {
+  const hasCells = cells && block.items.some((item) => item.cell);
+  const header = hasCells ? ["Metric", "Value", "Cell", "Change"] : ["Metric", "Value", "Change"];
+  const rows = block.items.map((kpi) => hasCells
     ? [kpi.label, kpi.shown, kpi.cell ?? "", kpi.delta_text ?? ""]
     : [kpi.label, kpi.shown, kpi.delta_text ?? ""]);
-  return { title: figure.title, header, rows, numeric: cells ? [false, true, false, false] : [false, true, false] };
+  return { title, header, rows, numeric: hasCells ? [false, true, false, false] : [false, true, false] };
+}
+
+export function blockGrid(title: string, block: VisualBlock, cells: boolean, order?: number[]): FigureGrid {
+  if (block.kind === "table") return tableGrid(block, cells, order);
+  if (block.kind === "bar") return barGrid(block, cells, order);
+  if (block.kind === "line") return lineGrid(block, cells);
+  if (block.kind === "matrix") return matrixGrid(block);
+  return kpiGrid(title, block, cells);
+}
+
+/** Primary spreadsheet grid for a single-block or multi-block visual. */
+export function visualGrid(content: VisualContent, cells: boolean, order?: number[]): FigureGrid {
+  if (content.blocks.length === 1) return blockGrid(content.title, content.blocks[0], cells, order);
+  const preferred = content.blocks.find((b) => b.kind === "table")
+    ?? content.blocks.find((b) => b.kind === "bar" || b.kind === "line")
+    ?? content.blocks[0];
+  return blockGrid(content.title, preferred, cells);
 }
 
 const flat = (text: string) => text.replace(/[\t\r\n]+/g, " ").trim();
@@ -123,13 +134,4 @@ export function cellRange(cells: (string | null)[]): string | null {
   const [top, bottom] = [Math.min(...found.map(([, r]) => r)), Math.max(...found.map(([, r]) => r))];
   const start = `${letters(left)}${top}`, end = `${letters(right)}${bottom}`;
   return start === end ? start : `${start}:${end}`;
-}
-
-/** About four steps of 1, 2 or 5 times a power of ten from the lower to the upper bound. */
-export function ticks(low: number, high: number): number[] {
-  const raw = (high - low) / 4 || 1;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((m) => m * power).find((value) => value >= raw) ?? raw;
-  const start = Math.floor(low / step) * step;
-  return Array.from({ length: Math.ceil((high - start) / step) + 1 }, (_, n) => +(start + n * step).toFixed(10));
 }

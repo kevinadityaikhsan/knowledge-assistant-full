@@ -1,13 +1,21 @@
-"""Policy matrices: clauses found under their headings in the passages, or marked unverified."""
+"""Policy matrix blocks: clauses verified under headings in passages, or marked unverified."""
 
 import json
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Self
+from unittest.mock import AsyncMock
 
 import pytest
+from bson import ObjectId
+from langchain_core.messages import AIMessageChunk
 
-from knowledge_assistant.visualizations.figures import FigureRefused
-from knowledge_assistant.visualizations.matrix import MAX_POINTS, UNVERIFIED, materialize
+from knowledge_assistant.chat import generation, stream
+from knowledge_assistant.visualizations import visual
+from knowledge_assistant.visualizations.matrix import MAX_POINTS, UNVERIFIED
+from knowledge_assistant.visualizations.models import FigureRefused
 
 FIXTURE = Path(__file__).resolve().parents[2] / "web" / "tests" / "figure-matrix.json"
 HEADER = (
@@ -52,8 +60,18 @@ def cell(row: int, column: int, source: int, quote: str, heading: str) -> dict:
     return {"row": row, "column": column, "source": source, "quote": quote, "heading": heading}
 
 
+def wrap(call: dict) -> dict:
+    title = call["title"]
+    block = {"kind": "matrix", **{k: v for k, v in call.items() if k != "title"}}
+    return {"title": title, "blocks": [block]}
+
+
+def run_matrix(call: dict, sources: list[dict]) -> dict:
+    return visual.materialize(wrap(call), sources, {})
+
+
 def texts(content: dict, row: int, column: int) -> list[str]:
-    return [point["text"] for point in content["cells"][row][column]["points"]]
+    return [point["text"] for point in content["blocks"][0]["cells"][row][column]["points"]]
 
 
 CALL = {
@@ -70,7 +88,7 @@ CALL = {
 
 
 def test_each_cell_shows_its_whole_sentence_heading_and_page() -> None:
-    content = materialize(CALL, [PERSISTENT, SEVERE])
+    content = run_matrix(CALL, [PERSISTENT, SEVERE])
     if os.environ.get("UPDATE_FIXTURES"):
         FIXTURE.write_text(json.dumps(content, indent=2) + "\n", "utf-8", newline="\n")
     assert json.loads(FIXTURE.read_text(encoding="utf-8")) == content
@@ -80,7 +98,7 @@ def test_each_cell_shows_its_whole_sentence_heading_and_page() -> None:
             "any barriers. Where necessary this includes working with partners."
         )
     ]
-    assert content["cells"][0][1]["points"] == [
+    assert content["blocks"][0]["cells"][0][1]["points"] == [
         {
             "text": (
                 "Agree a joint approach for all severely absent pupils with the local authority."
@@ -97,7 +115,7 @@ def test_each_cell_shows_its_whole_sentence_heading_and_page() -> None:
             "a whole family plan."
         )
     ]
-    assert content["cells"][1][0]["points"][0]["page"] == 7
+    assert content["blocks"][0]["cells"][1][0]["points"][0]["page"] == 7
     assert content["sources"] == [1, 2] and content["caveats"] == []
 
 
@@ -110,14 +128,14 @@ def test_a_cell_lists_each_distinct_point_and_counts_quotations_it_leaves_out() 
         # Another actor's duty under the schools' heading is left out and counted.
         cell(1, 1, 1, "provide formal support options", SCHOOLS),
     ]
-    content = materialize({**CALL, "cells": [*duties, *CALL["cells"][1:]]}, [PERSISTENT, SEVERE])
+    content = run_matrix({**CALL, "cells": [*duties, *CALL["cells"][1:]]}, [PERSISTENT, SEVERE])
     shown = texts(content, 0, 0)
     assert [text.split(" ")[0] for text in shown] == ["Continue", "Where"]
     assert shown[1].startswith("Where absence becomes persistent")
     assert content["caveats"] == ["1 quotation was not found under its heading and is left out."]
     legal = cell(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)
     with pytest.raises(FigureRefused, match=f"at most {MAX_POINTS} points"):
-        materialize({**CALL, "cells": [legal] * (MAX_POINTS + 1)}, [PERSISTENT, SEVERE])
+        run_matrix({**CALL, "cells": [legal] * (MAX_POINTS + 1)}, [PERSISTENT, SEVERE])
 
 
 def test_a_quotation_spanning_two_points_shows_each_of_them() -> None:
@@ -127,7 +145,7 @@ def test_a_quotation_spanning_two_points_shows_each_of_them() -> None:
         "with the local authority on legal intervention."
     )
     call = {**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS), *CALL["cells"][1:]]}
-    content = materialize(call, [PERSISTENT, SEVERE])
+    content = run_matrix(call, [PERSISTENT, SEVERE])
     shown = texts(content, 0, 0)
     assert [text.split(",")[0] for text in shown] == [
         "Where absence becomes persistent",
@@ -144,7 +162,7 @@ def test_a_single_quotation_expanding_past_the_point_limit_is_refused() -> None:
     }
     joined = "<br><br>".join(points)
     with pytest.raises(FigureRefused, match=f"at most {MAX_POINTS} points"):
-        materialize({**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS)]}, [passage, SEVERE])
+        run_matrix({**CALL, "cells": [cell(1, 1, 1, joined, SCHOOLS)]}, [passage, SEVERE])
 
 
 def test_a_condition_in_the_same_sentence_stays_visible() -> None:
@@ -152,29 +170,24 @@ def test_a_condition_in_the_same_sentence_stays_visible() -> None:
         **CALL,
         "cells": [cell(1, 1, 1, "work with the local authority on legal intervention", SCHOOLS)],
     }
-    [[first, _], _] = materialize(call, [PERSISTENT, SEVERE])["cells"]
+    [[first, _], _] = run_matrix(call, [PERSISTENT, SEVERE])["blocks"][0]["cells"]
     assert first["points"][0]["text"].startswith("Where support is not working, being engaged with")
 
 
 @pytest.mark.parametrize(
     "wrong",
     [
-        # A clause placed under another actor's heading.
         cell(1, 2, 2, "make this group the top priority for support", SCHOOLS),
-        # A paraphrase rather than the passage's words.
         cell(1, 2, 2, "agree a shared plan for severely absent pupils", SCHOOLS),
-        # The right words from the other passage's page.
         cell(1, 2, 1, "Agree a joint approach for all severely absent pupils", SCHOOLS),
-        # Too short to state a point.
         cell(1, 2, 2, "Agree", SCHOOLS),
-        # A passage number the answer does not have.
         cell(1, 2, 9, "Agree a joint approach for all severely absent pupils", SCHOOLS),
     ],
 )
 def test_a_clause_that_is_not_where_the_model_says_reads_as_unverified(wrong: dict) -> None:
     call = {**CALL, "cells": [*CALL["cells"][:1], wrong]}
-    content = materialize(call, [PERSISTENT, SEVERE])
-    assert content["cells"][0][1] == {"points": []}
+    content = run_matrix(call, [PERSISTENT, SEVERE])
+    assert content["blocks"][0]["cells"][0][1] == {"points": []}
     assert content["caveats"] == [f"3 of 4 cells: {UNVERIFIED.lower()}."]
     assert content["sources"] == [1]
 
@@ -193,12 +206,13 @@ def test_prose_clauses_verify_against_the_heading_above_them() -> None:
         "columns": ["Missing 50% or more"],
         "cells": [cell(1, 1, 1, "missing 50% or more need a joint plan", "Severe absence")],
     }
-    assert materialize(call, [prose])["cells"][0][0]["points"][0]["heading"] == "Severe absence"
+    built = run_matrix(call, [prose])
+    assert built["blocks"][0]["cells"][0][0]["points"][0]["heading"] == "Severe absence"
     wrong = {**call, "cells": [{**call["cells"][0], "heading": "Introduction"}]}
     with pytest.raises(FigureRefused, match="None of the clauses"):
-        materialize(wrong, [prose])
+        run_matrix(wrong, [prose])
     with pytest.raises(FigureRefused, match="states 90"):
-        materialize({**call, "columns": ["Missing 90% or more"]}, [prose])
+        run_matrix({**call, "columns": ["Missing 90% or more"]}, [prose])
 
 
 @pytest.mark.parametrize(
@@ -210,46 +224,41 @@ def test_prose_clauses_verify_against_the_heading_above_them() -> None:
             "outside",
         ),
         ({"rows": ["Schools in 2024", "Local authorities"]}, "states 2024"),
-        ({"extra": "label"}, "incomplete"),
+        ({"extra": "label"}, "Invalid visual specification"),
     ],
 )
 def test_calls_the_passages_cannot_support_are_refused(change: dict, reason: str) -> None:
     with pytest.raises(FigureRefused, match=reason):
-        materialize({**CALL, **change}, [PERSISTENT, SEVERE])
+        run_matrix({**CALL, **change}, [PERSISTENT, SEVERE])
 
 
 def test_spreadsheet_sources_hold_no_clauses() -> None:
     table = {**SEVERE, "worksheet": "Table 1.1"}
     with pytest.raises(FigureRefused, match="None of the clauses"):
-        materialize({**CALL, "cells": CALL["cells"][1:2]}, [PERSISTENT, table])
+        run_matrix({**CALL, "cells": CALL["cells"][1:2]}, [PERSISTENT, table])
 
 
 async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from collections.abc import AsyncIterator
-    from types import SimpleNamespace
-    from typing import Self
-    from unittest.mock import AsyncMock
-
-    from bson import ObjectId
-    from langchain_core.messages import AIMessageChunk
-
-    from knowledge_assistant.chat import generation, stream
-    from knowledge_assistant.visualizations.capabilities import MATRIX
-
     class Model:
         def __init__(self) -> None:
             self.tools: list = []
+            self.turns = iter(
+                [
+                    AIMessageChunk(
+                        content="Severe absence adds a joint approach.",
+                        tool_calls=[{"name": "BuildVisual", "id": "mx", "args": wrap(CALL)}],
+                    )
+                ]
+            )
 
         def bind_tools(self, tools: list, **_: object) -> Self:
             self.tools = tools
             return self
 
         async def astream(self, _: list) -> AsyncIterator[AIMessageChunk]:
-            yield AIMessageChunk(content="Severe absence adds a joint approach.")
-            part = {"name": "showPolicyMatrix", "id": "mx", "index": 0, "args": json.dumps(CALL)}
-            yield AIMessageChunk(content="", tool_call_chunks=[part])
+            yield next(self.turns)
 
     model = Model()
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
@@ -257,18 +266,16 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
     other = {**PERSISTENT, "document_id": "d2", "filename": "Other.pdf"}
     state = {
         "question": "Compare persistent and severe absence support",
-        "analysis": SimpleNamespace(
-            question="Compare", visualization_action="create", visualization_effort="high"
-        ),
+        "analysis": SimpleNamespace(intent="knowledge", question="Compare"),
         "sources": [PERSISTENT, SEVERE, other],
-        "renderers": ["knowledge-figure"],
+        "ui_available": True,
     }
     events: list[dict] = []
     result = await generation.respond(state, "Answer.", "low", events.append)
-    assert model.tools == [MATRIX.tool]
+    assert model.tools == [visual.VISUAL_TOOL]
     [activity] = result["visualization"]["activities"]
-    assert activity["content"]["kind"] == "matrix" and activity["content"]["sources"] == [1, 2]
-    assert events[-1]["data"]["content"] == {"kind": "matrix", "status": "pending"}
+    assert activity["content"]["blocks"][0]["kind"] == "matrix"
+    assert activity["content"]["sources"] == [1, 2]
     room = {"_id": ObjectId(), "title_source": "user", "space_ids": ["school"]}
     monkeypatch.setattr(stream, "chatrooms", SimpleNamespace(find_one=AsyncMock(return_value=room)))
     active = AsyncMock(side_effect=lambda message, _: message["visualization_sources"])
@@ -279,10 +286,9 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
         state["sources"],
         result["visualization"],
     )
-    await run.check_visual()
-    run.placeholders.append("lost")
-    run.placeholder_kinds["lost"] = "matrix"
-    assert run.figure_events()[-1]["data"]["content"]["kind"] == "matrix"
+    snapshots = await run.check_visual()
+    assert len(snapshots) == 1
+    assert snapshots[0]["data"]["content"]["blocks"][0]["kind"] == "matrix"
     assert [s["filename"] for s in run.visual["visualization_sources"]] == [
         PERSISTENT["filename"]
     ] * 2
@@ -293,7 +299,7 @@ def one_cell(text: str, quote: str, heading: str, **call: object) -> dict:
     passage = {"document_id": "d9", "filename": "Guide.pdf", "page_start": 1, "text": text}
     arguments = {"title": "Duties", "rows": ["Schools"], "columns": ["Duty"]} | call
     clause = cell(1, 1, 1, quote, heading)
-    return materialize({**arguments, "cells": [clause]}, [passage])
+    return run_matrix({**arguments, "cells": [clause]}, [passage])
 
 
 ACTORS = (

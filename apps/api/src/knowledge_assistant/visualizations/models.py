@@ -1,10 +1,17 @@
-"""Bounds for agent-authored UI code and persisted local control state."""
+"""Bounds for visual snapshots, agent-authored diagram code and persisted local control state."""
 
 import json
 import math
 from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+VISUAL_TYPE = "knowledge-figure"
+MAX_VISUAL_BYTES = 64_000
+
+
+class FigureRefused(Exception):
+    """A visual call the evidence cannot support, with the reason returned to the model."""
 
 
 class UiCode(BaseModel):
@@ -21,18 +28,20 @@ class UiCode(BaseModel):
     @model_validator(mode="after")
     def bounded(self) -> Self:
         if len(self.model_dump_json()) > 128_000:
-            raise ValueError("The interactive answer exceeds its code limit.")
+            raise ValueError("The interactive diagram exceeds its code limit.")
         if not self.html.strip():
-            raise ValueError("The interactive answer needs visible markup.")
+            raise ValueError("The interactive diagram needs visible markup.")
         return self
 
 
-# The interactive-answer tool the answer model may call and the web app renders.
+# The sandboxed diagram tool the answer model may call and the web app renders.
 UI_TOOL = {
     "name": "generateSandboxedUi",
     "description": (
-        "Render the interactive answer in the host's sandboxed view, which has no network "
-        "access. Write the fields in this order: initialHeight, placeholderMessages, css, html, "
+        "Render a custom diagram, process flowchart, branching rule tree, role/hierarchy map or "
+        "interactive calculator in the host's network-isolated sandbox. Never use this for bar "
+        "charts, line charts, tables, KPI overviews or policy clause matrices (use BuildVisual "
+        "for those). Write fields in order: initialHeight, placeholderMessages, css, html, "
         "jsFunctions, jsExpressions."
     ),
     "parameters": UiCode.model_json_schema(by_alias=True),
@@ -62,7 +71,7 @@ class ControlState(BaseModel):
 
 
 class ActivityOut(BaseModel):
-    """A saved view activity: a sandbox interface or a server-bound figure."""
+    """A saved view activity: a sandbox diagram or a server-verified visual."""
 
     id: str
     role: Literal["activity"]

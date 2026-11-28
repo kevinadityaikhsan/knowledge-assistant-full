@@ -5,6 +5,7 @@
     "fresh": true,
     "question": "Visualize UMC wafer sales by application across 2017, 2018 and 2019. Make the percentages easy to compare.",
     "visual": true,
+    "renderer": "figure",
     "chart": true,
     "terms": [
       "2017",
@@ -303,7 +304,7 @@
     "fresh": true,
     "question": "Create a dashboard for pupil absence data.",
     "visual": true,
-    "renderer": "sandbox",
+    "renderer": "figure",
     "chart": false,
     "terms": [
       "4.7",

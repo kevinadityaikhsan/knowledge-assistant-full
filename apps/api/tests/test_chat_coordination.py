@@ -78,9 +78,6 @@ class StreamRun:
             raise ValueError("save failed")
         return str(ObjectId())
 
-    def figure_events(self) -> list[dict]:
-        return []
-
 
 async def test_concurrent_creations_have_no_chat_count_limit(
     monkeypatch: pytest.MonkeyPatch,
@@ -383,28 +380,22 @@ async def test_coverage_reviews_the_saved_answer_with_its_view_source_once(
 
 
 class FigureRun(StreamRun):
-    """A run whose answer holds a figure, revealed only by its snapshot after the save."""
+    """A run whose answer emits a verified visual snapshot after source checks."""
 
     def __init__(self) -> None:
         super().__init__(save_fails=False)
-        self.revealed_after: list[int] = []
 
     async def graph_events(self, *_: object):
         yield {"event": "token", "data": {"text": self.parts[0]}}
-        yield {"event": "protocol", "data": {"type": "ACTIVITY_SNAPSHOT", "messageId": "fig"}}
 
-    async def check_visual(self) -> None:
-        return None
+    async def check_visual(self) -> list[dict]:
+        return [{"event": "protocol", "data": {"type": "ACTIVITY_SNAPSHOT", "messageId": "fig"}}]
 
     def citations(self) -> list:
         return []
 
-    def figure_events(self) -> list[dict]:
-        self.revealed_after.append(len(self.saved))
-        return [{"event": "protocol", "data": {"type": "ACTIVITY_SNAPSHOT", "messageId": "fig"}}]
 
-
-async def test_a_client_leaving_right_after_the_save_keeps_the_saved_figure(
+async def test_a_client_leaving_right_after_the_visual_snapshot_still_saves_the_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     active_streams = stream.CHAT_STREAMS._value.get()
@@ -429,12 +420,10 @@ async def test_a_client_leaving_right_after_the_save_keeps_the_saved_figure(
     monkeypatch.setattr(stream, "release_answer_lock", release)
     monkeypatch.setattr(stream, "_after_answer", AsyncMock())
     source = stream.answer_data(room, {"_id": ObjectId()}, "Compare absence", "owner")
-    snapshots = 0
     async for event in source:
-        snapshots += event["data"].get("type") == "ACTIVITY_SNAPSHOT"
-        if snapshots == 2:
+        if event["data"].get("type") == "ACTIVITY_SNAPSHOT":
             break
     await source.aclose()
-    assert run.saved == [("completed", "partial answer")] and run.revealed_after == [1]
+    assert run.saved == [("completed", "partial answer")]
     assert released == [(room["_id"], "owner")]
     assert stream.CHAT_STREAMS._value.get() == active_streams

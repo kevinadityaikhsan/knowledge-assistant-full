@@ -1,0 +1,117 @@
+{
+  "kind": "visual",
+  "status": "ready",
+  "title": "UMC Wafer Sales by Application (2017 to 2019)",
+  "subtitle": "Share of wafer sales",
+  "blocks": [
+    {
+      "kind": "bar",
+      "title": "2017, 2018, 2019",
+      "subtitle": null,
+      "unit": "%",
+      "category": "Category",
+      "provenance": "passage",
+      "source": {
+        "n": 1,
+        "document": "UMC 2019 Annual Report.pdf",
+        "worksheet": "",
+        "page": 12
+      },
+      "categories": [
+        {
+          "label": "Communication",
+          "row": 1
+        },
+        {
+          "label": "Consumer",
+          "row": 2
+        },
+        {
+          "label": "Computer",
+          "row": 3
+        },
+        {
+          "label": "Others",
+          "row": 4
+        }
+      ],
+      "series": [
+        {
+          "name": "2017",
+          "values": [
+            46.0,
+            28.0,
+            15.0,
+            11.0
+          ],
+          "shown": [
+            "46",
+            "28",
+            "15",
+            "11"
+          ],
+          "cells": [
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "2018",
+          "values": [
+            45.0,
+            29.0,
+            14.0,
+            12.0
+          ],
+          "shown": [
+            "45",
+            "29",
+            "14",
+            "12"
+          ],
+          "cells": [
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "2019",
+          "values": [
+            53.0,
+            25.0,
+            13.0,
+            9.0
+          ],
+          "shown": [
+            "53",
+            "25",
+            "13",
+            "9"
+          ],
+          "cells": [
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "sort": "source",
+      "highlight": null,
+      "baseline": null,
+      "caveats": []
+    }
+  ],
+  "notes": [],
+  "sources": [
+    1
+  ],
+  "documents": {
+    "1": "UMC 2019 Annual Report.pdf"
+  },
+  "caveats": []
+}

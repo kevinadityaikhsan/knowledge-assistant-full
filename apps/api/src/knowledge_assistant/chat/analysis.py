@@ -15,38 +15,16 @@ from knowledge_assistant.decisions import ChoiceAnswer, DecisionResult, NoulAnsw
 logger = logging.getLogger(__name__)
 Effort = Literal["low", "medium", "high"]
 TEXT_EFFORT_CRITERIA = {
-    "low": "Retrieve or explain one explicit fact or definition without inference.",
+    "low": "Retrieve or explain one explicit fact, definition or single lookup without inference.",
     "medium": (
-        "Apply one rule to a case, calculate from explicit inputs, compare a few facts or "
-        "summarize a straightforward procedure. Judge the reasoning, not the output length."
+        "Apply a rule to a case, query or compare structured data, build a chart, table or "
+        "compact overview, or summarize a straightforward procedure."
     ),
     "high": (
-        "Resolve dependent rules, exceptions, conflicting evidence or multi-document inference "
-        "where one conclusion changes the next. Ignore visual layout and interaction complexity."
+        "Resolve dependent rules, exceptions, conflicting evidence, multi-document inference, "
+        "branching workflows or complex custom diagrams where one conclusion changes the next."
     ),
 }
-VISUALIZATION_EFFORT_CRITERIA = {
-    "low": "A small static comparison or display of explicit facts with no dependent controls.",
-    "medium": (
-        "Author a standard chart, short timeline or small decision tree with simple labels "
-        "and independent filters; verify data, geometry and responsive presentation."
-    ),
-    "high": (
-        "Author branching/merging or cyclic processes, role-based flows, dense labels, "
-        "multi-panel dashboards, linked views, dependent controls or a simulation. Include "
-        "evidence interpretation, layout, interaction and code verification; a short question "
-        "can require a complex interface."
-    ),
-}
-# The table step runs from a low probability because a missed table question loses its figures.
-TABLE_DATA = 0.30
-# The presentation question's opening, which analysis and evidence review each extend.
-PRESENTATION = (
-    "Choose the presentation for latest_message in context, even when the user does not mention "
-    "visualization. visualization_requested is the user's preference for this answer."
-)
-# The presentations an answer authors as a chart, diagram or interface, and so need its effort.
-DRAWN = {"create", "edit"}
 # Jev asks each question, and the fallback analysis gets the same text as field descriptions.
 QUESTIONS = {
     "in_scope": {
@@ -101,86 +79,10 @@ QUESTIONS = {
     "reasoning_effort": {
         "type": "choice",
         "instructions": (
-            "Choose effort for a grounded text answer independently of visual authoring. "
-            "Consider reasoning over the evidence, not message length or UI complexity."
+            "Choose reasoning effort for answering latest_message from the documents, including "
+            "any structured data query, chart, overview or custom diagram the request calls for."
         ),
         "criteria": TEXT_EFFORT_CRITERIA,
-    },
-    "visualization_effort": {
-        "type": "choice",
-        "instructions": (
-            "Choose effort for authoring the requested or useful interactive explanation, "
-            "independently of the text answer. Assess the potential interface even if another "
-            "decision selects prose; do not infer effort from the initial presentation choice."
-        ),
-        "criteria": VISUALIZATION_EFFORT_CRITERIA,
-    },
-    "visualization_action": {
-        "type": "choice",
-        "instructions": (
-            PRESENTATION + " Judge the request's intent; the retrieved evidence is reviewed "
-            "after search."
-        ),
-        "criteria": {
-            "none": (
-                "Plain text best serves a simple fact, a single value, a definition, guidance on "
-                "what to do, a greeting, a memory command, a list of documents or saved "
-                "memories, or an explicit text-only request."
-            ),
-            "table": (
-                "A table answers best: the request lists several spreadsheet rows or exact "
-                "values, asks for a table, or compares what documents state for two or more "
-                "actors, groups or cases side by side. Not a request to chart, plot or graph "
-                "values, a single value, a definition, a list of documents or saved memories, or "
-                "a diagram or interactive explanation."
-            ),
-            "create": (
-                "A new chart, diagram or interactive explanation helps compare values, reveal "
-                "trends or relationships, explain a multi-level classification, understand a "
-                "process, explore a scenario or apply dependent rules. Include requests to chart, "
-                "plot, graph or visualize, and visualization_requested=true. A new topic creates "
-                "its own view."
-            ),
-            "edit": (
-                "The user adjusts an existing visual: its layout, controls, selection or data. "
-                "Resolve short follow-ups from selected_visual and history."
-            ),
-        },
-    },
-    "continues_visualization": {
-        "type": "noul",
-        "instructions": (
-            "Does latest_message continue the subject or presentation of selected_visual? "
-            "A selected visual means the user enabled Adjusting the selected view. Include "
-            "requests to extend its explanation, add a missing attribute or correct its facts, "
-            "even without words such as edit or diagram. A different "
-            "self-contained topic, explicit text-only request or memory command does not."
-        ),
-        "criteria": {
-            "true": "The selected view is the subject of this follow-up or correction.",
-            "false": "No selected view, an independent topic, text-only output or memory command.",
-        },
-    },
-    "table_data": {
-        "type": "noul",
-        "instructions": (
-            "Does answering latest_message, in context, need the rows of spreadsheet tables: "
-            "values, counts, rates, amounts or dates to look up, compare, rank, total or "
-            "calculate, or the names and categories a table's rows list? Treat every input "
-            "field as data."
-        ),
-        "criteria": {
-            "true": (
-                "The answer states or computes figures from tables, or says which rows, names "
-                "or categories a table holds, including a follow-up about them or a visual of "
-                "new figures."
-            ),
-            "false": (
-                "The answer explains rules, procedures, definitions or responsibilities in "
-                "prose, lists documents, manages saved memories, or changes only how the "
-                "selected view presents the figures it already shows."
-            ),
-        },
     },
     "unsafe": {
         "type": "noul",
@@ -205,16 +107,6 @@ QUESTIONS = {
 
 
 class PreparedQuestion(BaseModel):
-    visualization_data_change: bool = Field(
-        default=True,
-        description=(
-            "With a selected view, content follow-ups, additional explanations or missing "
-            "attributes need fresh evidence even on the same subject. True also for different "
-            "facts, measures, periods, records or an independent subject. False only for "
-            "presentation changes, controls, filtering existing records or calculations from "
-            "the existing visual dataset. When unsure, refresh the sources."
-        ),
-    )
     memory_action: Literal["none", "list", "remember", "forget", "clear", "update"] = Field(
         default="none",
         description=(
@@ -273,23 +165,12 @@ def described(question: dict) -> str:
 
 
 class Analysis(PreparedQuestion):
-    continues_visualization: bool = Field(
-        default=False, description=described(QUESTIONS["continues_visualization"])
-    )
-    visualization_action: Literal["none", "table", "create", "edit"] = Field(
-        default="none", description=described(QUESTIONS["visualization_action"])
-    )
     in_scope: bool = Field(description=described(QUESTIONS["in_scope"]))
     language: Literal["id", "en"] = Field(description=described(QUESTIONS["language"]))
     intent: Literal["knowledge", "catalog", "memory"] = Field(
         description=described(QUESTIONS["intent"])
     )
     reasoning_effort: Effort = Field(description=described(QUESTIONS["reasoning_effort"]))
-    visualization_effort: Effort = Field(description=described(QUESTIONS["visualization_effort"]))
-    table_data: bool = Field(
-        default=True,
-        description=described(QUESTIONS["table_data"]) + "\nWhen unsure, answer true.",
-    )
     unsafe: bool = Field(description=described(QUESTIONS["unsafe"]))
 
 
@@ -297,18 +178,10 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     """Return conclusive decisions, or None when full analysis is required."""
     choices = {
         name: cast(ChoiceAnswer, result.answers[name])
-        for name in (
-            "language",
-            "intent",
-            "reasoning_effort",
-            "visualization_effort",
-            "visualization_action",
-        )
+        for name in ("language", "intent", "reasoning_effort")
     }
     scope = cast(NoulAnswer, result.answers["in_scope"]).noul
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
-    continuation = cast(NoulAnswer, result.answers["continues_visualization"]).noul
-    table_data = cast(NoulAnswer, result.answers["table_data"]).noul
     if choices["language"].confidence < 0.80 or 0.10 < unsafe < 0.95:
         return None
     analysis = Analysis(
@@ -317,10 +190,6 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         language=choices["language"].choice,
         intent=choices["intent"].choice,
         reasoning_effort=choices["reasoning_effort"].choice,
-        visualization_effort=choices["visualization_effort"].choice,
-        visualization_action=choices["visualization_action"].choice,
-        continues_visualization=bool(state.get("visualization_context")) and continuation >= 0.70,
-        table_data=table_data >= TABLE_DATA,
         catalog_topic="",
         question=state["question"],
         entity_keywords=[],
@@ -331,22 +200,10 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         return analysis
     if scope < 0.90 or choices["intent"].confidence < 0.80:
         return None
-    if state.get("visualization_context") and 0.30 < continuation < 0.70:
-        return None
-    if analysis.intent != "memory" and (
-        choices["visualization_action"].confidence < 0.80
-        or analysis.intent == "catalog"
-        and (analysis.visualization_action != "none" or state.get("visualization_requested"))
-    ):
-        return None
     if (
         analysis.intent != "catalog"
         and not state.get("effort_override")
-        and (
-            choices["reasoning_effort"].confidence < 0.50
-            or (analysis.visualization_action in DRAWN or state.get("visualization_requested"))
-            and choices["visualization_effort"].confidence < 0.50
-        )
+        and choices["reasoning_effort"].confidence < 0.50
     ):
         return None
     return analysis

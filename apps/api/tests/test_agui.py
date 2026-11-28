@@ -100,8 +100,6 @@ def payload(**changes: object) -> dict:
         {"messages": []},
         {"forwardedProps": {"reasoning_effort": "unbounded"}},
         {"forwardedProps": {"visualization_requested": "yes"}},
-        {"forwardedProps": {"renderers": ["open-generative-ui"]}},
-        {"forwardedProps": {"renderers": "knowledge-figure"}},
         {"tools": [{"name": "delete_documents", "description": "x", "parameters": {}}]},
         {"messages": [{"id": "request", "role": "user", "content": "x" * 10001}]},
     ],
@@ -290,17 +288,3 @@ async def test_the_client_tool_only_says_ui_renders_and_its_text_never_reaches_a
     _ = [item async for item in response.body_iterator]
     assert True in answered["args"]
     assert injected not in json.dumps([str(value) for value in answered["args"]])
-
-
-async def test_declared_renderers_reach_the_answer_once_each(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    execute = AsyncMock(return_value=None)
-    monkeypatch.setattr(chat_router, "answer_response", execute)
-    props = {"renderers": ["knowledge-figure", "knowledge-figure"], "reasoning_effort": "low"}
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app()), base_url="http://test"
-    ) as client:
-        await client.post("/api/v1/agent/run", json=payload(forwardedProps=props))
-    assert execute.await_args.args[4] == ["knowledge-figure"]
-    assert execute.await_args.args[1].reasoning_effort == "low"

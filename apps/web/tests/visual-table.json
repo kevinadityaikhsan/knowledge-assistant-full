@@ -1,0 +1,104 @@
+{
+  "kind": "visual",
+  "status": "ready",
+  "title": "Overall absence rates by school type",
+  "subtitle": null,
+  "blocks": [
+    {
+      "kind": "table",
+      "title": "Overall absence percentage: 2014/15, 2018/19",
+      "subtitle": "Six half terms",
+      "unit": "%",
+      "provenance": "cells",
+      "source": {
+        "n": 1,
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "worksheet": "Table 1.1",
+        "page": 2
+      },
+      "columns": [
+        {
+          "name": "School type",
+          "kind": "label"
+        },
+        {
+          "name": "2014/15",
+          "kind": "value"
+        },
+        {
+          "name": "2018/19",
+          "kind": "value"
+        }
+      ],
+      "rows": [
+        {
+          "row": 28,
+          "text": [
+            "State-funded primary",
+            "4.0",
+            "4.0"
+          ],
+          "values": [
+            null,
+            4.0,
+            4.0
+          ],
+          "cells": [
+            "B28",
+            "E28",
+            "I28"
+          ]
+        },
+        {
+          "row": 39,
+          "text": [
+            "State-funded secondary",
+            "5.3",
+            "5.5"
+          ],
+          "values": [
+            null,
+            5.3,
+            5.5
+          ],
+          "cells": [
+            "B39",
+            "E39",
+            "I39"
+          ]
+        },
+        {
+          "row": 50,
+          "text": [
+            "Special schools",
+            "9.4",
+            "10.1"
+          ],
+          "values": [
+            null,
+            9.4,
+            10.1
+          ],
+          "cells": [
+            "B50",
+            "E50",
+            "I50"
+          ]
+        }
+      ],
+      "caveats": [
+        "Leaves out total rows and rows the workbook hides."
+      ]
+    }
+  ],
+  "notes": [],
+  "sources": [
+    1
+  ],
+  "documents": {
+    "1": "Pupil absence tables - England 2018-2019.xlsx"
+  },
+  "caveats": [
+    "Leaves out total rows and rows the workbook hides."
+  ]
+}

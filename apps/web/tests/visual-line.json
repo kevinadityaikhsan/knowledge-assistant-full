@@ -1,0 +1,130 @@
+{
+  "kind": "visual",
+  "status": "ready",
+  "title": "Overall absence trend across school types (2014/15 to 2018/19)",
+  "subtitle": null,
+  "blocks": [
+    {
+      "kind": "line",
+      "title": "Overall absence percentage, 2014/15 to 2018/19 by School type",
+      "subtitle": "Six half terms",
+      "unit": "%",
+      "category": "School type",
+      "provenance": "cells",
+      "source": {
+        "n": 1,
+        "document": "Pupil absence tables - England 2018-2019.xlsx",
+        "worksheet": "Table 1.1",
+        "page": 2
+      },
+      "periods": [
+        "2014/15",
+        "2016/17",
+        "2018/19"
+      ],
+      "lines": [
+        {
+          "name": "State-funded primary",
+          "row": 28,
+          "values": [
+            4.0,
+            4.0,
+            4.0
+          ],
+          "shown": [
+            "4.0",
+            "4.0",
+            "4.0"
+          ],
+          "cells": [
+            "E28",
+            "G28",
+            "I28"
+          ],
+          "delta_text": "0.0 pp",
+          "direction": "flat"
+        },
+        {
+          "name": "State-funded secondary",
+          "row": 39,
+          "values": [
+            5.3,
+            5.4,
+            5.5
+          ],
+          "shown": [
+            "5.3",
+            "5.4",
+            "5.5"
+          ],
+          "cells": [
+            "E39",
+            "G39",
+            "I39"
+          ],
+          "delta_text": "+0.2 pp",
+          "direction": "up"
+        },
+        {
+          "name": "Special schools",
+          "row": 50,
+          "values": [
+            9.4,
+            9.7,
+            10.1
+          ],
+          "shown": [
+            "9.4",
+            "9.7",
+            "10.1"
+          ],
+          "cells": [
+            "E50",
+            "G50",
+            "I50"
+          ],
+          "delta_text": "+0.7 pp",
+          "direction": "up"
+        },
+        {
+          "name": "Total",
+          "row": 17,
+          "values": [
+            4.6,
+            4.7,
+            4.7
+          ],
+          "shown": [
+            "4.6",
+            "4.7",
+            "4.7"
+          ],
+          "cells": [
+            "E17",
+            "G17",
+            "I17"
+          ],
+          "delta_text": "+0.1 pp",
+          "direction": "up"
+        }
+      ],
+      "highlight": null,
+      "baseline": "Total",
+      "caveats": [
+        "Leaves out rows the workbook hides.",
+        "Includes total or subtotal rows."
+      ]
+    }
+  ],
+  "notes": [],
+  "sources": [
+    1
+  ],
+  "documents": {
+    "1": "Pupil absence tables - England 2018-2019.xlsx"
+  },
+  "caveats": [
+    "Leaves out rows the workbook hides.",
+    "Includes total or subtotal rows."
+  ]
+}
