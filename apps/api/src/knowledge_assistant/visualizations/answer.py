@@ -208,12 +208,32 @@ def _whole(frame: Frame) -> None:
     if frame.references:
         frame.whole = frame.references.pop(0)
         return
+    if (at := _summed(frame)) is not None:
+        frame.whole = Series(frame.axis[at], [lead.values[at]], [lead.shown[at]], [lead.cells[at]])
+        _keep(frame, [i for i in range(len(lead.values)) if i != at])
+
+
+def _summed(frame: Frame) -> int | None:
+    """The one item of a single series that equals the sum of the others, their total."""
+    lead = frame.series[0]
     for at, value in enumerate(lead.values):
         others = [v for i, v in enumerate(lead.values) if i != at and v is not None]
         if value is not None and len(others) >= 2 and _sums(others, value, _places(lead.shown)):
-            frame.whole = Series(frame.axis[at], [value], [lead.shown[at]], [lead.cells[at]])
-            _keep(frame, [i for i in range(len(lead.values)) if i != at])
-            return
+            return at
+    return None
+
+
+def _sum_reference(frame: Frame) -> None:
+    """A counted or summed item equal to the others' sum is their total, drawn as a reference."""
+    if frame.wide or len(frame.series) != 1 or frame.kind not in ("count", "amount"):
+        return
+    at = _summed(frame)
+    if at is not None and frame.axis[at].casefold() not in {f.casefold() for f in frame.focus}:
+        lead = frame.series[0]
+        frame.references.append(
+            Series(frame.axis[at], [lead.values[at]], [lead.shown[at]], [lead.cells[at]])
+        )
+        _keep(frame, [i for i in range(len(frame.axis)) if i != at])
 
 
 async def _options(view: View, found: dict, session: TableSession, item: str) -> str:
@@ -447,6 +467,8 @@ async def _view(
         raise FigureRefused("The query returns no rows the workbook shows.")
     frame, kinds = _frame(view, found, rows)
     _references(frame, kinds)
+    if view.task == "compare":
+        _sum_reference(frame)
     _check(frame)
     # An overview shows one value as a stat tile, where a single view would answer it in prose.
     tile = overview and len(frame.axis) == 1 and not frame.wide

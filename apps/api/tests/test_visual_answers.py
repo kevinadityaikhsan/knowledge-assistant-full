@@ -363,11 +363,14 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
                 bound.append([t["name"] if isinstance(t, dict) else t.__name__ for t in tools])
                 return self
 
-            async def astream(self, _: list):
+            async def astream(self, messages: list):
+                seen.append(messages[-1].content)
                 yield next(replies)
 
         monkeypatch.setattr(generation, "chat_model", lambda *a, **k: Model())
         return bound, Model
+
+    seen: list = []
 
     state = {
         "question": "Chart overall absence",
@@ -569,3 +572,67 @@ async def test_values_keep_displayed_precision_and_the_caption_its_rows_shared_l
     unselected = "SELECT _row, school_type, value_2018_19 FROM a1 WHERE _row IN (28, 39, 50)"
     _, stored = await draw(session, view(sql=unselected, x="school_type", y=["value_2018_19"]))
     assert stored["views"][0]["spec"]["caption"]["measure"] == "Overall absence"
+
+
+@pytest.mark.parametrize("focused", [False, True])
+async def test_a_count_equal_to_the_others_sum_is_their_total_unless_asked_about(
+    session: agent.TableSession, focused: bool
+) -> None:
+    combined = "State-funded primary, secondary and special schools"
+    sql = "SELECT _row, school_type, value_2018_19 FROM a1 WHERE _row IN (12, 23, 34, 45)"
+    call = view(sql=sql, x="school_type", y=["value_2018_19"], focus=[combined] if focused else [])
+    _, content = await draw(session, call)
+    spec = content["views"][0]["spec"]
+    assert (combined in spec["axis"]) is focused
+    assert [r["name"] for r in spec["references"]] == ([] if focused else [combined])
+
+
+async def test_a_refusal_asks_for_one_call_that_follows_an_option(
+    session: agent.TableSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from langchain_core.messages import AIMessageChunk
+
+    one = view(
+        sql=OVERALL_2018 + " AND school_type = 'Special schools'",
+        x="school_type",
+        y=["value_2018_19"],
+    )
+    parts = view(
+        sql=PERCENT_ROWS + " AND school_type = 'Special schools'",
+        x="absence_type",
+        y=["value_2018_19"],
+        task="breakdown",
+    )
+    replies = iter(
+        [
+            AIMessageChunk(content="", tool_calls=[{"name": "Visualize", "id": "v1", "args": one}]),
+            AIMessageChunk(
+                content="", tool_calls=[{"name": "Visualize", "id": "v2", "args": parts}]
+            ),
+            AIMessageChunk(content="Authorised absence makes up most of it."),
+        ]
+    )
+    seen: list = []
+
+    class Model:
+        def bind_tools(self, tools: list, **_: object) -> "Model":
+            return self
+
+        async def astream(self, messages: list):
+            seen.append(messages[-1].content)
+            yield next(replies)
+
+    monkeypatch.setattr(generation, "chat_model", lambda *a, **k: Model())
+    monkeypatch.setattr(generation, "TableSession", lambda _: session)
+    monkeypatch.setattr(session, "close", AsyncMock())
+    state = {
+        "question": "Only special schools",
+        "analysis": SimpleNamespace(intent="knowledge", question="Only special schools"),
+        "sources": [],
+        "table_candidates": session.offered,
+        "ui_available": True,
+    }
+    result = await generation.respond(state, "Answer.", "low", lambda _: None)
+    assert seen[1].startswith("Nothing was drawn: The result leaves one item, Special schools.")
+    assert seen[1].endswith("Call Visualize once more, following one option.")
+    assert result["visualization"]["activities"][0]["content"]["state"]["task"] == "breakdown"

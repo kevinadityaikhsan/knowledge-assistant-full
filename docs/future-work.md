@@ -52,6 +52,7 @@ This file contains pending work. Remove an item when its implementation and veri
 - Rate the 16 cases of `evaluation/visual_answers.json` from the review page `evaluate-visualizations.mjs` writes, and run them over repeated live runs to measure how stable each answer's task, form and items are.
 - Add decision cases for the draw rule (Visualize on, a chart asked for in other words, three or more values or periods, and a single value, definition, rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
 - Rate `follows_visual` against held-out conversations, and the share of follow-ups whose carried tables keep their aliases.
+- Verify live that a refused `Visualize` call is followed by one corrected call, and that the structure step marks a block combining all groups as total rows.
 - Add a judge inside the answer loop, with charts rendered on the server, if the checks miss problems the rubric judge finds in more than one case in ten.
 - Offer a one-click chart on numeric prose answers if the draw rule gives charts less often than readers want them.
 - Reconsider Flint as the design layer once it reaches 1.0 and its ECharts output meets the card's rules.

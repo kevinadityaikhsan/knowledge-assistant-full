@@ -134,7 +134,7 @@ export function VisualCard({ activity, expanded = false, onFocus, onExpand }: {
             {[content.sources.map((n) => `[${n}]`).join(" ") + " " + [...new Set(Object.values(content.documents))].join(", "), ...content.matrix.caveats].join(" · ")}
           </p>
         </section>
-        : <div className={cn("grid gap-4", views.length > 1 && "@min-[900px]:grid-cols-[repeat(auto-fit,minmax(0,1fr))]")}>
+        : <div className={cn("grid gap-4", views.length > 1 && "@min-[700px]:grid-cols-2 @min-[1100px]:grid-cols-[repeat(auto-fit,minmax(0,1fr))]")}>
           {views.map((view, at) => <ViewBody key={at} view={view} content={content} palette={palette} reduced={reduced} table={table} expanded={expanded} overview={views.length > 1} />)}
         </div>}
       {expanded && query && <details className="text-xs text-muted-foreground in-data-[exporting=true]:hidden">

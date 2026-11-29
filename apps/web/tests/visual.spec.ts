@@ -150,7 +150,7 @@ test("a trend whose lines end close together names them in its legend, the total
   await expect(card).toContainText("Overall absence rate (%) · 2014/15 to 2018/19 · [1] Table 1.1");
 });
 
-test("an overview stacks its views below 900 px of card and sets them side by side above", async ({ page }) => {
+test("an overview sets its views two to a row from 700 px of card and stacks them below", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await savedVisual(page, loadFixture("visual-overview.json"));
   await page.goto(`/chat/${roomId}`);
@@ -161,8 +161,10 @@ test("an overview stacks its views below 900 px of card and sets them side by si
   await expect(sections.nth(0).getByRole("heading")).toHaveText("Special schools miss 10.1% of sessions");
   const width = (await card.boundingBox())!.width;
   const [top, below] = [await sections.nth(0).boundingBox(), await sections.nth(1).boundingBox()];
-  expect(width < 900 ? below!.y >= top!.y + top!.height - 1 : Math.abs(top!.y - below!.y) < 2).toBe(true);
-  expect((await card.boundingBox())!.height).toBeLessThan(560);
+  expect(width).toBeGreaterThanOrEqual(700);
+  expect(Math.abs(top!.y - below!.y)).toBeLessThan(2);
+  const answer = page.locator("[data-answer]").first();
+  expect((await answer.boundingBox())!.height).toBeLessThan(await page.locator("[data-conversation-scroll]").evaluate((node) => node.clientHeight));
   await card.hover();
   await page.getByRole("button", { name: "Expand visual" }).click();
   const shown = page.getByRole("dialog").locator("section");

@@ -62,7 +62,9 @@ Rows: header_rows are the first rows of the listing, one after another, that nam
 rather than hold data, for example years written as numbers; at least one data row stays below
 them, and they are never group, total or subtotal rows. group_rows are rows whose own label names
 the group of the rows below them, such as a region above its cities. total_rows hold the total of
-the whole table; subtotal_rows hold the total of a group. A group row that also carries values for
+the whole table, including every row of a block that combines all the table's groups under its own
+heading, such as a block for all regions above the regional blocks; subtotal_rows hold the total of
+a group. A group row that also carries values for
 its group is listed as a group row and a subtotal row. Use only row numbers from the input.
 Title and description come from the sheet's title rows and notes: what one row is, what the
 values measure, the period and population, and caveats such as a year that differs from the

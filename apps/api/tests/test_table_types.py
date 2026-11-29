@@ -209,3 +209,7 @@ async def test_a_count_column_holding_fractions_gets_one_correction(
     table = await structure.confirm(layout(sheets["Table 1.1"]), None)
     assert "E in rows 17, 18, 19" in calls.await_args_list[1].args[0][1][1]
     assert table.columns[3].type == "measure"
+
+
+def test_the_structure_request_counts_a_block_combining_all_groups_as_total_rows() -> None:
+    assert "every row of a block that combines all the table's groups" in structure.STRUCTURE_SYSTEM

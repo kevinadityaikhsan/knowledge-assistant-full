@@ -37,8 +37,9 @@ for a trend over period columns y lists those columns in order. When the y colum
 set measure to what their values measure. Set focus only to the items the question is about, and
 form only to a form the user named. For a dashboard or overview, pass two or three views, each with
 a short title stating its point.
-A refused call returns its reason and the options the table holds: correct the call once.
-After a second refusal, answer in prose with what the documents hold.
+A refused call draws nothing and returns its reason and the options the table holds: make one
+corrected call that follows an option. After a second refusal, answer in prose with what the
+documents hold. The prose never mentions tools, calls, refusals or what a chart cannot show.
 When current_visual is present, the latest message changes that visual: start from its sql.
 When two readings of the latest message would draw different visuals and neither the reply nor
 the conversation settles it, ask one short question naming both readings and draw nothing.
@@ -162,10 +163,10 @@ class Loop:
             logger.info("%s refused: %s", name, reason)
             self.refusals += name == answer.TOOL_NAME
             if self.refusals >= MAX_REFUSALS:
-                return f"Refused: {reason} No further visual: answer in prose."
-            return f"Refused: {reason}"
+                return f"Nothing was drawn: {reason} Answer in prose with what the documents hold."
+            return f"Nothing was drawn: {reason} Call {name} once more, following one option."
         except (ValidationError, ValueError) as error:
-            return f"Refused: {error}"
+            return f"Nothing was drawn: {error} Call {name} once more with corrected arguments."
 
     async def _draw(self, name: str, args: dict, call_id: str) -> str:
         if name == answer.TOOL_NAME:
