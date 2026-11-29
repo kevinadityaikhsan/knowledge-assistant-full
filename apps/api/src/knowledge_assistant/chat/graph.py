@@ -13,7 +13,7 @@ from langgraph.graph.state import CompiledStateGraph
 from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question, saved_memories
 from knowledge_assistant.chat.evidence import refine_search, review_evidence
 from knowledge_assistant.chat.generation import respond
-from knowledge_assistant.chat.memory import recall
+from knowledge_assistant.chat.memory import recall, visual_state
 from knowledge_assistant.chat.prompts import (
     CATALOG_SYSTEM,
     GENERATE_SYSTEM,
@@ -28,7 +28,8 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import discover
+from knowledge_assistant.tables import passages
+from knowledge_assistant.tables.agent import brief, discover
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,8 @@ class ChatState(TypedDict, total=False):
     sources: list[dict]
     available_tables: list[dict]
     table_candidates: dict
+    previous_visualization: dict | None
+    current_visual: list[dict]
     table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
@@ -111,6 +114,18 @@ async def analyze(state: ChatState) -> dict:
     if analysis.intent == "memory" and analysis.memory_action == "none":
         analysis = analysis.model_copy(update={"memory_action": "list"})
     result: dict = {"analysis": analysis}
+    previous = state.get("visualization_context") or state.get("previous_visualization")
+    saved_view = visual_state(previous)
+    if (
+        analysis.intent == "knowledge"
+        and (analysis.follows_visual or state.get("visualization_target"))
+        and saved_view
+    ):
+        result.update(
+            current_visual=saved_view,
+            visualization_context=previous,
+            visualization_target=previous["id"],
+        )
     if analysis.intent != "knowledge":
         result.update(visualization_target=None, visualization_context=None)
     if analysis.in_scope and not analysis.unsafe and analysis.memory_action != "none":
@@ -226,10 +241,23 @@ async def retrieve(state: ChatState) -> dict:
     sources = found or state.get("sources", [])
     if state.get("visualization_target"):
         sources = _merge_selected_sources(sources, state.get("visualization_context"))
+    passage_tables = passages.offered(
+        sources,
+        carried=[
+            table
+            for view in state.get("current_visual", [])
+            for table in view["tables"]
+            if table["alias"].startswith("p")
+        ],
+    )
+    briefs.extend(
+        brief(alias, doc, card, include_labels=True)
+        for alias, (doc, card) in passage_tables.items()
+    )
     return {
         "sources": sources,
         "available_tables": briefs,
-        "table_candidates": offered,
+        "table_candidates": offered | passage_tables,
         "table_error": table_error,
         "retrieval_attempts": attempt,
     }
@@ -253,7 +281,9 @@ async def generate(state: ChatState) -> dict:
     effort = state.get("effort_override") or ("low" if listing else analysis.reasoning_effort)
     template = CATALOG_SYSTEM if listing else GENERATE_SYSTEM
     system = template.format(language=LANGUAGES[analysis.language])
-    if any(source.get("worksheet") for source in state["sources"]) or state.get("available_tables"):
+    if any(source.get("worksheet") for source in state["sources"]) or any(
+        table.get("worksheet") for table in state.get("available_tables", [])
+    ):
         system += (
             "\nNative spreadsheet excerpts show sample context and are not complete datasets. "
             "Query candidate tables with RunSql for exact lookups, calculations, rankings and "

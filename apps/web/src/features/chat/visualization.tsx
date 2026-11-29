@@ -47,7 +47,7 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: {
       if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} citations={message.citations ?? []} /> : null;
       if (earlier) return null;
       const activity = visual?.activities.find((item) => item.id === part.id);
-      if (activity && isFigure(activity)) return <VisualCard key={activity.id} activity={activity} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} />;
+      if (activity && isFigure(activity)) return <VisualCard key={activity.id} activity={activity} citations={visual!.citations} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} />;
       return activity ? <NativeVisualization key={activity.id} activity={activity} active={near} title={visual?.title || "Visualization"} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} /> : !query.error && !visual?.read_only ? <Skeleton key={part.id} className="h-64 w-full" /> : null;
     })}
     {earlier && <Button variant="outline" size="sm" onClick={onOpen}><History /> Earlier visualization</Button>}

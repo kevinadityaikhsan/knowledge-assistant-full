@@ -2,8 +2,7 @@
   "kind": "visual",
   "status": "ready",
   "title": "Support for persistent and severe absence",
-  "subtitle": null,
-  "blocks": [
+  "views": [
     {
       "kind": "matrix",
       "title": "Support for persistent and severe absence",
@@ -69,17 +68,17 @@
         1,
         2
       ],
-      "caveats": []
+      "caveats": [],
+      "form": "matrix",
+      "caption": "[1] School attendance responsibilities - August 2024.pdf, p. 7 \u00b7 [2] School attendance responsibilities - August 2024.pdf, p. 8",
+      "facts": []
     }
   ],
-  "notes": [],
   "sources": [
     1,
     2
   ],
-  "documents": {
-    "1": "School attendance responsibilities - August 2024.pdf",
-    "2": "School attendance responsibilities - August 2024.pdf"
-  },
-  "caveats": []
+  "state": {
+    "task": "clauses"
+  }
 }

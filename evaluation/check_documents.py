@@ -71,7 +71,11 @@ def main() -> None:
         json.loads(line)
         for line in (ROOT / "golden.jsonl").read_text(encoding="utf-8").splitlines()
     ]
-    visual = json.loads((ROOT / "visualization_cases.json").read_text(encoding="utf-8"))
+    visual = [
+        case
+        for name in ("visualization_cases.json", "visual_answers.json")
+        for case in json.loads((ROOT / name).read_text(encoding="utf-8"))
+    ]
     graph = json.loads((ROOT / "kg_golden.json").read_text(encoding="utf-8"))
     for case in [*golden, *visual, *graph["facts"]]:
         assert case["space"] in MANIFEST["spaces"], case

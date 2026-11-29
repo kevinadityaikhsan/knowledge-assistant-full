@@ -18,3 +18,13 @@ Citation pages are one-based physical pages of the uploaded PDF. DOCX converts t
 Run `uv run evaluation/check_documents.py` for offline integrity checks. `run.py` creates missing named spaces through the admin API and indexes missing originals before evaluation; it and `kg_eval.py` make paid model calls. Estimate the selected indexing and judge workload before running them. Model familiarity with public sources is not evidence of retrieval quality: inspect page support, unrelated follow-ups and unsupported-question abstention as well as answer accuracy.
 
 Cell-labelled cases require the correct worksheet and coverage of every expected cell across returned citation ranges, in addition to document/page agreement.
+
+## Visual answers
+
+`visual_answers.json` defines the visual-answer review cases and their expected forms, focus, facts and source cells. Follow-ups run in the same chat as their preceding questions. Branching conversations replay the preceding questions in a fresh chat.
+
+Run `node apps/web/scripts/evaluate-visualizations.mjs --live --baseline` against the baseline stack with the public corpus already indexed. Use `--case=absence-breakdown` to select a case and include its conversation context. The run uses a dedicated chat account with a USD 1 daily limit and the evaluation gateway key for screenshot judging. It deletes the evaluation chats and deactivates the account when it exits.
+
+Each run writes `review.html`, both viewport screenshots and `result.json` under `.work/visualization-evaluation/`. The review page accepts your rubric scores in the browser. The JSON records saved answers, visual state when available, layout and evidence findings, answer-model turns from the stream, latency, tokens and cost. Number matching uses available citation snippets and saved figure values, so a missing match calls for review against the source.
+
+Run `node --test apps/web/scripts/visual-answer-report.test.mjs` for offline checks of the reports and evidence comparisons.

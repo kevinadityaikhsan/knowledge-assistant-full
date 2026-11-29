@@ -2,103 +2,83 @@
   "kind": "visual",
   "status": "ready",
   "title": "Overall absence rates by school type",
-  "subtitle": null,
-  "blocks": [
-    {
-      "kind": "table",
-      "title": "Overall absence percentage: 2014/15, 2018/19",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "columns": [
-        {
-          "name": "School type",
-          "kind": "label"
-        },
-        {
-          "name": "2014/15",
-          "kind": "value"
-        },
-        {
-          "name": "2018/19",
-          "kind": "value"
-        }
-      ],
-      "rows": [
-        {
-          "row": 28,
-          "text": [
-            "State-funded primary",
-            "4.0",
-            "4.0"
-          ],
-          "values": [
-            null,
-            4.0,
-            4.0
-          ],
-          "cells": [
-            "B28",
-            "E28",
-            "I28"
-          ]
-        },
-        {
-          "row": 39,
-          "text": [
-            "State-funded secondary",
-            "5.3",
-            "5.5"
-          ],
-          "values": [
-            null,
-            5.3,
-            5.5
-          ],
-          "cells": [
-            "B39",
-            "E39",
-            "I39"
-          ]
-        },
-        {
-          "row": 50,
-          "text": [
-            "Special schools",
-            "9.4",
-            "10.1"
-          ],
-          "values": [
-            null,
-            9.4,
-            10.1
-          ],
-          "cells": [
-            "B50",
-            "E50",
-            "I50"
-          ]
-        }
-      ],
-      "caveats": [
-        "Leaves out total rows and rows the workbook hides."
-      ]
-    }
-  ],
-  "notes": [],
   "sources": [
     1
   ],
-  "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx"
-  },
-  "caveats": [
-    "Leaves out total rows and rows the workbook hides."
+  "views": [
+    {
+      "title": "Overall absence percentage: 2014/15, 2018/19",
+      "caption": "Overall absence percentage: 2014/15, 2018/19 (%) · [1] Pupil absence tables - England 2018-2019.xlsx, Table 1.1",
+      "sources": [
+        1
+      ],
+      "facts": [],
+      "state": {
+        "task": "compare",
+        "sql": "SELECT _row, school_type, year FROM a1",
+        "focus": []
+      },
+      "unit": "%",
+      "height": 120,
+      "form": "table",
+      "x_label": "School type",
+      "items": [
+        "State-funded primary",
+        "State-funded secondary",
+        "Special schools"
+      ],
+      "series": [
+        {
+          "name": "2014/15",
+          "points": [
+            {
+              "value": 4,
+              "shown": "4.0",
+              "cell": "E28",
+              "emphasis": false
+            },
+            {
+              "value": 5.3,
+              "shown": "5.3",
+              "cell": "E39",
+              "emphasis": false
+            },
+            {
+              "value": 9.4,
+              "shown": "9.4",
+              "cell": "E50",
+              "emphasis": false
+            }
+          ],
+          "unit": "%",
+          "emphasis": false
+        },
+        {
+          "name": "2018/19",
+          "points": [
+            {
+              "value": 4,
+              "shown": "4.0",
+              "cell": "I28",
+              "emphasis": false
+            },
+            {
+              "value": 5.5,
+              "shown": "5.5",
+              "cell": "I39",
+              "emphasis": false
+            },
+            {
+              "value": 10.1,
+              "shown": "10.1",
+              "cell": "I50",
+              "emphasis": false
+            }
+          ],
+          "unit": "%",
+          "emphasis": false
+        }
+      ]
+    }
   ]
 }

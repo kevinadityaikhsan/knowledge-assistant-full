@@ -42,20 +42,25 @@ def table_name(index: int) -> str:
     return f"t{index}"
 
 
-def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> None:
+def create(
+    connection: duckdb.DuckDBPyConnection,
+    name: str,
+    schema: list[tuple[str, str]],
+    found: list[dict],
+) -> None:
     columns = [
         '"_row" INTEGER',
         '"row_kind" VARCHAR',
         '"row_group" VARCHAR',
         '"row_hidden" BOOLEAN',
+        '"row_unit" VARCHAR',
     ]
-    for column in table.columns:
-        if column.kind == "label":
-            columns.append(f'"{column.name}" VARCHAR')
+    for field, kind in schema:
+        if kind == "label":
+            columns.append(f'"{field}" VARCHAR')
         else:
-            columns += [f'"{column.name}" DOUBLE', f'"{column.name}_shown" VARCHAR']
+            columns += [f'"{field}" DOUBLE', f'"{field}_shown" VARCHAR']
     connection.execute(f'CREATE TABLE "{name}" ({", ".join(columns)})')
-    found = records(table)
     if not found:
         return
     keys = list(found[0])
@@ -77,7 +82,8 @@ def database(tables: list[Table]) -> bytes:
         path = os.path.join(folder, "tables.duckdb")
         with duckdb.connect(path) as connection:
             for index, table in enumerate(tables):
-                _create(connection, table_name(index), table)
+                schema = [(column.name, column.kind) for column in table.columns]
+                create(connection, table_name(index), schema, records(table))
         with open(path, "rb") as file:
             return file.read()
 
@@ -104,6 +110,18 @@ def _short(value: object) -> object:
     return value[:CARD_CHARS] if isinstance(value, str) else value
 
 
+def row_labels(schema: list[tuple[str, str]], rows: list[dict]) -> list[str]:
+    names = [name for name, kind in schema if kind == "label"]
+    labels: dict[str, None] = {}
+    for row in rows:
+        for name in names:
+            if label := row.get(name):
+                labels[_short(label)] = None
+            if len(labels) == 30:
+                return list(labels)
+    return list(labels)
+
+
 def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
     """What a query needs to know about a table, without its rows."""
     found = records(table)
@@ -123,7 +141,10 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
                 "letter": column.letter,
                 "header": column.header[:CARD_CHARS],
                 "kind": column.kind,
+                "type": column.type,
+                "label": column.label,
                 "unit": column.unit,
+                "period": column.period,
                 "hidden": column.letter in table.layout.hidden_columns,
             }
             for column in table.columns
@@ -139,6 +160,8 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
             }
             for row in found[:SAMPLE_ROWS]
         ],
+        "row_labels": row_labels([(column.name, column.kind) for column in table.columns], found),
+        "row_units": sorted({row["row_unit"] for row in found if row["row_unit"]}),
         "notes": [note[:NOTE_CHARS] for note in table.layout.notes[:20]],
         "values": _values(table, found, limit),
     }

@@ -50,7 +50,7 @@ export function PendingMessage({ pending, messages }: { pending: PendingAnswer; 
       <AssistantAvatar />
       <div className="min-w-0 flex-1 space-y-3 pt-0.5">
         {parts.map((part) => part.role === "activity"
-          ? isFigure(part) ? <VisualCard key={part.id} activity={part} /> : <NativeVisualization key={part.id} activity={part} />
+          ? isFigure(part) ? <VisualCard key={part.id} activity={part} citations={pending.citations} /> : <NativeVisualization key={part.id} activity={part} />
           : part.role === "assistant" && typeof part.content === "string"
             ? <AnswerMarkdown key={part.id} content={part.content} citations={pending.citations} /> : null)}
         {tools.map((call) => <div key={call.id} role="status"><div className="native-tool-loading">{renderToolCall({ toolCall: call })}</div><p className="text-sm text-muted-foreground">{pending.status}</p></div>)}

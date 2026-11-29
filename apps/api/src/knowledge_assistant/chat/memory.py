@@ -38,6 +38,16 @@ def empty_memory() -> dict:
     return {"summary": "", "through": None, "through_id": None}
 
 
+def visual_state(context: dict | None) -> list[dict]:
+    visual = (context or {}).get("visualization") or {}
+    return [
+        view["state"]
+        for activity in visual.get("activities", [])
+        for view in activity.get("content", {}).get("views", [])
+        if "state" in view
+    ]
+
+
 def context_message(message: dict) -> tuple[str, str]:
     if message["role"] == "user":
         return "human", message["content"]
@@ -46,7 +56,8 @@ def context_message(message: dict) -> tuple[str, str]:
         text = "Incomplete assistant answer: " + text
     if files := list(dict.fromkeys(c["filename"] for c in message.get("citations", []))):
         text += "\nSources: " + ", ".join(files)
-    if (visual := message.get("visualization")) and visual.get("activities"):
+    visual = message.get("visualization", {})
+    if any(item.get("activityType") != "knowledge-figure" for item in visual.get("activities", [])):
         text += "\nCurrent visual " + json.dumps(
             {
                 "id": str(message["_id"]),
@@ -95,6 +106,7 @@ def _unsummarized(chatroom: dict, exclude_id: ObjectId | None) -> AsyncCursor[di
             "visualization.title": 1,
             "visualization.view": 1,
             "visualization.activities.id": 1,
+            "visualization.activities.activityType": 1,
         },
     )
 

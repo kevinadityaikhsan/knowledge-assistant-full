@@ -87,7 +87,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
           {active && (isFigure(active)
-            ? <VisualCard key={`${id}:${active.id}`} activity={active} expanded onFocus={current ? () => onAdjust(id, active.id) : undefined} />
+            ? <VisualCard key={`${id}:${active.id}`} activity={active} citations={visual?.citations} expanded onFocus={() => onAdjust(id, active.id)} />
             : <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
               onFocus={current ? () => onAdjust(id, active.id) : undefined} />)}
         </div>

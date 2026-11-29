@@ -13,7 +13,12 @@ from langchain_core.callbacks import BaseCallbackHandler
 
 from knowledge_assistant.chat import evidence, stream
 from knowledge_assistant.chat import graph as chat_graph
-from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
+from knowledge_assistant.chat.analysis import (
+    QUESTIONS,
+    Analysis,
+    PreparedQuestion,
+    decision_context,
+)
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.tables import agent as table_agent
@@ -149,7 +154,10 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
     assert run.tracker.input_tokens == 50
 
 
-@pytest.mark.parametrize("ambiguous", [*QUESTIONS, "malformed", "unavailable"])
+@pytest.mark.parametrize(
+    "ambiguous",
+    [*(name for name in QUESTIONS if name != "follows_visual"), "malformed", "unavailable"],
+)
 async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
 ) -> None:
@@ -184,6 +192,35 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     assert set(schema["properties"]) == set(chat_graph.Analysis.model_fields)
     assert "unsafe" in schema["required"]
     assert tracker.input_tokens == (100 if ambiguous == "unavailable" else 200)
+
+
+@pytest.mark.parametrize(("language", "follows"), [("en", True), ("id", True), ("en", False)])
+async def test_a_visual_reference_keeps_its_state_and_a_topic_switch_drops_it(
+    monkeypatch: pytest.MonkeyPatch, language: str, follows: bool
+) -> None:
+    saved = {"task": "trend", "sql": "SELECT * FROM a3", "tables": [{"alias": "a3"}]}
+    previous = {
+        "id": "view",
+        "visualization": {"activities": [{"content": {"views": [{"state": saved}]}}]},
+    }
+    analysis = Analysis(
+        in_scope=True,
+        unsafe=False,
+        intent="knowledge",
+        language=language,
+        reasoning_effort="low",
+        follows_visual=follows,
+        catalog_topic="",
+        question="Question",
+        entity_keywords=[],
+        theme_keywords=[],
+    )
+    monkeypatch.setattr(chat_graph, "get_stream_writer", lambda: lambda _: None)
+    monkeypatch.setattr(chat_graph, "analyze_question", AsyncMock(return_value=analysis))
+    state = {**STATE, "previous_visualization": previous}
+    result = await chat_graph.analyze(state)
+    assert result.get("visualization_target") == ("view" if follows else None)
+    assert decision_context({**state, **result})["latest_visual"] == ([saved] if follows else [])
 
 
 async def test_exhausted_key_budget_never_falls_back_to_luna(

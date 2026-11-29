@@ -2,7 +2,7 @@
 
 import json
 
-from knowledge_assistant.visualizations.models import UiCode
+from knowledge_assistant.visualizations.models import VISUAL_TYPE, FigureRefused, UiCode
 
 
 def evidence(sources: list[dict]) -> list[dict]:
@@ -30,6 +30,22 @@ def activity(call: dict) -> dict:
             "jsExpressionsComplete": True,
         },
     }
+
+
+def figure(title: str, views: list[dict]) -> dict:
+    used = sorted({n for view in views for n in view["sources"]})
+    found = {"kind": "visual", "status": "ready", "title": title, "views": views, "sources": used}
+    if len(views) > 1:
+        found["state"] = {"task": "overview"}
+    elif views[0]["form"] == "matrix":
+        found["state"] = {"task": "clauses"}
+    if len(json.dumps(found, ensure_ascii=False).encode()) > 65_536:
+        raise FigureRefused("The visual exceeds its size limit. Show fewer rows or views.")
+    return found
+
+
+def figure_activity(activity_id: str, content: dict) -> dict:
+    return {"id": activity_id, "role": "activity", "activityType": VISUAL_TYPE, "content": content}
 
 
 def visual_citations(sources: list[dict]) -> list[dict]:

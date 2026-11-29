@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+﻿import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ActivityMessage } from "@ag-ui/core";
@@ -17,7 +17,7 @@ async function savedVisual(page: Page, content: VisualContent) {
   const citations = content.sources.map((n) => ({
     n,
     document_id: `doc-${n}`,
-    filename: content.documents[String(n)] ?? "Document",
+    filename: content.views[0]?.caption.match(/\[\d+\] ([^,]+)/)?.[1] ?? "Document",
     page_start: 1,
     page_end: 1,
     snippet: "Verified source",
@@ -70,121 +70,119 @@ async function savedVisual(page: Page, content: VisualContent) {
 }
 
 for (const [name, fixture] of [
-  ["bar", "visual-bar.json"],
-  ["line", "visual-line.json"],
-  ["table", "visual-table.json"],
-  ["passage", "visual-passage.json"],
-  ["overview", "visual-overview.json"],
+  ["bar", "visual-bar.json"], ["line", "visual-line.json"], ["table", "visual-table.json"],
+  ["passage", "visual-passage.json"], ["overview", "visual-overview.json"], ["matrix", "figure-matrix.json"],
+  ["dumbbell", "visual-passage.json"], ["stacked-bar", "visual-passage.json"],
+  ["small-multiples", "visual-line.json"],
 ] as const) {
   for (const width of [390, 1440]) {
-    test(`${name} visual renders cleanly without overflow at ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light", reducedMotion: "reduce" });
-      const content = loadFixture(fixture);
-      await savedVisual(page, content);
-      await page.goto(`/chat/${roomId}`);
-      const card = page.locator('[data-figure="vis-activity"]');
-      await expect(card.locator("figcaption")).toContainText(content.title);
-      if (name !== "table") {
-        await expect(card.locator('[data-chart="echarts"] svg').first()).toBeVisible();
-      } else {
-        await expect(card.getByRole("table")).toBeVisible();
-      }
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      expect(overflow).toBeLessThanOrEqual(1);
-    });
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`${name} renders at ${width}px in ${colorScheme}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        const content = loadFixture(fixture);
+        const view = content.views[0];
+        if (view.form === "grouped-bar" && (name === "dumbbell" || name === "stacked-bar")) {
+          view.form = name;
+          if (name === "dumbbell") view.series = view.series.slice(0, 2);
+        }
+        if (view.form === "line" && name === "small-multiples") {
+          view.form = name;
+          view.series = view.series.map((line) => ({ ...line, axis: view.axis }));
+        }
+        await savedVisual(page, content);
+        await page.goto(`/chat/${roomId}`);
+        const card = page.getByRole("figure", { name: content.title });
+        await expect(card).toBeVisible();
+        await expect(card.locator("[data-figure-caption]").first()).toBeVisible();
+        if (name === "table" || name === "matrix") {
+          await expect(card.getByRole("table")).toBeVisible();
+        } else {
+          await expect(card.locator('[data-chart="echarts"] svg').first()).toBeVisible();
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      });
+    }
   }
 }
 
-test("bar visual exposes Table/Cells toggle, CSV export and full-screen Expand", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("keyboard reading, table view, CSV and expanded workbook evidence", async ({ page }) => {
   const content = loadFixture("visual-bar.json");
   await savedVisual(page, content);
   await page.goto(`/chat/${roomId}`);
   const card = page.locator('[data-figure="vis-activity"]');
-  await expect(card).toHaveAttribute("data-figure-view", "chart");
-
+  await expect(card).toBeVisible();
+  const chart = card.getByRole("img");
+  await chart.focus();
+  await page.keyboard.press("Home");
+  await expect(card.locator("[aria-live]")).toContainText("Special schools");
   const controls = page.getByRole("group", { name: "Visual controls" });
-  await expect(controls.getByRole("button")).toHaveText(["Table", "Categories", "Download", "Adjust", ""]);
-  await expect(controls.getByRole("button").last()).toHaveAccessibleName("Expand visual");
-  await controls.getByRole("button", { name: "Table" }).click();
+  await controls.getByRole("button", { name: "Table", exact: true }).focus();
+  await controls.getByRole("button", { name: "Table", exact: true }).press("Enter");
   await expect(card).toHaveAttribute("data-figure-view", "table");
-  await controls.getByRole("button", { name: "Cells" }).click();
-  await expect(card.getByRole("table")).toContainText("I50");
-
+  await expect(card.getByRole("table")).toContainText("10.1");
+  await expect(card.getByRole("table")).not.toContainText("I50");
   await controls.getByRole("button", { name: "Download", exact: true }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc", "csv"]);
   const [csv] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("menuitem", { name: "csv", exact: true }).click(),
   ]);
   expect(csv.suggestedFilename()).toMatch(/\.csv$/);
-
   await controls.getByRole("button", { name: "Expand visual" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-figure="vis-activity"]')).toBeVisible();
+  await expect(dialog.getByRole("table")).toContainText("I50");
+  await dialog.getByText("Query", { exact: true }).click();
+  await expect(dialog.getByText(/SELECT _row/)).toBeVisible();
   await dialog.getByRole("button", { name: "Close expanded view" }).click();
   await expect(dialog).toHaveCount(0);
 });
 
-test("passage bar visual shows page provenance and omits Cells toggle", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const content = loadFixture("visual-passage.json");
-  await savedVisual(page, content);
-  await page.goto(`/chat/${roomId}`);
-  const card = page.locator('[data-figure="vis-activity"]');
-  await expect(card).toContainText("p. 12");
-  await page.getByRole("group", { name: "Visual controls" }).getByRole("button", { name: "Table" }).click();
-  await expect(page.getByRole("group", { name: "Visual controls" }).getByRole("button", { name: "Cells" })).toHaveCount(0);
-});
-
-test("compact overview renders KPIs, charts and capped table inline and expands cleanly to 2-column grid", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const content = loadFixture("visual-overview.json");
-  await savedVisual(page, content);
-  await page.goto(`/chat/${roomId}`);
-  const card = page.locator('[data-figure="vis-activity"]');
-  await expect(card.locator("[data-kpi-row]")).toBeVisible();
-  await expect(card.locator('[data-chart="echarts"] svg')).toHaveCount(2);
-  await expect(card.getByRole("table").getByRole("row")).toHaveCount(11);
-  await expect(card).toContainText("Shows 10 of 15 rows.");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Expand visual" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.locator('[data-chart="echarts"] svg')).toHaveCount(2);
-  // Expanded side-by-side tiles keep titles and subtitles tightly stacked at the top.
-  const barTile = dialog.locator("section").filter({ hasText: "2018/19 comparison by school type" });
-  const heading = await barTile.locator("h3").boundingBox();
-  const sub = await barTile.locator("div > span").first().boundingBox();
-  expect(heading && sub ? sub.y - (heading.y + heading.height) : 999).toBeLessThanOrEqual(12);
-});
-
-test("narrow mobile bar chart preserves bar plot width and avoids x-axis tick collisions", async ({ page }) => {
+test("a breakdown table keeps the cited whole with its components", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const content = loadFixture("visual-bar.json");
-  if (content.blocks[0].kind === "bar") {
-    content.blocks[0].categories[1].label = "State-funded secondary schools";
-    content.blocks[0].categories[3].label = "State-funded primary schools";
-  }
+  const view = content.views[0];
+  if (view.form === "matrix") throw new Error("Expected a numerical fixture");
+  view.items = ["Authorised absence", "Unauthorised absence"];
+  view.item_cells = ["D51", "D52"];
+  view.series[0].points = [
+    { value: 7.8, shown: "7.8", cell: "I51", emphasis: false },
+    { value: 2.3, shown: "2.3", cell: "I52", emphasis: false },
+  ];
+  view.reference = {
+    name: "Overall absence", shown: "10.1", value: 10.1, labels: ["Overall absence"],
+    cell: "I50", item_cell: "D50",
+  };
   await savedVisual(page, content);
   await page.goto(`/chat/${roomId}`);
-  const svg = page.locator('[data-figure="vis-activity"] [data-chart="echarts"] svg').first();
-  await expect(svg).toBeVisible();
-  const geometry = await svg.evaluate((el) => {
-    const barWidths = [...el.querySelectorAll("path")].map((p) => p.getBoundingClientRect().width);
-    const maxBar = Math.max(0, ...barWidths.filter((w) => w < 260));
-    const ticks = [...el.querySelectorAll("text")]
-      .filter((t) => /^\d+%$/.test((t.textContent ?? "").trim()))
-      .map((t) => t.getBoundingClientRect())
-      .sort((a, b) => a.x - b.x);
-    let overlaps = 0;
-    for (let i = 1; i < ticks.length; i++) {
-      if (ticks[i].x < ticks[i - 1].x + ticks[i - 1].width - 1) overlaps++;
-    }
-    return { maxBar, tickCount: ticks.length, overlaps };
-  });
-  expect(geometry.maxBar).toBeGreaterThan(70);
-  expect(geometry.tickCount).toBeGreaterThanOrEqual(2);
-  expect(geometry.overlaps).toBe(0);
+  const card = page.getByRole("figure", { name: content.title });
+  await expect.poll(async () => (await card.locator("svg text").allTextContents()).join(" ")).toMatch(/Unauthorised\s*absence/);
+  const controls = page.getByRole("group", { name: "Visual controls" });
+  await controls.getByRole("button", { name: "Table", exact: true }).press("Enter");
+  await expect(card.getByRole("row", { name: "Overall absence 10.1" })).toBeVisible();
+  await expect(card.getByRole("row", { name: "Authorised absence 7.8", exact: true })).toBeVisible();
+  await controls.getByRole("button", { name: "Expand visual" }).click();
+  await expect(page.getByRole("dialog").getByRole("row", { name: /Overall absence D50 10.1 I50/ })).toBeVisible();
+});
+
+test("the policy matrix renders verified clauses with source numbers", async ({ page }) => {
+  const content = loadFixture("figure-matrix.json");
+  await savedVisual(page, content);
+  await page.goto(`/chat/${roomId}`);
+  const card = page.locator('[data-figure="vis-activity"]');
+  await expect(card.getByRole("table")).toContainText("Agree a joint approach for all severely absent pupils");
+  await expect(card.getByRole("table")).toContainText("[2]");
+});
+
+test("a long table shows its first twelve rows and reveals the rest on demand", async ({ page }) => {
+  const content = loadFixture("visual-table.json");
+  const view = content.views[0];
+  if (view.form !== "table") throw new Error("Expected a table in the fixture.");
+  view.items = Array.from({ length: 15 }, (_, at) => `Item ${at + 1}`);
+  view.series = view.series.map((line) => ({ ...line, points: view.items.map(() => line.points[0]) }));
+  await savedVisual(page, content);
+  await page.goto(`/chat/${roomId}`);
+  const card = page.locator('[data-figure="vis-activity"]');
+  await expect(card.getByRole("row")).toHaveCount(13);
+  await card.getByRole("button", { name: "Show 3 more rows" }).click();
+  await expect(card.getByRole("row")).toHaveCount(16);
 });

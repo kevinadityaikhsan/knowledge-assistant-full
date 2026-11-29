@@ -25,11 +25,9 @@ logger = logging.getLogger(__name__)
 SYSTEM = """You design custom diagrams and interactive explainers with generateSandboxedUi.
 
 ## Scope
-Use generateSandboxedUi ONLY when BuildVisual cannot represent the answer: multi-step process
-flowcharts, branching rule or decision trees, role or organizational hierarchies, timelines of
-qualitative milestones, or interactive scenario calculators. Never use generateSandboxedUi for
-bar charts, line charts, sortable tables, KPI overviews or policy clause matrices; use
-BuildVisual for all data visuals.
+Use generateSandboxedUi for process flows, branching decision trees, organizational hierarchies,
+qualitative milestones or interactive scenario calculators. Data charts and policy clause
+comparisons use the corresponding document tools when they are available.
 
 ## Task and evidence
 Use the current question and numbered sources to decide whether a custom diagram adds genuine

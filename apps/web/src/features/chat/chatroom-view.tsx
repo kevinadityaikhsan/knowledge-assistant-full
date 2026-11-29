@@ -307,7 +307,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
           lastScroll.current = view.scrollTop;
           if (view.scrollHeight === layout.current.height && view.clientHeight === layout.current.viewport) rememberPosition();
         }}>
-        <div ref={content} className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
+        <div ref={content} className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-5 has-[figure[data-figure-overview]]:max-w-5xl sm:px-6 sm:py-6">
           {messages.isLoading && <Skeleton className="h-24 w-full" />}
           {messages.error && <QueryError error={messages.error} retry={() => void messages.refetch()} />}
           {messages.hasNextPage && (

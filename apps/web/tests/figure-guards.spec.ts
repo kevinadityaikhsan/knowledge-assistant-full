@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const FILES = ["echarts-canvas.tsx", "visual-card.tsx", "matrix-figure.tsx", "frame-controls.tsx"].map((name) => readFileSync(join(__dirname, "..", "src", "features", "chat", name), "utf8"));
-const TOOLS = /BuildVisual|generateSandboxedUi|RunSql|DescribeTable/;
+const FILES = ["features/chat/echarts-canvas.tsx", "features/chat/visual-card.tsx", "features/chat/frame-controls.tsx", "lib/chart-options.ts"].map((name) => readFileSync(join(__dirname, "..", "src", name), "utf8"));
+const TOOLS = /BuildVisual|generateSandboxedUi|RunSql|DescribeTable|CompareClauses/;
 
 test("visual code draws with theme tokens only", () => {
   for (const source of FILES) {

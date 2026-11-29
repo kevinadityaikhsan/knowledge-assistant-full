@@ -83,7 +83,7 @@ export function CitationList({ citations, content, drawn = [], reserveSpace = fa
     return () => answer.removeEventListener("visualization-citations", receive);
   }, []);
   const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(drawn, Object.values(previews).flat()));
-  const visible = citations.filter((citation) => used.has(citation.n));
+  const visible = citations.filter((citation) => used.has(citation.n) && !drawn.includes(citation.n));
   const additional = visible.slice(3);
   const card = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-left text-xs transition-colors hover:border-primary/40 hover:bg-accent active:bg-accent";
   return (

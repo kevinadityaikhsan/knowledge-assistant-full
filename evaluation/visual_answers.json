@@ -1,0 +1,162 @@
+[
+  {
+    "id": "absence-comparison",
+    "space": "school-operations",
+    "question": "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+    "task": "compare",
+    "focus": ["Special schools"],
+    "forms": ["bar"],
+    "facts": ["Special schools 10.1%, secondary schools 5.5%, primary schools 4.0%, in descending order."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1", "cells": { "I28": 4.02882, "I39": 5.4899, "I50": 10.1274 } }]
+  },
+  {
+    "id": "absence-breakdown",
+    "space": "school-operations",
+    "after": "absence-comparison",
+    "question": "Show only special schools and sort largest first.",
+    "task": "breakdown",
+    "focus": ["Special schools"],
+    "forms": ["bar"],
+    "facts": ["In 2018/19, 7.8% of sessions at special schools were missed due to authorised absence and 2.3% due to unauthorised absence.", "The overall absence rate of 10.1% is the whole."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1", "cells": { "I50": 10.1274, "I51": 7.81292, "I52": 2.31447 } }]
+  },
+  {
+    "id": "absence-breakdown-table",
+    "space": "school-operations",
+    "after": "absence-breakdown",
+    "question": "Show it as a table.",
+    "task": "table",
+    "focus": ["Special schools"],
+    "forms": ["table"],
+    "facts": ["The same 2018/19 authorised and unauthorised absence rows for special schools, 7.8% and 2.3%, with 10.1% as their total."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1", "cells": { "I51": 7.81292, "I52": 2.31447 } }]
+  },
+  {
+    "id": "absence-trend",
+    "space": "school-operations",
+    "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for state-funded primary, secondary and special schools, from Table 1.1 of the Pupil absence tables workbook.",
+    "task": "trend",
+    "focus": ["State-funded primary", "State-funded secondary", "Special schools"],
+    "forms": ["line", "small-multiples"],
+    "facts": ["All five school years appear. Primary was 4.0% at both ends, secondary rose from 5.3% to 5.5%, and special rose from 9.4% to 10.1% after peaking at 10.2% in 2017/18.", "The combined-school row may appear as a reference."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1", "cells": { "E28": 4.01695, "I28": 4.02882, "E39": 5.29786, "I39": 5.4899, "E50": 9.36289, "H50": 10.22074, "I50": 10.1274 } }]
+  },
+  {
+    "id": "absence-trend-special",
+    "space": "school-operations",
+    "after": "absence-trend",
+    "question": "Only special schools.",
+    "task": "trend",
+    "focus": ["Special schools"],
+    "forms": ["line"],
+    "facts": ["One series over the same five years. The special-school absence rate dipped to 9.1% in 2015/16, peaked at 10.2% in 2017/18 and ended at 10.1%."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1", "cells": { "E50": 9.36289, "F50": 9.07291, "G50": 9.72957, "H50": 10.22074, "I50": 10.1274 } }]
+  },
+  {
+    "id": "darlington-table",
+    "space": "school-operations",
+    "question": "Show Darlington's number and percentage of persistent absentees for state-funded primary, secondary and special schools combined, from Table 9 of the Pupil absence tables workbook, in a table.",
+    "task": "table",
+    "focus": ["Darlington"],
+    "forms": ["table"],
+    "facts": ["A single row showing Darlington, 1,596 persistently absent pupil enrolments and 11.1%. The prose does not repeat those values."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 18, "sheet": "Table 9", "cells": { "D14": "Darlington", "AD14": 1596, "AE14": 11.06566 } }]
+  },
+  {
+    "id": "umc-comparison",
+    "space": "financial-reports",
+    "question": "Visualize UMC wafer sales by application across 2017, 2018 and 2019, making the percentages easy to compare.",
+    "task": ["compare", "share"],
+    "focus": [],
+    "forms": ["bar", "grouped-bar", "stacked-bar"],
+    "facts": ["Communication, consumer, computer and others are the four application categories across all three years. The total serves as a reference.", "Communication is the largest category in each year, at 48.6%, 45.2% and 52.2% respectively."],
+    "sources": [{ "document": "UMC annual report 2019 - page 24.pdf", "page": 1 }]
+  },
+  {
+    "id": "umc-2019",
+    "space": "financial-reports",
+    "after": "umc-comparison",
+    "question": "Only 2019, largest first.",
+    "task": "compare",
+    "focus": [],
+    "forms": ["bar"],
+    "facts": ["Four 2019 bars show communication at 52.2%, consumer at 26.4%, computer at 13.6% and others at 7.8%, in that order."],
+    "sources": [{ "document": "UMC annual report 2019 - page 24.pdf", "page": 1 }]
+  },
+  {
+    "id": "attendance-matrix",
+    "space": "school-operations",
+    "question": "Compare in a table what schools and local authorities do for persistently and severely absent pupils.",
+    "task": "clauses",
+    "focus": ["Schools", "Local authorities"],
+    "forms": ["matrix"],
+    "facts": ["A matrix distinguishes what schools and local authorities do for each absence group.", "Every point is sourced to guidance for the relevant group and role."],
+    "sources": [{ "document": "School attendance responsibilities - August 2024.pdf", "page": 7 }, { "document": "School attendance responsibilities - August 2024.pdf", "page": 8 }]
+  },
+  {
+    "id": "absence-overview",
+    "space": "school-operations",
+    "question": "Create a dashboard for pupil absence data.",
+    "task": "overview",
+    "focus": [],
+    "forms": ["overview"],
+    "facts": ["Stat tiles and two views fit together. In England in 2018/19, overall absence was 4.7% and 10.9% of enrolments were persistently absent.", "Any change names its comparison period and can be traced to source values."]
+  },
+  {
+    "id": "absence-single-value",
+    "space": "school-operations",
+    "question": "What was the overall absence rate for special schools in 2018/19?",
+    "task": null,
+    "focus": [],
+    "forms": [],
+    "facts": ["Overall absence was 10.1% in special schools in 2018/19."]
+  },
+  {
+    "id": "absence-definition",
+    "space": "school-operations",
+    "question": "What is persistent absence?",
+    "task": null,
+    "focus": [],
+    "forms": [],
+    "facts": ["A pupil is persistently absent when they miss 10% or more of their possible sessions."]
+  },
+  {
+    "id": "absence-unavailable-months",
+    "space": "school-operations",
+    "question": "Chart pupil absence by month.",
+    "task": null,
+    "focus": [],
+    "forms": [],
+    "facts": ["The answer names the reporting periods the documents hold and explains that they cannot substantiate a monthly chart."]
+  },
+  {
+    "id": "absence-comparison-id",
+    "space": "school-operations",
+    "question": "Bandingkan tingkat ketidakhadiran sekolah dasar, menengah dan sekolah luar biasa tahun 2018/19 dalam grafik.",
+    "task": "compare",
+    "focus": ["Special schools"],
+    "forms": ["bar"],
+    "facts": ["An Indonesian answer and a chart rank special schools (10.1%), secondary schools (5.5%) and primary schools (4.0%)."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1", "cells": { "I28": 4.02882, "I39": 5.4899, "I50": 10.1274 } }]
+  },
+  {
+    "id": "attendance-topic-switch",
+    "space": "school-operations",
+    "after": "absence-comparison",
+    "question": "What does the attendance guidance say about part-time timetables?",
+    "task": null,
+    "focus": [],
+    "forms": [],
+    "facts": ["Answer from the attendance guidance if it covers part-time timetables, or state that the available excerpts do not establish the policy.", "The preceding chart's data and source do not carry over."]
+  },
+  {
+    "id": "absence-mixed-units",
+    "space": "school-operations",
+    "question": "Draw a chart from Table 1.1 of the Pupil absence tables workbook, which mixes count and percent rows.",
+    "task": ["compare", null],
+    "focus": [],
+    "forms": ["bar", null],
+    "facts": ["The chart contains one unit throughout, or the answer names count and percentage rows and explains why they need different views."],
+    "sources": [{ "document": "Pupil absence tables - England 2018-2019.xlsx", "page": 2, "sheet": "Table 1.1" }]
+  }
+]

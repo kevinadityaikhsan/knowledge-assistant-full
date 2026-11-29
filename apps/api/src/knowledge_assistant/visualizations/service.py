@@ -63,8 +63,6 @@ async def context(
                 "chatroom_id": room_id,
                 "user_id": user["_id"],
                 "role": "assistant",
-                "status": "completed",
-                "visualization.activities": {"$exists": True},
             },
             sort=[("created_at", -1), ("_id", -1)],
         )

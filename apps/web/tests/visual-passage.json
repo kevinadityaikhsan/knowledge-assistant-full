@@ -2,116 +2,127 @@
   "kind": "visual",
   "status": "ready",
   "title": "UMC Wafer Sales by Application (2017 to 2019)",
-  "subtitle": "Share of wafer sales",
-  "blocks": [
+  "sources": [
+    1
+  ],
+  "views": [
     {
-      "kind": "bar",
       "title": "2017, 2018, 2019",
-      "subtitle": null,
-      "unit": "%",
-      "category": "Category",
-      "provenance": "passage",
-      "source": {
-        "n": 1,
-        "document": "UMC 2019 Annual Report.pdf",
-        "worksheet": "",
-        "page": 12
+      "caption": "2017, 2018, 2019 (%) · [1] UMC 2019 Annual Report.pdf, ",
+      "sources": [
+        1
+      ],
+      "facts": [],
+      "state": {
+        "task": "compare",
+        "sql": "SELECT _row, school_type, year FROM a1",
+        "focus": []
       },
-      "categories": [
-        {
-          "label": "Communication",
-          "row": 1
-        },
-        {
-          "label": "Consumer",
-          "row": 2
-        },
-        {
-          "label": "Computer",
-          "row": 3
-        },
-        {
-          "label": "Others",
-          "row": 4
-        }
+      "unit": "%",
+      "height": 120,
+      "form": "grouped-bar",
+      "x_label": "Category",
+      "items": [
+        "Communication",
+        "Consumer",
+        "Computer",
+        "Others"
       ],
       "series": [
         {
           "name": "2017",
-          "values": [
-            46.0,
-            28.0,
-            15.0,
-            11.0
+          "points": [
+            {
+              "value": 46,
+              "shown": "46",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 28,
+              "shown": "28",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 15,
+              "shown": "15",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 11,
+              "shown": "11",
+              "cell": null,
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "46",
-            "28",
-            "15",
-            "11"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
+          "unit": "%",
+          "emphasis": false
         },
         {
           "name": "2018",
-          "values": [
-            45.0,
-            29.0,
-            14.0,
-            12.0
+          "points": [
+            {
+              "value": 45,
+              "shown": "45",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 29,
+              "shown": "29",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 14,
+              "shown": "14",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 12,
+              "shown": "12",
+              "cell": null,
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "45",
-            "29",
-            "14",
-            "12"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
+          "unit": "%",
+          "emphasis": false
         },
         {
           "name": "2019",
-          "values": [
-            53.0,
-            25.0,
-            13.0,
-            9.0
+          "points": [
+            {
+              "value": 53,
+              "shown": "53",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 25,
+              "shown": "25",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 13,
+              "shown": "13",
+              "cell": null,
+              "emphasis": false
+            },
+            {
+              "value": 9,
+              "shown": "9",
+              "cell": null,
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "53",
-            "25",
-            "13",
-            "9"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
+          "unit": "%",
+          "emphasis": false
         }
-      ],
-      "sort": "source",
-      "highlight": null,
-      "baseline": null,
-      "caveats": []
+      ]
     }
-  ],
-  "notes": [],
-  "sources": [
-    1
-  ],
-  "documents": {
-    "1": "UMC 2019 Annual Report.pdf"
-  },
-  "caveats": []
+  ]
 }

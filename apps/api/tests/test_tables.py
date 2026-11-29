@@ -48,7 +48,9 @@ def regions(sheets: dict) -> Table:
     """Table 9 as a confirmed structure describes it, with region rows heading their authorities."""
     found = layout(sheets["Table 9"])
     columns = [
-        Column(c.letter, c.name, c.header, "label" if c.letter == "C" else c.kind, c.unit)
+        Column(
+            c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label, c.unit
+        )
         for c in derived(found)
     ]
     groups = {row for row, cells in found.rows.items() if "B" not in cells and row > 11}
@@ -143,7 +145,7 @@ async def test_cancelling_a_table_session_mid_query_propagates_and_closes_duckdb
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
     workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b""))
-    monkeypatch.setattr(agent, "Workspace", lambda sources: workspace)
+    monkeypatch.setattr(agent, "Workspace", lambda sources, inline: workspace)
     session = agent.TableSession(offered)
     task = asyncio.create_task(
         session.run_sql({"sql": "SELECT count(*) FROM range(100000000000)"}, {}, 1)
@@ -288,7 +290,9 @@ def test_a_value_column_confirmed_as_a_label_keeps_every_value_in_its_column() -
     )
     found = layout(sheet)
     columns = [
-        Column(c.letter, c.name, c.header, "label" if c.letter == "C" else c.kind, c.unit)
+        Column(
+            c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label, c.unit
+        )
         for c in derived(found)
     ]
     table = Table(found, "", "", columns, set(), set(), set())
@@ -336,9 +340,9 @@ async def test_header_rows_written_as_numbers_become_headers(
         title="Sales",
         description="",
         columns=[
-            structure.ColumnRole(letter="A", name="region", kind="label", unit=""),
-            structure.ColumnRole(letter="B", name="sales_2019", kind="value", unit="count"),
-            structure.ColumnRole(letter="C", name="sales_2020", kind="value", unit="count"),
+            structure.ColumnRole(letter="A", name="region", label="Region", type="category"),
+            structure.ColumnRole(letter="B", name="sales_2019", label="Sales", type="count"),
+            structure.ColumnRole(letter="C", name="sales_2020", label="Sales", type="count"),
         ],
         header_rows=[1],
         group_rows=[],

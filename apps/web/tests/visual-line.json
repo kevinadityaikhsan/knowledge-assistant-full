@@ -2,129 +2,137 @@
   "kind": "visual",
   "status": "ready",
   "title": "Overall absence trend across school types (2014/15 to 2018/19)",
-  "subtitle": null,
-  "blocks": [
+  "sources": [
+    1
+  ],
+  "views": [
     {
-      "kind": "line",
       "title": "Overall absence percentage, 2014/15 to 2018/19 by School type",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
+      "caption": "Overall absence percentage, 2014/15 to 2018/19 by School type (%) · [1] Pupil absence tables - England 2018-2019.xlsx, Table 1.1",
+      "sources": [
+        1
+      ],
+      "facts": [],
+      "state": {
+        "task": "compare",
+        "sql": "SELECT _row, school_type, year FROM a1",
+        "focus": []
       },
-      "periods": [
+      "unit": "%",
+      "height": 220,
+      "form": "line",
+      "x_label": "Period",
+      "axis": {
+        "min": 3.5,
+        "max": 11
+      },
+      "items": [
         "2014/15",
         "2016/17",
         "2018/19"
       ],
-      "lines": [
+      "series": [
         {
           "name": "State-funded primary",
-          "row": 28,
-          "values": [
-            4.0,
-            4.0,
-            4.0
+          "points": [
+            {
+              "value": 4,
+              "shown": "4.0",
+              "cell": "E28",
+              "emphasis": false
+            },
+            {
+              "value": 4,
+              "shown": "4.0",
+              "cell": "G28",
+              "emphasis": false
+            },
+            {
+              "value": 4,
+              "shown": "4.0",
+              "cell": "I28",
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "4.0",
-            "4.0",
-            "4.0"
-          ],
-          "cells": [
-            "E28",
-            "G28",
-            "I28"
-          ],
-          "delta_text": "0.0 pp",
-          "direction": "flat"
+          "unit": "%",
+          "emphasis": false
         },
         {
           "name": "State-funded secondary",
-          "row": 39,
-          "values": [
-            5.3,
-            5.4,
-            5.5
+          "points": [
+            {
+              "value": 5.3,
+              "shown": "5.3",
+              "cell": "E39",
+              "emphasis": false
+            },
+            {
+              "value": 5.4,
+              "shown": "5.4",
+              "cell": "G39",
+              "emphasis": false
+            },
+            {
+              "value": 5.5,
+              "shown": "5.5",
+              "cell": "I39",
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "5.3",
-            "5.4",
-            "5.5"
-          ],
-          "cells": [
-            "E39",
-            "G39",
-            "I39"
-          ],
-          "delta_text": "+0.2 pp",
-          "direction": "up"
+          "unit": "%",
+          "emphasis": false
         },
         {
           "name": "Special schools",
-          "row": 50,
-          "values": [
-            9.4,
-            9.7,
-            10.1
+          "points": [
+            {
+              "value": 9.4,
+              "shown": "9.4",
+              "cell": "E50",
+              "emphasis": false
+            },
+            {
+              "value": 9.7,
+              "shown": "9.7",
+              "cell": "G50",
+              "emphasis": false
+            },
+            {
+              "value": 10.1,
+              "shown": "10.1",
+              "cell": "I50",
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "9.4",
-            "9.7",
-            "10.1"
-          ],
-          "cells": [
-            "E50",
-            "G50",
-            "I50"
-          ],
-          "delta_text": "+0.7 pp",
-          "direction": "up"
+          "unit": "%",
+          "emphasis": false
         },
         {
           "name": "Total",
-          "row": 17,
-          "values": [
-            4.6,
-            4.7,
-            4.7
+          "points": [
+            {
+              "value": 4.6,
+              "shown": "4.6",
+              "cell": "E17",
+              "emphasis": false
+            },
+            {
+              "value": 4.7,
+              "shown": "4.7",
+              "cell": "G17",
+              "emphasis": false
+            },
+            {
+              "value": 4.7,
+              "shown": "4.7",
+              "cell": "I17",
+              "emphasis": false
+            }
           ],
-          "shown": [
-            "4.6",
-            "4.7",
-            "4.7"
-          ],
-          "cells": [
-            "E17",
-            "G17",
-            "I17"
-          ],
-          "delta_text": "+0.1 pp",
-          "direction": "up"
+          "unit": "%",
+          "emphasis": false
         }
-      ],
-      "highlight": null,
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
       ]
     }
-  ],
-  "notes": [],
-  "sources": [
-    1
-  ],
-  "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx"
-  },
-  "caveats": [
-    "Leaves out rows the workbook hides.",
-    "Includes total or subtotal rows."
   ]
 }

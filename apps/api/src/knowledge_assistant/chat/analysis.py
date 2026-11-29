@@ -8,6 +8,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from knowledge_assistant import tracing
+from knowledge_assistant.chat.memory import visual_state
 from knowledge_assistant.chat.prompts import ANALYZE_SYSTEM, PREPARE_SYSTEM
 from knowledge_assistant.clients.llm import chat_model, is_budget_error
 from knowledge_assistant.decisions import ChoiceAnswer, DecisionResult, NoulAnswer, decide
@@ -103,6 +104,14 @@ QUESTIONS = {
             ),
         },
     },
+    "follows_visual": {
+        "type": "noul",
+        "instructions": "Does latest_message refer to or revise latest_visual?",
+        "criteria": {
+            "true": "A reference to the view, an edit to its data or scope, or a form change.",
+            "false": "A new request or latest_visual is empty.",
+        },
+    },
 }
 
 
@@ -172,6 +181,7 @@ class Analysis(PreparedQuestion):
     )
     reasoning_effort: Effort = Field(description=described(QUESTIONS["reasoning_effort"]))
     unsafe: bool = Field(description=described(QUESTIONS["unsafe"]))
+    follows_visual: bool = Field(default=False, description=described(QUESTIONS["follows_visual"]))
 
 
 def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
@@ -182,6 +192,7 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     }
     scope = cast(NoulAnswer, result.answers["in_scope"]).noul
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
+    follows = cast(NoulAnswer | None, result.answers.get("follows_visual"))
     if choices["language"].confidence < 0.80 or 0.10 < unsafe < 0.95:
         return None
     analysis = Analysis(
@@ -194,6 +205,7 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         question=state["question"],
         entity_keywords=[],
         theme_keywords=[],
+        follows_visual=bool(follows and follows.noul >= 0.8),
     )
     # Scope, language and guard decisions determine a refusal.
     if analysis.unsafe or scope <= 0.10:
@@ -235,9 +247,14 @@ def decision_context(state: dict) -> dict:
         "room_summary": state.get("memory", ""),
         "saved_memories": saved_memories(state),
         "history": state["history"],
+        "latest_visual": state.get("current_visual", [])
+        if state.get("analysis")
+        else visual_state(
+            state.get("visualization_context") or state.get("previous_visualization")
+        ),
         "selected_visual": {
             "title": state["visualization_context"]["visualization"].get("title", "Document view"),
-            "view": state["visualization_context"]["visualization"]["view"],
+            "view": state["visualization_context"]["visualization"].get("view", {}),
         }
         if state.get("visualization_context")
         else None,

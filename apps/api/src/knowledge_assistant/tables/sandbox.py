@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 import duckdb
 
+from knowledge_assistant.tables.store import create
+
 # shortcut: one thread and 256 MB per connection suit the 250,000-cell limit, so raise both with it.
 MEMORY_LIMIT = "256MB"
 SECONDS = 5
@@ -46,6 +48,7 @@ def projection(tree: dict) -> dict | None:
         and not node.get("qualify")
         and not node.get("sample")
         and not source.get("sample")
+        and not source.get("column_name_alias")
     )
     limit = None
     for modifier in node.get("modifiers", []) if plain else []:
@@ -85,11 +88,49 @@ def _value(value: object) -> object:
     return value
 
 
+def _col_ref(item: dict, names: set[str]) -> str | None:
+    parts = [part.lower() for part in item.get("column_names", [])]
+    valid = len(parts) == 1 or (len(parts) == 2 and parts[0] in names)
+    return parts[-1] if valid and item.get("class") == "COLUMN_REF" else None
+
+
+def _expression(item: dict, names: set[str]) -> str | None:
+    function = item.get("function_name")
+    arguments = item.get("arguments", [])
+    if function in {"count", "count_star"}:
+        return "count(*)"
+    if function in {"sum", "avg", "min", "max"} and len(arguments) == 1:
+        return _col_ref(arguments[0]["expression"], names)
+    return _col_ref(item, names)
+
+
+def _expressions(tree: dict, tables: set[str], count: int) -> list[str | None]:
+    statements = tree.get("statements", [])
+    node = statements[0]["node"] if len(statements) == 1 else {}
+    source = node.get("from_table") or {}
+    table = source.get("table_name", "").lower()
+    selected = node.get("select_list", [])
+    if (
+        tables != {table}
+        or node.get("cte_map", {}).get("map")
+        or source.get("column_name_alias")
+        or len(selected) != count
+    ):
+        return [None] * count
+    names = {table, source.get("alias", "").lower()}
+    return [_expression(item, names) for item in selected]
+
+
 class Workspace:
     """The tables of one question, each queried by the alias it is given (`a1`, `a2`, ...)."""
 
-    def __init__(self, sources: dict[str, Source]) -> None:
-        self.aliases = set(sources)
+    def __init__(
+        self,
+        sources: dict[str, Source],
+        inline: dict[str, tuple[list[tuple[str, str]], list[dict]]] | None = None,
+    ) -> None:
+        inline = inline or {}
+        self.aliases = set(sources) | set(inline)
         self.closed = False
         # A query holds the lock while it runs, so closing waits for it to stop.
         self.lock = threading.Lock()
@@ -111,6 +152,8 @@ class Workspace:
                     )
                 for name in files.values():
                     self.connection.execute(f"DETACH {name}")
+            for alias, (schema, rows) in inline.items():
+                create(self.connection, alias, schema, rows)
             self.connection.execute("SET enable_external_access = false")
             # EXPLAIN then also returns the bound plan before optimization, which tables() reads.
             self.connection.execute("SET explain_output = 'all'")
@@ -158,7 +201,8 @@ class Workspace:
                 raise QueryError(str(error).splitlines()[0][:500]) from None
             finally:
                 timer.cancel()
-        lineage = projection(json.loads(tree[0]))
+        parsed = json.loads(tree[0])
+        lineage = projection(parsed)
         if lineage and (
             lineage["table"] not in self.aliases or len(lineage["columns"]) != len(columns)
         ):
@@ -169,6 +213,7 @@ class Workspace:
             "truncated": len(rows) > MAX_RESULT_ROWS,
             "tables": sorted(tables & self.aliases),
             "projection": lineage,
+            "expressions": _expressions(parsed, tables & self.aliases, len(columns)),
         }
 
     def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
@@ -179,10 +224,14 @@ class Workspace:
             if self.closed:
                 raise QueryError("The tables are closed.")
             found = self.connection.execute(
-                f'SELECT _row, row_kind, row_hidden FROM "{alias}" WHERE list_contains(?, _row)',
+                f'SELECT _row, row_kind, row_hidden, row_unit, row_group FROM "{alias}" '
+                "WHERE list_contains(?, _row)",
                 [rows],
             ).fetchall()
-        return {str(row): {"kind": kind, "hidden": bool(hidden)} for row, kind, hidden in found}
+        return {
+            str(row): {"kind": kind, "hidden": bool(hidden), "unit": unit, "group": group}
+            for row, kind, hidden, unit, group in found
+        }
 
     def row_shown(
         self, alias: str, rows: list[int], columns: list[str]

@@ -1,13 +1,13 @@
 "use client";
 
 import * as echarts from "echarts/core";
-import { BarChart, LineChart } from "echarts/charts";
-import { GridComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
+import { BarChart, CustomChart, LineChart } from "echarts/charts";
+import { GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } from "echarts/components";
 import { SVGRenderer } from "echarts/renderers";
 import type { ECBasicOption } from "echarts/types/dist/shared";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 
-echarts.use([BarChart, LineChart, GridComponent, MarkLineComponent, TooltipComponent, SVGRenderer]);
+echarts.use([BarChart, CustomChart, LineChart, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent, SVGRenderer]);
 
 export interface ChartElementClick {
   name: string;
@@ -101,6 +101,7 @@ export function EChartsCanvas({
     if (!instance || instance.isDisposed() || !option) return;
     instance.setOption(option, { notMerge: true, lazyUpdate: false });
     instance.resize();
+    instance.getDom().querySelector("svg")?.setAttribute("aria-hidden", "true");
   }, [option, height]);
 
   useEffect(() => {

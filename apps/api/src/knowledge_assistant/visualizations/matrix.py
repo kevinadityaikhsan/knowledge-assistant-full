@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from knowledge_assistant.knowledge.identity import squash
 from knowledge_assistant.visualizations.models import FigureRefused
@@ -61,6 +61,16 @@ class Clause(BaseModel):
             "prose, the section heading above it."
         ),
     )
+
+
+class CompareClauses(BaseModel):
+    """Verify quotations under their source headings and present them in a matrix."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=160)
+    rows: list[str] = Field(min_length=1, max_length=MAX_ROWS)
+    columns: list[str] = Field(min_length=1, max_length=MAX_COLUMNS)
+    cells: list[Clause] = Field(min_length=1, max_length=120)
 
 
 class Point(BaseModel):
@@ -295,3 +305,17 @@ def build_matrix(
         "caveats": caveats,
     }
     return block, cited, caveats
+
+
+def render_matrix(args: dict, sources: list[dict]) -> dict:
+    try:
+        request = CompareClauses.model_validate(args)
+    except ValidationError as error:
+        raise FigureRefused("Supply the matrix rows, columns, and exact clauses.") from error
+    block, refs, caveats = build_matrix(
+        request.title, request.rows, request.columns, request.cells, sources
+    )
+    locations = (
+        f"[{n}] {sources[n - 1]['filename']}, p. {sources[n - 1]['page_start']}" for n in refs
+    )
+    return {**block, "form": "matrix", "caption": " · ".join([*locations, *caveats]), "facts": []}
