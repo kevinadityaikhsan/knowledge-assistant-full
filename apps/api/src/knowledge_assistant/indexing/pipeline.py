@@ -13,6 +13,7 @@ from bson import ObjectId
 from knowledge_assistant import tracing
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.embedding import embed
+from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.service import (
@@ -36,12 +37,14 @@ from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.index import index_tables
-from knowledge_assistant.tables.layout import Layout, layout, reads_as_text
+from knowledge_assistant.tables.layout import Layout, heading, layout, text_rows
 from knowledge_assistant.tables.layout import context as table_context
 from knowledge_assistant.tables.regions import regions
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
+# How often a background stage's progress refreshes while it is the only work left.
+PROGRESS_SECONDS = 5
 logger = logging.getLogger(__name__)
 
 Progress = Callable[[int], Awaitable[None]]
@@ -52,20 +55,24 @@ async def run_stage[T](
     name: str,
     total: int | None,
     work: Callable[[UsageTracker, Progress], Awaitable[T]],
+    *,
+    shown: bool = True,
 ) -> T:
-    """Runs one stage and records its progress, duration, usage and any error on the document."""
+    """Runs one stage and records its duration, usage and any error, and if `shown` its progress."""
     document_id: ObjectId = document["_id"]
     progress_value = {"done": 0, "total": total} if total else None
-    await documents.update_one(
-        {"_id": document_id},
-        {"$set": {"processing.stage": name, "processing.progress": progress_value}},
-    )
+    if shown:
+        await documents.update_one(
+            {"_id": document_id},
+            {"$set": {"processing.stage": name, "processing.progress": progress_value}},
+        )
 
     async def progress(step: int) -> None:
         INDEXING_PROGRESS.set_to_current_time()
-        await documents.update_one(
-            {"_id": document_id}, {"$inc": {"processing.progress.done": step}}
-        )
+        if shown:
+            await documents.update_one(
+                {"_id": document_id}, {"$inc": {"processing.progress.done": step}}
+            )
 
     INDEXING_PROGRESS.set_to_current_time()
     tracker = UsageTracker()
@@ -89,6 +96,23 @@ async def run_stage[T](
                 "$inc": {f"usage.{key}": value for key, value in usage.items()},
             },
         )
+
+
+async def _show_until_done(
+    document: dict, name: str, task: asyncio.Future, done: list[int], total: int
+) -> None:
+    """Shows a background stage's progress once it is the only work left, until it finishes."""
+    while not task.done():
+        await documents.update_one(
+            {"_id": document["_id"]},
+            {
+                "$set": {
+                    "processing.stage": name,
+                    "processing.progress": {"done": done[0], "total": total},
+                }
+            },
+        )
+        await asyncio.wait({task}, timeout=PROGRESS_SECONDS)
 
 
 async def _embed_chunks(chunks: list[dict], filename: str, progress: Progress) -> None:
@@ -166,13 +190,16 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
             raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
         slices = await asyncio.to_thread(lambda: [part for s in parsed for part in regions(s)])
         layouts.extend(await asyncio.to_thread(lambda: [f for s in slices if (f := layout(s))]))
-        # Table rows are queried with SQL and searched only when they read as text.
-        contexts = {
-            (found.worksheet, found.region): table_context(found)
+        # Table rows are queried with SQL, and search reads each text column value once in its row.
+        tables = {
+            (found.worksheet, found.region): (
+                table_context(found),
+                heading(found),
+                text_rows(found),
+            )
             for found in layouts
-            if not reads_as_text(found)
         }
-        return await asyncio.to_thread(spreadsheets.chunks, slices, contexts)
+        return await asyncio.to_thread(spreadsheets.chunks, slices, tables)
 
     prepared = await run_stage(document, "parse", None, parse)
 
@@ -194,32 +221,42 @@ async def index_document(document: dict) -> None:
         await clean_graph(document["_id"])
         texts, native_chunks = await _read_document(document)
 
-        async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
-            summary = await describe(document["filename"], texts, tracker)
-            await documents.update_one({"_id": document["_id"]}, {"$set": {"summary": summary}})
-            return summary
-
-        described = {
-            **document,
-            "summary": await run_stage(document, "summarize", None, summarize_stage),
-        }
-
         async def chunk(_: UsageTracker, __: Progress) -> list[dict]:
             prepared = native_chunks if native_chunks is not None else chunk_pages(texts)
             return [{**c, "id": uuid.uuid4().hex, "seq": n} for n, c in enumerate(prepared)]
 
         chunks = await run_stage(document, "chunk", None, chunk)
-        texts.clear()
+        embedded = [0]
 
-        async def embed_stage(_: UsageTracker, progress: Progress) -> None:
-            await _embed_chunks(chunks, document["filename"], progress)
+        async def embed_stage(_: UsageTracker, __: Progress) -> None:
+            async def count(step: int) -> None:
+                embedded[0] += step
 
-        await run_stage(document, "embed", len(chunks), embed_stage)
+            await _embed_chunks(chunks, document["filename"], count)
 
-        async def extract_stage(tracker: UsageTracker, progress: Progress) -> list:
-            return await extract(chunks, context(described), tracker, progress)
+        # The local encoder embeds the chunks while the summary and extraction wait on the model.
+        embedding = asyncio.ensure_future(
+            run_stage(document, "embed", len(chunks), embed_stage, shown=False)
+        )
 
-        extractions = await run_stage(document, "extract", len(chunks), extract_stage)
+        async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
+            summary = await describe(document["filename"], texts, tracker)
+            await documents.update_one({"_id": document["_id"]}, {"$set": {"summary": summary}})
+            return summary
+
+        async def read() -> tuple[dict, list]:
+            summary = await run_stage(document, "summarize", None, summarize_stage)
+            texts.clear()
+            described = {**document, "summary": summary}
+
+            async def extract_stage(tracker: UsageTracker, progress: Progress) -> list:
+                return await extract(chunks, context(described), tracker, progress)
+
+            extractions = await run_stage(document, "extract", len(chunks), extract_stage)
+            await _show_until_done(document, "embed", embedding, embedded, len(chunks))
+            return described, extractions
+
+        _, (described, extractions) = await gather_calls([embedding, read()])
 
         async def merge_stage(tracker: UsageTracker, _: Progress) -> dict:
             knowledge = await build_knowledge(described, chunks, extractions, tracker)

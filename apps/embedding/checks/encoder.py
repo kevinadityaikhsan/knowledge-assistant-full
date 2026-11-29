@@ -1,4 +1,4 @@
-"""Check serialized CPU work and caller disconnection without loading model weights."""
+"""Check batching, question priority, admission and disconnection without loading model weights."""
 
 import asyncio
 import threading
@@ -10,6 +10,8 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 import main
+
+LONG = " ".join(["word"] * 600)
 
 
 class Caller:
@@ -23,76 +25,116 @@ class Caller:
         return {"type": "http.disconnect"}
 
 
-async def check() -> None:
-    started, release = threading.Event(), threading.Event()
-    active = maximum = calls = 0
-    lock = threading.Lock()
+class Model:
+    """Counts a word as a token and records each encode, holding the first until released."""
 
-    def encode(texts: list[str], **options: object) -> SimpleNamespace:
-        nonlocal active, maximum, calls
-        assert options == {"normalize_embeddings": True, "batch_size": 1}
-        with lock:
-            calls += 1
-            active += 1
-            maximum = max(maximum, active)
-            first = calls == 1
+    def __init__(self) -> None:
+        self.batches: list[list[str]] = []
+        self.started, self.release = threading.Event(), threading.Event()
+        self.active = self.maximum = 0
+        self.lock = threading.Lock()
+        self.fail = False
+
+    def tokenizer(self, texts: list[str]) -> dict:
+        return {"input_ids": [text.split() for text in texts]}
+
+    def encode(self, texts: list[str], **options: object) -> SimpleNamespace:
+        assert options == {"normalize_embeddings": True, "batch_size": len(texts)}
+        with self.lock:
+            self.batches.append(texts)
+            self.active += 1
+            self.maximum = max(self.maximum, self.active)
+            first = len(self.batches) == 1
         if first:
-            started.set()
-            assert release.wait(5)
-        with lock:
-            active -= 1
+            self.started.set()
+            assert self.release.wait(5)
+        with self.lock:
+            self.active -= 1
+        if self.fail:
+            raise RuntimeError("Failed")
         return SimpleNamespace(tolist=lambda: [[1.0, 0.0] for _ in texts])
 
-    request = main.EmbedRequest(type="query", inputs=["Manager"])
-    two = main.EmbedRequest(type="document", inputs=["First", "Second"])
+
+def check_batches() -> None:
+    model = Model()
+    model.release.set()
+    with patch.object(main, "model", model):
+        short = [f"title: none | text: fact {n}" for n in range(40)]
+        assert main.batch_size(short) == main.BATCH_TEXTS
+        assert main.batch_size([LONG, LONG]) == 1
+        # A long text after short ones closes the batch before it.
+        assert main.batch_size(["a b c", "d e f", LONG]) == 2
+
+
+async def check() -> None:
+    check_batches()
+    model = Model()
+    query = main.EmbedRequest(type="query", inputs=["Manager"])
+    passages = main.EmbedRequest(type="document", inputs=[LONG, LONG + " two", LONG + " three"])
     with (
         ThreadPoolExecutor(max_workers=1) as encoder,
         patch.object(main, "encoder", encoder),
-        patch.object(main, "model", SimpleNamespace(encode=encode)),
-        patch.object(main, "pending", asyncio.Queue()),
+        patch.object(main, "model", model),
+        patch.object(main, "pending", asyncio.PriorityQueue()),
         patch.object(main, "admitted", 0),
     ):
         consumer = asyncio.create_task(main.encode_requests())
         try:
             with patch.object(main, "consumer", consumer):
-                leaving = Caller()
-                first = asyncio.create_task(main.embed(two, leaving))
-                assert await asyncio.to_thread(started.wait, 5)
-                leaving.gone.set()
-                assert (await first).status_code == 503 and main.admitted == 0
-                callers = [Caller() for _ in range(main.QUEUE_CAPACITY)]
-                waiting = [asyncio.create_task(main.embed(request, c)) for c in callers]
+                indexing = asyncio.create_task(main.embed(passages, Caller()))
+                assert await asyncio.to_thread(model.started.wait, 5)
+                # A question asked during indexing is encoded after the current batch.
+                asking = asyncio.create_task(main.embed(query, Caller()))
                 await asyncio.sleep(0)
-                busy = await main.embed(request, Caller())
+                model.release.set()
+                assert (await asking)["vectors"] == [[1.0, 0.0]]
+                assert len((await indexing)["vectors"]) == 3
+                assert model.batches[1] == [main.QUERY_PROMPT + "Manager"]
+                assert len(model.batches) == 4
+                assert main.admitted == 0
+
+                model.batches.clear()
+                model.started.clear()
+                model.release.clear()
+                leaving = Caller()
+                departed = asyncio.create_task(main.embed(passages, leaving))
+                assert await asyncio.to_thread(model.started.wait, 5)
+                callers = [Caller() for _ in range(main.QUEUE_CAPACITY - 1)]
+                waiting = [asyncio.create_task(main.embed(query, c)) for c in callers]
+                await asyncio.sleep(0)
+                busy = await main.embed(query, Caller())
                 assert busy.status_code == 503 and busy.headers["Retry-After"] == "1"
                 assert (await main.health())["queued_requests"] == main.QUEUE_CAPACITY
-                callers[0].gone.set()
-                await waiting[0]
+                leaving.gone.set()
+                assert (await departed).status_code == 503
                 # The place a departed caller held admits a new caller at once.
-                joined = asyncio.create_task(main.embed(request, Caller()))
+                joined = asyncio.create_task(main.embed(query, Caller()))
                 await asyncio.sleep(0)
-                assert main.admitted == main.QUEUE_CAPACITY and calls == 1
-                release.set()
-                replies = await asyncio.gather(*waiting[1:], joined)
+                assert main.admitted == main.QUEUE_CAPACITY
+                model.release.set()
+                replies = await asyncio.gather(*waiting, joined)
                 assert all(reply["vectors"] == [[1.0, 0.0]] for reply in replies)
                 await main.pending.join()
-                # The departed two-text request stopped after its first text.
-                assert calls == main.QUEUE_CAPACITY + 1 and main.admitted == 0
-                with patch.object(main.model, "encode", side_effect=RuntimeError("Failed")):
-                    try:
-                        await main.embed(request, Caller())
-                    except RuntimeError as failure:
-                        assert str(failure) == "Failed"
-                    else:
-                        raise AssertionError("Encoding errors must reach the caller")
-                assert (await main.embed(request, Caller()))["vectors"] == [[1.0, 0.0]]
+                # The departed request stopped after its first batch.
+                assert sum(LONG in batch[0] for batch in model.batches) == 1
+                assert main.admitted == 0
+
+                model.fail = True
+                try:
+                    await main.embed(query, Caller())
+                except RuntimeError as failure:
+                    assert str(failure) == "Failed"
+                else:
+                    raise AssertionError("Encoding errors must reach the caller")
+                model.fail = False
+                assert (await main.embed(query, Caller()))["vectors"] == [[1.0, 0.0]]
         finally:
-            release.set()
+            model.release.set()
             consumer.cancel()
             with suppress(asyncio.CancelledError):
                 await consumer
         assert (await main.health()).status_code == 503
-    assert maximum == 1
+    assert model.maximum == 1
     assert main.EmbedRequest(type="query", inputs=["x" * 10_001]).inputs
     try:
         main.EmbedRequest(type="query", inputs=["x" * 32_001])
@@ -100,7 +142,7 @@ async def check() -> None:
         pass
     else:
         raise AssertionError("Oversized inputs must be refused")
-    print("Encoder admission, disconnection, serialization and failure recovery pass.")
+    print("Encoder batching, question priority, admission, disconnection and recovery pass.")
 
 
 if __name__ == "__main__":

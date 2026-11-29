@@ -24,10 +24,11 @@ from knowledge_assistant.tables import agent, compare, sandbox, store, structure
 from knowledge_assistant.tables.layout import (
     CONTEXT_CHARS,
     context,
+    heading,
     layout,
     position,
     promoted,
-    reads_as_text,
+    text_rows,
 )
 from knowledge_assistant.tables.regions import regions as table_regions
 from knowledge_assistant.tables.store import card, workbook
@@ -37,6 +38,12 @@ WORKBOOK = (
     Path(__file__).parents[3]
     / "evaluation/documents/school-operations/Pupil absence tables - England 2018-2019.xlsx"
 )
+
+
+def searched(sheet: spreadsheets.Sheet) -> tuple[str, str, set[int]]:
+    """A table region's search inputs as indexing builds them."""
+    found = layout(sheet)
+    return context(found), heading(found), text_rows(found)
 
 
 @pytest.fixture(scope="module")
@@ -499,7 +506,7 @@ async def test_an_embedding_timeout_becomes_a_stated_error(
 
 def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:
     queried = ("Table 9", "Table 3.1")
-    contexts = {(name, ""): context(layout(sheets[name])) for name in queried}
+    contexts = {(name, ""): searched(sheets[name]) for name in queried}
     chosen = [sheets[name] for name in ("Table 9", "Table 3.1", "Index")]
     passages = spreadsheets.chunks(chosen, contexts)
     by_sheet = {p["worksheet"]: p["text"] for p in passages if p["worksheet"] in queried}
@@ -508,18 +515,6 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     assert "Number of enrolments in 2017/18" in by_sheet["Table 3.1"]
     assert "Note: 0" not in by_sheet["Table 3.1"]
     assert any(p["worksheet"] == "Index" for p in passages)
-
-
-def test_a_table_of_running_text_is_searched_as_well_as_queried() -> None:
-    rules = grid(
-        [
-            ["Expense", "Rule", "Limit"],
-            ["Taxi", "Allowed after 21:00 or when carrying equipment for an event", 150],
-            ["Hotel", "Book through the travel desk, at most one night before the event", 900],
-        ]
-    )
-    names = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]])
-    assert reads_as_text(layout(rules)) and not reads_as_text(layout(names))
 
 
 async def test_a_question_naming_a_row_offers_its_table_first(
@@ -562,7 +557,6 @@ def test_the_same_workbook_twice_has_no_table_changes(sheets: dict) -> None:
 def test_stray_numbers_below_a_table_are_neither_data_nor_a_value_column(sheets: dict) -> None:
     table = layout(sheets["Table 3.1"])
     assert "A" not in table.values and table.last_row == 22
-    assert not reads_as_text(table)
     assert any("Number of enrolments in 2017/18" in note for note in table.notes)
 
 
@@ -579,12 +573,6 @@ def test_a_total_row_filling_few_columns_ends_a_wide_table() -> None:
     rows.append(["Grand total", 100])
     found = layout(grid(rows))
     assert found.last_row == 7 and 7 in found.rows and found.notes == []
-
-
-def test_one_long_label_does_not_make_a_number_table_read_as_text() -> None:
-    rows = [["Name", "Code", "Pupils"], [None, "A1", 4], [None, "A2", 5], [None, "A3", 6]]
-    rows[2][0] = "A label long enough to pass the running-text length on its own"
-    assert not reads_as_text(layout(grid(rows)))
 
 
 def test_unusual_numbers_and_wide_sheets_neither_crash_nor_stall() -> None:
@@ -687,17 +675,12 @@ def test_a_version_diff_shares_its_list_fairly_and_in_document_order() -> None:
     assert summaries[-1] == "Quiet · Leeds · Pupils"
 
 
-def test_a_worksheet_turning_to_text_is_neither_added_nor_removed() -> None:
+def test_labels_rewritten_as_text_are_reported_as_replaced_rows() -> None:
     numbers = grid([["Rule", "Limit"], ["Taxi", 150], ["Hotel", 900]], "Rules")
-    words = grid(
-        [
-            ["Rule", "Limit"],
-            ["Taxi, allowed after nine in the evening or when carrying equipment", 150],
-            ["Hotel, booked through the travel desk at most one night before", 900],
-        ],
-        "Rules",
-    )
-    assert compare.changes([numbers], [words]) == []
+    taxi = "Taxi, allowed after nine in the evening or when carrying equipment"
+    words = grid([["Rule", "Limit"], [taxi, 150], ["Hotel", 900]], "Rules")
+    found = {(c["kind"], c["summary"]) for c in compare.changes([numbers], [words])}
+    assert found == {("removed", "Rules · Taxi"), ("added", f"Rules · {taxi}")}
 
 
 async def test_table_changes_need_both_originals() -> None:
@@ -757,7 +740,7 @@ def test_an_edited_data_row_reaches_only_the_table_diff() -> None:
     old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
     new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Hull", 4]], "Counts")
     passages = [
-        spreadsheets.chunks([sheet], {("Counts", ""): context(layout(sheet))})[0]["text"]
+        spreadsheets.chunks([sheet], {("Counts", ""): searched(sheet)})[0]["text"]
         for sheet in (old, new)
     ]
     assert passages[0] == passages[1]
@@ -854,10 +837,44 @@ def test_a_merged_label_name_just_above_a_headerless_table_names_its_column() ->
     assert layout(sheet).labels["A"] == "Region"
 
 
-def test_running_text_must_fill_half_the_rows_to_read_as_text() -> None:
-    long = "x" * 60
-    rows = [["Note", "Value"]] + [[long if n < 2 else None, n] for n in range(5)]
-    assert reads_as_text(layout(grid(rows))) is False
+INDUSTRIES = [f"Manufacture of food, drink and tobacco products, group {n}" for n in range(4)]
+
+
+@pytest.mark.parametrize("years", [1, 2, 3])
+def test_long_names_are_searched_once_however_often_they_repeat(years: int) -> None:
+    rows = [["Year", "Industry", "Injuries"]]
+    rows += [[2020 + y, name, y + n] for y in range(years) for n, name in enumerate(INDUSTRIES)]
+    sheet = grid(rows, "Injuries")
+    passages = spreadsheets.chunks([sheet], {("Injuries", ""): searched(sheet)})
+    assert [p["kind"] for p in passages] == ["table", "rows"]
+    assert passages[1]["cell_range"] == "A2:C5"
+    assert all(name in passages[1]["text"] for name in INDUSTRIES)
+
+
+def test_repeated_boilerplate_is_searched_once_and_each_distinct_text_once() -> None:
+    standard = "Staff trained and supervised, equipment inspected before each use"
+    special = {4: "Guard fitted to the saw and checked weekly by the workshop lead", 9: ""}
+    special[9] = "Spill kit kept beside the chemical store and restocked after use"
+    rows = [["Hazard", "Control", "Risk"]]
+    rows += [[f"Hazard {n}", special.get(n, standard), n % 3] for n in range(1, 13)]
+    sheet = grid(rows, "Register")
+    found = layout(sheet)
+    assert text_rows(found) == {2, 5, 10}
+    passages = spreadsheets.chunks([sheet], {("Register", ""): searched(sheet)})
+    assert [p["cell_range"] for p in passages[1:]] == ["A2:C2", "A5:C5", "A10:C10"]
+    assert all(p["text"].startswith(heading(found)) for p in passages[1:])
+
+
+def test_worksheet_text_and_table_contexts_are_extracted_but_table_rows_are_not() -> None:
+    notes = grid([["Notes"], ["Figures for 2025/26 are provisional and revised next year."]])
+    numbers = grid([["", ""], [1, 2], [3, 4]], "Numbers")
+    table = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Counts")
+    passages = spreadsheets.chunks([notes, numbers, table], {("Counts", ""): searched(table)})
+    assert [(p["worksheet"], p["kind"]) for p in passages] == [
+        ("Sheet", "text"),
+        ("Numbers", "rows"),
+        ("Counts", "table"),
+    ]
 
 
 def test_a_value_whose_format_is_not_understood_has_no_displayed_text() -> None:
@@ -958,7 +975,7 @@ def test_a_title_above_one_table_stays_with_it(sheets: dict) -> None:
 def test_each_region_has_its_own_passage_range_and_table_change() -> None:
     [old] = two_tables(named=False)
     parts = table_regions(old)
-    contexts = {("Report", part.region): context(layout(part)) for part in parts}
+    contexts = {("Report", part.region): searched(part) for part in parts}
     passages = spreadsheets.chunks(parts, contexts)
     assert [p["cell_range"] for p in passages] == ["A1:B8", "A10:B15"]
     [new] = two_tables(named=False)

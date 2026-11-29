@@ -1,10 +1,11 @@
 """The embedding service, encoding queries and documents with EmbeddingGemma 2 on CPU."""
 
 import asyncio
-import threading
+import itertools
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass, field
 from typing import Annotated, Literal, Protocol, Self
 
 import torch
@@ -19,6 +20,11 @@ MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"
 QUERY_PROMPT = "task: search result | query: "
 # Requests a caller still awaits, beyond which more are refused with retry information.
 QUEUE_CAPACITY = 8
+# Padded tokens in one encode, which batches short texts and leaves each long passage alone.
+BATCH_TOKENS = 1024
+BATCH_TEXTS = 32
+# Questions are encoded before indexing work, which waits between its batches.
+QUERY, DOCUMENT = 0, 1
 
 model: SentenceTransformer | None = None
 encoder: ThreadPoolExecutor | None = None
@@ -55,7 +61,15 @@ class EncoderStopped(Exception):
     pass
 
 
-pending: asyncio.Queue[tuple[EmbedRequest, asyncio.Future[dict], threading.Event]] = asyncio.Queue()
+@dataclass
+class Job:
+    texts: list[str]
+    result: asyncio.Future[dict]
+    vectors: list[list[float]] = field(default_factory=list)
+
+
+pending: asyncio.PriorityQueue[tuple[int, int, Job]] = asyncio.PriorityQueue()
+arrivals = itertools.count()
 
 
 def error(status: int, code: str, message: str, retry: bool = False) -> JSONResponse:
@@ -66,33 +80,44 @@ def error(status: int, code: str, message: str, retry: bool = False) -> JSONResp
     )
 
 
-def encode(texts: list[str], stop: threading.Event) -> list[list[float]]:
-    """Encodes the texts one at a time, stopping when the caller has left."""
-    vectors: list[list[float]] = []
-    for text in texts:
-        if stop.is_set():
+def batch_size(texts: list[str]) -> int:
+    """How many of the texts, from the first, fit one encode's padded-token budget."""
+    found = model.tokenizer(texts[:BATCH_TEXTS])
+    count = longest = 0
+    for ids in found["input_ids"]:
+        if count and max(longest, len(ids)) * (count + 1) > BATCH_TOKENS:
             break
-        vectors.extend(model.encode([text], normalize_embeddings=True, batch_size=1).tolist())
-    return vectors
+        longest, count = max(longest, len(ids)), count + 1
+    return count
+
+
+def encode(job: Job) -> None:
+    """Encodes the job's next batch."""
+    rest = job.texts[len(job.vectors) :]
+    batch = rest[: batch_size(rest)]
+    found = model.encode(batch, normalize_embeddings=True, batch_size=len(batch))
+    job.vectors.extend(found.tolist())
 
 
 async def encode_requests() -> None:
     while True:
-        request, result, stop = await pending.get()
+        priority, arrival, job = await pending.get()
         try:
-            if result.done():
+            if job.result.done():
                 continue
-            vectors = await asyncio.get_running_loop().run_in_executor(
-                encoder, encode, request.texts(), stop
-            )
-            if not result.done():
-                result.set_result({"vectors": vectors})
+            await asyncio.get_running_loop().run_in_executor(encoder, encode, job)
+            if job.result.done():
+                continue
+            if len(job.vectors) < len(job.texts):
+                pending.put_nowait((priority, arrival, job))
+            else:
+                job.result.set_result({"vectors": job.vectors})
         except Exception as failure:
-            if not result.done():
-                result.set_exception(failure)
+            if not job.result.done():
+                job.result.set_exception(failure)
         finally:
             pending.task_done()
-            del request, result
+            del job
 
 
 @asynccontextmanager
@@ -116,9 +141,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             with suppress(asyncio.CancelledError):
                 await consumer
             while not pending.empty():
-                _, result, _ = pending.get_nowait()
-                if not result.done():
-                    result.set_exception(EncoderStopped())
+                _, _, job = pending.get_nowait()
+                if not job.result.done():
+                    job.result.set_exception(EncoderStopped())
 
 
 app = FastAPI(title="Knowledge Assistant embedding", lifespan=lifespan)
@@ -161,16 +186,15 @@ async def embed(body: EmbedRequest, request: Request) -> dict | JSONResponse:
     if admitted >= QUEUE_CAPACITY:
         return error(503, "ENCODER_BUSY", "Encoder queue is full.", retry=True)
     result = asyncio.get_running_loop().create_future()
-    stop = threading.Event()
     admitted += 1
 
     def finished(_: asyncio.Future) -> None:
         global admitted
         admitted -= 1
-        stop.set()
 
     result.add_done_callback(finished)
-    pending.put_nowait((body, result, stop))
+    priority = QUERY if body.type == "query" else DOCUMENT
+    pending.put_nowait((priority, next(arrivals), Job(body.texts(), result)))
     gone = asyncio.ensure_future(disconnected(request))
     try:
         await asyncio.wait({result, gone}, return_when=asyncio.FIRST_COMPLETED)

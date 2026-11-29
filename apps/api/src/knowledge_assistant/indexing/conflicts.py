@@ -12,9 +12,10 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from pymongo import UpdateOne
 
-from knowledge_assistant.clients.llm import chat_model
+from knowledge_assistant.clients.llm import chat_model, gather_calls
 from knowledge_assistant.clients.mongo import conflicts
 from knowledge_assistant.clients.neo4j import driver, rows
+from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.catalog import space_catalog
@@ -192,16 +193,22 @@ async def find_conflicts(
     pairs += await rows(SIMILAR_STATEMENTS, near=NEAR, similar=SIMILAR, **params)
     unique = list({pair_key(pair): pair for pair in pairs}.values())
     model = chat_model("review").with_structured_output(Verdicts, method="json_schema")
-    found: list[dict] = []
-    for batch in batched(unique, PAIRS_PER_CALL, strict=False):
-        verdicts: Verdicts = await model.ainvoke(
-            [("system", JUDGE_SYSTEM), ("human", listing(list(batch)))],
-            config={"callbacks": [tracker]},
-        )
+    semaphore = asyncio.Semaphore(settings.llm_concurrency)
+
+    async def judge(batch: list[dict]) -> list[dict]:
+        async with semaphore:
+            verdicts: Verdicts = await model.ainvoke(
+                [("system", JUDGE_SYSTEM), ("human", listing(batch))],
+                config={"callbacks": [tracker]},
+            )
         numbers = [verdict.pair for verdict in verdicts.verdicts]
         if len(numbers) != len(batch) or set(numbers) != set(range(1, len(batch) + 1)):
             raise ValueError("Conflict review must return one verdict per pair.")
-        found += contradictions(verdicts, list(batch))
+        return contradictions(verdicts, batch)
+
+    batches = batched(unique, PAIRS_PER_CALL, strict=False)
+    judged = await gather_calls(judge(list(batch)) for batch in batches)
+    found = [pair for pairs in judged for pair in pairs]
     if found:
         await conflicts.bulk_write(
             [

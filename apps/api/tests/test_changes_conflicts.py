@@ -1,3 +1,5 @@
+import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -267,3 +269,49 @@ def test_a_comparison_before_a_currency_or_after_a_colon_keeps_its_sign() -> Non
     assert unmarked("> $100 threshold") == "> $100 threshold"
     assert unmarked("> £50 fine") == "> £50 fine"
     assert sentences(_chunks("Rule: > average score")) == [("Rule:", 1), ("> average score", 1)]
+
+
+async def test_conflict_batches_are_judged_together_within_the_concurrency_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pairs = [_pair(f"Limit {n}.", f"Different {n}.") for n in range(4 * conflicts.PAIRS_PER_CALL)]
+    monkeypatch.setattr(conflicts, "rows", AsyncMock(side_effect=[pairs, []]))
+    monkeypatch.setattr(conflicts.settings, "llm_concurrency", 3)
+    running, peak = 0, 0
+
+    async def judge(messages: list, **_: object) -> Verdicts:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        listed = json.loads(messages[1][1])["pairs"]
+        return Verdicts(
+            verdicts=[Verdict(pair=p["pair"], verdict="consistent", explanation="") for p in listed]
+        )
+
+    model = SimpleNamespace(ainvoke=judge)
+    monkeypatch.setattr(
+        conflicts,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    monkeypatch.setattr(conflicts, "conflicts", SimpleNamespace(bulk_write=AsyncMock()))
+    assert await conflicts.find_conflicts("finance", None, UsageTracker()) == 0
+    assert peak == 3
+
+
+async def test_table_row_passages_are_left_to_the_table_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = SimpleNamespace(ainvoke=AsyncMock())
+    monkeypatch.setattr(
+        changes,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    rows = {"kind": "rows", "page_start": 1}
+    old = [{**rows, "text": 'A2="Taxi allowed after nine in the evening for staff."'}]
+    new = [{**rows, "text": 'A2="Taxi allowed after ten in the evening for staff."'}]
+    assert await changes.compare(old, new, UsageTracker()) == []
+    model.ainvoke.assert_not_awaited()

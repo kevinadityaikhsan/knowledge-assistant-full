@@ -109,7 +109,8 @@ async def extract(
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
 
     async def one(chunk: dict) -> Extraction:
-        if chunk.get("worksheet"):
+        # Table rows are answered with SQL, while table headings and worksheet text are extracted.
+        if chunk.get("kind") == "rows":
             await progress(1)
             return Extraction(entities=[], facts=[])
         content = json.dumps(

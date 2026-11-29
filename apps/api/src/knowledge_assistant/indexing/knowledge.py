@@ -2,10 +2,10 @@
 
 import uuid
 from collections import Counter
-from itertools import batched
 from pathlib import PurePath
 
 from knowledge_assistant.clients.embedding import embed
+from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.indexing.extract import Extraction, check, group
 from knowledge_assistant.indexing.resolve import embed_groups, resolve
 from knowledge_assistant.knowledge.identity import entity_id
@@ -21,12 +21,11 @@ def context(document: dict) -> dict:
 
 
 async def _embed_facts(facts: list[dict], titles: dict[str, str]) -> None:
-    for batch in batched(facts, 8, strict=False):
-        vectors = await embed(
-            "document", [f["statement"] for f in batch], [titles[f["chunk_id"]] for f in batch]
-        )
-        for fact, vector in zip(batch, vectors, strict=True):
-            fact["embedding"] = vector
+    vectors = await embed(
+        "document", [f["statement"] for f in facts], [titles[f["chunk_id"]] for f in facts]
+    )
+    for fact, vector in zip(facts, vectors, strict=True):
+        fact["embedding"] = vector
 
 
 async def build_knowledge(
@@ -44,15 +43,17 @@ async def build_knowledge(
         rejected += dropped
     groups = group(mentions)
     await embed_groups(groups)
-    ids = await resolve(document["space_id"], groups, tracker)
+    titles = {c["id"]: f"{title} · {c['section']}" if c["section"] else title for c in chunks}
+    # Facts embed on the encoder while resolution waits on the graph and the decision model.
+    ids, _ = await gather_calls(
+        [resolve(document["space_id"], groups, tracker), _embed_facts(facts, titles)]
+    )
     for mention in mentions:
         mention["entity_id"] = ids[mention["key"]]
     for fact in facts:
         fact["id"] = uuid.uuid4().hex
         fact["subject"] = ids[fact["subject"]]
         fact["object"] = ids[fact["object"]] if fact["object"] else None
-    titles = {c["id"]: f"{title} · {c['section']}" if c["section"] else title for c in chunks}
-    await _embed_facts(facts, titles)
     entities = {
         ids[g["key"]]: {"id": ids[g["key"]], "name": g["name"], "type": g["type"]} for g in groups
     }

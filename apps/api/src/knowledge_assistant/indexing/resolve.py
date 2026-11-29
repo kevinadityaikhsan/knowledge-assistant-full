@@ -70,11 +70,10 @@ def _cosine(a: list[float], b: list[float]) -> float:
 
 
 async def embed_groups(groups: list[dict]) -> None:
-    for batch in batched(groups, 8, strict=False):
-        texts = [", ".join([g["name"], *g["aliases"]]) for g in batch]
-        vectors = await embed("document", texts, [g["type"] for g in batch])
-        for item, vector in zip(batch, vectors, strict=True):
-            item["embedding"] = vector
+    texts = [", ".join([g["name"], *g["aliases"]]) for g in groups]
+    vectors = await embed("document", texts, [g["type"] for g in groups])
+    for item, vector in zip(groups, vectors, strict=True):
+        item["embedding"] = vector
 
 
 async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) -> list[bool]:

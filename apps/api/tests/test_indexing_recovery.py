@@ -219,3 +219,72 @@ async def test_a_failed_heartbeat_write_is_retried_at_the_next_beat(
     with pytest.raises(StopLoop):
         await worker.heartbeat(ObjectId())
     assert len(writes) == 2
+
+
+async def test_facts_embed_while_entities_resolve(monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections import Counter
+
+    from knowledge_assistant.indexing import knowledge
+
+    embedded = asyncio.Event()
+    fact = {"chunk_id": "c1", "statement": "Injuries are reported.", "subject": "k", "object": None}
+    monkeypatch.setattr(knowledge, "check", lambda *_: ([{"key": "k"}], [dict(fact)], Counter()))
+    group = {"key": "k", "name": "RIDDOR", "type": "law", "aliases": []}
+    monkeypatch.setattr(knowledge, "group", lambda _: [group])
+    monkeypatch.setattr(knowledge, "embed_groups", AsyncMock())
+
+    async def embed(kind: str, texts: list[str], titles: list[str]) -> list[list[float]]:
+        embedded.set()
+        return [[1.0]] * len(texts)
+
+    async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> dict:
+        await asyncio.wait_for(embedded.wait(), 1)
+        return {"k": "e1"}
+
+    monkeypatch.setattr(knowledge, "embed", embed)
+    monkeypatch.setattr(knowledge, "resolve", resolve)
+    document = {"filename": "RIDDOR.xlsx", "space_id": "s"}
+    built = await knowledge.build_knowledge(
+        document, [{"id": "c1", "section": ""}], [None], UsageTracker()
+    )
+    assert built["facts"][0]["embedding"] == [1.0] and built["facts"][0]["subject"] == "e1"
+
+
+async def test_chunks_embed_while_extraction_runs_and_then_show_their_progress(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    extracting, embedding, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    shown: list[str] = []
+
+    async def update_one(query: dict, change: dict) -> None:
+        if stage := change.get("$set", {}).get("processing.stage"):
+            shown.append(stage)
+
+    async def embed(kind: str, texts: list[str], titles: list[str]) -> list[list[float]]:
+        embedding.set()
+        await asyncio.wait_for(extracting.wait(), 1)
+        await finish.wait()
+        return [[1.0]] * len(texts)
+
+    async def extract(chunks: list, context: dict, tracker: object, progress: object) -> list:
+        extracting.set()
+        await asyncio.wait_for(embedding.wait(), 1)
+        asyncio.get_running_loop().call_later(0.05, finish.set)
+        return [None] * len(chunks)
+
+    async def finish_up(*_: object) -> None:
+        raise RuntimeError("Stop after extraction")
+
+    monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=update_one))
+    monkeypatch.setattr(pipeline, "PROGRESS_SECONDS", 0.01)
+    monkeypatch.setattr(pipeline, "confirmed_versions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(pipeline, "clean_graph", AsyncMock())
+    monkeypatch.setattr(pipeline, "_read_document", AsyncMock(return_value=(["Page one."], None)))
+    monkeypatch.setattr(pipeline, "describe", AsyncMock(return_value="A summary."))
+    monkeypatch.setattr(pipeline, "embed", embed)
+    monkeypatch.setattr(pipeline, "extract", extract)
+    monkeypatch.setattr(pipeline, "build_knowledge", finish_up)
+    document = {"_id": ObjectId(), "filename": "Guide.pdf", "processing": {"attempts": 1}}
+    with pytest.raises(RuntimeError, match="Stop after extraction"):
+        await pipeline.index_document(document)
+    assert shown[shown.index("extract") :][:2] == ["extract", "embed"]

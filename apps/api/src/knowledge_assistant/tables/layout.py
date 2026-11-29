@@ -12,8 +12,10 @@ from knowledge_assistant.documents.spreadsheets import Cell, Sheet, is_number
 ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
 # The share of a typical row's numbers, the most common count per row, a data row must hold.
 DATA_ROW_SHARE = 0.25
-# Mean characters of a label column's cells from which a table's rows read as text.
+# Mean characters of a label column's distinct values from which it holds text rather than names.
 TEXT_LABEL_CHARS = 40
+# A row passage's heading stays short, so its rows decide its embedding.
+HEADING_CHARS = 1000
 # Rows between a table's header and its data, such as headings, beyond which text is a title.
 MAX_HEADER_GAP = 10
 # Characters of a table's search passage, two row groups' worth, however long its notes run.
@@ -301,28 +303,41 @@ def layout(sheet: Sheet) -> Layout | None:
     )
 
 
-def reads_as_text(found: Layout) -> bool:
-    """Whether a label column filling half the rows holds running text rather than names."""
-    for letter in found.labels:
-        texts = [cells[letter].text.strip() for cells in found.rows.values() if letter in cells]
-        filled = len(texts) >= 2 and len(texts) * 2 >= len(found.rows)
-        if filled and sum(map(len, texts)) / len(texts) >= TEXT_LABEL_CHARS:
-            return True
-    return False
+def _lines(found: Layout) -> list[str]:
+    columns = [header for header in [*found.labels.values(), *found.values.values()] if header]
+    return [
+        f"Worksheet: {found.worksheet}, table {found.source_range}.",
+        *found.title,
+        "Columns: " + " | ".join(columns),
+    ]
+
+
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0]
 
 
 def context(found: Layout) -> str:
     """The table's title, column headers and notes as one search passage, without its rows."""
-    columns = [header for header in [*found.labels.values(), *found.values.values()] if header]
-    text = "\n".join(
-        [
-            f"Worksheet: {found.worksheet}, table {found.source_range}.",
-            *found.title,
-            "Columns: " + " | ".join(columns),
-            *(f"Note: {note}" for note in found.notes),
-        ]
-    )
-    return text if len(text) <= CONTEXT_CHARS else text[:CONTEXT_CHARS].rsplit("\n", 1)[0]
+    notes = [f"Note: {note}" for note in found.notes]
+    return _cut("\n".join([*_lines(found), *notes]), CONTEXT_CHARS)
+
+
+def heading(found: Layout) -> str:
+    """The table's worksheet, title and column headers, which head its row passages."""
+    return _cut("\n".join(_lines(found)), HEADING_CHARS)
+
+
+def text_rows(found: Layout) -> set[int]:
+    """Rows where each distinct value of a text column first appears, so search reads it once."""
+    chosen: set[int] = set()
+    for letter in found.labels:
+        first: dict[str, int] = {}
+        for row, cells in sorted(found.rows.items()):
+            if text := (cells[letter].text.strip() if letter in cells else ""):
+                first.setdefault(text, row)
+        if first and sum(map(len, first)) / len(first) >= TEXT_LABEL_CHARS:
+            chosen |= set(first.values())
+    return chosen
 
 
 def promoted(found: Layout, rows: list[int]) -> Layout:

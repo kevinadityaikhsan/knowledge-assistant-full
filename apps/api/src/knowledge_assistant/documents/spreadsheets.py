@@ -449,38 +449,61 @@ def sheet_context(sheet: Sheet) -> str:
     )
 
 
-def chunks(sheets: list[Sheet], contexts: dict[tuple[str, str], str] | None = None) -> list[dict]:
-    """The workbook's search passages, with the given context passage for each queried region."""
-    contexts = contexts or {}
-    result = []
+def chunks(
+    sheets: list[Sheet], tables: dict[tuple[str, str], tuple[str, str, set[int]]] | None = None
+) -> list[dict]:
+    """The workbook's search passages, given each table region's context, heading and text rows."""
+    tables = tables or {}
+    result: list[dict] = []
     total = 0
     for sheet in sheets:
-        if (sheet.name, sheet.region) in contexts:
-            result.append(_context_chunk(sheet, contexts[(sheet.name, sheet.region)]))
-            total += len(result[-1]["text"])
-            continue
-        context = sheet_context(sheet)
-        pending: list[list[Cell]] = []
-        size = 0
-        for row in sheet.rows:
-            text = row_text(row)
-            if len(text) > 20_000:
-                raise invalid("A spreadsheet row exceeds the 20,000-character evidence limit.")
-            if pending and size + len(text) > 3000:
-                result.append(_chunk(sheet, pending, context))
-                total += len(result[-1]["text"])
-                if total > MAX_EVIDENCE_CHARS:
-                    raise invalid("The spreadsheet exceeds the evidence text limit.")
-                pending, size = [], 0
-            pending.append(row)
-            size += len(text)
-        if pending:
-            result.append(_chunk(sheet, pending, context))
-            total += len(result[-1]["text"])
+        if (sheet.name, sheet.region) in tables:
+            context, heading, chosen = tables[(sheet.name, sheet.region)]
+            found = [_context_chunk(sheet, context)]
+            for run in _runs(sheet.rows, chosen):
+                found += _passages(sheet, run, heading + "\nRows:\n", "rows")
+        else:
+            found = _passages(sheet, sheet.rows, sheet_context(sheet), None)
+        result += found
+        total += sum(len(c["text"]) for c in found)
         if total > MAX_EVIDENCE_CHARS:
             raise invalid("The spreadsheet exceeds the evidence text limit.")
     if not result:
         raise invalid("The spreadsheet has no populated cells.")
+    return result
+
+
+def _runs(rows: list[list[Cell]], chosen: set[int]) -> list[list[list[Cell]]]:
+    """The chosen rows in runs of consecutive rows, so each passage cites one cell range."""
+    runs: list[list[list[Cell]]] = []
+    last = None
+    for row in rows:
+        number = range_boundaries(row[0].coordinate)[1]
+        if number not in chosen:
+            continue
+        if last is None or number != last + 1:
+            runs.append([])
+        runs[-1].append(row)
+        last = number
+    return runs
+
+
+def _passages(sheet: Sheet, rows: list[list[Cell]], context: str, kind: str | None) -> list[dict]:
+    """Rows in passages of about 3,000 characters, of `kind` or of the kind their cells show."""
+    result: list[dict] = []
+    pending: list[list[Cell]] = []
+    size = 0
+    for row in rows:
+        text = row_text(row)
+        if len(text) > 20_000:
+            raise invalid("A spreadsheet row exceeds the 20,000-character evidence limit.")
+        if pending and size + len(text) > 3000:
+            result.append(_chunk(sheet, pending, context, kind))
+            pending, size = [], 0
+        pending.append(row)
+        size += len(text)
+    if pending:
+        result.append(_chunk(sheet, pending, context, kind))
     return result
 
 
@@ -493,10 +516,11 @@ def _context_chunk(sheet: Sheet, text: str) -> dict:
         "worksheet": sheet.name,
         "cell_range": sheet.cell_range,
         "sheet_range": sheet.cell_range,
+        "kind": "table",
     }
 
 
-def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str) -> dict:
+def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str, kind: str | None) -> dict:
     cells = [c for row in rows for c in row]
     bounds = [range_boundaries(c.coordinate) for c in cells]
     cell_range = (
@@ -514,4 +538,6 @@ def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str) -> dict:
         "worksheet": sheet.name,
         "cell_range": cell_range,
         "sheet_range": sheet.cell_range,
+        # Rows mostly of numbers are data, which extraction leaves to search and SQL.
+        "kind": kind or ("rows" if sum(map(is_number, cells)) * 2 >= len(cells) else "text"),
     }

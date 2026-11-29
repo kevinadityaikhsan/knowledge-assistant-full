@@ -2,7 +2,6 @@
 
 import logging
 from collections import Counter
-from itertools import batched
 
 from bson import ObjectId
 from neo4j import AsyncManagedTransaction
@@ -23,7 +22,8 @@ UNWIND $chunks AS chunk
 CREATE (c:{chunk} {{
   id: chunk.id, seq: chunk.seq, space_id: $space_id, document_id: $document_id, filename: $filename,
   page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text,
-  worksheet: chunk.worksheet, cell_range: chunk.cell_range, sheet_range: chunk.sheet_range
+  worksheet: chunk.worksheet, cell_range: chunk.cell_range, sheet_range: chunk.sheet_range,
+  kind: chunk.kind
 }})
 CREATE (c)-[:PART_OF]->(d)
 WITH c, chunk
@@ -117,7 +117,7 @@ CHUNKS = """CALL () {
 }
 RETURN c.id AS id, c.seq AS seq, c.text AS text, c.page_start AS page_start,
        c.page_end AS page_end, c.section AS section, c.worksheet AS worksheet,
-       c.cell_range AS cell_range, c.sheet_range AS sheet_range
+       c.cell_range AS cell_range, c.sheet_range AS sheet_range, c.kind AS kind
 ORDER BY seq, page_start"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
@@ -172,14 +172,13 @@ async def refresh_entities(ids: list[str]) -> None:
         if (row := entity_row(record))
     ]
     gone = [record["id"] for record in records if not any(record["mentions"])]
-    for batch in batched(rows, 8, strict=False):
-        vectors = await embed(
-            "document",
-            [", ".join([row["name"], *row["aliases"]]) for row in batch],
-            [row["type"] for row in batch],
-        )
-        for row, vector in zip(batch, vectors, strict=True):
-            row["embedding"] = vector
+    vectors = await embed(
+        "document",
+        [", ".join([row["name"], *row["aliases"]]) for row in rows],
+        [row["type"] for row in rows],
+    )
+    for row, vector in zip(rows, vectors, strict=True):
+        row["embedding"] = vector
     async with driver.session() as session:
         result = await session.run(UPDATE_ENTITIES, rows=rows)
         if set(await result.value("id")) != {row["id"] for row in rows}:

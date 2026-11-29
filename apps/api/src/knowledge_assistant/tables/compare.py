@@ -7,7 +7,7 @@ from typing import NamedTuple
 from knowledge_assistant.clients import storage
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
-from knowledge_assistant.tables.layout import Layout, layout, promoted, reads_as_text
+from knowledge_assistant.tables.layout import Layout, layout, promoted
 from knowledge_assistant.tables.regions import regions
 from knowledge_assistant.tables.structure import Table, derived, records
 
@@ -66,7 +66,7 @@ def _tables(sheets: list[spreadsheets.Sheet]) -> dict[str, Found]:
     found = {}
     for part in [part for sheet in sheets for part in regions(sheet)]:
         laid = layout(part)
-        if laid is None or reads_as_text(laid):
+        if laid is None:
             continue
         laid = promoted(laid, _year_rows(laid))
         columns = derived(laid)

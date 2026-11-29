@@ -229,19 +229,21 @@ def test_nonstandard_zip_compression_is_rejected_before_workbook_loading() -> No
         native.read(data.getvalue(), "xlsx")
 
 
-async def test_native_chunks_do_not_invoke_per_cell_extraction(
+async def test_table_rows_are_not_extracted_while_worksheet_text_is(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    empty = extract.Extraction(entities=[], facts=[])
     model = AsyncMock()
     model.with_structured_output = lambda *a, **k: model
+    model.ainvoke.return_value = empty
     monkeypatch.setattr(extract, "chat_model", lambda *a, **k: model)
     progress = AsyncMock()
-    result = await extract.extract(
-        [{"worksheet": "Values", "text": "B2=0"}], {}, UsageTracker(), progress
-    )
-    assert result == [extract.Extraction(entities=[], facts=[])]
-    model.ainvoke.assert_not_awaited()
-    progress.assert_awaited_once_with(1)
+    rows = {"worksheet": "Values", "section": "Values", "text": "B2=0", "kind": "rows"}
+    notes = {**rows, "text": 'A1="Figures are provisional."', "kind": "text"}
+    result = await extract.extract([rows, notes], {}, UsageTracker(), progress)
+    assert result == [empty, empty]
+    model.ainvoke.assert_awaited_once()
+    assert "provisional" in model.ainvoke.await_args.args[0][1][1]
 
 
 def test_repeated_worksheet_context_bounds_its_merged_spans() -> None:

@@ -110,7 +110,11 @@ async def compare(
     old_chunks: list[dict], new_chunks: list[dict], tracker: UsageTracker
 ) -> list[dict]:
     """The changes in meaning from the old chunks to the new."""
-    passages = differing(sentences(old_chunks), sentences(new_chunks))
+    # Table rows are compared value by value with their tables.
+    old_text, new_text = (
+        [c for c in found if c.get("kind") != "rows"] for found in (old_chunks, new_chunks)
+    )
+    passages = differing(sentences(old_text), sentences(new_text))
     if not passages:
         return []
     listing = json.dumps(
