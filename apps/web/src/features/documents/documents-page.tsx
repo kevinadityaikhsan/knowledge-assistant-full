@@ -110,7 +110,7 @@ function SpacesCard({ space, onSpace }: { space: SpaceId | null; onSpace: (space
         {options.map((item) => (
           <li key={item.id ?? "all"}>
             <button type="button" aria-pressed={space === item.id} onClick={() => onSpace(item.id)}
-              className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted aria-pressed:bg-accent aria-pressed:text-accent-foreground">
+              className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted aria-pressed:bg-accent aria-pressed:text-accent-foreground">
               <span className="min-w-0 truncate" title={item.name}>{item.name}</span>
               <span className="shrink-0 font-medium tabular-nums">{counts ? item.id ? counts[item.id] ?? 0 : Object.values(counts).reduce((sum, count) => sum + count, 0) : "—"}</span>
             </button>
@@ -208,7 +208,7 @@ export function DocumentsPage() {
             </form>
             <SpacesCard space={space} onSpace={setSpace} />
           </aside>
-          <div className="grid min-w-0 gap-5 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+          <div className="grid min-w-0 grid-cols-1 gap-5 lg:col-start-1 lg:row-start-1 lg:row-span-2">
             <ProcessingStrip key={space ?? "all"} space={space} onOpen={setOpenId} />
             {admin ? (
               <DocumentSection view="review" space={space} onOpen={setOpenId} emptyIcon />
