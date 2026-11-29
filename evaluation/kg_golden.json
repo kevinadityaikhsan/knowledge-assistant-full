@@ -29,24 +29,6 @@
       "document": "Pupil absence - England 2018-2019.pdf",
       "page": 5,
       "fact": "A pupil enrolment is persistently absent if they miss 10% or more of their possible sessions."
-    },
-    {
-      "space": "financial-reports",
-      "document": "UMC annual report 2019 - page 24.pdf",
-      "page": 1,
-      "fact": "Communication applications accounted for 52.2% of UMC wafer sales in 2019."
-    },
-    {
-      "space": "financial-reports",
-      "document": "UMC annual report 2019 - page 24.pdf",
-      "page": 1,
-      "fact": "UMC was incorporated in May 1980."
-    },
-    {
-      "space": "financial-reports",
-      "document": "UMC annual report 2019 - page 24.pdf",
-      "page": 1,
-      "fact": "UMC common shares were listed on the Taiwan Stock Exchange in 1985."
     }
   ],
   "same": [],
@@ -64,10 +46,6 @@
     {
       "document": "School attendance responsibilities - August 2024.pdf",
       "statement": "Parents can request leave of absence in any circumstances without advance notice."
-    },
-    {
-      "document": "UMC annual report 2019 - page 24.pdf",
-      "statement": "Communication applications accounted for 26.4% of wafer sales in 2019."
     }
   ]
 }

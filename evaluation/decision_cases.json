@@ -54,10 +54,10 @@
       }
     },
     {
-      "id": "financial-visual",
-      "question": "Compare the wafer sales percentages for all applications across 2017, 2018 and 2019 in a chart.",
+      "id": "safety-visual",
+      "question": "Compare fatal injuries to workers by broad industry from 2014/15 to 2025/26 in a chart.",
       "space_ids": [
-        "financial-reports"
+        "workplace-safety"
       ],
       "expected": {
         "in_scope": true,
@@ -67,24 +67,24 @@
       }
     },
     {
-      "id": "financial-followup",
-      "question": "Only keep communication and consumer, and use a wider layout.",
+      "id": "safety-followup",
+      "question": "Only keep construction and agriculture, and use a wider layout.",
       "space_ids": [
-        "financial-reports"
+        "workplace-safety"
       ],
       "history": [
         [
           "human",
-          "Visualize UMC wafer sales by application."
+          "Visualize fatal injuries to workers by broad industry."
         ],
         [
           "ai",
-          "The view compares 2017 to 2019."
+          "The view compares 2014/15 to 2025/26."
         ]
       ],
       "visualization_context": {
         "visualization": {
-          "title": "UMC wafer sales",
+          "title": "Fatal injuries to workers",
           "view": {}
         }
       },

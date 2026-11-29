@@ -59,7 +59,7 @@ class CatalogTests(unittest.TestCase):
                     200,
                     json=[
                         {"id": "default", "name": "Default"},
-                        {"id": "reports", "name": "PUBLIC FINANCIAL REPORTS"},
+                        {"id": "safety", "name": "WORKPLACE HEALTH AND SAFETY - GREAT BRITAIN"},
                     ],
                 )
             created.append(json.loads(request.content)["name"])
@@ -75,7 +75,7 @@ class CatalogTests(unittest.TestCase):
                 resolve_spaces(client, create=True),
                 {
                     "school-operations": "schools",
-                    "financial-reports": "reports",
+                    "workplace-safety": "safety",
                 },
             )
         self.assertEqual(created, ["School operations - England"])

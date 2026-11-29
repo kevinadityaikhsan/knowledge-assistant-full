@@ -88,33 +88,6 @@
       }
     },
     {
-      "id": "07-passage-compare",
-      "space": "financial-reports",
-      "question": "Visualize UMC wafer sales by application across 2017, 2018 and 2019, making the percentages easy to compare",
-      "expect": {
-        "visual": true,
-        "task": ["compare", "share"],
-        "form": ["bar", "stacked"],
-        "items": ["Communication", "Consumer", "Computer", "Others"],
-        "excluded": ["Total"],
-        "facts": ["48.6", "45.2", "52.2", "26.4"]
-      }
-    },
-    {
-      "id": "08-passage-one-period",
-      "after": "07-passage-compare",
-      "space": "financial-reports",
-      "question": "Only 2019, largest first",
-      "expect": {
-        "visual": true,
-        "task": "compare",
-        "form": "bar",
-        "items": ["Communication", "Consumer", "Computer", "Others"],
-        "order": "largest first",
-        "facts": ["52.2", "26.4", "13.6", "7.8"]
-      }
-    },
-    {
       "id": "09-matrix",
       "space": "school-operations",
       "question": "Compare in a table what schools and local authorities do for persistently and severely absent pupils",
