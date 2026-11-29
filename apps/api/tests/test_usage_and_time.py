@@ -1,14 +1,19 @@
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+import yaml
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
 
-from knowledge_assistant.clients.llm import ALIASES
+from knowledge_assistant.clients.llm import ALIASES, FLEX_ALIASES, FLEX_TIMEOUT, chat_model
 from knowledge_assistant.decisions import TASKS
 from knowledge_assistant.metrics import LLM_COST
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight
 from knowledge_assistant.usage.pricing import PRICES, cost_usd
+from knowledge_assistant.usage.tracker import UsageTracker
 
 
 @pytest.mark.parametrize("alias", ["chat", "extract", "suggest"])
@@ -53,3 +58,45 @@ def test_every_model_alias_has_a_price_and_metric_labels() -> None:
 
 def test_a_cache_read_beyond_the_input_never_makes_a_negative_cost() -> None:
     assert cost_usd("chat", 10, 0, cache_read=100) >= 0
+
+
+async def test_a_flex_call_costs_half_and_its_tier_named_cache_reads_count() -> None:
+    def result(tier: str, details: dict) -> LLMResult:
+        usage = {"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100}
+        message = AIMessage(
+            content="ok",
+            usage_metadata={**usage, "input_token_details": details},
+            response_metadata={"service_tier": tier},
+        )
+        return LLMResult(generations=[[ChatGeneration(message=message)]])
+
+    costs = []
+    for tier, details in [("default", {"cache_read": 800}), ("flex", {"flex_cache_read": 800})]:
+        tracker, run = UsageTracker(), uuid4()
+        await tracker.on_chat_model_start({}, [], run_id=run, metadata={"ls_model_name": "extract"})
+        await tracker.on_llm_end(result(tier, details), run_id=run)
+        costs.append(tracker.cost)
+    assert costs == [pytest.approx(cost_usd("extract", 1000, 100, cache_read=800)), costs[0] / 2]
+
+
+def test_background_aliases_try_the_flex_tier_before_the_standard_tier() -> None:
+    config = yaml.safe_load(
+        (Path(__file__).parents[3] / "infra/litellm/config.yaml").read_text(encoding="utf-8")
+    )
+    tiers: dict[str, list] = {}
+    for entry in config["model_list"]:
+        params = entry["litellm_params"]
+        tiers.setdefault(entry["model_name"], []).append(
+            (params.get("order"), params.get("service_tier"), params.get("timeout"))
+        )
+    flex = {alias for alias, found in tiers.items() if any(t[1] == "flex" for t in found)}
+    # The judge alias serves evaluation, whose MLflow client waits on Flex alone.
+    assert flex - {"judge"} == FLEX_ALIASES
+    for alias in FLEX_ALIASES:
+        assert [t[:2] for t in sorted(tiers[alias])] == [(1, "flex"), (2, None)]
+        assert (1, "flex", FLEX_TIMEOUT) in tiers[alias]
+
+
+def test_a_flex_alias_waits_out_its_flex_attempt_before_the_standard_timeout() -> None:
+    assert chat_model("extract", timeout=600).request_timeout == 600 + FLEX_TIMEOUT
+    assert chat_model("chat").request_timeout == 120

@@ -11,6 +11,7 @@ import mlflow
 from mlflow.entities import LiveSpan, SpanType
 from mlflow.tracing.constant import SpanAttributeKey
 
+from knowledge_assistant.clients.llm import FLEX_ALIASES
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import PRICES, cost_usd
 
@@ -41,8 +42,10 @@ def price_span(span: LiveSpan) -> None:
         return
     cached = usage.get("cache_read_input_tokens") or 0
     written = usage.get("cache_creation_input_tokens") or 0
-    input_cost = cost_usd(alias, usage.get("input_tokens") or 0, 0, cached, written)
-    output_cost = cost_usd(alias, 0, usage.get("output_tokens") or 0)
+    # shortcut: MLflow drops the reported tier, so a fallback span shows half until spans carry it.
+    tier = "flex" if alias in FLEX_ALIASES else "default"
+    input_cost = cost_usd(alias, usage.get("input_tokens") or 0, 0, cached, written, tier)
+    output_cost = cost_usd(alias, 0, usage.get("output_tokens") or 0, tier=tier)
     span.set_attribute(
         SpanAttributeKey.LLM_COST,
         {

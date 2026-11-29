@@ -16,6 +16,9 @@ GPT_6_1_TERRA = Price(input=1.00, cached_input=0.05, cache_write=1.25, output=5.
 GPT_6_LUNA = Price(input=0.10, cached_input=0.01, cache_write=0.125, output=0.50)
 JEV_1_14 = Price(input=0.042, cached_input=0.042, cache_write=0.042, output=0.00)
 
+# OpenAI bills the Flex tier at half of every standard price.
+TIER_SHARES = {"flex": 0.5}
+
 # The model behind each alias in infra/litellm/config.yaml, with Jev for System One tasks.
 PRICES: dict[str, Price] = {
     "chat": GPT_6_1_TERRA,
@@ -39,8 +42,9 @@ def cost_usd(
     output_tokens: int,
     cache_read: int = 0,
     cache_write: int = 0,
+    tier: str = "default",
 ) -> float:
-    """`input_tokens` includes the cache reads and writes, as the provider reports it."""
+    """`input_tokens` includes the cache reads and writes, and `tier` is the billed service tier."""
     price = PRICES[purpose]
     uncached = max(0, input_tokens - cache_read - cache_write)
     total = (
@@ -50,7 +54,7 @@ def cost_usd(
         + output_tokens * price.output
     )
     # Small per-call costs are kept unrounded until request or stage totals accumulate.
-    return total / 1_000_000
+    return total * TIER_SHARES.get(tier, 1.0) / 1_000_000
 
 
 def zero_usage() -> dict:

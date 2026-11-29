@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from langchain_core.callbacks import AsyncCallbackHandler
-from langchain_core.messages.ai import UsageMetadata
+from langchain_core.messages import AIMessage
 from langchain_core.outputs import LLMResult
 
 from knowledge_assistant.clients.llm import error_kind
@@ -28,16 +28,20 @@ class UsageTracker(AsyncCallbackHandler):
 
     async def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         purpose = self._finish(run_id)
-        usage = _usage(response)
-        if usage is None:
+        message = _message(response)
+        if message is None:
             return
+        usage = message.usage_metadata
+        tier = message.response_metadata.get("service_tier") or "default"
+        # LangChain names a Flex or priority call's cache counts after its tier.
         details = usage.get("input_token_details") or {}
         cost = cost_usd(
             purpose,
             usage["input_tokens"],
             usage["output_tokens"],
-            cache_read=details.get("cache_read") or 0,
-            cache_write=details.get("cache_creation") or 0,
+            cache_read=details.get("cache_read") or details.get(f"{tier}_cache_read") or 0,
+            cache_write=details.get("cache_creation") or details.get(f"{tier}_cache_creation") or 0,
+            tier=tier,
         )
         self.input_tokens += usage["input_tokens"]
         self.output_tokens += usage["output_tokens"]
@@ -75,10 +79,11 @@ class UsageTracker(AsyncCallbackHandler):
         return purpose
 
 
-def _usage(response: LLMResult) -> UsageMetadata | None:
+def _message(response: LLMResult) -> AIMessage | None:
+    """The first generated message that reports its token usage."""
     for generations in response.generations:
         for generation in generations:
             message = getattr(generation, "message", None)
             if message is not None and message.usage_metadata:
-                return message.usage_metadata
+                return message
     return None
