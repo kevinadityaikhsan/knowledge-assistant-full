@@ -1,0 +1,184 @@
+{
+  "rubric": [
+    "answers the question as asked",
+    "makes the prose's point the most visible thing",
+    "can be read in five seconds",
+    "nothing is repeated or unneeded",
+    "no chart errors (wrong form, cut bars, unreadable labels, wrong units)"
+  ],
+  "cases": [
+    {
+      "id": "01-compare",
+      "space": "school-operations",
+      "question": "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1",
+      "expect": {
+        "visual": true,
+        "task": "compare",
+        "form": "bar",
+        "items": ["Special schools", "State-funded secondary schools", "State-funded primary schools"],
+        "order": "largest first",
+        "facts": ["10.1", "5.5", "4.0"]
+      }
+    },
+    {
+      "id": "02-breakdown",
+      "after": "01-compare",
+      "space": "school-operations",
+      "question": "Show only special schools and sort largest first",
+      "expect": {
+        "visual": true,
+        "task": "breakdown",
+        "form": "bar",
+        "items": ["Authorised absence", "Unauthorised absence"],
+        "whole": "Overall absence",
+        "order": "largest first",
+        "facts": ["7.8", "2.3", "10.1"]
+      }
+    },
+    {
+      "id": "03-as-table",
+      "after": "02-breakdown",
+      "space": "school-operations",
+      "question": "Show it as a table",
+      "expect": {
+        "visual": true,
+        "task": "breakdown",
+        "form": "table",
+        "items": ["Authorised absence", "Unauthorised absence"],
+        "facts": ["7.8", "2.3"]
+      }
+    },
+    {
+      "id": "04-trend",
+      "space": "school-operations",
+      "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for the three school types",
+      "expect": {
+        "visual": true,
+        "task": "trend",
+        "form": "line",
+        "items": ["State-funded primary schools", "State-funded secondary schools", "Special schools"],
+        "periods": ["2014/15", "2015/16", "2016/17", "2017/18", "2018/19"],
+        "reference": "State-funded primary, secondary and special schools",
+        "facts": ["9.4", "10.1", "5.3", "5.5", "4.0"]
+      }
+    },
+    {
+      "id": "05-trend-one",
+      "after": "04-trend",
+      "space": "school-operations",
+      "question": "Only special schools",
+      "expect": {
+        "visual": true,
+        "task": "trend",
+        "form": "line",
+        "items": ["Special schools"],
+        "facts": ["9.4", "10.1"]
+      }
+    },
+    {
+      "id": "06-table-one-row",
+      "space": "school-operations",
+      "question": "Darlington's number and percentage of persistent absentees from Table 9, in a table",
+      "expect": {
+        "visual": true,
+        "task": "table",
+        "form": "table",
+        "items": ["Darlington"],
+        "facts": ["1,596", "11.1"]
+      }
+    },
+    {
+      "id": "07-passage-compare",
+      "space": "financial-reports",
+      "question": "Visualize UMC wafer sales by application across 2017, 2018 and 2019, making the percentages easy to compare",
+      "expect": {
+        "visual": true,
+        "task": ["compare", "share"],
+        "form": ["bar", "stacked"],
+        "items": ["Communication", "Consumer", "Computer", "Others"],
+        "excluded": ["Total"],
+        "facts": ["48.6", "45.2", "52.2", "26.4"]
+      }
+    },
+    {
+      "id": "08-passage-one-period",
+      "after": "07-passage-compare",
+      "space": "financial-reports",
+      "question": "Only 2019, largest first",
+      "expect": {
+        "visual": true,
+        "task": "compare",
+        "form": "bar",
+        "items": ["Communication", "Consumer", "Computer", "Others"],
+        "order": "largest first",
+        "facts": ["52.2", "26.4", "13.6", "7.8"]
+      }
+    },
+    {
+      "id": "09-matrix",
+      "space": "school-operations",
+      "question": "Compare in a table what schools and local authorities do for persistently and severely absent pupils",
+      "expect": {
+        "visual": true,
+        "task": "matrix",
+        "form": "matrix",
+        "verified": true
+      }
+    },
+    {
+      "id": "10-overview",
+      "space": "school-operations",
+      "question": "Create a dashboard for pupil absence data",
+      "expect": {
+        "visual": true,
+        "task": "overview",
+        "form": "overview",
+        "fits_viewport": true
+      }
+    },
+    {
+      "id": "11-single-value",
+      "space": "school-operations",
+      "question": "What was the overall absence rate for special schools in 2018/19?",
+      "expect": { "visual": false, "facts": ["10.1"] }
+    },
+    {
+      "id": "12-definition",
+      "space": "school-operations",
+      "question": "What is persistent absence?",
+      "expect": { "visual": false }
+    },
+    {
+      "id": "13-missing-periods",
+      "space": "school-operations",
+      "question": "Chart pupil absence by month",
+      "expect": { "visual": false, "facts": ["2018/19"] }
+    },
+    {
+      "id": "14-compare-id",
+      "space": "school-operations",
+      "question": "Bandingkan tingkat ketidakhadiran sekolah dasar, menengah dan sekolah luar biasa tahun 2018/19 dalam grafik",
+      "expect": {
+        "visual": true,
+        "task": "compare",
+        "form": "bar",
+        "items": ["Special schools", "State-funded secondary schools", "State-funded primary schools"],
+        "order": "largest first",
+        "facts": ["10,1", "5,5", "4,0"]
+      }
+    },
+    {
+      "id": "15-topic-switch",
+      "space": "school-operations",
+      "setup": ["Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1"],
+      "question": "What does the attendance guidance say about part-time timetables?",
+      "expect": { "visual": false }
+    },
+    {
+      "id": "16-mixed-units",
+      "space": "school-operations",
+      "question": "Make a chart of Table 1.1 in the Pupil absence tables workbook for 2018/19",
+      "expect": { "visual": null, "one_unit": true }
+    }
+  ]
+}

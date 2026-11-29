@@ -29,7 +29,6 @@ from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
 from knowledge_assistant.visualizations import service as visuals
-from knowledge_assistant.visualizations import visual
 from knowledge_assistant.visualizations.generate import answer_for_review, evidence
 from knowledge_assistant.visualizations.models import VISUAL_TYPE
 
@@ -58,7 +57,7 @@ def shown_sources(visualization: dict, prose: str, sources: list[dict]) -> list[
     activities = visualization.get("activities", [])
     figure = next((item for item in activities if item["activityType"] == VISUAL_TYPE), None)
     if figure:
-        used.update(visual.cited(figure["content"]))
+        used.update(figure["content"].get("sources", []))
     else:
         html = " ".join(part for item in activities for part in item["content"].get("html", []))
         marked = {int(n) for n in MARKER.findall(html)}

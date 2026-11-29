@@ -9,6 +9,7 @@ from bson import ObjectId
 from langchain_core.messages.utils import count_tokens_approximately
 from pymongo.asynchronous.cursor import AsyncCursor
 
+from knowledge_assistant.chat.analysis import visual_summary
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import chatrooms, messages
 from knowledge_assistant.settings import settings
@@ -47,14 +48,8 @@ def context_message(message: dict) -> tuple[str, str]:
     if files := list(dict.fromkeys(c["filename"] for c in message.get("citations", []))):
         text += "\nSources: " + ", ".join(files)
     if (visual := message.get("visualization")) and visual.get("activities"):
-        text += "\nCurrent visual " + json.dumps(
-            {
-                "id": str(message["_id"]),
-                "title": visual.get("title", "Document view"),
-                "view": json.dumps(visual.get("view", {}), ensure_ascii=False)[:1600],
-            },
-            ensure_ascii=False,
-        )
+        drawn = {"id": str(message["_id"]), **visual_summary(visual)}
+        text += "\nVisual " + json.dumps(drawn, ensure_ascii=False)[:1600]
     return "ai", text
 
 
@@ -93,8 +88,8 @@ def _unsummarized(chatroom: dict, exclude_id: ObjectId | None) -> AsyncCursor[di
             "content": 1,
             "citations.filename": 1,
             "visualization.title": 1,
-            "visualization.view": 1,
-            "visualization.activities.id": 1,
+            "visualization.activities.activityType": 1,
+            "visualization.activities.content.state": 1,
         },
     )
 

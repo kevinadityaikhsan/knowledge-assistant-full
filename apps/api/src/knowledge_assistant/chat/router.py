@@ -189,9 +189,9 @@ async def answer_response(
 
 
 async def selected_view(chatroom: dict, user: dict, body: MessageCreate) -> dict | None:
-    """The context of the view the question adjusts, or None when it selects none."""
+    """The view the question adjusts, or else the chat's latest view a follow-up may change."""
     if not body.visualization_id:
-        return None
+        return await visuals.context(chatroom, user, None)
     visual = await visuals.context(
         chatroom, user, body.visualization_id, body.visualization_activity_id
     )

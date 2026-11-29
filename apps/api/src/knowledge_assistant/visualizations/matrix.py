@@ -1,12 +1,16 @@
-"""Verbatim clause verification under headings for policy matrix blocks."""
+"""The CompareClauses call: a clause matrix whose every point is verified under its heading."""
 
+import json
 import re
 from collections import Counter
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from knowledge_assistant.knowledge.identity import squash
+from knowledge_assistant.tables.passages import HEADING, table_at
 from knowledge_assistant.visualizations.models import FigureRefused
+
+TOOL_NAME = "CompareClauses"
 
 MAX_ROWS = 8
 MAX_COLUMNS = 4
@@ -15,8 +19,6 @@ LABEL_CHARS = 120
 QUOTE_CHARS = 400
 MIN_QUOTE_WORDS = 3
 UNVERIFIED = "Not verified from the selected passages"
-HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
-SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 BREAK = re.compile(r"<br\s*/?>", re.I)
 # A table cell's points are separated by blank lines, written as two or more breaks.
 POINTS = re.compile(r"(?:\s*<br\s*/?>\s*){2,}", re.I)
@@ -83,21 +85,6 @@ def plain(text: str) -> str:
     return " ".join(BREAK.sub(" ", text).split())
 
 
-def _cells(line: str) -> list[str]:
-    return [cell.strip() for cell in line.strip().strip("|").split("|")]
-
-
-def _table_rows(lines: list[str], index: int) -> tuple[list[str], list[list[str]], int] | None:
-    """The header and rows of a pipe table starting at a line, and the line after it, or None."""
-    if "|" not in lines[index] or index + 1 >= len(lines) or not SEPARATOR.match(lines[index + 1]):
-        return None
-    header, rows, index = _cells(lines[index]), [], index + 2
-    while index < len(lines) and "|" in lines[index]:
-        rows.append(_cells(lines[index]))
-        index += 1
-    return header, rows, index
-
-
 def _table_blocks(header: list[str], rows: list[list[str]]) -> list[tuple[list[str], str, bool]]:
     """Each cell with the headers its heading must name, the row header too in a many-row table."""
     blocks = []
@@ -122,7 +109,7 @@ def _blocks(passage: str, section: str | None) -> list[tuple[list[str], str, boo
             paragraph.clear()
 
     while index < len(lines):
-        if table := _table_rows(lines, index):
+        if table := table_at(lines, index):
             close()
             blocks += _table_blocks(table[0], table[1])
             index = table[2]
@@ -295,3 +282,43 @@ def build_matrix(
         "caveats": caveats,
     }
     return block, cited, caveats
+
+
+class CompareClauses(BaseModel):
+    """Compare what the passages say across rows and columns, quoting each cell's points."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=140, description="What the matrix compares.")
+    rows: list[str] = Field(min_length=1, max_length=MAX_ROWS)
+    columns: list[str] = Field(min_length=1, max_length=MAX_COLUMNS)
+    cells: list[Clause] = Field(min_length=1, max_length=MAX_ROWS * MAX_COLUMNS * MAX_POINTS)
+
+
+TOOL = {
+    "name": TOOL_NAME,
+    "description": CompareClauses.__doc__,
+    "parameters": CompareClauses.model_json_schema(),
+}
+
+
+def compare(args: dict, sources: list[dict]) -> tuple[str, dict]:
+    """The reply to the model and the card content of a verified clause matrix."""
+    try:
+        call = CompareClauses.model_validate(args)
+    except ValidationError as error:
+        first = error.errors()[0]
+        raise FigureRefused(f"Invalid call at {first['loc']}: {first['msg']}") from None
+    block, cited, caveats = build_matrix(call.title, call.rows, call.columns, call.cells, sources)
+    content = {
+        "kind": "visual",
+        "status": "ready",
+        "title": block["title"],
+        "views": [],
+        "matrix": block,
+        "sources": cited,
+        "documents": {str(n): sources[n - 1]["filename"] for n in cited},
+        "state": {"task": "matrix", "question": call.title, "items": block["rows"]},
+    }
+    points = sum(len(cell["points"]) for row in block["cells"] for cell in row)
+    reply = {"drawn": f"matrix: {block['title']}", "verified_points": points, "caveats": caveats}
+    return json.dumps(reply, ensure_ascii=False), content

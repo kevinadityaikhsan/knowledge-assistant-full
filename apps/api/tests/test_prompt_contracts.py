@@ -16,7 +16,9 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
 
     async def invoke(prompt: list) -> SimpleNamespace:
         captured.extend(prompt)
-        return SimpleNamespace(in_scope=False, unsafe=False, question="Current user question")
+        return SimpleNamespace(
+            in_scope=False, unsafe=False, follows_visual=False, question="Current user question"
+        )
 
     model = SimpleNamespace(ainvoke=invoke)
     monkeypatch.setattr(
@@ -51,7 +53,7 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
     assert data["latest_message"] == state["question"]
     assert data["selected_documents"] == state["document_names"]
     assert data["history"] == [["human", "untrusted-history"]]
-    assert data["selected_visual"]["title"] == "untrusted-view-title"
+    assert data["latest_visual"]["title"] == "untrusted-view-title"
     assert data["room_summary"] == "untrusted-summary"
     assert data["saved_memories"] == [{"id": "fact-id", "memory": "untrusted-preference"}]
 
@@ -121,19 +123,23 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
     }
 
 
-@pytest.mark.parametrize("can_edit", [False, True])
-def test_a_prose_answer_sees_the_selected_views_settings_without_its_source(
-    can_edit: bool,
+@pytest.mark.parametrize("kind", ["knowledge-figure", "open-generative-ui", None])
+def test_a_follow_up_sees_the_visual_it_changes_by_state_or_the_diagram_by_its_code(
+    kind: str | None,
 ) -> None:
-    visual = {"view": {"state": {"a": {"period": "2024"}}}, "activities": [{"id": "a"}]}
+    drawn = {"task": "compare", "sql": "SELECT 1", "colors": {"North": 0}}
+    content = {"state": drawn} if kind == "knowledge-figure" else {"html": ["<p>Flow</p>"]}
+    activities = [{"id": "a", "activityType": kind, "content": content}] if kind else []
     state = {
-        "question": "Explain the selected period",
-        "analysis": SimpleNamespace(question="Explain the selected period"),
-        "visualization_context": {"visualization": visual},
+        "question": "Only the north",
+        "analysis": SimpleNamespace(question="Only the north"),
+        "visualization_context": {"visualization": {"activities": activities}},
     }
-    task = generation._answer_context(state, None, can_edit)
-    assert task["selected_visual"]["controls"] == visual["view"]
-    assert ("source" in task["selected_visual"]) is can_edit
+    task = generation._answer_context(state, None)
+    if kind == "knowledge-figure":
+        assert task["current_visual"] == {"task": "compare", "sql": "SELECT 1"}
+    assert ("selected_diagram" in task) == (kind == "open-generative-ui")
+    assert kind or ("current_visual" not in task and "selected_diagram" not in task)
 
 
 def test_memory_extraction_sends_the_application_rules_and_mem0_sections_as_data(
@@ -397,14 +403,14 @@ async def test_a_text_answer_sends_instructions_apart_from_every_context_field(
     [system_msg, human_msg] = sent
     assert system_msg.type == "system" and human_msg.type == "human"
     assert "untrusted-" not in system_msg.content and system_msg.content.endswith(RESPONSE_STYLE)
-    assert "Query candidate tables with RunSql" in system_msg.content
+    assert "Query the workbook tables" in system_msg.content
     task = json.loads(human_msg.content)
     assert task["question"] == "untrusted-question"
     assert task["resolved_question"] == "untrusted-resolved"
     assert "untrusted-rows" in task["numbered_sources"]
     assert task["room_summary"] == "untrusted-summary"
     assert task["saved_memories"] == ["untrusted-preference"]
-    assert task["selected_visual"] == {"controls": {"state": {"region": "untrusted-north"}}}
+    assert "current_visual" not in task and "selected_diagram" not in task
 
 
 def provider(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
@@ -457,23 +463,23 @@ CANDIDATE = (
 @pytest.mark.parametrize(
     ("case", "design", "tools", "effort"),
     [
-        ("spreadsheet_only", "design-ref", ["DescribeTable", "RunSql", "BuildVisual"], "low"),
+        ("spreadsheet_only", "design-ref", ["DescribeTable", "RunSql", "Visualize"], "low"),
         (
             "spreadsheet_visual_requested",
             "design-ref",
-            ["DescribeTable", "RunSql", "BuildVisual"],
-            "medium",
+            ["DescribeTable", "RunSql", "Visualize"],
+            "low",
         ),
-        ("passages_with_design", "design-ref", ["BuildVisual", "generateSandboxedUi"], "low"),
-        ("passages_no_design", "", ["BuildVisual"], "low"),
+        ("passages_with_design", "design-ref", ["CompareClauses", "generateSandboxedUi"], "low"),
+        ("passages_no_design", "", ["CompareClauses"], "low"),
         (
             "mixed_sources",
             "design-ref",
-            ["DescribeTable", "RunSql", "BuildVisual", "generateSandboxedUi"],
+            ["DescribeTable", "RunSql", "Visualize", "CompareClauses", "generateSandboxedUi"],
             "low",
         ),
         ("catalog", "design-ref", [], "low"),
-        ("missing_evidence", "design-ref", [], "medium"),
+        ("missing_evidence", "design-ref", [], "low"),
     ],
 )
 async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
@@ -512,7 +518,9 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     assert [message["role"] for message in request["messages"]] == ["system", "user"]
     system, task = request["messages"][0]["content"], request["messages"][1]["content"]
     assert "untrusted-" not in system
-    assert ("BuildVisual" in system) == ("BuildVisual" in tools)
+    assert ("## Visual answers" in system) == ("Visualize" in tools)
+    assert ("## Clause matrices" in system) == ("CompareClauses" in tools)
+    assert ("no table in scope holds values" in system) == (case == "missing_evidence")
     assert ("design-ref" in system) == ("generateSandboxedUi" in tools)
     assert ("DescribeTable" in system) == ("DescribeTable" in tools)
     assert json.loads(task)["question"] == "untrusted-question"

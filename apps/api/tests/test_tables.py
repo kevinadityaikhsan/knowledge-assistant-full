@@ -30,7 +30,7 @@ from knowledge_assistant.tables.layout import (
     reads_as_text,
 )
 from knowledge_assistant.tables.regions import regions as table_regions
-from knowledge_assistant.tables.store import card, database
+from knowledge_assistant.tables.store import card, workbook
 from knowledge_assistant.tables.structure import Column, Table, derived, records
 
 WORKBOOK = (
@@ -48,7 +48,7 @@ def regions(sheets: dict) -> Table:
     """Table 9 as a confirmed structure describes it, with region rows heading their authorities."""
     found = layout(sheets["Table 9"])
     columns = [
-        Column(c.letter, c.name, c.header, "label" if c.letter == "C" else c.kind, c.unit)
+        Column(c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label)
         for c in derived(found)
     ]
     groups = {row for row, cells in found.rows.items() if "B" not in cells and row > 11}
@@ -81,7 +81,7 @@ def test_rows_carry_their_headings_and_keep_displayed_values(sheets: dict) -> No
 def test_sql_answers_grouped_and_ranked_questions_from_the_stored_table(sheets: dict) -> None:
     table = regions(sheets)
     names = {c.letter: c.name for c in table.columns}
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([table]), "t0")})
     try:
         pct, name = names["AE"], names["D"]
         counted = workspace.run(
@@ -114,7 +114,7 @@ def test_sql_answers_grouped_and_ranked_questions_from_the_stored_table(sheets: 
     ],
 )
 def test_the_sandbox_runs_one_select_and_reads_no_file(sheets: dict, sql: str) -> None:
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([regions(sheets)]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([regions(sheets)]), "t0")})
     try:
         with pytest.raises(sandbox.QueryError):
             workspace.run(sql)
@@ -123,7 +123,7 @@ def test_the_sandbox_runs_one_select_and_reads_no_file(sheets: dict, sql: str) -
 
 
 async def test_closing_during_a_query_stops_it_and_keeps_the_cancellation(sheets: dict) -> None:
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([regions(sheets)]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([regions(sheets)]), "t0")})
     running = asyncio.create_task(
         asyncio.to_thread(workspace.run, "SELECT count(*) FROM range(100000000000)")
     )
@@ -141,7 +141,7 @@ async def test_cancelling_a_table_session_mid_query_propagates_and_closes_duckdb
 ) -> None:
     table = regions(sheets)
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([table]), "t0")})
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b""))
     monkeypatch.setattr(agent, "Workspace", lambda sources: workspace)
     session = agent.TableSession(offered)
@@ -163,7 +163,7 @@ def test_a_query_that_runs_too_long_is_stopped(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(sandbox, "SECONDS", 0.2)
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([regions(sheets)]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([regions(sheets)]), "t0")})
     try:
         with pytest.raises(sandbox.QueryError, match="longer than"):
             workspace.run("SELECT count(*) FROM range(100000000000)")
@@ -183,6 +183,7 @@ async def test_a_structure_that_misses_columns_gets_one_correction_then_header_n
         group_rows=[],
         total_rows=[],
         subtotal_rows=[],
+        measures=[],
     )
     calls = AsyncMock(return_value=wrong)
     model = SimpleNamespace(ainvoke=calls)
@@ -216,7 +217,7 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         ),
     )
     monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=database([table])))
+    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=workbook([table])))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
     briefs, offered, error = await agent.discover(state)
     assert error is None and len(briefs) == 1 and "a1" in offered
@@ -225,14 +226,13 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
     try:
         described, failed = session.describe({"alias": "a1"})
         assert not failed and "embedding" not in described and "LA Code" in described
-        bad_reply, bad_sources, bad_failed = await session.run_sql(
-            {"sql": "SELECT nope"}, results, 1
+        added: list[dict] = []
+        bad_reply = await session.run_sql({"sql": "SELECT nope"}, results, added)
+        assert bad_reply.startswith("Error:") and added == []
+        reply = await session.run_sql(
+            {"sql": f"SELECT max(\"{pct}\") AS top FROM a1 WHERE row_kind = 'data'"}, results, added
         )
-        assert bad_failed and bad_reply.startswith("Error:") and bad_sources == []
-        reply, added, ok_failed = await session.run_sql(
-            {"sql": f"SELECT max(\"{pct}\") AS top FROM a1 WHERE row_kind = 'data'"}, results, 1
-        )
-        assert not ok_failed and '"mode": "computed"' in reply
+        assert '"mode": "computed"' in reply and '"source": 1' in reply
         assert [s.get("worksheet") for s in added] == ["Table 9"]
         assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
         assert "16.07" in added[0]["text"]
@@ -260,10 +260,11 @@ async def test_an_unreadable_tables_file_becomes_a_tool_error(
     monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b"not a database"))
     session = agent.TableSession(offered)
     try:
-        reply, sources, failed = await session.run_sql({"sql": "SELECT count(*) FROM a1"}, {}, 1)
+        sources: list[dict] = []
+        reply = await session.run_sql({"sql": "SELECT count(*) FROM a1"}, {}, sources)
     finally:
         await session.close()
-    assert failed and sources == [] and reply.startswith("Error: The spreadsheet tables")
+    assert sources == [] and reply.startswith("Error: The spreadsheet tables")
 
 
 def grid(rows: list[list[object]], name: str = "Sheet") -> spreadsheets.Sheet:
@@ -288,11 +289,11 @@ def test_a_value_column_confirmed_as_a_label_keeps_every_value_in_its_column() -
     )
     found = layout(sheet)
     columns = [
-        Column(c.letter, c.name, c.header, "label" if c.letter == "C" else c.kind, c.unit)
+        Column(c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label)
         for c in derived(found)
     ]
     table = Table(found, "", "", columns, set(), set(), set())
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([table]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([table]), "t0")})
     try:
         result = workspace.run("SELECT name, sales, year, profit FROM a1 ORDER BY _row")
     finally:
@@ -336,14 +337,21 @@ async def test_header_rows_written_as_numbers_become_headers(
         title="Sales",
         description="",
         columns=[
-            structure.ColumnRole(letter="A", name="region", kind="label", unit=""),
-            structure.ColumnRole(letter="B", name="sales_2019", kind="value", unit="count"),
-            structure.ColumnRole(letter="C", name="sales_2020", kind="value", unit="count"),
+            structure.ColumnRole(
+                letter="A", name="region", type="category", label="Region", unit="", period=""
+            ),
+            structure.ColumnRole(
+                letter="B", name="sales_2019", type="count", label="Sales", unit="", period="2019"
+            ),
+            structure.ColumnRole(
+                letter="C", name="sales_2020", type="count", label="Sales", unit="", period="2020"
+            ),
         ],
         header_rows=[1],
         group_rows=[],
         total_rows=[],
         subtotal_rows=[],
+        measures=[],
     )
     model = SimpleNamespace(ainvoke=AsyncMock(return_value=confirmed))
     monkeypatch.setattr(
@@ -386,7 +394,7 @@ def test_a_question_names_a_worksheet_only_as_a_whole(
 
 
 def test_citations_follow_the_tables_duckdb_finds_in_the_query(sheets: dict) -> None:
-    data = database([regions(sheets), regions(sheets)])
+    data = workbook([regions(sheets), regions(sheets)])
     workspace = sandbox.Workspace(
         {"a1": sandbox.Source(data, "t0"), "a2": sandbox.Source(data, "t1")}
     )
@@ -435,30 +443,31 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
     table = regions(sheets)
     names = {c.letter: c.name for c in table.columns}
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=database([table])))
+    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=workbook([table])))
     session = agent.TableSession(offered)
     results: dict = {}
     try:
         bad_alias, alias_failed = session.describe({"alias": "a9"})
         assert alias_failed and "no table" in bad_alias
-        bad_sql, _, sql_failed = await session.run_sql({"sql": 5}, results, 1)
-        assert sql_failed and bad_sql.startswith("Error:")
+        sources: list[dict] = []
+        bad_sql = await session.run_sql({"sql": 5}, results, sources)
+        assert bad_sql.startswith("Error:")
         plain = f'SELECT "{names["D"]}" AS area, "{names["AE"]}", _row FROM a1'
-        r1, s1, f1 = await session.run_sql(
-            {"sql": f"{plain} WHERE row_kind = 'data' LIMIT 2"}, results, 1
+        r1 = await session.run_sql(
+            {"sql": f"{plain} WHERE row_kind = 'data' LIMIT 2"}, results, sources
         )
-        r2, s2, f2 = await session.run_sql(
-            {"sql": "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"}, results, 2
+        r2 = await session.run_sql(
+            {"sql": "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"}, results, sources
         )
     finally:
         await session.close()
-    assert not f1 and not f2
     assert "projection" not in r1 and "projection" not in r2
-    k1, k2 = s1[0]["result_key"], s2[0]["result_key"]
-    stored_res, comp_res = results[k1], results[k2]
+    # Both queries read one worksheet, so they share its one source.
+    assert len(sources) == 1 and "row_group, count(*)" in sources[0]["text"]
+    stored_res, comp_res = results.values()
     assert stored_res["mode"] == "stored" and comp_res["mode"] == "computed"
     # Companion displayed-text column is auto-attached for projected value columns.
-    assert [(c["name"], c["kind"], c["letter"]) for c in stored_res["columns"]] == [
+    assert [(c["name"], c["role"], c["letter"]) for c in stored_res["columns"]] == [
         ("area", "label", "D"),
         (names["AE"], "value", "AE"),
         ("_row", "row", None),
@@ -466,9 +475,9 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
     ]
     assert stored_res["limit"] == 2
     assert set(stored_res["row_meta"]) == {str(r[2]) for r in stored_res["rows"]}
-    assert [(c["name"], c["kind"]) for c in comp_res["columns"]] == [
-        ("row_group", "label"),
-        ("n", "value"),
+    assert [(c["name"], c["role"], c["type"]) for c in comp_res["columns"]] == [
+        ("row_group", "label", "category"),
+        ("n", "value", "count"),
     ]
 
 
@@ -721,7 +730,7 @@ def test_a_large_table_is_stored_in_seconds() -> None:
     found = layout(grid(rows))
     table = Table(found, "", "", derived(found), set(), set(), set())
     started = time.monotonic()
-    data = database([table])
+    data = workbook([table])
     assert time.monotonic() - started < 10
     workspace = sandbox.Workspace({"a1": sandbox.Source(data, "t0")})
     try:
@@ -763,7 +772,7 @@ def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -
 
 
 def test_closing_while_a_query_is_prepared_stops_it_at_once(sheets: dict) -> None:
-    workspace = sandbox.Workspace({"a1": sandbox.Source(database([regions(sheets)]), "t0")})
+    workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([regions(sheets)]), "t0")})
     planned, resume = threading.Event(), threading.Event()
     read = workspace.tables
 

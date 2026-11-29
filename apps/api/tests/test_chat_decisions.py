@@ -30,6 +30,13 @@ STATE = {
     "document_ids": ["aaaaaaaaaaaaaaaaaaaaaaaa"],
 }
 
+VISUAL = {
+    "id": str(ObjectId()),
+    "root_id": str(ObjectId()),
+    "visualization": {"title": "Claims by month", "activities": []},
+    "sources": [],
+}
+
 SOURCE = {
     "filename": "Travel Policy.pdf",
     "page_start": 1,
@@ -166,7 +173,7 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
             raw = decision_response(payload).json()
             if ambiguous == "malformed":
                 raw["answers"] = {}
-            elif ambiguous in {"in_scope", "unsafe"}:
+            elif ambiguous in {"in_scope", "unsafe", "follows_visual"}:
                 raw["answers"][ambiguous]["noul"] = 0.5
             else:
                 answer = raw["answers"][ambiguous]
@@ -178,7 +185,11 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
         monkeypatch.setattr(llm, "http_client", lambda _: client)
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
-        final = await chat_graph.graph.ainvoke(STATE, config={"callbacks": [tracker]})
+        # Whether a message follows a visual is uncertain only when the chat has one.
+        state = (
+            {**STATE, "visualization_context": VISUAL} if ambiguous == "follows_visual" else STATE
+        )
+        final = await chat_graph.graph.ainvoke(state, config={"callbacks": [tracker]})
     assert final["status"] == "completed"
     schema = requests[1]["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]) == set(chat_graph.Analysis.model_fields)

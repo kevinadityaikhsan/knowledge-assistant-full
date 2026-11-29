@@ -1,104 +1,179 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "Overall absence rates by school type",
-  "subtitle": null,
-  "blocks": [
+  "title": "Table on page 1 by application, 2019",
+  "views": [
     {
-      "kind": "table",
-      "title": "Overall absence percentage: 2014/15, 2018/19",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
+      "title": null,
+      "spec": {
+        "form": "table",
+        "axis": [
+          "Communication",
+          "Consumer",
+          "Computer",
+          "Others"
+        ],
+        "series": [
+          {
+            "name": "2019",
+            "values": [
+              52.2,
+              26.4,
+              13.6,
+              7.8
+            ],
+            "shown": [
+              "52.2",
+              "26.4",
+              "13.6",
+              "7.8"
+            ],
+            "cells": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "period": "2019"
+          }
+        ],
+        "references": [
+          {
+            "name": "Total",
+            "values": [
+              100.0
+            ],
+            "shown": [
+              "100.0"
+            ]
+          }
+        ],
+        "unit": "%",
+        "caption": {
+          "measure": "Table on page 1",
+          "unit": "%",
+          "scope": "2019",
+          "source": 1,
+          "locator": "p. 1",
+          "note": ""
+        },
+        "title": "Table on page 1 by application, 2019",
+        "table": {
+          "columns": [
+            {
+              "name": "",
+              "numeric": false
+            },
+            {
+              "name": "2019",
+              "numeric": true
+            }
+          ],
+          "rows": [
+            [
+              "Communication",
+              "52.2"
+            ],
+            [
+              "Consumer",
+              "26.4"
+            ],
+            [
+              "Computer",
+              "13.6"
+            ],
+            [
+              "Others",
+              "7.8"
+            ],
+            [
+              "Total",
+              "100.0"
+            ]
+          ],
+          "cells": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ],
+          "unit": "%"
+        },
+        "height": 0
       },
-      "columns": [
-        {
-          "name": "School type",
-          "kind": "label"
+      "facts": {
+        "values": {
+          "Communication": "52.2",
+          "Consumer": "26.4",
+          "Computer": "13.6",
+          "Others": "7.8"
         },
-        {
-          "name": "2014/15",
-          "kind": "value"
-        },
-        {
-          "name": "2018/19",
-          "kind": "value"
+        "largest": "Communication",
+        "smallest": "Others",
+        "compared_with": {
+          "Consumer": "+25.8 percentage points, 2.0 times",
+          "Computer": "+38.6 percentage points, 3.8 times",
+          "Others": "+44.4 percentage points, 6.7 times"
         }
-      ],
-      "rows": [
-        {
-          "row": 28,
-          "text": [
-            "State-funded primary",
-            "4.0",
-            "4.0"
-          ],
-          "values": [
-            null,
-            4.0,
-            4.0
-          ],
-          "cells": [
-            "B28",
-            "E28",
-            "I28"
-          ]
-        },
-        {
-          "row": 39,
-          "text": [
-            "State-funded secondary",
-            "5.3",
-            "5.5"
-          ],
-          "values": [
-            null,
-            5.3,
-            5.5
-          ],
-          "cells": [
-            "B39",
-            "E39",
-            "I39"
-          ]
-        },
-        {
-          "row": 50,
-          "text": [
-            "Special schools",
-            "9.4",
-            "10.1"
-          ],
-          "values": [
-            null,
-            9.4,
-            10.1
-          ],
-          "cells": [
-            "B50",
-            "E50",
-            "I50"
-          ]
-        }
-      ],
-      "caveats": [
-        "Leaves out total rows and rows the workbook hides."
-      ]
+      }
     }
   ],
-  "notes": [],
   "sources": [
     1
   ],
   "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx"
+    "1": "UMC.pdf"
   },
-  "caveats": [
-    "Leaves out total rows and rows the workbook hides."
-  ]
+  "state": {
+    "question": "Overall absence by school type",
+    "task": "compare",
+    "sql": "SELECT _row, application, c_2019 FROM p1",
+    "tables": [
+      {
+        "alias": "p1",
+        "document_id": "d1",
+        "table": "p1",
+        "filename": "UMC.pdf",
+        "columns": [
+          "application",
+          "c_2017",
+          "c_2018",
+          "c_2019"
+        ]
+      }
+    ],
+    "x": "application",
+    "y": [
+      "c_2019"
+    ],
+    "series": null,
+    "focus": [],
+    "form": "table",
+    "items": [
+      "Communication",
+      "Consumer",
+      "Computer",
+      "Others"
+    ],
+    "colors": {
+      "2019": 0
+    },
+    "views": []
+  }
 }

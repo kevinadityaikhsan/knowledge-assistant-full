@@ -1,117 +1,292 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "UMC Wafer Sales by Application (2017 to 2019)",
-  "subtitle": "Share of wafer sales",
-  "blocks": [
+  "title": "Share of wafer sales by application, 2017 to 2019",
+  "views": [
     {
-      "kind": "bar",
-      "title": "2017, 2018, 2019",
-      "subtitle": null,
-      "unit": "%",
-      "category": "Category",
-      "provenance": "passage",
-      "source": {
-        "n": 1,
-        "document": "UMC 2019 Annual Report.pdf",
-        "worksheet": "",
-        "page": 12
+      "title": null,
+      "spec": {
+        "form": "stacked",
+        "axis": [
+          "Communication",
+          "Consumer",
+          "Computer",
+          "Others"
+        ],
+        "series": [
+          {
+            "name": "2017",
+            "values": [
+              48.6,
+              29.4,
+              13.1,
+              8.9
+            ],
+            "shown": [
+              "48.6",
+              "29.4",
+              "13.1",
+              "8.9"
+            ],
+            "cells": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "period": "2017"
+          },
+          {
+            "name": "2018",
+            "values": [
+              45.2,
+              28.6,
+              16.3,
+              9.9
+            ],
+            "shown": [
+              "45.2",
+              "28.6",
+              "16.3",
+              "9.9"
+            ],
+            "cells": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "period": "2018"
+          },
+          {
+            "name": "2019",
+            "values": [
+              52.2,
+              26.4,
+              13.6,
+              7.8
+            ],
+            "shown": [
+              "52.2",
+              "26.4",
+              "13.6",
+              "7.8"
+            ],
+            "cells": [
+              null,
+              null,
+              null,
+              null
+            ],
+            "period": "2019"
+          }
+        ],
+        "references": [
+          {
+            "name": "Total",
+            "values": [
+              100.0,
+              100.0,
+              100.0
+            ],
+            "shown": [
+              "100.0",
+              "100.0",
+              "100.0"
+            ]
+          }
+        ],
+        "unit": "%",
+        "caption": {
+          "measure": "Share of wafer sales",
+          "unit": "%",
+          "scope": "2017 to 2019",
+          "source": 1,
+          "locator": "p. 1",
+          "note": ""
+        },
+        "title": "Share of wafer sales by application, 2017 to 2019",
+        "table": {
+          "columns": [
+            {
+              "name": "",
+              "numeric": false
+            },
+            {
+              "name": "2017",
+              "numeric": true
+            },
+            {
+              "name": "2018",
+              "numeric": true
+            },
+            {
+              "name": "2019",
+              "numeric": true
+            }
+          ],
+          "rows": [
+            [
+              "Communication",
+              "48.6",
+              "45.2",
+              "52.2"
+            ],
+            [
+              "Consumer",
+              "29.4",
+              "28.6",
+              "26.4"
+            ],
+            [
+              "Computer",
+              "13.1",
+              "16.3",
+              "13.6"
+            ],
+            [
+              "Others",
+              "8.9",
+              "9.9",
+              "7.8"
+            ],
+            [
+              "Total",
+              "100.0",
+              "100.0",
+              "100.0"
+            ]
+          ],
+          "cells": [
+            [
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null,
+              null
+            ]
+          ],
+          "unit": "%"
+        },
+        "roles": [
+          "series-1",
+          "series-2",
+          "series-3",
+          "series-4"
+        ],
+        "legend": true,
+        "height": 108
       },
-      "categories": [
-        {
-          "label": "Communication",
-          "row": 1
+      "facts": {
+        "values": {
+          "Communication": "52.2",
+          "Consumer": "26.4",
+          "Computer": "13.6",
+          "Others": "7.8"
         },
-        {
-          "label": "Consumer",
-          "row": 2
+        "largest": "Communication",
+        "smallest": "Others",
+        "by_series": {
+          "2017": {
+            "Communication": "48.6",
+            "Consumer": "29.4",
+            "Computer": "13.1",
+            "Others": "8.9"
+          },
+          "2018": {
+            "Communication": "45.2",
+            "Consumer": "28.6",
+            "Computer": "16.3",
+            "Others": "9.9"
+          },
+          "2019": {
+            "Communication": "52.2",
+            "Consumer": "26.4",
+            "Computer": "13.6",
+            "Others": "7.8"
+          }
         },
-        {
-          "label": "Computer",
-          "row": 3
+        "share_of_whole": {
+          "Communication": "52.2%",
+          "Consumer": "26.4%",
+          "Computer": "13.6%",
+          "Others": "7.8%"
         },
-        {
-          "label": "Others",
-          "row": 4
+        "compared_with": {
+          "Consumer": "+25.8 percentage points, 2.0 times",
+          "Computer": "+38.6 percentage points, 3.8 times",
+          "Others": "+44.4 percentage points, 6.7 times"
         }
-      ],
-      "series": [
-        {
-          "name": "2017",
-          "values": [
-            46.0,
-            28.0,
-            15.0,
-            11.0
-          ],
-          "shown": [
-            "46",
-            "28",
-            "15",
-            "11"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
-        },
-        {
-          "name": "2018",
-          "values": [
-            45.0,
-            29.0,
-            14.0,
-            12.0
-          ],
-          "shown": [
-            "45",
-            "29",
-            "14",
-            "12"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
-        },
-        {
-          "name": "2019",
-          "values": [
-            53.0,
-            25.0,
-            13.0,
-            9.0
-          ],
-          "shown": [
-            "53",
-            "25",
-            "13",
-            "9"
-          ],
-          "cells": [
-            null,
-            null,
-            null,
-            null
-          ]
-        }
-      ],
-      "sort": "source",
-      "highlight": null,
-      "baseline": null,
-      "caveats": []
+      }
     }
   ],
-  "notes": [],
   "sources": [
     1
   ],
   "documents": {
-    "1": "UMC 2019 Annual Report.pdf"
+    "1": "UMC.pdf"
   },
-  "caveats": []
+  "state": {
+    "question": "Overall absence by school type",
+    "task": "share",
+    "sql": "SELECT _row, application, c_2017, c_2018, c_2019 FROM p1",
+    "tables": [
+      {
+        "alias": "p1",
+        "document_id": "d1",
+        "table": "p1",
+        "filename": "UMC.pdf",
+        "columns": [
+          "application",
+          "c_2017",
+          "c_2018",
+          "c_2019"
+        ]
+      }
+    ],
+    "x": "application",
+    "y": [
+      "c_2017",
+      "c_2018",
+      "c_2019"
+    ],
+    "series": null,
+    "focus": [],
+    "form": "stacked",
+    "items": [
+      "Communication",
+      "Consumer",
+      "Computer",
+      "Others"
+    ],
+    "colors": {
+      "2017": 0,
+      "2018": 1,
+      "2019": 2
+    },
+    "views": []
+  }
 }

@@ -71,7 +71,12 @@ def main() -> None:
         json.loads(line)
         for line in (ROOT / "golden.jsonl").read_text(encoding="utf-8").splitlines()
     ]
-    visual = json.loads((ROOT / "visualization_cases.json").read_text(encoding="utf-8"))
+    visual = json.loads((ROOT / "visual_answers.json").read_text(encoding="utf-8"))["cases"]
+    asked = [case["id"] for case in visual]
+    # A follow-up is asked in the chat of a case that comes before it.
+    assert all(
+        asked.index(case["after"]) < asked.index(case["id"]) for case in visual if "after" in case
+    )
     graph = json.loads((ROOT / "kg_golden.json").read_text(encoding="utf-8"))
     for case in [*golden, *visual, *graph["facts"]]:
         assert case["space"] in MANIFEST["spaces"], case
@@ -80,7 +85,7 @@ def main() -> None:
             assert 1 <= source["page"] <= pages[source["document"]], source
             if "cells" in source:
                 spreadsheet_cells(paths[source["document"]], source)
-    assert len({case["id"] for case in golden}) == len(golden)
+    assert len({case["id"] for case in golden}) == len(golden) and len(set(asked)) == len(asked)
     print(f"Checked {len(expected)} public documents and {len(golden)} answer cases.")
 
 

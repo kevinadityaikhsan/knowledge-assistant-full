@@ -46,7 +46,7 @@ def context(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     def find(query: dict, projection: dict) -> Cursor:
         queries.append(query)
-        assert "visualization.activities.id" in projection
+        assert "visualization.activities.content.state" in projection
         return Cursor(query)
 
     async def update(query: dict, changes: dict) -> None:
@@ -137,7 +137,8 @@ async def test_invalid_summary_is_rejected(
         await memory._summarize("", [[{"role": "user", "content": "Question"}]])
 
 
-def test_native_visual_context_contains_selections_without_source_code() -> None:
+def test_history_describes_a_visual_by_its_state_and_never_by_its_code() -> None:
+    drawn = {"task": "compare", "x": "region", "y": ["revenue_2024"], "items": ["North", "South"]}
     _, text = memory.context_message(
         {
             "_id": ObjectId(),
@@ -145,12 +146,15 @@ def test_native_visual_context_contains_selections_without_source_code() -> None
             "content": "Chart [1]",
             "visualization": {
                 "title": "Revenue",
-                "view": {"period": "2024"},
-                "activities": [{"id": "view", "content": {"html": "PRIVATE CODE"}}],
+                "activities": [
+                    {"activityType": "knowledge-figure", "content": {"state": drawn}},
+                    {"activityType": "open-generative-ui", "content": {"html": "PRIVATE CODE"}},
+                ],
             },
         }
     )
-    assert "2024" in text and "Revenue" in text and "PRIVATE CODE" not in text
+    assert "revenue_2024" in text and "South" in text and "Revenue" in text
+    assert "PRIVATE CODE" not in text
     assert memory.context_message(
         {"role": "assistant", "status": "failed", "content": "Partial"}
     ) == ("ai", "Incomplete assistant answer: Partial")

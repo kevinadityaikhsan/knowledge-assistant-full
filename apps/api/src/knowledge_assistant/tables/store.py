@@ -1,12 +1,11 @@
 """A document's tables as one DuckDB database file, and the schema card of each table."""
 
 import os
-import re
 import tempfile
 
 import duckdb
 
-from knowledge_assistant.tables.structure import Table, records
+from knowledge_assistant.tables.structure import Column, Table, phrase, plain, records
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
 SAMPLE_ROWS = 3
@@ -36,26 +35,31 @@ SUMMARY_WORDS = {
 INSERT_VALUES = 5000
 # Characters of a label value worth matching: shorter ones match too much, longer ones are text.
 VALUE_CHARS = range(3, 101)
+# Rows a card lists by their labels, so a first query can name rows without describing the table.
+LISTED_ROWS = 30
 
 
 def table_name(index: int) -> str:
     return f"t{index}"
 
 
-def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> None:
-    columns = [
+def write(
+    connection: duckdb.DuckDBPyConnection, name: str, columns: list[Column], found: list[dict]
+) -> None:
+    """One table with the stored row columns, its own columns and their displayed text."""
+    stored = [
         '"_row" INTEGER',
         '"row_kind" VARCHAR',
         '"row_group" VARCHAR',
         '"row_hidden" BOOLEAN',
+        '"row_unit" VARCHAR',
     ]
-    for column in table.columns:
+    for column in columns:
         if column.kind == "label":
-            columns.append(f'"{column.name}" VARCHAR')
+            stored.append(f'"{column.name}" VARCHAR')
         else:
-            columns += [f'"{column.name}" DOUBLE', f'"{column.name}_shown" VARCHAR']
-    connection.execute(f'CREATE TABLE "{name}" ({", ".join(columns)})')
-    found = records(table)
+            stored += [f'"{column.name}" DOUBLE', f'"{column.name}_shown" VARCHAR']
+    connection.execute(f'CREATE TABLE "{name}" ({", ".join(stored)})')
     if not found:
         return
     keys = list(found[0])
@@ -71,20 +75,47 @@ def _create(connection: duckdb.DuckDBPyConnection, name: str, table: Table) -> N
         )
 
 
-def database(tables: list[Table]) -> bytes:
-    """The bytes of a DuckDB file holding each table as `t0`, `t1`, ... in order."""
+def database(tables: dict[str, tuple[list[Column], list[dict]]]) -> bytes:
+    """The bytes of a DuckDB file holding each named table's columns and rows."""
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "tables.duckdb")
         with duckdb.connect(path) as connection:
-            for index, table in enumerate(tables):
-                _create(connection, table_name(index), table)
+            for name, (columns, found) in tables.items():
+                write(connection, name, columns, found)
         with open(path, "rb") as file:
             return file.read()
 
 
-def phrase(text: str) -> str:
-    """Text as lowercase words without footnote markers, as questions and labels are compared."""
-    return " ".join(re.findall(r"\w+", re.sub(r"\([0-9]{1,2}\)", " ", text).casefold()))
+def workbook(tables: list[Table]) -> bytes:
+    """The bytes of a DuckDB file holding a workbook's tables as `t0`, `t1`, ... in order."""
+    return database({table_name(at): (t.columns, records(t)) for at, t in enumerate(tables)})
+
+
+def places(found: list[dict], column: Column) -> int | None:
+    """The decimal places a value column's displayed text shows, which computed values keep."""
+    if column.kind != "value":
+        return None
+    shown = [row.get(f"{column.name}_shown") or "" for row in found]
+    return max((len(t.split(".")[-1].rstrip("%").strip()) for t in shown if "." in t), default=0)
+
+
+def row_label(row: dict, columns: list[Column]) -> str:
+    """A row's own and carried labels as people read them, outermost first."""
+    found = [plain(row[c.name]) for c in columns if c.kind == "label" and row.get(c.name)]
+    return " · ".join(dict.fromkeys(text for text in found if text))
+
+
+def listed_rows(columns: list[Column], found: list[dict]) -> list[dict]:
+    """The first rows by their labels, kind and unit, which a brief shows the answering model."""
+    return [
+        {
+            "_row": row["_row"],
+            "labels": row_label(row, columns)[:CARD_CHARS],
+            **({"kind": row["row_kind"]} if row["row_kind"] != "data" else {}),
+            **({"unit": row["row_unit"]} if row.get("row_unit") else {}),
+        }
+        for row in found[:LISTED_ROWS]
+    ]
 
 
 def value_limit(tables: int) -> int:
@@ -122,12 +153,16 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
                 "name": column.name,
                 "letter": column.letter,
                 "header": column.header[:CARD_CHARS],
-                "kind": column.kind,
+                "type": column.type,
+                "label": column.label[:CARD_CHARS],
                 "unit": column.unit,
+                "period": column.period,
                 "hidden": column.letter in table.layout.hidden_columns,
+                "places": places(found, column),
             }
             for column in table.columns
         ],
+        "listed_rows": listed_rows(table.columns, found),
         "groups": [
             _short(group) for group in sorted({r["row_group"] for r in found if r["row_group"]})
         ][:50],
@@ -146,6 +181,6 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
 
 def card_text(found: dict) -> str:
     """A card as text for the search that finds tables by meaning."""
-    headers = "; ".join(column["header"] or column["name"] for column in found["columns"])
+    headers = "; ".join(c["label"] or c["header"] or c["name"] for c in found["columns"])
     text = f"{found['worksheet']}: {found['title']}. {found['description']} Columns: {headers}"
     return text[:CARD_TEXT_CHARS]

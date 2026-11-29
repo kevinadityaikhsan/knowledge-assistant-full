@@ -1,443 +1,304 @@
 {
   "kind": "visual",
   "status": "ready",
-  "title": "Pupil Absence Overview (England 2018/19)",
-  "subtitle": "Six half terms",
-  "blocks": [
+  "title": "Overview: Special schools miss 10.1% of sessions; Special schools miss the most",
+  "views": [
     {
-      "kind": "kpi_row",
-      "items": [
-        {
-          "label": "Overall absence",
-          "value": 4.7,
-          "shown": "4.7",
-          "unit": "%",
-          "cell": "I17",
-          "provenance": "cells",
-          "source": {
-            "n": 1,
-            "document": "Pupil absence tables - England 2018-2019.xlsx",
-            "worksheet": "Table 1.1",
-            "page": 2
+      "title": "Special schools miss 10.1% of sessions",
+      "spec": {
+        "form": "tile",
+        "axis": [
+          "Special schools"
+        ],
+        "series": [
+          {
+            "name": "2017/18",
+            "values": [
+              10.22074
+            ],
+            "shown": [
+              "10.2"
+            ],
+            "cells": [
+              "H50"
+            ],
+            "period": "2017/18"
           },
-          "prior_label": "2014/15",
-          "prior_shown": "4.6",
-          "prior_cell": "E17",
-          "delta_text": "+0.1 pp",
-          "direction": "up",
-          "context": "All state-funded schools"
+          {
+            "name": "2018/19",
+            "values": [
+              10.1274
+            ],
+            "shown": [
+              "10.1"
+            ],
+            "cells": [
+              "I50"
+            ],
+            "period": "2018/19"
+          }
+        ],
+        "references": [],
+        "unit": "%",
+        "caption": {
+          "measure": "Overall absence rate",
+          "unit": "%",
+          "scope": "2017/18 to 2018/19",
+          "source": 1,
+          "locator": "Table 1.1",
+          "note": ""
         },
-        {
-          "label": "Special schools",
-          "value": 10.1,
-          "shown": "10.1",
-          "unit": "%",
-          "cell": "I50",
-          "provenance": "cells",
-          "source": {
-            "n": 1,
-            "document": "Pupil absence tables - England 2018-2019.xlsx",
-            "worksheet": "Table 1.1",
-            "page": 2
-          },
-          "prior_label": "2014/15",
-          "prior_shown": "9.4",
-          "prior_cell": "E50",
-          "delta_text": "+0.7 pp",
-          "direction": "up",
-          "context": null
+        "title": "Special schools miss 10.1% of sessions",
+        "table": {
+          "columns": [
+            {
+              "name": "",
+              "numeric": false
+            },
+            {
+              "name": "2017/18",
+              "numeric": true
+            },
+            {
+              "name": "2018/19",
+              "numeric": true
+            }
+          ],
+          "rows": [
+            [
+              "Special schools",
+              "10.2",
+              "10.1"
+            ]
+          ],
+          "cells": [
+            [
+              null,
+              "H50",
+              "I50"
+            ]
+          ],
+          "unit": "%"
         },
-        {
-          "label": "Primary schools",
-          "value": 4.0,
-          "shown": "4.0",
-          "unit": "%",
-          "cell": "I28",
-          "provenance": "cells",
-          "source": {
-            "n": 1,
-            "document": "Pupil absence tables - England 2018-2019.xlsx",
-            "worksheet": "Table 1.1",
-            "page": 2
-          },
-          "prior_label": "2014/15",
-          "prior_shown": "4.0",
-          "prior_cell": "E28",
-          "delta_text": "0.0 pp",
-          "direction": "flat",
-          "context": null
+        "item_roles": null,
+        "roles": [
+          "shade-0",
+          "shade-100"
+        ],
+        "legend": true,
+        "height": 0,
+        "tile": {
+          "label": "Overall absence rate",
+          "item": "Special schools",
+          "value": "10.1",
+          "change": "-0.1 percentage points",
+          "against": "2017/18"
         }
-      ]
+      },
+      "facts": {
+        "values": {
+          "Special schools": "10.1"
+        },
+        "largest": "Special schools",
+        "smallest": "Special schools",
+        "by_series": {
+          "2017/18": {
+            "Special schools": "10.2"
+          },
+          "2018/19": {
+            "Special schools": "10.1"
+          }
+        },
+        "compared_with": {}
+      }
     },
     {
-      "kind": "line",
-      "title": "Five-year absence trend",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
+      "title": "Special schools miss the most",
+      "spec": {
+        "form": "bar",
+        "axis": [
+          "Special schools",
+          "State-funded secondary schools",
+          "State-funded primary schools"
+        ],
+        "series": [
+          {
+            "name": "2018/19",
+            "values": [
+              10.1274,
+              5.4899,
+              4.02882
+            ],
+            "shown": [
+              "10.1",
+              "5.5",
+              "4.0"
+            ],
+            "cells": [
+              "I50",
+              "I39",
+              "I28"
+            ],
+            "period": "2018/19"
+          }
+        ],
+        "references": [],
+        "unit": "%",
+        "caption": {
+          "measure": "Overall absence",
+          "unit": "%",
+          "scope": "2018/19",
+          "source": 1,
+          "locator": "Table 1.1",
+          "note": ""
+        },
+        "title": "Special schools miss the most",
+        "table": {
+          "columns": [
+            {
+              "name": "",
+              "numeric": false
+            },
+            {
+              "name": "2018/19",
+              "numeric": true
+            }
+          ],
+          "rows": [
+            [
+              "Special schools",
+              "10.1"
+            ],
+            [
+              "State-funded secondary schools",
+              "5.5"
+            ],
+            [
+              "State-funded primary schools",
+              "4.0"
+            ]
+          ],
+          "cells": [
+            [
+              null,
+              "I50"
+            ],
+            [
+              null,
+              "I39"
+            ],
+            [
+              null,
+              "I28"
+            ]
+          ],
+          "unit": "%"
+        },
+        "roles": [
+          "accent",
+          "accent",
+          "accent"
+        ],
+        "legend": false,
+        "height": 92
       },
-      "periods": [
-        "2014/15",
-        "2016/17",
-        "2018/19"
-      ],
-      "lines": [
-        {
-          "name": "State-funded primary",
-          "row": 28,
-          "values": [
-            4.0,
-            4.0,
-            4.0
-          ],
-          "shown": [
-            "4.0",
-            "4.0",
-            "4.0"
-          ],
-          "cells": [
-            "E28",
-            "G28",
-            "I28"
-          ],
-          "delta_text": "0.0 pp",
-          "direction": "flat"
+      "facts": {
+        "values": {
+          "Special schools": "10.1",
+          "State-funded secondary schools": "5.5",
+          "State-funded primary schools": "4.0"
         },
-        {
-          "name": "State-funded secondary",
-          "row": 39,
-          "values": [
-            5.3,
-            5.4,
-            5.5
-          ],
-          "shown": [
-            "5.3",
-            "5.4",
-            "5.5"
-          ],
-          "cells": [
-            "E39",
-            "G39",
-            "I39"
-          ],
-          "delta_text": "+0.2 pp",
-          "direction": "up"
-        },
-        {
-          "name": "Special schools",
-          "row": 50,
-          "values": [
-            9.4,
-            9.7,
-            10.1
-          ],
-          "shown": [
-            "9.4",
-            "9.7",
-            "10.1"
-          ],
-          "cells": [
-            "E50",
-            "G50",
-            "I50"
-          ],
-          "delta_text": "+0.7 pp",
-          "direction": "up"
-        },
-        {
-          "name": "Total",
-          "row": 17,
-          "values": [
-            4.6,
-            4.7,
-            4.7
-          ],
-          "shown": [
-            "4.6",
-            "4.7",
-            "4.7"
-          ],
-          "cells": [
-            "E17",
-            "G17",
-            "I17"
-          ],
-          "delta_text": "+0.1 pp",
-          "direction": "up"
+        "largest": "Special schools",
+        "smallest": "State-funded primary schools",
+        "compared_with": {
+          "State-funded secondary schools": "+4.6 percentage points, 1.8 times",
+          "State-funded primary schools": "+6.1 percentage points, 2.5 times"
         }
-      ],
-      "highlight": null,
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
-      ]
-    },
-    {
-      "kind": "bar",
-      "title": "2018/19 comparison by school type",
-      "subtitle": "Six half terms",
-      "unit": "%",
-      "category": "School type",
-      "provenance": "cells",
-      "source": {
-        "n": 1,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 1.1",
-        "page": 2
-      },
-      "categories": [
-        {
-          "label": "Special schools",
-          "row": 50
-        },
-        {
-          "label": "State-funded secondary",
-          "row": 39
-        },
-        {
-          "label": "Total",
-          "row": 17
-        },
-        {
-          "label": "State-funded primary",
-          "row": 28
-        }
-      ],
-      "series": [
-        {
-          "name": "2018/19",
-          "values": [
-            10.1,
-            5.5,
-            4.7,
-            4.0
-          ],
-          "shown": [
-            "10.1",
-            "5.5",
-            "4.7",
-            "4.0"
-          ],
-          "cells": [
-            "I50",
-            "I39",
-            "I17",
-            "I28"
-          ]
-        }
-      ],
-      "sort": "largest",
-      "highlight": "Special schools",
-      "baseline": "Total",
-      "caveats": [
-        "Leaves out rows the workbook hides.",
-        "Includes total or subtotal rows."
-      ]
-    },
-    {
-      "kind": "table",
-      "title": "Authorities by region",
-      "subtitle": null,
-      "unit": null,
-      "provenance": "sql",
-      "source": {
-        "n": 2,
-        "document": "Pupil absence tables - England 2018-2019.xlsx",
-        "worksheet": "Table 9",
-        "page": 9
-      },
-      "columns": [
-        {
-          "name": "Region",
-          "kind": "label"
-        },
-        {
-          "name": "Authorities",
-          "kind": "value"
-        }
-      ],
-      "rows": [
-        {
-          "row": 1,
-          "text": [
-            "Region 1",
-            "2"
-          ],
-          "values": [
-            null,
-            2.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 2,
-          "text": [
-            "Region 2",
-            "4"
-          ],
-          "values": [
-            null,
-            4.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 3,
-          "text": [
-            "Region 3",
-            "6"
-          ],
-          "values": [
-            null,
-            6.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 4,
-          "text": [
-            "Region 4",
-            "8"
-          ],
-          "values": [
-            null,
-            8.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 5,
-          "text": [
-            "Region 5",
-            "10"
-          ],
-          "values": [
-            null,
-            10.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 6,
-          "text": [
-            "Region 6",
-            "12"
-          ],
-          "values": [
-            null,
-            12.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 7,
-          "text": [
-            "Region 7",
-            "14"
-          ],
-          "values": [
-            null,
-            14.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 8,
-          "text": [
-            "Region 8",
-            "16"
-          ],
-          "values": [
-            null,
-            16.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 9,
-          "text": [
-            "Region 9",
-            "18"
-          ],
-          "values": [
-            null,
-            18.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        },
-        {
-          "row": 10,
-          "text": [
-            "Region 10",
-            "20"
-          ],
-          "values": [
-            null,
-            20.0
-          ],
-          "cells": [
-            null,
-            null
-          ]
-        }
-      ],
-      "caveats": [
-        "Shows 10 of 15 rows."
-      ]
-    }
-  ],
-  "notes": [
-    {
-      "text": "Total row included as benchmark.",
-      "source": 1
+      }
     }
   ],
   "sources": [
-    1,
-    2
+    1
   ],
   "documents": {
-    "1": "Pupil absence tables - England 2018-2019.xlsx",
-    "2": "Pupil absence tables - England 2018-2019.xlsx"
+    "1": "Absence.xlsx"
   },
-  "caveats": [
-    "Leaves out rows the workbook hides.",
-    "Includes total or subtotal rows.",
-    "Shows 10 of 15 rows."
-  ]
+  "state": {
+    "question": "Overall absence by school type",
+    "task": "compare",
+    "sql": "SELECT _row, school_type, value_2017_18, value_2018_19 FROM a1 WHERE _row = 50",
+    "tables": [
+      {
+        "alias": "a1",
+        "document_id": "doc1",
+        "table": "t0",
+        "filename": "Absence.xlsx",
+        "columns": [
+          "school_type",
+          "measure",
+          "absence_type",
+          "value_2014_15",
+          "value_2015_16",
+          "value_2016_17",
+          "value_2017_18",
+          "value_2018_19"
+        ]
+      }
+    ],
+    "x": "school_type",
+    "y": [
+      "value_2017_18",
+      "value_2018_19"
+    ],
+    "series": null,
+    "focus": [],
+    "form": "tile",
+    "items": [
+      "Special schools"
+    ],
+    "colors": {
+      "2017/18": 0,
+      "2018/19": 1
+    },
+    "views": [
+      {
+        "question": "Overall absence by school type",
+        "task": "compare",
+        "sql": "SELECT _row, school_type, absence_type, value_2018_19 FROM a1 WHERE absence_type = 'Overall absence' AND _row > 20",
+        "tables": [
+          {
+            "alias": "a1",
+            "document_id": "doc1",
+            "table": "t0",
+            "filename": "Absence.xlsx",
+            "columns": [
+              "school_type",
+              "measure",
+              "absence_type",
+              "value_2014_15",
+              "value_2015_16",
+              "value_2016_17",
+              "value_2017_18",
+              "value_2018_19"
+            ]
+          }
+        ],
+        "x": "school_type",
+        "y": [
+          "value_2018_19"
+        ],
+        "series": null,
+        "focus": [],
+        "form": "bar",
+        "items": [
+          "Special schools",
+          "State-funded secondary schools",
+          "State-funded primary schools"
+        ],
+        "colors": {
+          "2018/19": 0
+        }
+      }
+    ]
+  }
 }

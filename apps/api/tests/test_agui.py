@@ -270,6 +270,7 @@ async def test_the_client_tool_only_says_ui_renders_and_its_text_never_reaches_a
 
     monkeypatch.setattr(chat_router, "get_owned_chatroom", AsyncMock(return_value=room))
     monkeypatch.setattr(chat_router, "saved_response", AsyncMock(return_value=None))
+    monkeypatch.setattr(chat_router.visuals, "context", AsyncMock(return_value=None))
     monkeypatch.setattr(chat_router.rate_limit, "hit", AsyncMock())
     monkeypatch.setattr(chat_router, "check_daily_cap", AsyncMock())
     monkeypatch.setattr(chat_router, "acquire_answer_lock", AsyncMock(return_value="owner"))

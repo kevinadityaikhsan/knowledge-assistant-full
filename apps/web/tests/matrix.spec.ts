@@ -8,9 +8,9 @@ import type { MatrixBlock, VisualContent } from "../src/lib/figures";
 import type { Message } from "../src/lib/types";
 import type { Visualization } from "../src/lib/visualizations";
 
-// The policy matrix the API materializer produces from pages 7 and 8, kept current by test_matrix.py.
+// The policy matrix the API draws from pages 7 and 8, kept current by test_matrix.py.
 const visualContent: VisualContent = JSON.parse(readFileSync(join(__dirname, "figure-matrix.json"), "utf8"));
-const matrixBlock = visualContent.blocks[0] as MatrixBlock;
+const matrixBlock = visualContent.matrix as MatrixBlock;
 const document = "School attendance responsibilities - August 2024.pdf";
 const citations = [1, 2].map((n) => ({ n, document_id: "guidance", filename: document, page_start: 6 + n, page_end: 6 + n, snippet: "Duties by actor", document_status: "indexed" as const }));
 
@@ -26,7 +26,7 @@ async function savedMatrix(page: import("@playwright/test").Page, content: Visua
 }
 
 function withBlock(patch: Partial<MatrixBlock>, caveats?: string[]): VisualContent {
-  return { ...visualContent, caveats: caveats ?? visualContent.caveats, blocks: [{ ...matrixBlock, ...patch }] };
+  return { ...visualContent, matrix: { ...matrixBlock, ...patch, caveats: caveats ?? matrixBlock.caveats } };
 }
 
 for (const width of [390, 1440]) {
@@ -37,7 +37,8 @@ for (const width of [390, 1440]) {
       await savedMatrix(page);
       await page.goto(`/chat/${roomId}`);
       const shown = page.locator('[data-figure="mx-activity"]');
-      await expect(shown.locator("figcaption").getByText(visualContent.title)).toBeVisible();
+      // The card names the matrix for assistive technology, while the answer above it says what it shows.
+      await expect(shown).toHaveAccessibleName(visualContent.title);
       await expect(shown).toContainText(`[1] [2] ${document}`);
       await expect(shown.locator("[data-matrix-mode]")).toHaveCount(0);
       await expect(shown.getByText("Agree a joint approach for all severely absent pupils with the local authority.").filter({ visible: true })).toBeVisible();

@@ -36,11 +36,11 @@ test("the Download menu saves a readable PNG image", async ({ page }, info) => {
   await page.goto(`/chat/${roomId}`);
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
   await page.getByRole("button", { name: "Download", exact: true }).hover();
-  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc"]);
-  await page.getByRole("menuitem", { name: "img", exact: true }).hover();
+  await expect(page.getByRole("menuitem")).toHaveText(["PNG", "PDF", "Word"]);
+  await page.getByRole("menuitem", { name: "PNG", exact: true }).hover();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "img", exact: true }).click(),
+    page.getByRole("menuitem", { name: "PNG", exact: true }).click(),
   ]);
   expect(file.suggestedFilename()).toBe("Revenue.png");
   const path = info.outputPath(file.suggestedFilename());
@@ -78,10 +78,10 @@ test("the Download menu offers three formats and saves a Word document", async (
   await page.goto(`/chat/${roomId}`);
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
   await page.getByRole("button", { name: "Download", exact: true }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["pdf", "img", "doc"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["PNG", "PDF", "Word"]);
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "doc", exact: true }).click(),
+    page.getByRole("menuitem", { name: "Word", exact: true }).click(),
   ]);
   expect(file.suggestedFilename()).toBe("Revenue.docx");
   const path = info.outputPath("Revenue.docx");
@@ -99,14 +99,14 @@ test("an oversized export shows an error and allows another attempt", async ({ p
   await expect(frame.locator("output")).toHaveText("1200 USD");
   await frame.locator("body").evaluate((node) => { node.style.paddingBottom = "13000px"; });
   await page.getByRole("button", { name: "Download", exact: true }).click();
-  await page.getByRole("menuitem", { name: "pdf", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
   await expect(page.getByText("This visualization could not be downloaded. Try reloading the view.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Download", exact: true })).toBeEnabled();
   await frame.locator("body").evaluate((node) => { node.style.paddingBottom = ""; });
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "img", exact: true }).click(),
+    page.getByRole("menuitem", { name: "PNG", exact: true }).click(),
   ]);
   expect(file.suggestedFilename()).toBe("Revenue.png");
 });
@@ -125,7 +125,7 @@ test("the host downloads a PDF from the current panel without an answer run", as
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download", { timeout: 20_000 }),
-    page.getByRole("menuitem", { name: "pdf", exact: true }).click(),
+    page.getByRole("menuitem", { name: "PDF", exact: true }).click(),
   ]);
   expect(file.suggestedFilename()).toBe("Revenue.pdf");
   const path = info.outputPath("Revenue.pdf");
@@ -146,7 +146,7 @@ test("a long panel downloads intact on one continuous PDF page", async ({ page }
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "pdf", exact: true }).click(),
+    page.getByRole("menuitem", { name: "PDF", exact: true }).click(),
   ]);
   const path = info.outputPath("Revenue.pdf");
   await file.saveAs(path);
@@ -573,7 +573,7 @@ test("a download after a failed capture library load loads the library again", a
   await expect(page.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
   const download = async () => {
     await page.getByRole("button", { name: "Download", exact: true }).hover();
-    await page.getByRole("menuitem", { name: "img", exact: true }).click();
+    await page.getByRole("menuitem", { name: "PNG", exact: true }).click();
   };
   await download();
   const error = page.getByText("This visualization could not be downloaded. Try reloading the view.");

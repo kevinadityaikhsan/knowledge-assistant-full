@@ -1,4 +1,4 @@
-"""Unified grounded answering and visual authoring loop over DuckDB, BuildVisual and diagrams."""
+"""The answer loop: table queries, visual answers, clause matrices and diagrams, then the prose."""
 
 import json
 import logging
@@ -11,82 +11,113 @@ from pydantic import ValidationError
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.tables.agent import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
+from knowledge_assistant.visualizations import answer, matrix
 from knowledge_assistant.visualizations import generate as diagram_gen
-from knowledge_assistant.visualizations import visual
 from knowledge_assistant.visualizations.apps import SYSTEM as DIAGRAM_SYSTEM
 from knowledge_assistant.visualizations.apps import guidance
-from knowledge_assistant.visualizations.models import UI_TOOL, FigureRefused
+from knowledge_assistant.visualizations.models import UI_TOOL, VISUAL_TYPE, FigureRefused
 
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS = 8
-TOOL_LOOP_RULE = (
-    "Call any needed data or visual tools before writing the final prose answer. "
-    "Never promise a chart, table or diagram in prose unless the tool call succeeded in this turn."
+# A refused Visualize call gets one corrected call before the answer goes on without a visual.
+MAX_REFUSALS = 2
+
+VISUAL_GUIDANCE = """## Visual answers (Visualize)
+Visualize draws the answer to a question about table data from one SQL query per view, which it
+runs itself. Call it, without RunSql first, when:
+- visualization_requested is true (the user turned on Visualize);
+- the question asks, in any words, for a chart, graph, table, visual, dashboard or overview;
+- the answer compares three or more values or follows three or more periods.
+Answer a single value, a definition, a rule or a yes-or-no question in prose, with the number in
+bold, unless the user asks for a chart or a table. When visualization_requested is true and
+nothing in the tables can be charted, say why in one sentence.
+Set task to what the question asks; x names the items or the periods and y the value columns, and
+for a trend over period columns y lists those columns in order. When the y columns are periods,
+set measure to what their values measure. Set focus only to the items the question is about, and
+form only to a form the user named. For a dashboard or overview, pass two or three views, each with
+a short title stating its point.
+A refused call returns its reason and the options the table holds: correct the call once.
+After a second refusal, answer in prose with what the documents hold.
+When current_visual is present, the latest message changes that visual: start from its sql.
+When two readings of the latest message would draw different visuals and neither the reply nor
+the conversation settles it, ask one short question naming both readings and draw nothing.
+When a visual is drawn, write one or two sentences that answer the question from the facts in
+the reply, and one more only for a caveat the reader needs. Never describe the chart, and repeat
+no value it labels beyond the key one."""
+
+MATRIX_GUIDANCE = """## Clause matrices (CompareClauses)
+CompareClauses compares what the passages say, such as duties or conditions, across rows and
+columns. Each cell quotes the shortest exact passage text stating its point, under the heading the
+quotation sits under; the server keeps only quotations it finds there. Use it when the question
+asks to compare rules or responsibilities side by side, then write one or two sentences on the
+main difference."""
+
+UNDRAWABLE = (
+    "The user turned on Visualize, but no table in scope holds values to chart: say so in one "
+    "sentence and answer in prose."
 )
 
 
-def _has_passages(state: dict) -> bool:
+def _passages(state: dict) -> bool:
     return any(not source.get("worksheet") for source in state.get("sources", []))
 
 
-def _editing_diagram(state: dict) -> bool:
-    previous = (state.get("visualization_context") or {}).get("visualization", {})
-    return any(
-        item.get("activityType") == "open-generative-ui" for item in previous.get("activities", [])
-    )
+def _previous(state: dict) -> dict:
+    return (state.get("visualization_context") or {}).get("visualization", {})
+
+
+def _diagram(state: dict) -> dict | None:
+    activities = _previous(state).get("activities", [])
+    return next((a for a in activities if a.get("activityType") == "open-generative-ui"), None)
+
+
+def _current_visual(state: dict) -> dict | None:
+    activities = _previous(state).get("activities", [])
+    found = next((a for a in activities if a.get("activityType") == VISUAL_TYPE), None)
+    return found["content"].get("state") if found else None
 
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list]:
-    """Assemble the system prompt and tool list from what this run actually has in scope."""
+    """The system prompt and tools for what this answer has in scope."""
     if state["analysis"].intent == "catalog":
         return system + "\n\n" + RESPONSE_STYLE, []
     tools: list = []
-    has_tables = bool(state.get("table_candidates"))
-    has_sources = bool(state.get("sources"))
-    ui_available = bool(state.get("ui_available"))
-    if has_tables:
-        tools.extend([DescribeTable, RunSql])
+    tables = bool(state.get("table_candidates"))
+    if tables:
+        tools += [DescribeTable, RunSql]
         system += "\n\n" + TABLE_GUIDANCE
-    if ui_available and (has_sources or has_tables):
-        tools.append(visual.VISUAL_TOOL)
-        system += "\n\n" + visual.VISUAL_GUIDANCE
-        if _has_passages(state) or _editing_diagram(state):
-            design = await guidance()
-            if design:
-                tools.append(UI_TOOL)
-                system = DIAGRAM_SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
+    if state.get("ui_available"):
+        if tables:
+            tools.append(answer.TOOL)
+            system += "\n\n" + VISUAL_GUIDANCE
+        elif state.get("visualization_requested") and not _passages(state):
+            system += "\n" + UNDRAWABLE
+        if _passages(state):
+            tools.append(matrix.TOOL)
+            system += "\n\n" + MATRIX_GUIDANCE
+        if (_passages(state) or _diagram(state)) and (design := await guidance()):
+            tools.append(UI_TOOL)
+            system = DIAGRAM_SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
     elif state.get("visualization_requested"):
         system += (
             "\nThe user requested a visual answer, but interactive visuals are unavailable for "
             "this run. Answer what the evidence supports in clear prose and note the limitation."
         )
-    if tools:
-        if state.get("visualization_requested"):
-            system += (
-                "\nThe user explicitly requested a visual answer. Build a grounded visual with "
-                "BuildVisual (or generateSandboxedUi for a process diagram) if the evidence "
-                "supports one; otherwise explain the evidence gap plainly."
-            )
-        system += "\n\n" + TOOL_LOOP_RULE
-    system += "\n\n" + RESPONSE_STYLE
-    return system, tools
+    return system + "\n\n" + RESPONSE_STYLE, tools
 
 
-def _answer_context(state: dict, context: dict | None, include_visual: bool) -> dict:
+def _answer_context(state: dict, context: dict | None) -> dict:
     task = {
         **(context or {}),
         "question": state["question"],
         "resolved_question": state["analysis"].question,
         "visualization_requested": bool(state.get("visualization_requested")),
     }
-    if previous := state.get("visualization_context"):
-        task["selected_visual"] = {"controls": previous["visualization"].get("view", {})}
-        if include_visual:
-            task["selected_visual"]["title"] = previous["visualization"].get("title", "")
-            task["selected_visual"]["source"] = json.dumps(
-                previous["visualization"].get("activities", []), ensure_ascii=False
-            )[:64_000]
+    if current := _current_visual(state):
+        task["current_visual"] = {key: value for key, value in current.items() if key != "colors"}
+    elif diagram := _diagram(state):
+        task["selected_diagram"] = json.dumps(diagram["content"], ensure_ascii=False)[:64_000]
     return task
 
 
@@ -103,92 +134,59 @@ async def _stream_turn(
     return response
 
 
-async def _execute_call(
-    call: dict,
-    session: TableSession,
-    sources: list[dict],
-    query_results: dict[str, dict],
-    write: Callable[[dict], None],
-) -> tuple[str, dict | None]:
-    """Run one tool call inside the unified loop and return its message text and optional visual."""
-    name = call["name"]
-    args = call.get("args") if isinstance(call.get("args"), dict) else {}
-    call_id = call.get("id") or uuid4().hex
-    if name == "DescribeTable":
-        write({"event": "status", "data": {"step": "querying"}})
-        reply, _ = session.describe(args)
-        return reply, None
-    if name == "RunSql":
-        write({"event": "status", "data": {"step": "querying"}})
-        reply, added, _ = await session.run_sql(args, query_results, len(sources) + 1)
-        sources.extend(added)
-        return reply, None
-    if name == visual.VISUAL_TOOL_NAME:
-        write({"event": "status", "data": {"step": "visualizing"}})
+class Loop:
+    """One answer's tool calls: their sources, query results, the drawn visual and refusals."""
+
+    def __init__(self, state: dict, write: Callable[[dict], None]) -> None:
+        self.write = write
+        self.sources = list(state.get("sources", []))
+        self.results = dict(state.get("query_results", {}))
+        self.session = TableSession(state.get("table_candidates") or {})
+        self.colors = (_current_visual(state) or {}).get("colors", {})
+        self.built: dict | None = None
+        self.refusals = 0
+
+    async def call(self, call: dict) -> str:
+        """Runs one tool call and returns the reply the model reads."""
+        name = call["name"]
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        step = "querying" if name in ("DescribeTable", "RunSql") else "visualizing"
+        self.write({"event": "status", "data": {"step": step}})
+        if name == "DescribeTable":
+            return self.session.describe(args)[0]
+        if name == "RunSql":
+            return await self.session.run_sql(args, self.results, self.sources)
         try:
-            content = visual.materialize(args, sources, query_results)
+            return await self._draw(name, args, call.get("id") or uuid4().hex)
         except FigureRefused as reason:
-            logger.info("BuildVisual refused: %s", reason)
-            hint = visual.describe_results(sources, query_results)
-            return f"Visual refused: {reason}{hint}", None
-        built = visual.activity(f"{call_id}-activity", content)
-        summary = (
-            f"Visual ready: {content['title']} ({len(content['blocks'])} block(s), "
-            f"sources {content['sources']}). Write concise prose summarizing the takeaway "
-            "and caveats without repeating the visual as a Markdown table."
-        )
-        return summary, built
-    if name == UI_TOOL["name"]:
-        write({"event": "status", "data": {"step": "visualizing"}})
-        try:
-            built = diagram_gen.activity({"id": call_id, "name": name, "args": args})
+            logger.info("%s refused: %s", name, reason)
+            self.refusals += name == answer.TOOL_NAME
+            if self.refusals >= MAX_REFUSALS:
+                return f"Refused: {reason} No further visual: answer in prose."
+            return f"Refused: {reason}"
         except (ValidationError, ValueError) as error:
-            return f"Diagram refused: {error}", None
-        return "Diagram ready. Write concise prose summarizing the takeaway and caveats.", built
-    return f"Error: unknown tool '{name}'.", None
+            return f"Refused: {error}"
+
+    async def _draw(self, name: str, args: dict, call_id: str) -> str:
+        if name == answer.TOOL_NAME:
+            reply, content = await answer.visualize(
+                args, self.session, self.results, self.sources, self.colors
+            )
+        elif name == matrix.TOOL_NAME:
+            reply, content = matrix.compare(args, self.sources)
+        elif name == UI_TOOL["name"]:
+            self.built = diagram_gen.activity({"id": call_id, "name": name, "args": args})
+            return "Diagram ready. Write concise prose stating the takeaway and caveats."
+        else:
+            return f"Error: unknown tool '{name}'."
+        self.built = answer.activity(f"{call_id}-activity", content)
+        return reply
 
 
 def _visual_title(built: dict, state: dict) -> str:
-    content = built.get("content", {})
-    if isinstance(content.get("title"), str) and content["title"].strip():
-        return content["title"].strip()[:160]
-    previous = (state.get("visualization_context") or {}).get("visualization", {})
-    if isinstance(previous.get("title"), str) and previous["title"].strip():
-        return previous["title"].strip()[:160]
-    return state["analysis"].question[:160]
-
-
-async def _run_turn_tools(
-    reply: AIMessageChunk,
-    budget: int,
-    session: TableSession,
-    sources: list[dict],
-    query_results: dict[str, dict],
-    write: Callable[[dict], None],
-    messages: list,
-) -> tuple[dict | None, bool, int]:
-    """Execute one turn's tool calls within the remaining budget and append ToolMessages."""
-    visual_built: dict | None = None
-    ran_visual_only = bool(reply.tool_calls)
-    for call in reply.tool_calls[:budget]:
-        if call["name"] not in {visual.VISUAL_TOOL_NAME, UI_TOOL["name"]}:
-            ran_visual_only = False
-        reply_text, built = await _execute_call(call, session, sources, query_results, write)
-        if built is not None:
-            visual_built = built
-        else:
-            ran_visual_only = False
-        messages.append(ToolMessage(reply_text, tool_call_id=call.get("id") or ""))
-    for bad in reply.invalid_tool_calls:
-        ran_visual_only = False
-        messages.append(
-            ToolMessage(
-                "Error: tool arguments were not valid JSON.",
-                tool_call_id=bad.get("id") or "",
-            )
-        )
-    count = len(reply.tool_calls) + len(reply.invalid_tool_calls)
-    return visual_built, ran_visual_only, count
+    title = built.get("content", {}).get("title")
+    previous = _previous(state).get("title")
+    return next(t.strip()[:160] for t in (title, previous, state["analysis"].question) if t)
 
 
 async def respond(
@@ -198,68 +196,66 @@ async def respond(
     write: Callable[[dict], None],
     context: dict | None = None,
 ) -> dict:
-    """Run the unified grounded agent loop and stream the final prose answer."""
+    """Run the answer loop and stream the prose, which follows any visual it draws."""
     system, tools = await authoring_context(state, system)
-    if (
-        not state.get("effort_override")
-        and state.get("visualization_requested")
-        and effort == "low"
-    ):
-        effort = "medium"
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
-    base_model = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
-    bound_model = (
-        base_model.bind_tools(tools, max_completion_tokens=16_000) if tools else base_model
-    )
-    task = _answer_context(state, context, bool(tools))
+    base = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
+    bound = list(tools)
+    model = base.bind_tools(bound, max_completion_tokens=16_000) if bound else base
     messages: list = [
         SystemMessage(system),
-        HumanMessage(json.dumps(task, ensure_ascii=False)),
+        HumanMessage(json.dumps(_answer_context(state, context), ensure_ascii=False)),
     ]
-    sources = list(state.get("sources", []))
-    query_results = dict(state.get("query_results", {}))
-    session = TableSession(state.get("table_candidates") or {})
-    built_visual: dict | None = None
-    answer_parts: list[str] = []
+    loop = Loop(state, write)
+    parts: list[str] = []
     calls = 0
     try:
         while True:
-            model = bound_model if tools and calls < MAX_TOOL_CALLS else base_model
             reply = await _stream_turn(model, messages, write)
-            if reply.text:
-                answer_parts.append(reply.text)
+            parts.append(reply.text)
             if not reply.tool_calls and not reply.invalid_tool_calls:
                 break
-            if not tools:
+            if not bound:
                 raise ValueError("The model returned an unavailable tool call.")
             messages.append(reply)
-            turn_visual, visual_only, used = await _run_turn_tools(
-                reply, MAX_TOOL_CALLS - calls, session, sources, query_results, write, messages
-            )
-            if turn_visual is not None:
-                built_visual = turn_visual
-            calls += used
-            # If the model already streamed prose alongside a valid visual call, finish cleanly.
-            if visual_only and built_visual is not None and "".join(answer_parts).strip():
-                break
+            for call in reply.tool_calls:
+                calls += 1
+                text = await loop.call(call) if calls <= MAX_TOOL_CALLS else "Error: no calls left."
+                messages.append(ToolMessage(text, tool_call_id=call.get("id") or ""))
+            for bad in reply.invalid_tool_calls:
+                messages.append(
+                    ToolMessage(
+                        "Error: arguments were not valid JSON.", tool_call_id=bad.get("id") or ""
+                    )
+                )
+            # The turn after a drawn visual writes the prose, so it gets no tools.
+            if loop.built is not None or calls >= MAX_TOOL_CALLS:
+                bound = []
+            elif loop.refusals >= MAX_REFUSALS:
+                bound = [tool for tool in bound if tool is not answer.TOOL]
+            model = base.bind_tools(bound, max_completion_tokens=16_000) if bound else base
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
-        await session.close()
-    visualization = (
-        {
-            "title": _visual_title(built_visual, state),
-            "activities": [built_visual],
+        await loop.session.close()
+    prose = "".join(parts)
+    visualization = None
+    if loop.built is not None:
+        content = loop.built["content"]
+        if content.get("views"):
+            content["state"]["untraceable"] = answer.untraceable(
+                prose, state["question"], content, loop.results, loop.sources
+            )
+        visualization = {
+            "title": _visual_title(loop.built, state),
+            "activities": [loop.built],
             "view": {"state": {}},
         }
-        if built_visual is not None
-        else None
-    )
     return {
-        "answer": "".join(answer_parts),
+        "answer": prose,
         "status": "completed",
         "reasoning_effort": effort,
-        "sources": sources,
-        "query_results": query_results,
+        "sources": loop.sources,
+        "query_results": loop.results,
         "tool_call_ids": [],
         "visualization": visualization,
     }

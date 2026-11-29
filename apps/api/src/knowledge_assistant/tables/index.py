@@ -10,7 +10,7 @@ from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.spreadsheets import invalid
 from knowledge_assistant.tables.layout import Layout
-from knowledge_assistant.tables.store import card, card_text, database, value_limit
+from knowledge_assistant.tables.store import card, card_text, value_limit, workbook
 from knowledge_assistant.tables.structure import Table, confirm
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -55,7 +55,7 @@ async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTrac
     if cards:
         vectors = await embed("document", [card_text(found) for found in cards])
         cards = await asyncio.to_thread(_fitted, tables, vectors)
-        data = await asyncio.to_thread(database, tables)
+        data = await asyncio.to_thread(workbook, tables)
         await storage.put_file(str(document["_id"]), "tables", data)
     await documents.update_one({"_id": document["_id"]}, {"$set": {"tables": cards}})
     return len(cards)

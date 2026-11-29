@@ -39,10 +39,9 @@ UI_TOOL = {
     "name": "generateSandboxedUi",
     "description": (
         "Render a custom diagram, process flowchart, branching rule tree, role/hierarchy map or "
-        "interactive calculator in the host's network-isolated sandbox. Never use this for bar "
-        "charts, line charts, tables, KPI overviews or policy clause matrices (use BuildVisual "
-        "for those). Write fields in order: initialHeight, placeholderMessages, css, html, "
-        "jsFunctions, jsExpressions."
+        "interactive calculator in the host's network-isolated sandbox. Never use this for data "
+        "charts, tables, overviews or clause comparisons. Write fields in order: initialHeight, "
+        "placeholderMessages, css, html, jsFunctions, jsExpressions."
     ),
     "parameters": UiCode.model_json_schema(by_alias=True),
 }

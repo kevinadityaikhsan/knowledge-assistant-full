@@ -28,7 +28,7 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import discover
+from knowledge_assistant.tables.agent import carried_tables, discover, with_passages
 
 logger = logging.getLogger(__name__)
 
@@ -111,8 +111,14 @@ async def analyze(state: ChatState) -> dict:
     if analysis.intent == "memory" and analysis.memory_action == "none":
         analysis = analysis.model_copy(update={"memory_action": "list"})
     result: dict = {"analysis": analysis}
-    if analysis.intent != "knowledge":
+    context = state.get("visualization_context")
+    # The latest visual carries over only to a message that refers to it or adjusts it.
+    if analysis.intent != "knowledge" or not (
+        analysis.follows_visual or state.get("visualization_target")
+    ):
         result.update(visualization_target=None, visualization_context=None)
+    elif context and not state.get("visualization_target"):
+        result["visualization_target"] = context["id"]
     if analysis.in_scope and not analysis.unsafe and analysis.memory_action != "none":
         result["memory_result"] = await manage(state, analysis)
         if analysis.memory_action == "clear":
@@ -253,30 +259,35 @@ async def generate(state: ChatState) -> dict:
     effort = state.get("effort_override") or ("low" if listing else analysis.reasoning_effort)
     template = CATALOG_SYSTEM if listing else GENERATE_SYSTEM
     system = template.format(language=LANGUAGES[analysis.language])
-    if any(source.get("worksheet") for source in state["sources"]) or state.get("available_tables"):
+    if any(source.get("worksheet") for source in state["sources"]) or state.get("table_candidates"):
         system += (
             "\nNative spreadsheet excerpts show sample context and are not complete datasets. "
-            "Query candidate tables with RunSql for exact lookups, calculations, rankings and "
-            "visuals, preserving displayed precision, units, totals, blanks and caveats."
+            "Query the workbook tables for exact lookups, calculations and rankings, preserving "
+            "displayed precision, units, totals, blanks and caveats."
         )
     if state.get("table_error"):
         system += (
             "\ntable_error states why the spreadsheet tables could not be queried; the "
             "calculations they would support remain unverified."
         )
+    tables = state.get("available_tables") or [], state.get("table_candidates") or {}
+    carried = carried_tables(state)
+    briefs, offered = ([], {}) if listing else with_passages(*tables, state["sources"], carried)
     context = {
         "enabled_spaces": _space_names(state["space_ids"], state.get("space_names", {})),
         "numbered_sources": format_sources(state["sources"]),
         "active_document_counts": _counts(
             state.get("counts", {}), state["space_ids"], state.get("space_names", {})
         ),
-        "available_tables": state.get("available_tables") or [],
+        "available_tables": briefs,
         "table_error": state.get("table_error"),
         "room_summary": state.get("memory", ""),
         "history": state["history"],
         "saved_memories": [record["memory"] for record in saved_memories(state)],
     }
-    return await respond(state, system, effort, get_stream_writer(), context)
+    return await respond(
+        {**state, "table_candidates": offered}, system, effort, get_stream_writer(), context
+    )
 
 
 def build_graph() -> CompiledStateGraph:

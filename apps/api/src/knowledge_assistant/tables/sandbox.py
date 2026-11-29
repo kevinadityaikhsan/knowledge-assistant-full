@@ -76,6 +76,58 @@ def projection(tree: dict) -> dict | None:
     return {"table": table, "columns": columns, "limit": limit}
 
 
+AGGREGATES = {"sum", "avg", "min", "max", "count", "count_star"}
+
+
+def _tables(source: dict) -> dict[str, str]:
+    """Each name a FROM clause gives its base tables, the alias and the table's own name."""
+    if source.get("type") == "BASE_TABLE":
+        table = source["table_name"].lower()
+        return {table: table, (source.get("alias") or table).lower(): table}
+    if source.get("type") == "JOIN":
+        return {**_tables(source.get("left") or {}), **_tables(source.get("right") or {})}
+    return {}
+
+
+def _reference(item: dict, names: dict[str, str]) -> tuple[str | None, str] | None:
+    parts = [part.lower() for part in item.get("column_names", [])]
+    if item.get("class") != "COLUMN_REF" or not parts or len(parts) > 2:
+        return None
+    if len(parts) == 2:
+        return (names[parts[0]], parts[1]) if parts[0] in names else None
+    tables = set(names.values())
+    return (tables.pop() if len(tables) == 1 else None, parts[0])
+
+
+def origins(tree: dict) -> list[dict | None]:
+    """Each output's stored table and column, and the one aggregate over it, where it has one."""
+    statements = tree.get("statements") or []
+    node = statements[0]["node"] if len(statements) == 1 else {}
+    # A union's outputs take the columns of its first branch.
+    while node.get("type") == "SET_OPERATION_NODE":
+        node = node.get("left") or (node.get("children") or [{}])[0]
+    if node.get("type") != "SELECT_NODE":
+        return []
+    names = _tables(node.get("from_table") or {})
+    found: list[dict | None] = []
+    for item in node["select_list"]:
+        if direct := _reference(item, names):
+            found.append({"table": direct[0], "column": direct[1], "aggregate": None})
+            continue
+        name = item.get("function_name")
+        arguments = [
+            a.get("expression", a) for a in item.get("arguments", item.get("children", []))
+        ]
+        inner = _reference(arguments[0], names) if len(arguments) == 1 else None
+        if item.get("class") == "FUNCTION" and name == "count_star":
+            found.append({"table": None, "column": None, "aggregate": "count"})
+        elif item.get("class") == "FUNCTION" and name in AGGREGATES and inner:
+            found.append({"table": inner[0], "column": inner[1], "aggregate": name})
+        else:
+            found.append(None)
+    return found
+
+
 def _value(value: object) -> object:
     """A result value as JSON can carry it: no NaN or infinity, and bounded text."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -158,7 +210,8 @@ class Workspace:
                 raise QueryError(str(error).splitlines()[0][:500]) from None
             finally:
                 timer.cancel()
-        lineage = projection(json.loads(tree[0]))
+        parsed = json.loads(tree[0])
+        lineage = projection(parsed)
         if lineage and (
             lineage["table"] not in self.aliases or len(lineage["columns"]) != len(columns)
         ):
@@ -169,20 +222,25 @@ class Workspace:
             "truncated": len(rows) > MAX_RESULT_ROWS,
             "tables": sorted(tables & self.aliases),
             "projection": lineage,
+            "origins": origins(parsed),
         }
 
     def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
-        """Each stored row's kind and visibility, whether or not a query returned them."""
+        """Each stored row's kind, visibility and unit, whether or not a query returned them."""
         if alias not in self.aliases:
             raise QueryError(f"No table has the alias {alias}.")
         with self.lock:
             if self.closed:
                 raise QueryError("The tables are closed.")
             found = self.connection.execute(
-                f'SELECT _row, row_kind, row_hidden FROM "{alias}" WHERE list_contains(?, _row)',
+                f'SELECT _row, row_kind, row_hidden, row_unit FROM "{alias}" '
+                "WHERE list_contains(?, _row)",
                 [rows],
             ).fetchall()
-        return {str(row): {"kind": kind, "hidden": bool(hidden)} for row, kind, hidden in found}
+        return {
+            str(row): {"kind": kind, "hidden": bool(hidden), "unit": unit}
+            for row, kind, hidden, unit in found
+        }
 
     def row_shown(
         self, alias: str, rows: list[int], columns: list[str]

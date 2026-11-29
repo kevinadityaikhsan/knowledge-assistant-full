@@ -47,6 +47,18 @@ def visual_citations(sources: list[dict]) -> list[dict]:
     ]
 
 
+def _reviewed(activity: dict) -> dict:
+    """What judges read of a drawn visual: titles, captions and facts, or a diagram's code."""
+    content = activity.get("content") or {}
+    if activity.get("activityType") != "knowledge-figure":
+        return content
+    views = [
+        {"title": v["spec"]["title"], "caption": v["spec"]["caption"], "facts": v["facts"]}
+        for v in content.get("views", [])
+    ]
+    return {"views": views, "matrix": content.get("matrix")}
+
+
 def answer_for_review(text: str, visual: dict | None) -> str:
     if not visual:
         return text
@@ -54,7 +66,10 @@ def answer_for_review(text: str, visual: dict | None) -> str:
         text
         + "\n\nInteractive answer source:\n"
         + json.dumps(
-            {"title": visual.get("title", ""), "activities": visual.get("activities", [])},
+            {
+                "title": visual.get("title", ""),
+                "activities": [_reviewed(item) for item in visual.get("activities", [])],
+            },
             ensure_ascii=False,
         )[:24_000]
     )

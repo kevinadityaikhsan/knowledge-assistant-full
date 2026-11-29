@@ -1,109 +1,65 @@
 import type { ActivityMessage } from "@ag-ui/core";
 
-import { gridText, tableGrid } from "@/lib/figure-grid";
-
 export const FIGURE_TYPE = "knowledge-figure";
 
-export type Provenance = "cells" | "sql" | "passage";
-
-export interface SourceRef {
-  n: number;
-  document: string;
-  worksheet: string;
-  page?: number | null;
+/** What the caption line says: the measure, its unit, the scope, and the numbered source. */
+export interface Caption {
+  measure: string;
+  unit: string;
+  scope: string;
+  source: number | null;
+  locator: string;
+  note: string;
 }
 
-export interface KpiItem {
+export interface SpecSeries {
+  name: string;
+  values: (number | null)[];
+  shown: (string | null)[];
+  cells?: (string | null)[];
+  period?: string;
+}
+
+export interface SpecTable {
+  columns: { name: string; numeric: boolean }[];
+  rows: string[][];
+  cells: (string | null)[][];
+  unit: string;
+}
+
+export interface Tile {
   label: string;
-  value: number;
-  shown: string;
-  unit?: string | null;
-  cell?: string | null;
-  provenance: Provenance;
-  source: SourceRef;
-  prior_label?: string | null;
-  prior_shown?: string | null;
-  prior_cell?: string | null;
-  delta_text?: string | null;
-  direction?: "up" | "down" | "flat" | null;
-  context?: string | null;
+  item: string;
+  value: string;
+  change?: string;
+  against?: string;
 }
 
-export interface KpiRowBlock {
-  kind: "kpi_row";
-  items: KpiItem[];
-}
-
-export interface BarSeries {
-  name: string;
-  values: (number | null)[];
-  shown: (string | null)[];
-  cells: (string | null)[];
-}
-
-export interface BarBlock {
-  kind: "bar";
+/** The server's render spec: the browser draws it and decides nothing of the design. */
+export interface Spec {
+  form: "bar" | "grouped" | "dumbbell" | "stacked" | "line" | "table" | "tile";
+  axis: string[];
+  series: SpecSeries[];
+  references: SpecSeries[];
+  unit: string;
+  caption: Caption;
   title: string;
-  subtitle?: string | null;
-  unit?: string | null;
-  category: string;
-  provenance: Provenance;
-  source: SourceRef;
-  categories: { label: string; row: number }[];
-  series: BarSeries[];
-  sort: "source" | "largest";
-  highlight?: string | null;
-  baseline?: string | null;
-  caveats: string[];
+  table: SpecTable;
+  height: number;
+  roles?: string[];
+  item_roles?: string[] | null;
+  legend?: boolean;
+  end_labels?: "name" | "value" | null;
+  multiples?: boolean;
+  axis_range?: { min: number; max: number; step: number };
+  panel_ranges?: { min: number; max: number; step: number }[];
+  tile?: Tile;
 }
 
-export interface LineSeries {
-  name: string;
-  row: number;
-  values: (number | null)[];
-  shown: (string | null)[];
-  cells: (string | null)[];
-  delta_text?: string | null;
-  direction?: "up" | "down" | "flat" | null;
-}
-
-export interface LineBlock {
-  kind: "line";
-  title: string;
-  subtitle?: string | null;
-  unit?: string | null;
-  category: string;
-  provenance: Provenance;
-  source: SourceRef;
-  periods: string[];
-  lines: LineSeries[];
-  highlight?: string | null;
-  baseline?: string | null;
-  caveats: string[];
-}
-
-export interface TableColumn {
-  name: string;
-  kind: "label" | "value";
-}
-
-export interface TableRow {
-  row: number;
-  text: (string | null)[];
-  values: (number | null)[];
-  cells: (string | null)[];
-}
-
-export interface TableBlock {
-  kind: "table";
-  title: string;
-  subtitle?: string | null;
-  unit?: string | null;
-  provenance: Provenance;
-  source: SourceRef;
-  columns: TableColumn[];
-  rows: TableRow[];
-  caveats: string[];
+export interface VisualView {
+  title: string | null;
+  spec: Spec;
+  facts: Record<string, unknown>;
 }
 
 export interface MatrixPoint {
@@ -128,23 +84,15 @@ export interface MatrixBlock {
   caveats: string[];
 }
 
-export type VisualBlock = KpiRowBlock | BarBlock | LineBlock | TableBlock | MatrixBlock;
-
-export interface VisualNote {
-  text: string;
-  source: number;
-}
-
 export interface VisualContent {
   kind: "visual";
   status: "ready";
   title: string;
-  subtitle?: string | null;
-  blocks: VisualBlock[];
-  notes: VisualNote[];
+  views: VisualView[];
+  matrix?: MatrixBlock | null;
   sources: number[];
   documents: Record<string, string>;
-  caveats: string[];
+  state: Record<string, unknown>;
 }
 
 export type FigureContent = VisualContent;
@@ -162,31 +110,29 @@ export function figureSources(activities: Pick<ActivityMessage, "activityType" |
   });
 }
 
+/** The caption line, which names the document as well where the citation list isn't beside it. */
+export function captionText(caption: Caption, documents: Record<string, string>, withDocument: boolean): string {
+  const measure = caption.unit ? `${caption.measure} (${caption.unit})` : caption.measure;
+  const place = [withDocument ? documents[String(caption.source)] : "", caption.locator].filter(Boolean).join(", ");
+  const source = caption.source ? `[${caption.source}]${place ? ` ${place}` : ""}` : place;
+  return [measure, caption.scope, source, caption.note].filter(Boolean).join(" · ");
+}
+
 const clean = (text: string | null | undefined) => (text ?? "").replace(/[\t\r\n]+/g, " ").trim();
 
-function blockText(block: VisualBlock): string {
-  if (block.kind === "kpi_row") {
-    return block.items.map((k) => `${k.label}: ${k.shown}${k.delta_text ? ` (${k.delta_text})` : ""}`).join("; ");
-  }
-  if (block.kind === "table") return gridText(tableGrid(block, false));
-  if (block.kind === "matrix") {
+/** A ready visual as plain text: each view's title, rows and caption, or the matrix's cells. */
+export function figureText(content: VisualContent): string {
+  if (content.status !== "ready") return "";
+  if (content.matrix) {
+    const block = content.matrix;
     return block.rows.flatMap((row, at) => block.columns.map((column, index) => {
-      const cell = block.cells[at][index];
-      const points = cell.points.map((point) => `${clean(point.text)} [${point.source}]`).join("; ");
+      const points = block.cells[at][index].points.map((point) => `${clean(point.text)} [${point.source}]`).join("; ");
       return `${row} · ${column}: ${points || "Not verified from the selected passages"}`;
     })).join("\n");
   }
-  if (block.kind === "line") {
-    return block.lines.map((line) => `${line.name}: ${block.periods.map((period, at) =>
-      `${clean(period)} ${line.values[at] === null ? "missing" : clean(line.shown[at])}`).join("; ")}`).join("\n");
-  }
-  return block.categories.map((category, at) => `${category.label}: ${block.series.map((series) =>
-    `${series.name} ${series.values[at] === null ? "missing" : clean(series.shown[at])}`).join("; ")}`).join("\n");
-}
-
-/** A ready visual as plain text across all of its blocks. */
-export function figureText(content: VisualContent): string {
-  if (content.status !== "ready") return "";
-  const parts = content.blocks.map(blockText).filter(Boolean);
-  return content.blocks.length > 1 ? [content.title, ...parts].join("\n\n") : parts.join("\n\n");
+  return content.views.map(({ spec }) => [
+    spec.title,
+    ...spec.table.rows.map((row) => row.map(clean).filter(Boolean).join(": ")),
+    captionText(spec.caption, content.documents, true),
+  ].join("\n")).join("\n\n");
 }

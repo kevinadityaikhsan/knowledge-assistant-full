@@ -84,6 +84,19 @@ QUESTIONS = {
         ),
         "criteria": TEXT_EFFORT_CRITERIA,
     },
+    "follows_visual": {
+        "type": "noul",
+        "instructions": (
+            "Does latest_message refer to or change the visual in latest_visual, for example by "
+            "filtering, sorting, focusing, regrouping, extending or redrawing it in another form? "
+            "A message about other data or another topic that does not refer to that visual "
+            "starts its own topic. With no latest_visual, the answer is false."
+        ),
+        "criteria": {
+            "true": "The message changes or asks about the visual in latest_visual.",
+            "false": "The message starts its own topic, or there is no latest_visual.",
+        },
+    },
     "unsafe": {
         "type": "noul",
         "instructions": (
@@ -142,7 +155,7 @@ class PreparedQuestion(BaseModel):
     question: str = Field(
         description=(
             "The latest request as a standalone question in the user's language. When it "
-            "depends on history, room_summary or selected_visual, name what it refers to and "
+            "depends on history, room_summary or latest_visual, name what it refers to and "
             "the circumstances it omits; a self-contained question starts its own topic, so "
             "never add a company, file, role or date from an unrelated earlier turn. Preserve "
             "explicit document scope and relevant user assumptions. When a follow-up asks to "
@@ -171,6 +184,7 @@ class Analysis(PreparedQuestion):
         description=described(QUESTIONS["intent"])
     )
     reasoning_effort: Effort = Field(description=described(QUESTIONS["reasoning_effort"]))
+    follows_visual: bool = Field(default=False, description=described(QUESTIONS["follows_visual"]))
     unsafe: bool = Field(description=described(QUESTIONS["unsafe"]))
 
 
@@ -184,8 +198,10 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
     if choices["language"].confidence < 0.80 or 0.10 < unsafe < 0.95:
         return None
+    follows = cast(NoulAnswer, result.answers["follows_visual"]).noul
     analysis = Analysis(
         in_scope=scope >= 0.90,
+        follows_visual=follows >= 0.5 and bool(state.get("visualization_context")),
         unsafe=unsafe >= 0.95,
         language=choices["language"].choice,
         intent=choices["intent"].choice,
@@ -199,6 +215,9 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     if analysis.unsafe or scope <= 0.10:
         return analysis
     if scope < 0.90 or choices["intent"].confidence < 0.80:
+        return None
+    # Carrying a visual over to a message about something else answers the wrong question.
+    if state.get("visualization_context") and 0.20 < follows < 0.80:
         return None
     if (
         analysis.intent != "catalog"
@@ -224,6 +243,18 @@ def saved_memories(state: dict) -> list[dict]:
     return kept
 
 
+def visual_summary(visualization: dict) -> dict:
+    """A saved visual as conversation context: its title and what it drew, by its state."""
+    found: dict = {"title": visualization.get("title", "Document view")}
+    for item in visualization.get("activities", []):
+        state = (item.get("content") or {}).get("state") or {}
+        keys = ("question", "task", "x", "y", "series", "focus", "form", "items")
+        found |= {key: state[key] for key in keys if state.get(key)}
+        if item.get("activityType") == "open-generative-ui":
+            found["task"] = "diagram"
+    return found
+
+
 def decision_context(state: dict) -> dict:
     return {
         "latest_message": state["question"],
@@ -235,10 +266,7 @@ def decision_context(state: dict) -> dict:
         "room_summary": state.get("memory", ""),
         "saved_memories": saved_memories(state),
         "history": state["history"],
-        "selected_visual": {
-            "title": state["visualization_context"]["visualization"].get("title", "Document view"),
-            "view": state["visualization_context"]["visualization"]["view"],
-        }
+        "latest_visual": visual_summary(state["visualization_context"]["visualization"])
         if state.get("visualization_context")
         else None,
     }
@@ -270,4 +298,6 @@ async def analyze_question(state: dict) -> Analysis:
         analysis = analysis.model_copy(update=prepared.model_dump())
     if not analysis.question.strip():
         analysis = analysis.model_copy(update={"question": state["question"]})
+    if analysis.follows_visual and not state.get("visualization_context"):
+        analysis = analysis.model_copy(update={"follows_visual": False})
     return analysis

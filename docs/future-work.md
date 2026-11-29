@@ -47,6 +47,15 @@ This file contains pending work. Remove an item when its implementation and veri
 - Cite the rows a query read, from DuckDB's result lineage, rather than the table's whole range.
 - Calibrate the `table_data` routing threshold and the 40-character text rule on held-out workbooks with mixed prose and figures.
 
+## Visual answers
+
+- Rate the 16 cases of `evaluation/visual_answers.json` from the review page `evaluate-visualizations.mjs` writes, and run them over repeated live runs to measure how stable each answer's task, form and items are.
+- Add decision cases for the draw rule (Visualize on, a chart asked for in other words, three or more values or periods, and a single value, definition, rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
+- Rate `follows_visual` against held-out conversations, and the share of follow-ups whose carried tables keep their aliases.
+- Add a judge inside the answer loop, with charts rendered on the server, if the checks miss problems the rubric judge finds in more than one case in ten.
+- Offer a one-click chart on numeric prose answers if the draw rule gives charts less often than readers want them.
+- Reconsider Flint as the design layer once it reaches 1.0 and its ECharts output meets the card's rules.
+
 ## Structured business visualization
 
 - Connect Superset MCP when structured business datasets are available. Use synthetic business tables for demonstrations, restrict agent queries to approved datasets, and authorize embedded dashboards and filters per user. Chat visual explanations use document evidence; infrastructure telemetry is outside this feature.
@@ -56,10 +65,7 @@ This file contains pending work. Remove an item when its implementation and veri
 - Verify native-table visualization creation and edits on held-out English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
 - Run the policy-matrix meaning cases live in English and Indonesian: a wrong paraphrase of a correct quotation, *must* in place of *should*, a dropped condition, an exception such as "unless approved", two documents and missing evidence.
 - Keep react-markdown for answers: a streamed comparison table measured a layout-shift total of 0.0001 over three runs (`streaming-layout.spec.ts`), so Streamdown has no shift to remove, and its raw-HTML rendering would need its own image rule. Revisit when streamed code blocks or long documents show visible jumps.
-- Measure the figure turn over repeated live runs: how often it draws the figure an answer describes, how often it draws one for an answer that needed none, and the latency and cost it adds.
 - Measure over repeated live runs how many of a cell's points a policy matrix quotes, in English and Indonesian, against the duties its passages state.
-- Measure bar figures over repeated live runs: how often a requested chart is drawn, refused or answered in prose at the aggregate boundary, figure-only answers, `adjustBarFigure` edits that reorder or narrow categories, and the effort a run offering both visual tools needs.
-- Evaluate `showDashboard`, intent-aware trend/dashboard SQL retrieval, verified action headlines, and click-to-drill-down follow-ups across live English and Indonesian runs, measuring dashboard panel bind rate, headline verification rate, latency, and cost.
 - Index and verify the remaining public behaviour and medical guidance in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
