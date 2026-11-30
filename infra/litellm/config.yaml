@@ -17,11 +17,10 @@ x-luna: &luna
   model: openai/gpt-6-luna
   api_key: os.environ/OPENAI_API_KEY
 
-# Flex costs half but answers slower and only with spare capacity, so order 2 is the standard tier.
+# Flex costs half but is slower and capacity-bound, so each Flex alias falls back to -standard.
 x-flex: &flex
   service_tier: flex
   timeout: 900
-  order: 1
 
 x-jev: &jev
   model: typesafe/jev-1.14.0
@@ -37,28 +36,28 @@ model_list:
   # Indexing and answer coverage run in the background, where no one waits on the reply.
   - model_name: ocr
     litellm_params: { <<: [*luna, *flex], reasoning_effort: none }
-  - model_name: ocr
-    litellm_params: { <<: *luna, reasoning_effort: none, order: 2 }
+  - model_name: ocr-standard
+    litellm_params: { <<: *luna, reasoning_effort: none }
   - model_name: extract
     litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
     model_info: *terra-price
-  - model_name: extract
-    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 600, order: 2 }
+  - model_name: extract-standard
+    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 600 }
     model_info: *terra-price
   - model_name: suggest
     litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
     model_info: *terra-price
-  - model_name: suggest
-    litellm_params: { <<: *terra, reasoning_effort: low, order: 2 }
+  - model_name: suggest-standard
+    litellm_params: { <<: *terra, reasoning_effort: low }
     model_info: *terra-price
   - model_name: review
     litellm_params: { <<: [*luna, *flex], reasoning_effort: medium }
-  - model_name: review
-    litellm_params: { <<: *luna, reasoning_effort: medium, order: 2 }
+  - model_name: review-standard
+    litellm_params: { <<: *luna, reasoning_effort: medium }
   - model_name: coverage
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
-  - model_name: coverage
-    litellm_params: { <<: *luna, reasoning_effort: low, order: 2 }
+  - model_name: coverage-standard
+    litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: summarize
     litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: title
@@ -79,6 +78,12 @@ litellm_settings:
   drop_params: true
 
 router_settings:
+  fallbacks:
+    - ocr: [ocr-standard]
+    - extract: [extract-standard]
+    - suggest: [suggest-standard]
+    - review: [review-standard]
+    - coverage: [coverage-standard]
   # A timed-out call has run its whole timeout and billed what it generated, so it is not repeated.
   retry_policy:
     TimeoutErrorRetries: 0

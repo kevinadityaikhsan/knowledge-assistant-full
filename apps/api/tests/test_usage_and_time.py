@@ -79,22 +79,24 @@ async def test_a_flex_call_costs_half_and_its_tier_named_cache_reads_count() -> 
     assert costs == [pytest.approx(cost_usd("extract", 1000, 100, cache_read=800)), costs[0] / 2]
 
 
-def test_background_aliases_try_the_flex_tier_before_the_standard_tier() -> None:
+def test_background_aliases_use_flex_and_fall_back_to_their_standard_twin() -> None:
     config = yaml.safe_load(
         (Path(__file__).parents[3] / "infra/litellm/config.yaml").read_text(encoding="utf-8")
     )
-    tiers: dict[str, list] = {}
+    deployments: dict[str, list[dict]] = {}
     for entry in config["model_list"]:
-        params = entry["litellm_params"]
-        tiers.setdefault(entry["model_name"], []).append(
-            (params.get("order"), params.get("service_tier"), params.get("timeout"))
-        )
-    flex = {alias for alias, found in tiers.items() if any(t[1] == "flex" for t in found)}
+        deployments.setdefault(entry["model_name"], []).append(entry["litellm_params"])
+    flex = {name for name, found in deployments.items() if found[0].get("service_tier") == "flex"}
     # The judge alias serves evaluation, whose MLflow client waits on Flex alone.
     assert flex - {"judge"} == FLEX_ALIASES
+    fallbacks = {k: v for item in config["router_settings"]["fallbacks"] for k, v in item.items()}
+    assert set(fallbacks) == FLEX_ALIASES
     for alias in FLEX_ALIASES:
-        assert [t[:2] for t in sorted(tiers[alias])] == [(1, "flex"), (2, None)]
-        assert (1, "flex", FLEX_TIMEOUT) in tiers[alias]
+        [chosen], [twin] = deployments[alias], deployments[f"{alias}-standard"]
+        assert (chosen["service_tier"], chosen["timeout"]) == ("flex", FLEX_TIMEOUT)
+        assert fallbacks[alias] == [f"{alias}-standard"] and "service_tier" not in twin
+        same = ("model", "reasoning_effort")
+        assert [chosen.get(k) for k in same] == [twin.get(k) for k in same]
 
 
 def test_a_flex_alias_waits_out_its_flex_attempt_before_the_standard_timeout() -> None:

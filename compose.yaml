@@ -233,7 +233,7 @@ services:
     restart: unless-stopped
 
   litellm:
-    image: litellm/litellm:v1.108.1
+    image: litellm/litellm:v1.108.21
     command: ["--config", "/app/config/config.yaml", "--port", "4000"]
     environment:
       DATABASE_URL: postgresql://litellm:${POSTGRES_LITELLM_PASSWORD}@postgres:5432/litellm
