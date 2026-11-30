@@ -27,9 +27,8 @@ MAX_LISTED_ROWS = 1000
 FULL_ROWS = 3
 # Characters of one cell's text in the description.
 CELL_CHARS = 200
-# Column types that hold measures and store numbers, and the types one row of a mixed column has.
+# Column types that hold measures and store numbers.
 VALUE_TYPES = ("percent", "count", "amount", "measure", "mixed")
-ROW_TYPES = ("percent", "count", "amount", "measure")
 ColumnType = Literal[
     "percent", "count", "amount", "measure", "mixed", "period", "ordinal", "category", "text"
 ]

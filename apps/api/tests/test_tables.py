@@ -796,7 +796,7 @@ def test_a_merged_heading_starting_left_of_the_values_heads_them(sheets: dict) -
 
 
 def test_a_signalling_decimal_reads_as_non_finite() -> None:
-    assert spreadsheets.display(Decimal("sNaN"), "0.00") == "sNaN [non-finite]"
+    assert spreadsheets.shown(Decimal("sNaN"), "0.00")[0] == "sNaN [non-finite]"
 
 
 def test_a_merged_range_is_recorded_once_and_a_range_outside_the_sheet_is_refused() -> None:

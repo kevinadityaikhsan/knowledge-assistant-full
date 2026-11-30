@@ -274,9 +274,9 @@ def test_table_targets_that_leave_the_tables_folder_are_refused(target: str) -> 
 
 
 def test_number_formats_longer_than_excel_allows_are_refused() -> None:
-    assert native.display(1, "0" * native.MAX_FORMAT_CHARS) == "1".zfill(native.MAX_FORMAT_CHARS)
+    assert native.shown(1, "0" * native.MAX_FORMAT_CHARS)[0] == "1".zfill(native.MAX_FORMAT_CHARS)
     with pytest.raises(ApiError, match="number format"):
-        native.display(1, "0" * (native.MAX_FORMAT_CHARS + 1))
+        native.shown(1, "0" * (native.MAX_FORMAT_CHARS + 1))
 
 
 def test_a_table_part_claimed_twice_is_refused() -> None:

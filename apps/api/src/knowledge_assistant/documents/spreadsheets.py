@@ -56,10 +56,6 @@ def shown(value: object, number_format: str) -> tuple[str, bool]:
     return text, True
 
 
-def display(value: object, number_format: str) -> str:
-    return shown(value, number_format)[0]
-
-
 @dataclass(slots=True)
 class Cell:
     coordinate: str
