@@ -69,6 +69,8 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
     roles.set(fact.subject.id, row);
   }
   const rows = [...roles.values()].sort((a, b) => a.role.name.localeCompare(b.role.name));
+  // A space whose documents state no approvals, for example, shows no Approves column.
+  const relations = ROLE_RELATIONS.filter(({ predicate }) => facts.some((fact) => fact.predicate === predicate));
   if (!rows.length) return <Empty />;
   return (
     <table className="w-full text-sm max-lg:block max-lg:pt-4 lg:table-fixed">
@@ -76,7 +78,7 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
       <thead className="max-lg:hidden">
         <tr className="text-left">
           <th scope="col" className={cn(HEADER, "top-0 w-52")}>Role</th>
-          {ROLE_RELATIONS.map(({ title }) => <th key={title} scope="col" className={cn(HEADER, "top-0")}>{title}</th>)}
+          {relations.map(({ title }) => <th key={title} scope="col" className={cn(HEADER, "top-0")}>{title}</th>)}
         </tr>
       </thead>
       <tbody className="max-lg:grid max-lg:grid-cols-[minmax(0,1fr)] max-lg:gap-3">
@@ -85,7 +87,7 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
             <th scope="row" className="px-3 py-3 text-left font-medium max-lg:p-0">
               <EntityChip entity={role} onOpen={onOpen} className="text-sm" />
             </th>
-            {ROLE_RELATIONS.map(({ predicate, title }) => {
+            {relations.map(({ predicate, title }) => {
               const own = items.filter((fact) => fact.predicate === predicate);
               return (
                 <td key={predicate} className="px-3 py-3 max-lg:p-0">

@@ -114,6 +114,19 @@ for (const kind of ["roles", "rules"]) {
   });
 }
 
+test("the roles table shows only the relations its facts state", async ({ page }) => {
+  await mockApi(page);
+  const facts = ["Report injuries under RIDDOR.", "Keep the accident book."].map((statement, i) => ({
+    id: `fact-${i}`, predicate: "responsible_for", value: null, condition: null, statement, quote: statement,
+    document_id: "document", filename: "Guide.pdf", page: 1,
+    subject: { id: "employer", name: "Employer", type: "role" }, object: null,
+  }));
+  await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: facts }));
+  await page.goto("/graph/finance?view=roles");
+  await expect(page.getByRole("columnheader", { name: "Responsible for", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Approves", exact: true })).toHaveCount(0);
+});
+
 for (const width of [360, 768, 1024, 1440]) {
   test(`users have one page scroll at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
