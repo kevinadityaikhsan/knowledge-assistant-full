@@ -51,7 +51,8 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Visual answers
 
-- Rate the 16 cases of `evaluation/visual_answers.json` from the review page `evaluate-visualizations.mjs` writes, and run them over repeated live runs to measure how stable each answer's task, form and items are.
+- Choose five medium-to-high difficulty cases from `evaluation/visual_answers.json` across both spaces and run them live with `gpt-6.1-terra` as the answer model, then with `gpt-6-luna`, rating both from the review page `evaluate-visualizations.mjs` writes. Keep terra if luna's answers rate lower, then compare a lower-cost provider on the same five cases.
+- Run the chosen cases over repeated live runs to measure how stable each answer's task, form and items are.
 - Add decision cases for the draw rule (Visualize on, a chart asked for in other words, three or more values or periods, and a single value, definition, rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
 - Rate `follows_visual` against held-out conversations, and the share of follow-ups whose carried tables keep their aliases.
 - Verify live that a refused `Visualize` call is followed by one corrected call, and that the structure step marks a block combining all groups as total rows.
@@ -69,9 +70,10 @@ This file contains pending work. Remove an item when its implementation and veri
 - Run the policy-matrix meaning cases live in English and Indonesian: a wrong paraphrase of a correct quotation, *must* in place of *should*, a dropped condition, an exception such as "unless approved", two documents and missing evidence.
 - Keep react-markdown for answers: a streamed comparison table measured a layout-shift total of 0.0001 over three runs (`streaming-layout.spec.ts`), so Streamdown has no shift to remove, and its raw-HTML rendering would need its own image rule. Revisit when streamed code blocks or long documents show visible jumps.
 - Measure over repeated live runs how many of a cell's points a policy matrix quotes, in English and Indonesian, against the duties its passages state.
-- Index and verify the remaining public behaviour and medical guidance in individually costed batches.
+- Index and verify the remaining school behaviour and medical guidance and the HSE guide *Managing for health and safety* in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
+- **Reranker:** host a small cross-encoder in the embedding service and rerank the fused retrieval candidates. Measure its gain in evidence recall on held-out retrieval questions, CPU time on 40 passages of 1,800 characters and the added memory within the stack's limit before adopting it.
 - Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.
 
 ## Multi-replica coordination
