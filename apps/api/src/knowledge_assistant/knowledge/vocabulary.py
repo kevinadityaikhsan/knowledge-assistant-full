@@ -3,7 +3,15 @@
 from typing import Literal
 
 EntityType = Literal[
-    "role", "department", "process", "policy", "form", "system", "document", "concept"
+    "role",
+    "department",
+    "organization",
+    "process",
+    "policy",
+    "form",
+    "system",
+    "document",
+    "concept",
 ]
 
 

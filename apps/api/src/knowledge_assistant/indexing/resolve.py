@@ -21,9 +21,9 @@ PAIRS_PER_CALL = 40
 # The judgment of every pair, stated in each pair's question.
 SAME = {
     "true": (
-        "Both name one role, department, process, policy, form, system, document or concept: a "
-        "translation (Petty cash and Kas kecil), an abbreviation (HR and Human Resources), or "
-        "another wording or spelling of the same name."
+        "Both name one role, department, organization, process, policy, form, system, document or "
+        "concept: a translation (Petty cash and Kas kecil), an abbreviation (HR and Human "
+        "Resources), or another wording or spelling of the same name."
     ),
     "false": (
         "They are related but distinct: a part and its whole, a specific case and the general "

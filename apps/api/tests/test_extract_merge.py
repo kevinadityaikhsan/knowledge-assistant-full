@@ -117,6 +117,21 @@ def test_check_keeps_what_the_chunk_shows() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("type_", "kept"), [("organization", "responsible_for"), ("concept", "related_to")]
+)
+def test_an_organization_carries_duties_and_a_concept_does_not(type_: str, kept: str) -> None:
+    chunk = {"id": "c1", "text": "Schools keep an attendance register."}
+    extraction = Extraction(
+        entities=[
+            entity("School", "Schools", type_),
+            entity("Attendance register", "attendance register", "document"),
+        ],
+        facts=[fact("School", "responsible_for", chunk["text"], object="Attendance register")],
+    )
+    assert check(chunk, extraction, "Attendance guide")[1][0]["predicate"] == kept
+
+
 def test_mentions_group_by_identity_key() -> None:
     mentions = [
         {"key": "director", "name": "Directors", "type": "role", "aliases": []},

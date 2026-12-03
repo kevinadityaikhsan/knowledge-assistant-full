@@ -4,6 +4,7 @@ import {
   Building2,
   ClipboardList,
   FileText,
+  Landmark,
   Lightbulb,
   type LucideIcon,
   Monitor,
@@ -19,6 +20,7 @@ import { createRoot } from "react-dom/client";
 const TYPE_ICONS: Record<string, LucideIcon> = {
   role: UserRound,
   department: Building2,
+  organization: Landmark,
   process: Workflow,
   policy: ShieldCheck,
   form: ClipboardList,

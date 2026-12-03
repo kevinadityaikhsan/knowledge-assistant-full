@@ -14,7 +14,7 @@ import { queryKeys } from "@/lib/query-keys";
 
 export type TableKind = "roles" | "rules";
 
-const ROLE_TYPES = ["role", "department"];
+const ROLE_TYPES = ["role", "department", "organization"];
 // The most facts the API returns for one request.
 const FACT_LIMIT = 500;
 const ROLE_RELATIONS = [
@@ -56,7 +56,7 @@ function RoleItem({ fact, onOpen }: { fact: Fact; onOpen: (id: string) => void }
   );
 }
 
-/** The facts a table lists: the roles table lists facts about roles and departments alone. */
+/** The facts a table lists: the roles table lists facts about roles, departments and organizations alone. */
 function shownFacts(kind: TableKind, facts: Fact[], filter: string): Fact[] {
   return facts.filter((fact) => (kind !== "roles" || ROLE_TYPES.includes(fact.subject.type)) && matches(fact, filter));
 }
