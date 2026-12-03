@@ -233,24 +233,38 @@ def _slice(block: Block, start: int, end: int) -> Block:
     return Block(raw.strip(), block.kind, 0, [(0, opening), *inside])
 
 
+def _group_labels(rows: list[str]) -> list[int]:
+    """Rows that hold text in the first cell alone, above a row with more cells filled."""
+    filled = [[bool(cell.strip()) for cell in row.strip().strip("|").split("|")] for row in rows]
+    return [
+        n
+        for n, cells in enumerate(filled[:-1])
+        if cells[0] and len(cells) > 1 and not any(cells[1:]) and any(filled[n + 1][1:])
+    ]
+
+
 def _table_parts(block: Block) -> list[Block]:
-    """A table longer than a passage, split by rows with its header repeated in each part."""
+    """A table longer than a passage, split by rows, each part with its header and group label."""
     rows = block.text.splitlines()
-    head = rows[:2] if _has_header(rows) else rows[:1]
-    header = "\n".join(head)
+    first = 2 if _has_header(rows) else 1
+    header = "\n".join(rows[:first])
+    labels = [n for n in _group_labels(rows) if n >= first]
     starts = [0]
     for row in rows:
         starts.append(starts[-1] + len(row) + 1)
     parts: list[Block] = []
-    first = len(head)
-    for n in range(len(head) + 1, len(rows) + 1):
-        if n < len(rows) and len(header) + starts[n + 1] - starts[first] <= PASSAGE_CHARS:
-            continue
-        body = _slice(block, starts[first], starts[n] - 1)
-        shift = len(header) + 1
-        pages = [(0, body.page_start)] + [(o + shift, page) for o, page in body.pages[1:]]
-        parts.append(Block(f"{header}\n{body.text}", "table", 0, pages))
-        first = n
+    while first < len(rows):
+        label = max((n for n in labels if n <= first), default=first)
+        lead = header + (f"\n{rows[label]}" if label < first else "")
+        end = first + (2 if first in labels else 1)
+        while end < len(rows) and len(lead) + starts[end + 1] - starts[first] <= PASSAGE_CHARS:
+            end += 1
+        if end - 1 in labels:
+            end -= 1
+        body = _slice(block, starts[first], starts[end] - 1)
+        pages = [(0, body.page_start)] + [(o + len(lead) + 1, page) for o, page in body.pages[1:]]
+        parts.append(Block(f"{lead}\n{body.text}", "table", 0, pages))
+        first = end
     return parts
 
 

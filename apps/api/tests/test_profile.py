@@ -33,7 +33,6 @@ def draft(**fields: object) -> Profile:
         "kind": "guidance",
         "pronouns": [{"pronoun": "you", "refers_to": "the employer"}],
         "actors": [],
-        "reader": "",
         "applies_to": "Employers",
         "jurisdiction": "",
         "edition": "",
@@ -143,17 +142,6 @@ async def test_a_refused_pronoun_link_no_longer_counts_as_an_actor_name(
     assert asked == ["you", "you"] and result.pronouns == []
     assert result.actors[0].names == ["employees"]
     assert rejected == {"pronoun_not_confirmed": 1, "name_not_same_entity": 1}
-
-
-async def test_the_reader_is_kept_only_when_it_names_a_kept_actor(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    pages = ["Employees submit reimbursement claims within 30 days."]
-    found, _ = document_passages(pages)
-    for reader, kept in (("Employee", "Employee"), ("Manager", "")):
-        monkeypatch.setitem(RESPONSES, "describe", {**RESPONSES["describe"], "reader": reader})
-        result, rejected, _ = await profile("claims.pdf", pages, found, UsageTracker())
-        assert result.reader == kept and rejected.get("unknown_reader", 0) == (not kept)
 
 
 def test_a_pronoun_whose_party_is_absent_and_unstated_numbers_are_cleared() -> None:

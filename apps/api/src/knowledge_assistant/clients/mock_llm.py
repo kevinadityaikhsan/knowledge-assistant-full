@@ -88,7 +88,6 @@ RESPONSES: dict[str, str | dict] = {
         "kind": "policy",
         "pronouns": [],
         "actors": [{"name": "Employee", "type": "role", "names": ["employees"]}],
-        "reader": "",
         "applies_to": "Employees who claim reimbursement",
         "jurisdiction": "",
         "edition": "",

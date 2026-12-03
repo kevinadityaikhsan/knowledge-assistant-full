@@ -19,7 +19,6 @@ PROFILE = Profile(
     kind="guidance",
     pronouns=[Pronoun(pronoun="you", refers_to="employers")],
     actors=[Actor(name="Employer", type="role", names=["employers", "you"])],
-    reader="Employer",
     applies_to="",
     jurisdiction="",
     edition="",

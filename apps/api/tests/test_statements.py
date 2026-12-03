@@ -5,7 +5,6 @@ from knowledge_assistant.indexing.profile import Actor, Profile, Pronoun
 from knowledge_assistant.indexing.statements import (
     EXTRACT_CHARS,
     Statements,
-    actor_names,
     batches,
     check,
     extract,
@@ -22,7 +21,6 @@ PROFILE = Profile(
         Actor(name="Parent", type="role", names=["parents"]),
         Actor(name="School", type="organisation", names=["schools"]),
     ],
-    reader="Employer",
     applies_to="Workplaces",
     jurisdiction="",
     edition="",
@@ -128,7 +126,7 @@ def test_a_statement_its_passage_does_not_confirm_is_rejected(
     assert kept == [] and rejected == {reason: 1}
 
 
-def test_every_number_must_occur_in_the_passage_and_the_judge_decides_which_row() -> None:
+def test_every_number_must_occur_in_the_passage() -> None:
     text = "Rates fell from 4.2% in 2017/18.\n\n" + TABLE
     same_row = statement("3.9%", "The rate was 3.9% in 2019/20.", measure("3.9%", "2019/20"))
     other_row = statement("3.9%", "The rate was 3.9% in 2017/18.", measure("3.9%", "2017/18"))
@@ -169,9 +167,6 @@ async def test_extraction_returns_the_confirmed_statements_of_every_batch() -> N
     result = await extract(PROFILE, found, UsageTracker(), progress)
     assert [s["text"] for s in result.statements] == [STATEMENT] and not result.rejected
     assert result.statements[0]["deadline"] == "within 30 days of the expense date"
-    # The mock judge finds that the passage states the rule and gives it no strength.
-    assert result.statements[0]["modality"] is None
-    assert [entry["outcome"] for entry in result.decisions] == ["kept", "no strength"]
     assert result.entities == [
         {
             "name": "Reimbursement claim",
@@ -209,12 +204,3 @@ def test_entity_names_the_run_does_not_use_are_dropped() -> None:
     ]
     assert kept[0]["holds"] == "Office manager"
     assert rejected == {"dropped_name": 2, "dropped_entity": 1}
-
-
-def test_actor_names_join_the_profile_forms_and_the_extracted_names() -> None:
-    entities = [
-        {"name": "Employer", "names": ["the employer", "employers"]},
-        {"name": "HSE", "names": ["HSE"]},
-    ]
-    names = actor_names(PROFILE, entities)
-    assert names["Employer"] == ["employers", "you", "the employer"] and names["HSE"] == ["HSE"]

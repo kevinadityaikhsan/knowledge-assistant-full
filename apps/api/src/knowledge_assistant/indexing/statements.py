@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from knowledge_assistant.clients.llm import chat_model, gather_calls
 from knowledge_assistant.indexing.profile import Profile, pronouns
-from knowledge_assistant.indexing.verify import confirm_entities, confirm_statements
+from knowledge_assistant.indexing.verify import confirm_entities
 from knowledge_assistant.knowledge.identity import numeric_tokens, occurs, squash
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -299,19 +299,8 @@ class Extracted:
     statements: list[dict]
     entities: list[dict]
     rejected: Counter
-    # Every judgment of a statement, a strength, an actor, a name or a held role, with its outcome.
+    # Every judgment of a name or a held role, with its outcome.
     decisions: list[dict]
-
-
-def actor_names(profile: Profile, entities: list[dict]) -> dict[str, list[str]]:
-    """Each actor's names, the profile's forms first, for the judge to find the actor by."""
-    names: dict[str, list[str]] = {}
-    listed = [(a.name, a.names) for a in profile.actors] + [
-        (e["name"], e["names"]) for e in entities
-    ]
-    for name, forms in listed:
-        names[name] = list(dict.fromkeys([*names.get(name, []), *forms]))
-    return names
 
 
 async def extract(
@@ -343,18 +332,6 @@ async def extract(
     statements = [statement for kept, _, _ in found for statement in kept]
     entities = [entity for _, kept, _ in found for entity in kept]
     text = "\n\n".join(passage["text"] for passage in passages)
-    said, named = await gather_calls(
-        [
-            confirm_statements(
-                statements,
-                passages,
-                [item.model_dump() for item in profile.pronouns],
-                actor_names(profile, entities),
-                profile.reader or None,
-                tracker,
-            ),
-            confirm_entities(entities, text, pronouns(profile), tracker),
-        ]
-    )
-    rejected.update(said[1] + named[1])
-    return Extracted(said[0], named[0], rejected, said[2] + named[2])
+    named, judged, decisions = await confirm_entities(entities, text, pronouns(profile), tracker)
+    rejected.update(judged)
+    return Extracted(statements, named, rejected, decisions)

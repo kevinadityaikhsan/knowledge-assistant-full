@@ -110,6 +110,35 @@ def test_a_long_table_splits_by_rows_with_its_header_and_pages() -> None:
     assert found[0]["page_start"] == 1 and found[-1]["page_end"] == 2
 
 
+def test_every_part_of_a_long_table_carries_the_label_of_its_rows() -> None:
+    head = "| Item | Rule |\n|---|---|"
+    groups = [
+        [f"| **Group {g}** | |", *(f"| Item {g}-{n} | {'x' * 380} |" for n in range(5))]
+        for g in range(6)
+    ]
+    rows = [row for group in groups for row in group]
+    pages = [f"# Rules\n\n{head}\n" + "\n".join(rows[:17]), "\n".join(rows[17:])]
+    _, found = document_passages(pages)
+    items = []
+    for passage in found:
+        label = ""
+        for line in passage["text"].removeprefix(head).strip().splitlines():
+            if line.startswith("| **Group"):
+                label = line[len("| **Group ")]
+            else:
+                assert line.startswith(f"| Item {label}-")
+                items.append(line)
+        assert not line.startswith("| **Group")
+    assert items == [row for row in rows if row.startswith("| Item")]
+
+
+def test_blank_form_fields_are_rows_of_a_long_table_and_not_labels() -> None:
+    rows = [f"| Field {n} {'x' * 120} | |" for n in range(40)]
+    _, found = document_passages(["# Form\n\n| Field | Answer |\n|---|---|\n" + "\n".join(rows)])
+    assert len(found) > 1
+    assert [r for p in found for r in p["text"].splitlines()[2:]] == rows
+
+
 def test_a_long_paragraph_splits_after_sentences() -> None:
     pages = [" ".join(f"Sentence number {n} states a rule." for n in range(200))]
     _, found = document_passages(pages)
