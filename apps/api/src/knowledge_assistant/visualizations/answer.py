@@ -39,6 +39,7 @@ class View(BaseModel):
     )
     series: str | None = Field(None, description="A column whose values become series.")
     focus: list[str] = Field(default_factory=list, max_length=5, description="Items asked about.")
+    lowest_first: bool = Field(False, description="True if the question asks for the lowest.")
     form: Literal["bar", "line", "table"] | None = Field(None, description="Only if named.")
     types: dict[str, ColumnType] = Field(default_factory=dict, description="Computed column types.")
     title: str | None = Field(None, max_length=90, description="Overview views: the point.")
@@ -151,6 +152,7 @@ def _frame(view: View, found: dict, rows: list[list]) -> tuple[Frame, list[str]]
     kind, unit = _kind(view, found, rows)
     ordered = columns[view.x]["type"] in ("period", "ordinal")
     frame = Frame(view.task, items, ordered, [], kind, unit, list(view.focus), view.form)
+    frame.lowest_first = view.lowest_first
     if view.series:
         frame.series = _pivot(view, found, rows, items)
         frame.axis = list(dict.fromkeys(items))
@@ -308,13 +310,12 @@ def _period_gaps(view: View, found: dict, session: TableSession) -> None:
 
 
 def _limit(frame: Frame, chart: bool) -> str:
-    """Keeps the largest ten of a long chart, or the first rows of a long table, and says so."""
+    """Keeps a long chart's ten leading items, or a long table's first rows, and says so."""
     count = len(frame.series) if frame.wide else len(frame.axis)
     if chart and count > rules.MAX_ITEMS and frame.wide:
         frame.series = sorted(frame.series, key=lambda s: -(s.values[-1] or 0))[: rules.KEPT]
     elif chart and count > rules.MAX_ITEMS:
-        lead = frame.series[-1].values
-        _keep(frame, sorted(sorted(range(count), key=lambda at: -(lead[at] or 0))[: rules.KEPT]))
+        _keep(frame, sorted(rules.by_value(frame)[: rules.KEPT]))
     elif not chart and count > rules.MAX_TABLE_ROWS:
         _keep(frame, list(range(rules.MAX_TABLE_ROWS)))
     else:
@@ -412,7 +413,9 @@ def _caption(view: View, found: dict, frame: Frame, shared: str, note: str) -> d
     """The caption's parts: what is measured, its unit, scope, source and any caveat."""
     columns = {c["name"]: c for c in found["columns"]}
     first = columns[view.y[0]]
-    single = len(view.y) == 1 and first["type"] != "mixed" and not first["period"]
+    # A label that names its period tells columns apart, not what they measure.
+    dated = first["period"] and first["period"] in first["label"]
+    single = len(view.y) == 1 and first["type"] != "mixed" and not dated
     measure = (first["label"] if single else "") or view.measure
     measure = measure or shared
     by_period = frame.wide or columns[view.x]["type"] == "period"

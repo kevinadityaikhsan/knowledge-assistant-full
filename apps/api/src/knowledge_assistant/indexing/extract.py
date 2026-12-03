@@ -33,8 +33,11 @@ process or thing it concerns.
 - Name each entity in full, as the passage writes it, in the singular, keeping codes, for example
   "Expense Claim Form (EC-01)". Use one name per entity throughout.
 - An amount, number, date, time, duration, colour code or ratio is never an entity; it is the value
-  of a fact. This document itself is never an entity: for a rule about the whole document, the
-  subject is what the document governs, for example "Business travel".
+  of a fact. This document and its own tables, figures, sections and pages are never entities, so
+  what one of them covers or where to find it is not a fact. For a rule about the whole document,
+  the subject is what the document governs, for example "Business travel".
+- A pronoun is never a name, surface or alias. Where the passage tells its reader what to do, the
+  subject is the party the document addresses, named from the description, such as "Employer".
 - `surface` is the entity's text exactly as the passage writes it. `aliases` are other names the
   passage gives it, such as an abbreviation or a translation.
 - `type`: a role is a person's post or the part a person plays, such as a parent or an employee; a
@@ -93,6 +96,19 @@ class Extraction(BaseModel):
     facts: list[ExtractedFact]
 
 
+def _distinct(chunks: list[dict]) -> list[str]:
+    """Each chunk's text, a worksheet table's without the lines an earlier table already states."""
+    seen: set[str] = set()
+    texts = []
+    for chunk in chunks:
+        lines = chunk["text"].splitlines()
+        if chunk.get("kind") == "table":
+            lines = [line for line in lines if line not in seen]
+            seen.update(lines)
+        texts.append("\n".join(lines))
+    return texts
+
+
 async def extract(
     chunks: list[dict],
     context: dict,
@@ -104,14 +120,15 @@ async def extract(
         Extraction, method="json_schema"
     )
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
+    texts = _distinct(chunks)
 
-    async def one(chunk: dict) -> Extraction:
+    async def one(chunk: dict, text: str) -> Extraction:
         # Table rows are answered with SQL, while table headings and worksheet text are extracted.
         if chunk.get("kind") == "rows":
             await progress(1)
             return Extraction(entities=[], facts=[])
         content = json.dumps(
-            {**context, "section": chunk["section"] or "-", "passage": chunk["text"]},
+            {**context, "section": chunk["section"] or "-", "passage": text},
             ensure_ascii=False,
         )
         async with semaphore:
@@ -121,11 +138,11 @@ async def extract(
         await progress(1)
         return result
 
-    return await gather_calls(one(chunk) for chunk in chunks)
+    return await gather_calls(one(*pair) for pair in zip(chunks, texts, strict=True))
 
 
 def _mentions(
-    chunk: dict, extraction: Extraction, title: str, text: str, rejected: Counter
+    chunk: dict, extraction: Extraction, title: str, text: str, about: str, rejected: Counter
 ) -> tuple[dict[str, dict], dict[str, str]]:
     """The chunk's entity mentions by identity key, and the key of every name they go by."""
     mentions: dict[str, dict] = {}
@@ -137,9 +154,12 @@ def _mentions(
             rejected["this_document"] += 1
             continue
         surface, name = squash(item.surface), squash(item.name)
-        if not key or not any(candidate and candidate in text for candidate in (surface, name)):
+        addressed = bool(name) and name not in text and name in about
+        if not key or not (addressed or any(c and c in text for c in (surface, name))):
             rejected["entity_not_in_text"] += 1
             continue
+        # The party a document addresses goes by its name alone, never by "you".
+        written = [] if addressed else [item.surface, *item.aliases]
         mention = mentions.setdefault(
             key,
             {
@@ -147,14 +167,14 @@ def _mentions(
                 "chunk_id": chunk["id"],
                 "name": item.name.strip(),
                 "surface": item.surface.strip()
-                if surface and surface in text
+                if not addressed and surface and surface in text
                 else item.name.strip(),
                 "type": item.type,
                 "description": item.description.strip(),
                 "aliases": [],
             },
         )
-        for alias in [item.name, item.surface, *item.aliases]:
+        for alias in [item.name, *written]:
             alias = alias.strip()
             if not canonical(alias):
                 continue
@@ -202,12 +222,12 @@ def _fact(
 
 
 def check(
-    chunk: dict, extraction: Extraction, title: str
+    chunk: dict, extraction: Extraction, title: str, about: str = ""
 ) -> tuple[list[dict], list[dict], Counter]:
     """The entity mentions and facts that the chunk shows, and the count of rejections by reason."""
     text = squash(chunk["text"])
     rejected: Counter = Counter()
-    mentions, names = _mentions(chunk, extraction, title, text, rejected)
+    mentions, names = _mentions(chunk, extraction, title, text, squash(about), rejected)
     facts: list[dict] = []
     seen: set[tuple] = set()
     for item in extraction.facts:

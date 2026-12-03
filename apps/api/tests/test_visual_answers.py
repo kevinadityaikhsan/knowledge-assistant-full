@@ -636,3 +636,21 @@ async def test_a_refusal_asks_for_one_call_that_follows_an_option(
     assert seen[1].startswith("Nothing was drawn: The result leaves one item, Special schools.")
     assert seen[1].endswith("Call Visualize once more, following one option.")
     assert result["visualization"]["activities"][0]["content"]["state"]["task"] == "breakdown"
+
+
+def test_an_axis_ends_on_round_numbers() -> None:
+    scale = design.fitted([5.298, 5.208, 5.352, 5.529, 5.49])
+    assert (scale["min"], scale["max"]) == (5.1, 5.6)
+
+
+async def test_the_lowest_items_come_first_when_the_question_asks_for_them(
+    session: agent.TableSession,
+) -> None:
+    drawn = {}
+    for lowest in (False, True):
+        _, content = await draw(
+            session,
+            view(sql=OVERALL_2018, x="school_type", y=["value_2018_19"], lowest_first=lowest),
+        )
+        drawn[lowest] = content["views"][0]["spec"]["series"][0]["values"]
+    assert drawn[True] == sorted(drawn[True]) and drawn[False] == drawn[True][::-1]

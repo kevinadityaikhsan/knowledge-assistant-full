@@ -1,20 +1,23 @@
 """Typed System One decisions from TypeSafe's Jev, through LiteLLM's /v1/systemone route."""
 
+import asyncio
 import time
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, cast
 
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import chain
 from pydantic import BaseModel, Field, model_validator
 
 from knowledge_assistant import tracing
-from knowledge_assistant.clients.llm import error_kind, http_client
+from knowledge_assistant.clients.llm import error_kind, gather_calls, http_client
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
 
 # The LiteLLM aliases of the System One tasks, also their usage purposes.
 TASKS = ("decide", "merge")
+# Requests in flight when one question is judged for many items.
+JUDGED_AT_ONCE = 32
 Probability = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False, strict=True)]
 
 
@@ -129,3 +132,17 @@ async def decide(payload: dict) -> DecisionResult:
             LLM_ERRORS.labels(purpose, "bad_response").inc()
             raise
         return result
+
+
+async def chances(question: dict, states: list[dict]) -> list[float]:
+    """The chance that a yes-or-no question holds for each state, each judged on its own."""
+    semaphore = asyncio.Semaphore(JUDGED_AT_ONCE)
+
+    async def judge(state: dict) -> float:
+        async with semaphore:
+            result = await decide.ainvoke(
+                {"model": "decide", "state": state, "questions": {"holds": question}}
+            )
+        return cast(NoulAnswer, result.answers["holds"]).noul
+
+    return await gather_calls(judge(state) for state in states)

@@ -48,6 +48,7 @@ class Frame:
     references: list[Series] = field(default_factory=list)
     whole: Series | None = None
     total: int = 0
+    lowest_first: bool = False
 
 
 def unit_text(kind: str, unit: str) -> str:
@@ -68,19 +69,25 @@ def fitted(values: list[float]) -> dict:
     low, high = low - margin, high + margin
     step = _nice((high - low) or abs(high) or 1)
     return {
-        "min": math.floor(low / step) * step,
-        "max": math.ceil(high / step) * step,
+        # Rounding drops the binary remainder that the axis would print.
+        "min": round(math.floor(low / step) * step, 10),
+        "max": round(math.ceil(high / step) * step, 10),
         "step": step,
     }
 
 
-def ranked(frame: Frame) -> list[int]:
-    """Item positions in draw order: natural for periods and ordinal items, else largest first."""
-    order = list(range(len(frame.axis)))
-    if frame.ordered or not frame.series:
-        return order
+def by_value(frame: Frame) -> list[int]:
+    """Item positions from the largest value down, or from the lowest up when that is asked for."""
     lead = frame.series[-1].values
-    return sorted(order, key=lambda at: (lead[at] is None, -(lead[at] or 0.0)))
+    sign = 1 if frame.lowest_first else -1
+    return sorted(range(len(lead)), key=lambda at: (lead[at] is None, sign * (lead[at] or 0.0)))
+
+
+def ranked(frame: Frame) -> list[int]:
+    """Item positions in draw order: natural for periods and ordinal items, else by value."""
+    if frame.ordered or not frame.series:
+        return list(range(len(frame.axis)))
+    return by_value(frame)
 
 
 def _reorder(frame: Frame, order: list[int]) -> None:

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
+from knowledge_assistant import decisions
 from knowledge_assistant.retrieval import search
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
@@ -74,7 +75,7 @@ def _passage(name: str, text: str = "text") -> dict:
 def _judged(monkeypatch: pytest.MonkeyPatch, passages: list[dict], judge: object) -> None:
     monkeypatch.setattr(search, "rankings", AsyncMock(return_value={"vector": passages}))
     monkeypatch.setattr(search, "indexed", AsyncMock(return_value={"d1"}))
-    monkeypatch.setattr(search, "decide", SimpleNamespace(ainvoke=judge))
+    monkeypatch.setattr(decisions, "decide", SimpleNamespace(ainvoke=judge))
 
 
 async def test_search_keeps_relevant_passages_most_relevant_first(
@@ -85,7 +86,7 @@ async def test_search_keeps_relevant_passages_most_relevant_first(
     async def judge(payload: dict) -> SimpleNamespace:
         assert payload["state"]["question"] == "How much leave?"
         score = scores[payload["state"]["passage"]["text"]]
-        return SimpleNamespace(answers={"relevant": SimpleNamespace(noul=score)})
+        return SimpleNamespace(answers={"holds": SimpleNamespace(noul=score)})
 
     _judged(monkeypatch, [_passage(name, name) for name in scores], judge)
     found = await search.search("How much leave?", [], ["hr"])

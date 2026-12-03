@@ -4,6 +4,7 @@ from knowledge_assistant.indexing.extract import (
     ExtractedEntity,
     ExtractedFact,
     Extraction,
+    _distinct,
     check,
     group,
 )
@@ -265,3 +266,24 @@ def test_groups_that_share_any_identity_key_meet() -> None:
     parent = _meet([claim, expense, manager])
     assert _find(parent, "claim form") == _find(parent, "expense form")
     assert _find(parent, "manager") == "manager"
+
+
+def test_the_party_a_document_addresses_carries_its_duties_without_its_pronoun() -> None:
+    chunk = {"id": "c1", "text": "You should assess your first-aid needs."}
+    extraction = Extraction(
+        entities=[
+            entity("Employer", "You", "role"),
+            entity("First-aid needs", "first-aid needs", "concept"),
+        ],
+        facts=[fact("Employer", "responsible_for", chunk["text"], object="First-aid needs")],
+    )
+    mentions, facts, _ = check(chunk, extraction, "First aid", "A leaflet on employers' duties.")
+    assert [item["subject"] for item in facts] == ["employer"]
+    assert "You" not in [name for m in mentions for name in (m["surface"], *m["aliases"])]
+    assert check(chunk, extraction, "First aid")[2]["unknown_entity"] == 0
+
+
+def test_a_note_repeated_across_worksheet_tables_is_extracted_once() -> None:
+    note = "Note: includes pupils aged 5 to 15."
+    tables = [{"text": f"Table {n}\n{note}", "kind": "table"} for n in (1, 2)]
+    assert _distinct([*tables, {"text": note}]) == [f"Table 1\n{note}", "Table 2", note]

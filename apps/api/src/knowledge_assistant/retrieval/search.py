@@ -1,8 +1,6 @@
 """Hybrid retrieval over chunk vectors, full text, close facts and the named entities' facts."""
 
-import asyncio
 import logging
-from typing import cast
 
 import httpx
 from bson import ObjectId
@@ -12,7 +10,7 @@ from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls, is_budget_error
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import lucene_text, rows
-from knowledge_assistant.decisions import NoulAnswer, decide
+from knowledge_assistant.decisions import chances
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
 CANDIDATES = 40
@@ -21,7 +19,6 @@ ENTITIES = 10
 EVIDENCE_CHARS = 28_000
 # A passage that only defines a term or code the question names can score well under one half.
 RELEVANT = 0.1
-JUDGED_AT_ONCE = 32
 RELEVANCE = {
     "type": "noul",
     "instructions": (
@@ -158,11 +155,9 @@ async def candidates(
 
 
 async def relevance(question: str, passages: list[dict]) -> list[float]:
-    """The chance that each passage, judged on its own, states something the answer needs."""
-    semaphore = asyncio.Semaphore(JUDGED_AT_ONCE)
-
-    async def judge(passage: dict) -> float:
-        state = {
+    """The chance that each passage states something the answer needs."""
+    states = [
+        {
             "question": question,
             "passage": {
                 "document": passage["filename"],
@@ -170,13 +165,9 @@ async def relevance(question: str, passages: list[dict]) -> list[float]:
                 "text": passage["text"],
             },
         }
-        async with semaphore:
-            result = await decide.ainvoke(
-                {"model": "decide", "state": state, "questions": {"relevant": RELEVANCE}}
-            )
-        return cast(NoulAnswer, result.answers["relevant"]).noul
-
-    return await gather_calls(judge(passage) for passage in passages)
+        for passage in passages
+    ]
+    return await chances(RELEVANCE, states)
 
 
 async def relevant(question: str, passages: list[dict]) -> list[dict]:

@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock
 
 import bson
 import duckdb
+import httpx
 import pytest
 from bson import ObjectId
 from openpyxl import Workbook
@@ -531,6 +532,22 @@ async def test_a_question_naming_a_row_offers_its_table_first(
     assert [c["worksheet"] for _, c in chosen] == ["Table 9", "Table 1.1"]
     assert "darlington" in table9["values"] and "north east" in table9["values"]
     assert not agent.mentions("What about Darlingtonshire?", table9["values"])
+
+
+async def test_tables_without_the_answer_are_left_out_unless_the_question_names_them(
+    sheets: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    named, close = card(0, regions(sheets)), card(1, regions(sheets))
+    close |= {"worksheet": "Table 1.1", "title": "Absence by school type", "values": []}
+    document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
+    found = [{**document, "tables": [{**close, "embedding": [1.0]}, {**named, "embedding": [0.1]}]}]
+    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
+    monkeypatch.setattr(agent, "chances", AsyncMock(return_value=[0.02, 0.02]))
+    chosen = await agent.candidates("What must schools in Darlington do?", found)
+    assert [c["worksheet"] for _, c in chosen] == ["Table 9"]
+    assert await agent.candidates("What must schools do?", found) == []
+    monkeypatch.setattr(agent, "chances", AsyncMock(side_effect=httpx.ConnectError("down")))
+    assert len(await agent.candidates("What must schools do?", found)) == 2
 
 
 def test_a_new_version_reports_its_table_changes_value_by_value() -> None:

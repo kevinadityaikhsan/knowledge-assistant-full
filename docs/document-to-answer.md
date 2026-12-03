@@ -128,7 +128,8 @@ flowchart TB
   rewrite --> text["Full text<br>shared words and codes"]:::code
   rewrite --> fact["Facts<br>facts close in meaning"]:::vec
   rewrite --> graphsearch["Graph<br>facts about its entities"]:::vec
-  rewrite --> table["Tables<br>worksheets that fit"]:::vec
+  rewrite --> table["Tables<br>closest worksheets"]:::vec
+  table --> fits{{"Each worksheet alone:<br>does it hold the answer?"}}:::jev
 
   vector --> fuse["Combine the 40 best<br>passages of each search"]:::code
   text --> fuse
@@ -138,10 +139,9 @@ flowchart TB
   relevant --> order["Most relevant first"]:::code
 
   order --> review
-  table --> review
+  fits --> review
   subgraph review[Review the evidence]
     direction TB
-    r1{{"Right<br>search?"}}:::jev
     r2{{"Enough to<br>answer?"}}:::jev
     r3{{"How much<br>reasoning now?"}}:::jev
   end

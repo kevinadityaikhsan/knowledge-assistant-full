@@ -32,12 +32,12 @@ async def build_knowledge(
     document: dict, chunks: list[dict], extractions: list[Extraction], tracker: UsageTracker
 ) -> dict:
     """Entities to create, mentions, facts, and counts of what was kept and rejected."""
-    title = context(document)["title"]
+    title, about = context(document).values()
     mentions: list[dict] = []
     facts: list[dict] = []
     rejected: Counter = Counter()
     for chunk, extraction in zip(chunks, extractions, strict=True):
-        found, stated, dropped = check(chunk, extraction, title)
+        found, stated, dropped = check(chunk, extraction, title, about)
         mentions += found
         facts += stated
         rejected += dropped
