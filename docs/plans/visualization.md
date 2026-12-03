@@ -343,7 +343,7 @@ The judge and your ratings use one rubric, 0 to 5 on each line:
    - emphasis in the design rules.
 
    Never in the renderer, and never with a prompt sentence where code can decide.
-4. A prompt sentence needs a case that fails without it ([prompt-quality.md](prompt-quality.md)).
+4. A prompt sentence needs a case that fails without it ([prompt-quality.md](../prompt-quality.md)).
 5. A visible element needs a reason stated in a gate.
 6. Each stage reports its net lines in the visual path.
 
