@@ -22,6 +22,11 @@ x-flex: &flex
   service_tier: flex
   timeout: 900
 
+# Indexing runs at temperature 0, which these models accept only without reasoning.
+x-steady: &steady
+  reasoning_effort: none
+  temperature: 0
+
 x-jev: &jev
   model: typesafe/jev-1.14.0
   api_key: os.environ/TYPESAFE_API_KEY
@@ -35,14 +40,20 @@ model_list:
     litellm_params: { <<: *luna, reasoning_effort: none }
   # Indexing and answer coverage run in the background, where no one waits on the reply.
   - model_name: ocr
-    litellm_params: { <<: [*luna, *flex], reasoning_effort: none }
+    litellm_params: { <<: [*luna, *flex, *steady] }
   - model_name: ocr-standard
-    litellm_params: { <<: *luna, reasoning_effort: none }
+    litellm_params: { <<: [*luna, *steady] }
+  - model_name: outline
+    litellm_params: { <<: [*terra, *flex, *steady] }
+    model_info: *terra-price
+  - model_name: outline-standard
+    litellm_params: { <<: [*terra, *steady] }
+    model_info: *terra-price
   - model_name: extract
-    litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
+    litellm_params: { <<: [*terra, *flex, *steady] }
     model_info: *terra-price
   - model_name: extract-standard
-    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 600 }
+    litellm_params: { <<: [*terra, *steady], timeout: 600 }
     model_info: *terra-price
   - model_name: suggest
     litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
@@ -58,6 +69,10 @@ model_list:
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
   - model_name: coverage-standard
     litellm_params: { <<: *luna, reasoning_effort: low }
+  - model_name: describe
+    litellm_params: { <<: [*luna, *flex, *steady] }
+  - model_name: describe-standard
+    litellm_params: { <<: [*luna, *steady] }
   - model_name: summarize
     litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: title
@@ -71,6 +86,8 @@ model_list:
     litellm_params: *jev
   - model_name: merge
     litellm_params: *jev
+  - model_name: verify
+    litellm_params: *jev
 
 litellm_settings:
   num_retries: 3
@@ -80,10 +97,12 @@ litellm_settings:
 router_settings:
   fallbacks:
     - ocr: [ocr-standard]
+    - outline: [outline-standard]
     - extract: [extract-standard]
     - suggest: [suggest-standard]
     - review: [review-standard]
     - coverage: [coverage-standard]
+    - describe: [describe-standard]
   # A timed-out call has run its whole timeout and billed what it generated, so it is not repeated.
   retry_policy:
     TimeoutErrorRetries: 0

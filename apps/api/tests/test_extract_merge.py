@@ -80,6 +80,8 @@ def test_identity_keys_ignore_case_dashes_articles_and_plurals() -> None:
     assert canonical("The Directors") == canonical("director")
     assert canonical("Laporan Rugi-Laba") == canonical("laporan rugi – laba")
     assert canonical("Process") == "process" and canonical("Kas") == "kas"
+    assert canonical("Local authorities") == canonical("local authority") == "local authority"
+    assert canonical("Governing bodies") == canonical("governing body")
     assert identity_key("Expense Claim Form (EC-01)") == identity_key("ec-01") == "code:EC-01"
     # PDF text often carries typographic or full-width dashes inside codes.
     for dash in "‐‑–−－":

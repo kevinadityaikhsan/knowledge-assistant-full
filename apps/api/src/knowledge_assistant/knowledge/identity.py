@@ -31,6 +31,7 @@ CODE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d[A-Za-z0-9]*\b")
 
 
 ARTICLES = {"the", "a", "an"}
+NUMBER = re.compile(r"[+-]?\d[\d.,]*")
 
 
 def unquoted(text: str) -> str:
@@ -48,10 +49,17 @@ def squash(text: str) -> str:
     return unmarked(unicodedata.normalize("NFKC", text).translate(SYMBOLS)).casefold()
 
 
+def numeric_tokens(text: str) -> set[str]:
+    """The numbers in `text` with their separators, which must match the source's format."""
+    return {number.rstrip(".,") for number in NUMBER.findall(squash(text))}
+
+
 def canonical(name: str) -> str:
     """A name without punctuation, articles, or the plural of its last word."""
     words = [w for w in re.sub(r"[^\w]+", " ", squash(name)).split() if w not in ARTICLES]
-    if (
+    if words and len(words[-1]) > 4 and words[-1].endswith("ies"):
+        words[-1] = words[-1][:-3] + "y"
+    elif (
         words
         and len(words[-1]) > 3
         and words[-1][-1] == "s"
@@ -81,3 +89,8 @@ def pick_name(names: list[str]) -> str:
     """The most frequent name, the longest on a tie."""
     counts = Counter(names)
     return max(counts, key=lambda name: (counts[name], len(name)))
+
+
+def occurs(name: str, squashed: str) -> bool:
+    """The name occurs as whole words in text already passed through squash()."""
+    return re.search(rf"(?<!\w){re.escape(squash(name))}(?!\w)", squashed) is not None

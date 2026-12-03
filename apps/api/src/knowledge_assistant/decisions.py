@@ -14,7 +14,7 @@ from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
 
 # The LiteLLM aliases of the System One tasks, also their usage purposes.
-TASKS = ("decide", "merge")
+TASKS = ("decide", "merge", "verify")
 Probability = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False, strict=True)]
 
 

@@ -225,6 +225,9 @@ services:
       MALLOC_ARENA_MAX: "2"
     volumes:
       - models:/models
+    # The indexing pipeline notebook on the host reaches the encoder here.
+    ports:
+      - "127.0.0.1:8010:8000"
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

@@ -13,6 +13,7 @@ from knowledge_assistant.knowledge.identity import (
     canonical,
     identity_key,
     identity_keys,
+    numeric_tokens,
     pick_name,
     squash,
 )
@@ -86,14 +87,6 @@ class ExtractedFact(BaseModel):
 class Extraction(BaseModel):
     entities: list[ExtractedEntity]
     facts: list[ExtractedFact]
-
-
-NUMBER = re.compile(r"[+-]?\d[\d.,]*")
-
-
-def numeric_tokens(text: str) -> set[str]:
-    """The numbers in `text` with their separators, which must match the source's format."""
-    return {number.rstrip(".,") for number in NUMBER.findall(squash(text))}
 
 
 async def extract(

@@ -46,6 +46,23 @@ def spreadsheet_cells(path: Path, source: dict) -> None:
             assert cells[coordinate] == expected, (source["sheet"], coordinate, expected)
 
 
+def outline_cases(documents: set[Path], pages: dict[str, int]) -> int:
+    """Checks that each outline case names a corpus document and parents listed before them."""
+    cases = json.loads((ROOT / "outline_cases.json").read_text(encoding="utf-8"))["cases"]
+    for case in cases:
+        if "path" in case:
+            path = (ROOT / "documents" / case["path"]).resolve()
+            assert path in documents, case["id"]
+            assert all(1 <= page <= pages[path.name] for page in case["contents_pages"]), case["id"]
+        listed: list[str] = []
+        for heading, parent in case["required"]:
+            options = parent if isinstance(parent, list) else [parent]
+            assert all(option is None or option in listed for option in options), heading
+            listed.append(heading)
+    assert len({case["id"] for case in cases}) == len(cases)
+    return len(cases)
+
+
 def main() -> None:
     pages = {}
     paths = {}
@@ -86,7 +103,11 @@ def main() -> None:
             if "cells" in source:
                 spreadsheet_cells(paths[source["document"]], source)
     assert len({case["id"] for case in golden}) == len(golden) and len(set(asked)) == len(asked)
-    print(f"Checked {len(expected)} public documents and {len(golden)} answer cases.")
+    outlines = outline_cases(expected, pages)
+    print(
+        f"Checked {len(expected)} public documents, {len(golden)} answer cases"
+        f" and {outlines} outline cases."
+    )
 
 
 if __name__ == "__main__":
