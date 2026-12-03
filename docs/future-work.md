@@ -35,7 +35,7 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Agent prompt quality
 
 - Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
-- Assert the assembled requests of evidence review, search refinement, visual effort, issue detection, OCR, table structure confirmation, visual-edit generation and the graph evaluation judges in the prompt contract tests.
+- Assert the assembled requests of search refinement, visual effort, issue detection, OCR, table structure confirmation, visual-edit generation and the graph evaluation judges in the prompt contract tests.
 
 ## Spreadsheet analysis tools
 
@@ -74,7 +74,6 @@ This file contains pending work. Remove an item when its implementation and veri
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
 - **Retrieval at scale:** measure evidence recall among the fused candidates with facts and entities indexed and in a space of several hundred documents, and raise `CANDIDATES` if labelled evidence falls outside them. Measure the relevance judgment's cost and latency there.
-- **Entities a later document connects:** when a document names two stored entities as one, its mentions join one of them and both keep the shared name. Merge the stored entities, with their facts, in the same write.
 - Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.
 
 ## Multi-replica coordination

@@ -8,7 +8,7 @@ from knowledge_assistant.indexing.extract import (
     check,
     group,
 )
-from knowledge_assistant.indexing.resolve import _document_pairs, _find, _join, _meet
+from knowledge_assistant.indexing.resolve import _attached, _document_pairs, _find, _join, _meet
 from knowledge_assistant.knowledge.graph_store import entity_row
 from knowledge_assistant.knowledge.identity import canonical, entity_id, identity_key
 
@@ -165,6 +165,12 @@ def test_only_near_names_of_one_type_go_to_the_judge() -> None:
     # Same type and close, but different codes: never one form.
     assert [(a["key"], b["key"]) for a, b in pairs] == [("hr", "human resource")]
 
+    # A shared name is worth a judgment even where the names are far apart.
+    desk |= {"keys": ["it desk", "hr"]}
+    assert [b["key"] for _, b in _document_pairs([hr | {"keys": ["hr"]}, desk], parent)] == [
+        "it desk"
+    ]
+
     existing: dict[str, str] = {}
     _join(parent, existing, hr, human)
     _join(parent, existing, human, {"id": "ent_known", "existing": True})
@@ -259,13 +265,22 @@ def test_numeric_validation_preserves_source_separators(
     assert rejected["number_not_in_quote"] == (0 if kept else 1)
 
 
-def test_groups_that_share_any_identity_key_meet() -> None:
+def test_groups_that_share_a_code_meet_and_those_sharing_a_name_are_judged() -> None:
     claim = {"key": "claim form", "keys": ["claim form", "code:EC-01"]}
     expense = {"key": "expense form", "keys": ["code:EC-01", "expense form"]}
     manager = {"key": "manager", "keys": ["manager"]}
     parent = _meet([claim, expense, manager])
     assert _find(parent, "claim form") == _find(parent, "expense form")
     assert _find(parent, "manager") == "manager"
+    boss = {"key": "boss", "keys": ["boss", "manager"]}
+    assert _find(_meet([manager, boss]), "boss") == "boss"
+
+
+def test_names_with_entities_of_their_own_stay_apart() -> None:
+    parent = {"parent": "parent", "carer": "carer"}
+    existing = {"parent": "ent_parent", "carer": "ent_carer"}
+    _join(parent, existing, {"key": "parent"}, {"key": "carer"})
+    assert _find(parent, "carer") == "carer"
 
 
 def test_the_party_a_document_addresses_carries_its_duties_without_its_pronoun() -> None:
@@ -287,3 +302,18 @@ def test_a_note_repeated_across_worksheet_tables_is_extracted_once() -> None:
     note = "Note: includes pupils aged 5 to 15."
     tables = [{"text": f"Table {n}\n{note}", "kind": "table"} for n in (1, 2)]
     assert _distinct([*tables, {"text": note}]) == [f"Table 1\n{note}", "Table 2", note]
+
+
+def test_a_name_joins_its_own_entity_and_a_shared_alias_is_judged() -> None:
+    parents = {
+        "key": "parent",
+        "keys": ["carer", "parent"],
+        "name": "Parent",
+        "type": "role",
+        "mentions": [{}],
+    }
+    carer = {"key": "carer", "id": "ent_carer", "name": "Carer", "type": "role"}
+    stored = [carer, {"key": "parent", "id": "ent_parent", "name": "Parent", "type": "role"}]
+    assert _attached([parents], _meet([parents]), stored) == ({"parent": "ent_parent"}, [])
+    existing, pairs = _attached([parents], _meet([parents]), [carer])
+    assert existing == {} and [b["id"] for _, b in pairs] == ["ent_carer"]

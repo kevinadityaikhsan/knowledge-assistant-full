@@ -9,7 +9,7 @@ from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.neo4j import driver
 from knowledge_assistant.decisions import NoulAnswer, decide
-from knowledge_assistant.knowledge.identity import entity_id
+from knowledge_assistant.knowledge.identity import entity_id, identity_key
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -17,6 +17,9 @@ from knowledge_assistant.usage.tracker import UsageTracker
 CANDIDATE_SIMILARITY = 0.78
 NEIGHBOURS = 3
 PAIRS_PER_CALL = 40
+# A document using one name for both is evidence, so such a pair needs less certainty than others.
+SHARED_NAME = 0.5
+SIMILAR_NAME = 0.95
 
 # The judgment of every pair, stated in each pair's question.
 SAME = {
@@ -35,13 +38,14 @@ SAME = {
 
 KNOWN = """UNWIND $keys AS key
 MATCH (e:Entity {space_id: $space_id}) WHERE key IN e.keys
-RETURN key, e.id AS id"""
+RETURN key, e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases, e.keys AS keys
+ORDER BY id"""
 
 NEAREST = """CYPHER 25
 MATCH (e:Entity)
 SEARCH e IN (VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $k)
 SCORE AS score
-RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases, score"""
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases, e.keys AS keys, score"""
 
 
 # A token with a digit: a code, version, year or number in a name.
@@ -63,6 +67,10 @@ def comparable(a: dict, b: dict) -> bool:
 def label(entity: dict) -> str:
     aliases = f" (also: {', '.join(entity['aliases'])})" if entity.get("aliases") else ""
     return f"{entity['name']}{aliases} [{entity['type']}]"
+
+
+def _shared(a: dict, b: dict) -> set[str]:
+    return set(a.get("keys") or []) & set(b.get("keys") or [])
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -105,7 +113,11 @@ async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) ->
                 },
                 config={"callbacks": [tracker]},
             )
-        return [cast(NoulAnswer, result.answers[name]).noul >= 0.95 for name in candidates]
+        return [
+            cast(NoulAnswer, result.answers[f"pair_{n}"]).noul
+            >= (SHARED_NAME if _shared(a, b) else SIMILAR_NAME)
+            for n, (a, b) in enumerate(batch, 1)
+        ]
 
     batches = list(batched(pairs, PAIRS_PER_CALL, strict=False))
     answers = await gather_calls(one(batch) for batch in batches)
@@ -120,7 +132,7 @@ def _find(parent: dict[str, str], key: str) -> str:
 
 
 def _document_pairs(groups: list[dict], parent: dict[str, str]) -> list[tuple[dict, dict]]:
-    """Each group with its nearest same-type groups of the document, not yet joined."""
+    """Each group with those sharing one of its names and its nearest ones, not yet joined."""
     pairs: dict[tuple[str, str], tuple[dict, dict]] = {}
     for a in groups:
         scored = [
@@ -129,8 +141,9 @@ def _document_pairs(groups: list[dict], parent: dict[str, str]) -> list[tuple[di
             if b is not a and comparable(a, b)
         ]
         nearest = sorted(scored, key=lambda item: item[0], reverse=True)[:NEIGHBOURS]
-        for score, b in nearest:
-            if score >= CANDIDATE_SIMILARITY and _find(parent, a["key"]) != _find(parent, b["key"]):
+        close = [b for score, b in nearest if score >= CANDIDATE_SIMILARITY]
+        for b in [*close, *(b for _, b in scored if _shared(a, b))]:
+            if _find(parent, a["key"]) != _find(parent, b["key"]):
                 pairs.setdefault(tuple(sorted((a["key"], b["key"]))), (a, b))
     return list(pairs.values())
 
@@ -149,18 +162,41 @@ async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, di
     return pairs
 
 
-async def _known(groups: list[dict], space_id: str, parent: dict[str, str]) -> dict[str, str]:
-    """Existing entities that share an identity key with a group, by the group's root."""
+def _attached(
+    groups: list[dict], parent: dict[str, str], found: list[dict]
+) -> tuple[dict[str, str], list[tuple[dict, dict]]]:
+    """Each root's existing entity with the same name or code, and the pairs sharing an alias."""
+    owner = {
+        entity["key"]: entity["id"]
+        for entity in found
+        if entity["key"].startswith("code:") or identity_key(entity["name"]) == entity["key"]
+    }
+    existing: dict[str, str] = {}
+    # The most mentioned name decides where several names meet in one root.
+    ranked = sorted(groups, key=lambda item: -len(item["mentions"]))
+    for item in ranked:
+        codes = [key for key in item["keys"] if key.startswith("code:")]
+        match = next((owner[key] for key in [item["key"], *codes] if key in owner), None)
+        if match:
+            existing.setdefault(_find(parent, item["key"]), match)
+    pairs = {
+        (item["key"], entity["id"]): (item, {**entity, "existing": True})
+        for item in ranked
+        if _find(parent, item["key"]) not in existing
+        for entity in found
+        if entity["key"] in item["keys"] and comparable(item, entity)
+    }
+    return existing, list(pairs.values())
+
+
+async def _known(
+    groups: list[dict], space_id: str, parent: dict[str, str]
+) -> tuple[dict[str, str], list[tuple[dict, dict]]]:
+    """The groups' existing entities, and those sharing only an alias to judge."""
     async with driver.session() as session:
         keys = [key for item in groups for key in item["keys"]]
         result = await session.run(KNOWN, keys=keys, space_id=space_id)
-        known = {record["key"]: record["id"] async for record in result}
-    existing: dict[str, str] = {}
-    for item in groups:
-        match = next((known[key] for key in item["keys"] if key in known), None)
-        if match:
-            existing.setdefault(_find(parent, item["key"]), match)
-    return existing
+        return _attached(groups, parent, [record.data() async for record in result])
 
 
 def _join(parent: dict[str, str], existing: dict[str, str], a: dict, b: dict) -> None:
@@ -169,18 +205,19 @@ def _join(parent: dict[str, str], existing: dict[str, str], a: dict, b: dict) ->
         existing.setdefault(root, b["id"])
         return
     other = _find(parent, b["key"])
-    if other != root:
+    # Two names that already have entities of their own stay apart.
+    if other != root and not (root in existing and other in existing):
         parent[other] = root
         if other in existing:
             existing.setdefault(root, existing[other])
 
 
 def _meet(groups: list[dict]) -> dict[str, str]:
-    """Union-find parents in which groups that share any identity key are one entity."""
+    """Union-find parents in which groups that share a form or document code are one entity."""
     parent = {item["key"]: item["key"] for item in groups}
     owner = dict(parent)
     for item in groups:
-        for key in item["keys"]:
+        for key in [key for key in item["keys"] if key.startswith("code:")]:
             first = _find(parent, owner.setdefault(key, item["key"]))
             mine = _find(parent, item["key"])
             if first != mine:
@@ -192,9 +229,9 @@ async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> d
     """Maps each embedded group's key to the id of the entity it joins."""
     by_key = {item["key"]: item for item in groups}
     parent = _meet(groups)
-    existing = await _known(groups, space_id, parent)
+    existing, aliased = await _known(groups, space_id, parent)
     unsettled = [item for item in groups if _find(parent, item["key"]) not in existing]
-    pairs = _document_pairs(groups, parent) + await _space_pairs(unsettled, space_id)
+    pairs = _document_pairs(groups, parent) + aliased + await _space_pairs(unsettled, space_id)
     verdicts = await judge_merges(pairs, tracker) if pairs else []
     for (a, b), same in zip(pairs, verdicts, strict=True):
         if same:

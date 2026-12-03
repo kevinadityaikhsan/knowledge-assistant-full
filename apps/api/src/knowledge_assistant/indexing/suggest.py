@@ -31,6 +31,7 @@ The user message holds the document's title and its facts, numbered. Write up to
 - each answered in full by one or two of the facts; list their numbers;
 - asked the way a reader would ask: short, specific and in plain words;
 - no yes/no questions, and nothing the facts leave open;
+- about the document's subject, never about the publication itself, such as its licence or source;
 - each about different facts from the others;
 - each in English and in Indonesian, natural in both; names of forms, codes and systems stay as
   written.
