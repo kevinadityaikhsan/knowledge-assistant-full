@@ -63,8 +63,6 @@ def test_catalog_questions_take_their_own_route() -> None:
             intent=intent,
             catalog_topic="",
             question="q",
-            entity_keywords=[],
-            theme_keywords=[],
             reasoning_effort="low",
             visualization_effort="low",
             unsafe=False,

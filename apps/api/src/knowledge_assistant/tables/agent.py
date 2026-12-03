@@ -213,6 +213,14 @@ async def discover(state: dict) -> tuple[list[dict], dict[str, tuple[dict, dict]
     offered = _carried(state, found)
     for pair in [pair for pair in chosen if pair not in offered.values()]:
         offered[_free(offered, "a")] = pair
+    # The chat state keeps the offered tables alone, without their workbook's other cards.
+    offered = {
+        alias: (
+            {"_id": document["_id"], "filename": document["filename"]},
+            {key: value for key, value in card.items() if key != "embedding"},
+        )
+        for alias, (document, card) in offered.items()
+    }
     briefs = [
         brief(alias, doc, card, at < LISTED_TABLES)
         for at, (alias, (doc, card)) in enumerate(offered.items())
@@ -509,7 +517,7 @@ class TableSession:
         if alias not in self.offered:
             return f"Error: no table has the alias {alias}.", True
         document, found = self.offered[alias]
-        hidden = {"embedding", "values", "records"}
+        hidden = {"values", "records"}
         card = {k: v for k, v in found.items() if k not in hidden}
         return json.dumps({"document": document["filename"], **card}, default=str), False
 

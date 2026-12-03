@@ -209,14 +209,14 @@ async def respond(
     ]
     loop = Loop(state, write)
     parts: list[str] = []
-    calls = 0
+    calls, closed = 0, not bound
     try:
         while True:
             reply = await _stream_turn(model, messages, write)
             parts.append(reply.text)
             if not reply.tool_calls and not reply.invalid_tool_calls:
                 break
-            if not bound:
+            if closed:
                 raise ValueError("The model returned an unavailable tool call.")
             messages.append(reply)
             for call in reply.tool_calls:
@@ -229,12 +229,12 @@ async def respond(
                         "Error: arguments were not valid JSON.", tool_call_id=bad.get("id") or ""
                     )
                 )
-            # The turn after a drawn visual writes the prose, so it gets no tools.
-            if loop.built is not None or calls >= MAX_TOOL_CALLS:
-                bound = []
-            elif loop.refusals >= MAX_REFUSALS:
+            if loop.refusals >= MAX_REFUSALS:
                 bound = [tool for tool in bound if tool is not answer.TOOL]
-            model = base.bind_tools(bound, max_completion_tokens=16_000) if bound else base
+            # The turn after a drawn visual writes the prose, with tools listed to reuse the cache.
+            closed = loop.built is not None or calls >= MAX_TOOL_CALLS
+            choice = "none" if closed else None
+            model = base.bind_tools(bound, tool_choice=choice, max_completion_tokens=16_000)
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
         await loop.session.close()

@@ -18,9 +18,9 @@ Prompts define a task's purpose, available evidence, permitted operations and ou
 
 | Task | Implementation |
 |---|---|
-| Scope, language, intent, reasoning effort and following the latest visual | `apps/api/src/knowledge_assistant/chat/analysis.py`, `chat/prompts.py` |
+| Scope, language, intent, reasoning effort, following the latest visual and searching as written | `apps/api/src/knowledge_assistant/chat/analysis.py`, `chat/prompts.py` |
 | Passage relevance | `apps/api/src/knowledge_assistant/retrieval/search.py` |
-| Evidence review and query refinement | `apps/api/src/knowledge_assistant/chat/evidence.py` |
+| Query refinement | `apps/api/src/knowledge_assistant/chat/evidence.py` |
 | Table structure, column types and table queries | `apps/api/src/knowledge_assistant/tables/structure.py`, `tables/agent.py` |
 | Grounded answers, `Visualize`, `CompareClauses` and custom diagrams | `apps/api/src/knowledge_assistant/chat/generation.py`, `chat/prompts.py`, `visualizations/answer.py`, `visualizations/matrix.py`, `visualizations/apps.py` |
 | Accessible visual patterns | `infra/open-intelligent-ui/src/guidance.ts` |

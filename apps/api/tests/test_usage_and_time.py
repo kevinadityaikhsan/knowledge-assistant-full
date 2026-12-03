@@ -87,11 +87,11 @@ def test_background_aliases_use_flex_and_fall_back_to_their_standard_twin() -> N
     for entry in config["model_list"]:
         deployments.setdefault(entry["model_name"], []).append(entry["litellm_params"])
     flex = {name for name, found in deployments.items() if found[0].get("service_tier") == "flex"}
-    # The judge alias serves evaluation, whose MLflow client waits on Flex alone.
-    assert flex - {"judge"} == FLEX_ALIASES
+    # The judge alias serves MLflow, which calls LiteLLM without the app's client.
+    assert flex == FLEX_ALIASES | {"judge"}
     fallbacks = {k: v for item in config["router_settings"]["fallbacks"] for k, v in item.items()}
-    assert set(fallbacks) == FLEX_ALIASES
-    for alias in FLEX_ALIASES:
+    assert set(fallbacks) == flex
+    for alias in flex:
         [chosen], [twin] = deployments[alias], deployments[f"{alias}-standard"]
         assert (chosen["service_tier"], chosen["timeout"]) == ("flex", FLEX_TIMEOUT)
         assert fallbacks[alias] == [f"{alias}-standard"] and "service_tier" not in twin

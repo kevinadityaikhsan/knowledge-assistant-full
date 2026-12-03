@@ -58,3 +58,16 @@ def test_spans_without_an_alias_or_usage_are_left_to_mlflow() -> None:
     ):
         price_span(span)
         assert SpanAttributeKey.LLM_COST not in span.attributes
+
+
+def test_an_answer_leaves_one_retriever_span_with_every_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mlflow = MagicMock()
+    monkeypatch.setattr(tracing, "mlflow", mlflow)
+    monkeypatch.setattr(tracing, "enabled", True)
+    sources = [{"text": "A passage"}, {"text": "Result: 16.1", "queried": True}]
+    tracing.record_evidence("Which council?", sources)
+    mlflow.start_span.assert_called_once_with(name="evidence", span_type="RETRIEVER")
+    span = mlflow.start_span.return_value.__enter__.return_value
+    span.set_outputs.assert_called_once_with(sources)

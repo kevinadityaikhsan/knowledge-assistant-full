@@ -359,8 +359,9 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
         replies = iter(turns)
 
         class Model:
-            def bind_tools(self, tools: list, **_: object) -> "Model":
+            def bind_tools(self, tools: list, **options: object) -> "Model":
                 bound.append([t["name"] if isinstance(t, dict) else t.__name__ for t in tools])
+                choices.append(options.get("tool_choice"))
                 return self
 
             async def astream(self, messages: list):
@@ -371,6 +372,7 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
         return bound, Model
 
     seen: list = []
+    choices: list = []
 
     state = {
         "question": "Chart overall absence",
@@ -389,7 +391,8 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
         ]
     )
     result = await generation.respond(state, "Answer.", "low", lambda _: None)
-    assert len(bound) == 1 and result["visualization"]["activities"][0]["content"]["views"]
+    assert bound[0] == bound[1] and choices == [None, "none"]
+    assert result["visualization"]["activities"][0]["content"]["views"]
     assert result["visualization"]["activities"][0]["content"]["state"]["untraceable"] == []
     refused = {"name": "Visualize", "id": "v2", "args": bad}
     bound, _ = run(

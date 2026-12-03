@@ -124,7 +124,6 @@ async def decide(payload: dict) -> DecisionResult:
                     },
                 }
             )
-            span.set_outputs(raw)
         try:
             result = DecisionResult.model_validate(raw)
             result.check_questions(payload["questions"])

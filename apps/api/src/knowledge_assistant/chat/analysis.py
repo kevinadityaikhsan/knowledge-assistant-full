@@ -125,6 +125,27 @@ QUESTIONS = {
     },
 }
 
+# A message this question accepts is searched as written, without a model rewriting it.
+STANDS_ALONE = {
+    "type": "noul",
+    "instructions": (
+        "Can latest_message be searched exactly as written? It must ask one question on one "
+        "subject, refer to nothing in history, room_summary, selected_documents or "
+        "latest_visual, and neither state a lasting fact or preference about the user nor ask "
+        "to change saved memories."
+    ),
+    "criteria": {
+        "true": (
+            "It is one complete question on one subject, even with several conditions, "
+            "places, groups or periods."
+        ),
+        "false": (
+            "It depends on an earlier message, asks about separate subjects, or tells or asks "
+            "the assistant to remember something."
+        ),
+    },
+}
+
 
 class PreparedQuestion(BaseModel):
     memory_action: Literal["none", "list", "remember", "forget", "clear", "update"] = Field(
@@ -180,10 +201,6 @@ class PreparedQuestion(BaseModel):
             "conditions, places, groups or periods."
         ),
     )
-    entity_keywords: list[str] = Field(
-        description="Up to 5 specific names, terms, forms or systems."
-    )
-    theme_keywords: list[str] = Field(description="Up to 3 broader topics of the question.")
 
 
 def described(question: dict) -> str:
@@ -224,8 +241,6 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         reasoning_effort=choices["reasoning_effort"].choice,
         catalog_topic="",
         question=state["question"],
-        entity_keywords=[],
-        theme_keywords=[],
     )
     # Scope, language and guard decisions determine a refusal.
     if analysis.unsafe or scope <= 0.10:
@@ -234,12 +249,6 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         return None
     # Carrying a visual over to a message about something else answers the wrong question.
     if state.get("visualization_context") and 0.20 < follows < 0.80:
-        return None
-    if (
-        analysis.intent != "catalog"
-        and not state.get("effort_override")
-        and choices["reasoning_effort"].confidence < 0.50
-    ):
         return None
     return analysis
 
@@ -290,10 +299,12 @@ def decision_context(state: dict) -> dict:
 
 async def analyze_question(state: dict) -> Analysis:
     context = decision_context(state)
-    analysis = None
+    analysis, as_written = None, False
     try:
-        result = await decide.ainvoke({"model": "decide", "state": context, "questions": QUESTIONS})
+        questions = {**QUESTIONS, "stands_alone": STANDS_ALONE}
+        result = await decide.ainvoke({"model": "decide", "state": context, "questions": questions})
         analysis = decision_analysis(result, state)
+        as_written = cast(NoulAnswer, result.answers["stands_alone"]).noul >= 0.70
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
         if is_budget_error(error):
             raise
@@ -307,6 +318,8 @@ async def analyze_question(state: dict) -> Analysis:
         tracing.tag_trace({"analysis_provider": "luna_fallback"})
         model = chat_model("analyze").with_structured_output(Analysis, method="json_schema")
         analysis = await model.ainvoke(prompt)
+    elif as_written and analysis.intent == "knowledge" and analysis.in_scope:
+        tracing.tag_trace({"analysis_provider": "jev"})
     elif analysis.in_scope and not analysis.unsafe:
         tracing.tag_trace({"analysis_provider": "jev"})
         model = chat_model("analyze").with_structured_output(PreparedQuestion, method="json_schema")

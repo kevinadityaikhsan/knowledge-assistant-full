@@ -10,8 +10,9 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from knowledge_assistant import tracing
 from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question, saved_memories
-from knowledge_assistant.chat.evidence import refine_search, review_evidence
+from knowledge_assistant.chat.evidence import refine_search
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
 from knowledge_assistant.chat.prompts import (
@@ -31,6 +32,9 @@ from knowledge_assistant.spaces.catalog import space_catalog
 from knowledge_assistant.tables.agent import carried_tables, discover, with_passages
 
 logger = logging.getLogger(__name__)
+
+# A passage that states part of an answer is judged at least this relevant.
+ANSWERS = 0.5
 
 
 class ChatState(TypedDict, total=False):
@@ -189,7 +193,7 @@ def route(state: ChatState) -> str:
     return "catalog" if analysis.intent == "catalog" else "retrieve"
 
 
-def route_evidence(state: ChatState) -> str:
+def route_retrieval(state: ChatState) -> str:
     return "refine_search" if state.get("retry_retrieval") else "generate"
 
 
@@ -219,16 +223,19 @@ def _merge_selected_sources(found: list[dict], previous: dict | None) -> list[di
     return merged
 
 
+def answerable(found: list[dict]) -> bool:
+    """Whether a passage states part of an answer, which counts as true when Jev judged none."""
+    return any(source.get("relevance", 1) >= ANSWERS for source in found)
+
+
 async def retrieve(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
     attempt = state.get("retrieval_attempts", 0) + 1
-    keywords = analysis.entity_keywords + analysis.theme_keywords
     found, (briefs, offered, table_error) = await asyncio.gather(
         search(
             analysis.parts or [analysis.question],
-            keywords,
             state["space_ids"],
             state.get("document_ids"),
         ),
@@ -243,6 +250,7 @@ async def retrieve(state: ChatState) -> dict:
         "table_candidates": offered,
         "table_error": table_error,
         "retrieval_attempts": attempt,
+        "retry_retrieval": attempt < 2 and not briefs and not answerable(found),
     }
 
 
@@ -250,9 +258,8 @@ async def catalog(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
-    keywords = analysis.entity_keywords + analysis.theme_keywords
     scope = state.get("document_ids")
-    sources = await catalog_sources(analysis.catalog_topic, keywords, state["space_ids"], scope)
+    sources = await catalog_sources(analysis.catalog_topic, state["space_ids"], scope)
     # A chat limited to some documents counts those alone, so the answer stays within them.
     counts = Counter(source["space_id"] for source in sources) if scope else await space_counts()
     return {"sources": sources, "counts": dict(counts)}
@@ -290,9 +297,11 @@ async def generate(state: ChatState) -> dict:
         "history": state["history"],
         "saved_memories": [record["memory"] for record in saved_memories(state)],
     }
-    return await respond(
+    answer = await respond(
         {**state, "table_candidates": offered}, system, effort, get_stream_writer(), context
     )
+    tracing.record_evidence(state["question"], answer["sources"])
+    return answer
 
 
 def build_graph() -> CompiledStateGraph:
@@ -301,7 +310,6 @@ def build_graph() -> CompiledStateGraph:
     builder.add_node(analyze)
     builder.add_node(refuse)
     builder.add_node(retrieve)
-    builder.add_node(review_evidence)
     builder.add_node(refine_search)
     builder.add_node(catalog)
     builder.add_node(generate)
@@ -311,10 +319,9 @@ def build_graph() -> CompiledStateGraph:
     builder.add_conditional_edges(
         "analyze", route, ["retrieve", "catalog", "refuse", "memory_reply"]
     )
-    builder.add_edge("retrieve", "review_evidence")
     builder.add_conditional_edges(
-        "review_evidence",
-        route_evidence,
+        "retrieve",
+        route_retrieval,
         ["refine_search", "generate"],
     )
     builder.add_conditional_edges(

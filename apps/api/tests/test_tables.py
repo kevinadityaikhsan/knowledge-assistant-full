@@ -229,6 +229,7 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
     briefs, offered, error = await agent.discover(state)
     assert error is None and len(briefs) == 1 and "a1" in offered
+    assert "tables" not in offered["a1"][0] and "embedding" not in offered["a1"][1]
     session = agent.TableSession(offered)
     results: dict = {}
     try:

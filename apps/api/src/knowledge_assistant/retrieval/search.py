@@ -1,4 +1,4 @@
-"""Hybrid retrieval over chunk vectors, full text, close facts and the named entities' facts."""
+"""Hybrid retrieval over chunk vectors, full text and close facts, each passage judged by Jev."""
 
 import logging
 from itertools import zip_longest
@@ -6,7 +6,6 @@ from itertools import zip_longest
 import httpx
 from bson import ObjectId
 
-from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls, is_budget_error
 from knowledge_assistant.clients.mongo import documents
@@ -15,7 +14,6 @@ from knowledge_assistant.decisions import chances
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
 CANDIDATES = 40
-ENTITIES = 10
 # Characters of passages an answer reads, about 7,000 tokens.
 EVIDENCE_CHARS = 28_000
 # A passage that only defines a term or code the question names can score well under one half.
@@ -82,37 +80,12 @@ RETURN {CHUNK_FIELDS}
 ORDER BY best DESC
 LIMIT $k"""
 
-GRAPH_QUERY = f"""CYPHER 25
-MATCH (e:Entity)
-SEARCH e IN (
-  VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id IN $space_ids LIMIT $entities
-)
-MATCH (c:Chunk)-[:STATES]->(:Fact)-[:SUBJECT|OBJECT]->(e)
-WHERE $document_ids IS NULL OR c.document_id IN $document_ids
-WITH c, count(DISTINCT e) AS entities
-RETURN {CHUNK_FIELDS}
-ORDER BY entities DESC
-LIMIT $k"""
-
-# A chat limited to documents ranks their own entities, so others can't take every place.
-SCOPED_GRAPH_QUERY = f"""MATCH (s:Chunk)-[:STATES]->(:Fact)-[:SUBJECT|OBJECT]->(e:Entity)
-WHERE s.document_id IN $document_ids AND s.space_id IN $space_ids AND e.embedding IS NOT NULL
-WITH DISTINCT e
-ORDER BY vector.similarity.cosine(e.embedding, $vector) DESC
-LIMIT $entities
-MATCH (c:Chunk)-[:STATES]->(:Fact)-[:SUBJECT|OBJECT]->(e)
-WHERE c.document_id IN $document_ids
-WITH c, count(DISTINCT e) AS entities
-RETURN {CHUNK_FIELDS}
-ORDER BY entities DESC
-LIMIT $k"""
-
 
 async def rankings(
-    question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
+    question: str, space_ids: list[str], document_ids: list[str] | None = None
 ) -> dict[str, list]:
     """Each retrieval method's chunks, best first, from methods run concurrently."""
-    vectors = await embed("query", [question, ", ".join(keywords)] if keywords else [question])
+    vector = (await embed("query", [question]))[0]
     params = {
         "space_ids": space_ids,
         "document_ids": document_ids,
@@ -122,13 +95,10 @@ async def rankings(
     }
     vector_query = SCOPED_VECTOR_QUERY if document_ids else VECTOR_QUERY
     fact_query = SCOPED_FACT_QUERY if document_ids else FACT_QUERY
-    graph_query = SCOPED_GRAPH_QUERY if document_ids else GRAPH_QUERY
-    queries = {"vector": rows(vector_query, vector=vectors[0], **params)}
+    queries = {"vector": rows(vector_query, vector=vector, **params)}
     if text := lucene_text(question):
         queries["fulltext"] = rows(FULLTEXT_QUERY, text=text, **params)
-    queries["facts"] = rows(fact_query, vector=vectors[0], **params)
-    if keywords:
-        queries["graph"] = rows(graph_query, vector=vectors[1], entities=ENTITIES, **params)
+    queries["facts"] = rows(fact_query, vector=vector, **params)
     return dict(zip(queries, await gather_calls(queries.values()), strict=True))
 
 
@@ -143,10 +113,10 @@ async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:
 
 
 async def candidates(
-    question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
+    question: str, space_ids: list[str], document_ids: list[str] | None = None
 ) -> list[dict]:
     """The methods' chunks of documents MongoDB holds as indexed, in fused order."""
-    found = list((await rankings(question, keywords, space_ids, document_ids)).values())
+    found = list((await rankings(question, space_ids, document_ids)).values())
     chunks = {row["chunk_id"]: row for ranking in found for row in ranking}
     usable = await indexed({row["document_id"] for row in chunks.values()}, space_ids)
     order = reciprocal_rank_fusion(
@@ -181,7 +151,7 @@ async def relevant(question: str, passages: list[dict]) -> list[dict]:
         logger.warning("Passage relevance unavailable: %s", type(error).__name__)
         return passages
     ranked = sorted(zip(scores, passages, strict=True), key=lambda pair: -pair[0])
-    return [passage for score, passage in ranked if score >= RELEVANT]
+    return [{**passage, "relevance": score} for score, passage in ranked if score >= RELEVANT]
 
 
 def fitting(passages: list[dict]) -> list[dict]:
@@ -195,21 +165,14 @@ def fitting(passages: list[dict]) -> list[dict]:
 
 
 async def search(
-    questions: list[str],
-    keywords: list[str],
-    space_ids: list[str],
-    document_ids: list[str] | None = None,
+    questions: list[str], space_ids: list[str], document_ids: list[str] | None = None
 ) -> list[dict]:
     """The evidence for an answer, each question's most relevant passages taking turns."""
 
     async def one(question: str) -> list[dict]:
-        found = await candidates(question, keywords, space_ids, document_ids)
+        found = await candidates(question, space_ids, document_ids)
         return await relevant(question, found)
 
-    with tracing.retrieval_trace(" ".join(questions)) as span:
-        ranked = await gather_calls(one(question) for question in questions)
-        turns = [passage for turn in zip_longest(*ranked) for passage in turn if passage]
-        chunks = fitting(list({passage["chunk_id"]: passage for passage in turns}.values()))
-        if span:
-            span.set_outputs(chunks)
-    return chunks
+    ranked = await gather_calls(one(question) for question in questions)
+    turns = [passage for turn in zip_longest(*ranked) for passage in turn if passage]
+    return fitting(list({passage["chunk_id"]: passage for passage in turns}.values()))

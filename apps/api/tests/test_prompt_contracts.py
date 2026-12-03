@@ -63,11 +63,12 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
     monkeypatch: pytest.MonkeyPatch,
     intent: str,
 ) -> None:
-    respond = AsyncMock(return_value={"answer": "result"})
+    respond = AsyncMock(return_value={"answer": "result", "sources": []})
     monkeypatch.setattr(graph, "respond", respond)
     monkeypatch.setattr(graph, "get_stream_writer", lambda: lambda _: None)
     await graph.generate(
         {
+            "question": "untrusted-question",
             "analysis": SimpleNamespace(intent=intent, reasoning_effort="low", language="en"),
             "space_ids": ["test"],
             "space_names": {"test": "untrusted-space"},

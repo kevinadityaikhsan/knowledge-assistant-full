@@ -24,12 +24,11 @@ enabled = False
 
 @contextmanager
 def decision_trace(payload: dict) -> Iterator[LiveSpan | None]:
-    """Record decision inputs, distributions, usage, and errors under the current trace."""
+    """A span for a decision's usage, cost and errors, inside the one that logs its content."""
     if not enabled:
         yield None
         return
     with mlflow.start_span(name=f"jev_{payload['model']}", span_type="LLM") as span:
-        span.set_inputs({"state": payload["state"], "questions": payload["questions"]})
         span.set_attributes({"mlflow.llm.provider": "typesafe", "endpoint": payload["model"]})
         yield span
 
@@ -102,15 +101,13 @@ def chat_trace(question: str, tags: dict[str, str]) -> Iterator[LiveSpan | None]
         yield span
 
 
-@contextmanager
-def retrieval_trace(question: str) -> Iterator[LiveSpan | None]:
-    """A retriever span around one search, whose passages judges hold an answer to."""
+def record_evidence(question: str, sources: list[dict]) -> None:
+    """One retriever span per answer, as judges score the answer against each span on its own."""
     if not enabled:
-        yield None
         return
-    with mlflow.start_span(name="search", span_type=SpanType.RETRIEVER) as span:
+    with mlflow.start_span(name="evidence", span_type=SpanType.RETRIEVER) as span:
         span.set_inputs({"query": question})
-        yield span
+        span.set_outputs(sources)
 
 
 @contextmanager

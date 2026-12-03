@@ -2,7 +2,7 @@
 
 A document knowledge assistant. Users chat with shared knowledge spaces, and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
 
-- **Evidence and graph exploration:** hybrid retrieval combines passages, facts and entity links. Answers cite source pages; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
+- **Evidence and graph exploration:** hybrid retrieval combines meaning, words and extracted facts. Answers cite source pages; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
 - **Interactive answers:** CopilotKit renders streamed document interfaces in chat. Jev identifies suitable questions; the per-answer Visualize option requests a supported visual. Controls update without model calls, selections persist across reloads, and conversational edits create new snapshots. OpenIntelligentUI's design playbook is served through MCP.
 - **Streaming chat:** English and Indonesian answers, document-scoped conversations, catalog questions, starter questions and evidence-based follow-ups.
 - **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. The Saved memories page and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.

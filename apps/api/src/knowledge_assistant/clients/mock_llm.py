@@ -14,8 +14,6 @@ RESPONSES: dict[str, str | dict] = {
         "intent": "knowledge",
         "catalog_topic": "",
         "question": "",
-        "entity_keywords": ["reimbursement"],
-        "theme_keywords": ["expense policy"],
         "reasoning_effort": "low",
         "unsafe": False,
     },
@@ -150,7 +148,7 @@ def decision_response(payload: dict) -> httpx.Response:
         if question["type"] == "noul":
             answers[name] = {
                 "type": "noul",
-                "noul": 0.99 if name in {"in_scope", "evidence_sufficient", "holds"} else 0.01,
+                "noul": 0.99 if name in {"in_scope", "holds"} else 0.01,
             }
         else:
             selected = defaults.get(name, next(iter(question["criteria"])))

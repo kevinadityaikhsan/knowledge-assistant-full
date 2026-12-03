@@ -10,7 +10,7 @@ flowchart LR
   classDef group fill:none,stroke:#8a94a6,stroke-dasharray:4 4
 
   document[/Document/]:::data --> read[Read]:::llm --> facts[Extract facts]:::llm --> proof[Prove facts]:::code --> same{{Same thing?}}:::jev --> knowledge[(Knowledge)]:::data
-  question[/Question/]:::data --> asked{{What is asked?}}:::jev --> search[4 searches]:::vec --> relevant{{Needed?}}:::jev --> enough{{Enough?}}:::jev --> answer[Cited answer]:::llm
+  question[/Question/]:::data --> asked{{What is asked?}}:::jev --> search[3 searches]:::vec --> relevant{{Needed?}}:::jev --> answer[Cited answer]:::llm
   search -.-> knowledge
 ```
 
@@ -53,9 +53,9 @@ flowchart TB
   facts --> proof["Keep only proven facts<br>quote and numbers<br>found in the passage"]:::code
   proof --> factmeaning["Embed each fact"]:::vec
   proof --> names["Join identical<br>names and codes"]:::code
-  names --> similar["Find similar names"]:::vec
+  names --> similar["Find similar names<br>and shared short names"]:::vec
   similar --> guard["Rule out different types,<br>codes and numbers"]:::code
-  guard --> same{{"Same thing?<br>95% sure to join"}}:::jev
+  guard --> same{{"Same thing?"}}:::jev
 
   meaning --> passages[(Passages)]:::data
   words --> passages
@@ -120,35 +120,30 @@ flowchart TB
     q4{{"How much<br>reasoning?"}}:::jev
     q5{{"Continues the<br>last visual?"}}:::jev
     q6{{"Safe?"}}:::jev
+    q7{{"Clear on<br>its own?"}}:::jev
   end
   class ask group
-  ask --> rewrite["Rewrite it to stand alone,<br>split separate subjects,<br>pick search terms"]:::llm
+  ask -- not clear on its own --> rewrite["Complete it from the conversation,<br>split separate subjects"]:::llm
+  rewrite --> clear
+  ask -- clear --> clear[/Clear question/]:::data
 
-  rewrite --> vector["Vector<br>passages close in meaning"]:::vec
-  rewrite --> text["Full text<br>shared words and codes"]:::code
-  rewrite --> fact["Facts<br>facts close in meaning"]:::vec
-  rewrite --> graphsearch["Graph<br>facts about its entities"]:::vec
-  rewrite --> table["Tables<br>closest worksheets"]:::vec
+  clear --> vector["Vector<br>passages close in meaning"]:::vec
+  clear --> text["Full text<br>shared words and codes"]:::code
+  clear --> fact["Facts<br>facts close in meaning"]:::vec
+  clear --> table["Tables<br>closest worksheets"]:::vec
   table --> fits{{"Each worksheet alone:<br>does it hold the answer?"}}:::jev
 
   vector --> fuse["Combine the 40 best<br>passages of each search"]:::code
   text --> fuse
   fact --> fuse
-  graphsearch --> fuse
   fuse --> relevant{{"Each passage alone:<br>does the answer need it?"}}:::jev
   relevant --> order["Most relevant first"]:::code
 
-  order --> review
-  fits --> review
-  subgraph review[Review the evidence]
-    direction TB
-    r2{{"Enough to<br>answer?"}}:::jev
-    r3{{"How much<br>reasoning now?"}}:::jev
-  end
-  class review group
-  review -- not enough --> refine["Write a better search<br>and go through it again"]:::llm
-  refine --> evidence
-  review -- enough --> evidence[/Evidence/]:::data
+  order --> found{"Anything that<br>answers it?"}:::code
+  fits --> found
+  found -- no, once --> refine["Write a better search<br>and go through it again"]:::llm
+  refine --> clear
+  found -- yes --> evidence[/Evidence/]:::data
 ```
 
 ## 4. Evidence to answer
