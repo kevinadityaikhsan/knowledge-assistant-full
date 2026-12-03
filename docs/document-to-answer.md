@@ -122,7 +122,7 @@ flowchart TB
     q6{{"Safe?"}}:::jev
   end
   class ask group
-  ask --> rewrite["Rewrite it to stand alone<br>and pick search terms"]:::llm
+  ask --> rewrite["Rewrite it to stand alone,<br>split separate subjects,<br>pick search terms"]:::llm
 
   rewrite --> vector["Vector<br>passages close in meaning"]:::vec
   rewrite --> text["Full text<br>shared words and codes"]:::code

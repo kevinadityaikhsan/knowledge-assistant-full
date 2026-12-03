@@ -151,7 +151,7 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         events = [event async for event in run.graph_events()]
     assert run.status == "refused" and run.guarded is unsafe
-    assert run.language == "id" and any("Saya" in json.dumps(event) for event in events)
+    assert run.language == "id" and any("tentang dokumen" in json.dumps(event) for event in events)
     assert calls == ["decide"] and not retrieval.called
     assert run.tracker.input_tokens == 50
 
@@ -298,7 +298,7 @@ async def test_evidence_review_refines_search_once_and_preserves_scope(
         call.args[2:] == (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
         for call in retrieval.await_args_list
     )
-    assert retrieval.await_args.args[0] == "How are unidentified cash receipts handled?"
+    assert retrieval.await_args.args[0] == ["How are unidentified cash receipts handled?"]
     assert final["reasoning_effort"] == "high"
     assert tracker.input_tokens == 300 and tracker.output_tokens == 120
 

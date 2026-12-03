@@ -226,7 +226,12 @@ async def retrieve(state: ChatState) -> dict:
     attempt = state.get("retrieval_attempts", 0) + 1
     keywords = analysis.entity_keywords + analysis.theme_keywords
     found, (briefs, offered, table_error) = await asyncio.gather(
-        search(analysis.question, keywords, state["space_ids"], state.get("document_ids")),
+        search(
+            analysis.parts or [analysis.question],
+            keywords,
+            state["space_ids"],
+            state.get("document_ids"),
+        ),
         discover(state),
     )
     sources = found or state.get("sources", [])

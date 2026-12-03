@@ -1,6 +1,7 @@
 """Hybrid retrieval over chunk vectors, full text, close facts and the named entities' facts."""
 
 import logging
+from itertools import zip_longest
 
 import httpx
 from bson import ObjectId
@@ -194,12 +195,21 @@ def fitting(passages: list[dict]) -> list[dict]:
 
 
 async def search(
-    question: str, keywords: list[str], space_ids: list[str], document_ids: list[str] | None = None
+    questions: list[str],
+    keywords: list[str],
+    space_ids: list[str],
+    document_ids: list[str] | None = None,
 ) -> list[dict]:
-    """The evidence for an answer: the candidates Jev judges relevant, up to EVIDENCE_CHARS."""
-    with tracing.retrieval_trace(question) as span:
+    """The evidence for an answer, each question's most relevant passages taking turns."""
+
+    async def one(question: str) -> list[dict]:
         found = await candidates(question, keywords, space_ids, document_ids)
-        chunks = fitting(await relevant(question, found))
+        return await relevant(question, found)
+
+    with tracing.retrieval_trace(" ".join(questions)) as span:
+        ranked = await gather_calls(one(question) for question in questions)
+        turns = [passage for turn in zip_longest(*ranked) for passage in turn if passage]
+        chunks = fitting(list({passage["chunk_id"]: passage for passage in turns}.values()))
         if span:
             span.set_outputs(chunks)
     return chunks

@@ -60,8 +60,8 @@ the exact punctuation of necessary source quotations. Do not add decorative symb
 LANGUAGES = {"en": "English", "id": "Indonesian"}
 
 REFUSALS = {
-    "en": "I can help with questions about documents in the selected knowledge spaces.",
-    "id": "Saya bisa membantu pertanyaan tentang dokumen di ruang pengetahuan yang dipilih.",
+    "en": "Happy to help. Ask me anything about the documents in your selected spaces.",
+    "id": "Dengan senang hati. Tanyakan apa saja tentang dokumen di ruang yang dipilih.",
 }
 
 GUARD_REFUSALS = {

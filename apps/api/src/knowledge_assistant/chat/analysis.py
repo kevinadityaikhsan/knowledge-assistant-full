@@ -171,6 +171,15 @@ class PreparedQuestion(BaseModel):
             "documents after an unanswered work question still asks that work question."
         )
     )
+    parts: list[str] = Field(
+        default_factory=list,
+        max_length=4,
+        description=(
+            "When the question asks about separate subjects, one standalone question per subject, "
+            "in the user's language. Empty when it asks about one subject, even with several "
+            "conditions, places, groups or periods."
+        ),
+    )
     entity_keywords: list[str] = Field(
         description="Up to 5 specific names, terms, forms or systems."
     )

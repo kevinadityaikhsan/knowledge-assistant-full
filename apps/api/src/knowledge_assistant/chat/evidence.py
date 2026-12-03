@@ -119,6 +119,7 @@ async def refine_search(state: dict) -> dict:
         "analysis": state["analysis"].model_copy(
             update={
                 "question": query.question,
+                "parts": [],
                 "entity_keywords": query.keywords,
                 "theme_keywords": [],
             }
