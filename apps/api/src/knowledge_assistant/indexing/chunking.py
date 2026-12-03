@@ -1,7 +1,6 @@
 """Chunks within each page, so every chunk cites exactly one page."""
 
 import re
-from bisect import bisect_right
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -24,26 +23,36 @@ _splitter = RecursiveCharacterTextSplitter(
 )
 
 
+def _section(
+    headings: list[tuple[int, str]], start: int, end: int, above: str | None
+) -> str | None:
+    """The heading over most of the text from `start` to `end`, the first one on a tie."""
+    parts = [(0, above), *headings]
+    ends = [position for position, _ in headings] + [end]
+    lengths = [
+        min(stop, end) - max(first, start) for (first, _), stop in zip(parts, ends, strict=True)
+    ]
+    return parts[lengths.index(max(lengths))][1]
+
+
 def chunk_pages(pages: list[str]) -> list[dict]:
     """Returns [{"text", "page_start", "page_end", "section"}] with 1-based page numbers."""
     chunks = []
     section = None
     for number, page in enumerate(pages, start=1):
         headings = [(m.start(), m.group(1).strip()) for m in HEADING.finditer(page)]
-        heading_starts = [position for position, _ in headings]
         tables = list(TABLE.finditer(page))
         for piece in _splitter.create_documents([page]):
             text = piece.page_content
-            # A chunk is named by its opening heading, or else the nearest heading above it.
-            lead = piece.metadata["start_index"] + len(text) - len(text.lstrip())
-            index = bisect_right(heading_starts, lead) - 1
+            start = piece.metadata["start_index"]
+            lead = start + len(text) - len(text.lstrip())
             header = next((m["header"] for m in tables if m.start("rows") <= lead < m.end()), "")
             chunks.append(
                 {
                     "text": (header + text).strip(),
                     "page_start": number,
                     "page_end": number,
-                    "section": headings[index][1] if index >= 0 else section,
+                    "section": _section(headings, lead, start + len(text), section),
                 }
             )
         if headings:

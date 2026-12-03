@@ -72,3 +72,13 @@ def test_table_headers_do_not_cross_table_boundaries() -> None:
         if c["text"].startswith("Reason | Percentage\n") and "B399" in c["text"]
     )
     assert "Item | Number" not in continuation
+
+
+def test_a_chunk_is_named_by_the_heading_over_most_of_its_text() -> None:
+    pages = [
+        "# Training\n\nFirst-aiders refresh their training every year.",
+        "Safety Board\n\n## Suggested numbers\n\nOne first-aider for 25 to 50 employees.",
+        "# Safety Board\n\n## Further reading\n\nThe guidance is available online.",
+    ]
+    sections = [chunk["section"] for chunk in chunk_pages(pages)]
+    assert sections == ["Training", "Suggested numbers", "Further reading"]

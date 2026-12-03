@@ -76,7 +76,6 @@ This file contains pending work. Remove an item when its implementation and veri
 - **Retrieval at scale:** measure evidence recall among the fused candidates with facts and entities indexed and in a space of several hundred documents, and raise `CANDIDATES` if labelled evidence falls outside them. Measure the relevance judgment's cost and latency there.
 - **Duties of the reader:** in a document that addresses its reader as "you", a fact's subject is the thing the duty concerns, so its relation is the general `related_to`. Name the party the document addresses, without giving entities "you" as a name, which would join different parties.
 - **Duties between parties:** the roles table shows a duty's object, such as "School" for a parent who must notify the school. Measure showing the statement there instead.
-- **Section names:** a passage that opens with a page's running header takes the previous section's name. Name it by the section its text belongs to, without removing header text such as a revision or an effective date.
 - Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.
 
 ## Multi-replica coordination
