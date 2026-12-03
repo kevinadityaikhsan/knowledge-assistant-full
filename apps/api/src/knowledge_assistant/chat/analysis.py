@@ -30,16 +30,23 @@ QUESTIONS = {
     "in_scope": {
         "type": "noul",
         "instructions": (
-            "Is latest_message a question about documents the enabled_spaces could hold? Include "
-            "follow-ups resolved from history or room_summary, questions about selected_documents, "
-            "questions about which documents exist, requests to visualize document data or "
-            "adjust a visual explanation, and requests to inspect, remember, edit or forget "
-            "the signed-in user's saved memories. A document question can be in scope when "
-            "the documents do not contain its answer."
+            "Could a document state the answer to latest_message? Documents can cover any "
+            "subject, such as rules, procedures, guidance, figures and reports for any "
+            "organisation, and enabled_spaces only names their collections. Include follow-ups "
+            "resolved from history or room_summary, questions about selected_documents or about "
+            "which documents exist, requests to visualize document data or adjust a visual "
+            "explanation, and requests to inspect, remember, edit or forget the signed-in user's "
+            "saved memories."
         ),
         "criteria": {
-            "true": "A document question, or inspecting/changing the user's saved memories.",
-            "false": "Greetings, creative writing, coding help, or unrelated personal topics.",
+            "true": (
+                "A document of some organisation could state the answer, or the message follows up "
+                "on an earlier answer or visual, or inspects or changes the user's saved memories."
+            ),
+            "false": (
+                "No document is needed: a greeting, thanks, small talk, creative writing, coding "
+                "or translation help, or a question about live information or personal taste."
+            ),
         },
     },
     "language": {

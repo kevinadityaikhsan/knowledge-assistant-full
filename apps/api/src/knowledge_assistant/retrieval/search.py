@@ -15,13 +15,13 @@ from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
-CANDIDATES = 20
+CANDIDATES = 40
 ENTITIES = 10
 # Characters of passages an answer reads, about 7,000 tokens.
 EVIDENCE_CHARS = 28_000
 # A passage that only defines a term or code the question names can score well under one half.
 RELEVANT = 0.1
-JUDGED_AT_ONCE = 16
+JUDGED_AT_ONCE = 32
 RELEVANCE = {
     "type": "noul",
     "instructions": (
