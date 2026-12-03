@@ -209,9 +209,9 @@ An approval is a rule, for example: actor *line manager*, modality *must*, actio
 6. Workbook tables, through the table agent as today.
 
 **Ranking.**
-- Reciprocal rank fusion merges the generators' lists, and passages fill the context budget in fused order.
+- Reciprocal rank fusion merges the generators' lists.
 - The entity generator ranks passages by how close the linked entities' statements are to the question, not by how many entities a passage mentions.
-- A cross-encoder reranker is future work, recorded in [future-work.md](../future-work.md).
+- Jev then judges each fused candidate on its own, and the relevant ones fill the budget, most relevant first.
 
 **Records for list and compare questions.** For a list, compare or cross-document question that names entities or asks for a record kind, such as every deadline, a structured query returns every matching record in scope. It removes duplicate actions and objects, and places them in a records block. Each record line carries the citation number of its passage. Past the block's budget, records are grouped by document and section, the total is stated, and a tool fetches the rest.
 
@@ -347,7 +347,7 @@ Each phase updates [architecture.md](../architecture.md), the engineering guide'
 
 ## 11. Decisions
 
-1. **Reranker:** none in this plan. A small cross-encoder is future work.
+1. **Reranker:** Jev judges each fused candidate's relevance.
 2. **Situating sentence:** compared in K1 and kept only on evidence.
 3. **Answer-loop tools:** on, bounded to three calls per answer.
 4. **Spaces:** School operations with *First aid at work* for development; Workplace health and safety held out.

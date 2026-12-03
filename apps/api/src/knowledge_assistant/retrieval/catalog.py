@@ -3,12 +3,14 @@
 from bson import ObjectId
 
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.retrieval.search import search
+from knowledge_assistant.retrieval.search import candidates
 from knowledge_assistant.shared.time import JAKARTA
 from knowledge_assistant.spaces.catalog import space_catalog
 
 LIST_LIMIT = 40
 TOPIC_LIMIT = 8
+# The best passages for a topic, whose documents the catalog lists.
+TOPIC_PASSAGES = 12
 
 
 def card(document: dict, names: dict[str, str]) -> dict:
@@ -55,7 +57,7 @@ async def catalog_sources(
         query = {"status": "indexed", "space_id": {"$in": space_ids}}
         cursor = documents.find(query).sort([("space_id", 1), ("filename", 1)]).limit(LIST_LIMIT)
         return [card(document, names) for document in await cursor.to_list()]
-    chunks = await search(topic, keywords, space_ids)
+    chunks = (await candidates(topic, keywords, space_ids))[:TOPIC_PASSAGES]
     ranked = list(dict.fromkeys(chunk["document_id"] for chunk in chunks))[:TOPIC_LIMIT]
     query = {"_id": {"$in": [ObjectId(i) for i in ranked]}, "status": "indexed"}
     found = {str(document["_id"]): document async for document in documents.find(query)}

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 
 from knowledge_assistant.retrieval import search
@@ -58,3 +59,56 @@ async def test_graph_expansion_ranks_the_scoped_documents_entities(
     await search.rankings("Who approves travel?", ["travel"], ["finance"], documents)
     expected = search.SCOPED_GRAPH_QUERY if documents else search.GRAPH_QUERY
     assert asked[-1] == expected
+
+
+def _passage(name: str, text: str = "text") -> dict:
+    return {
+        "chunk_id": name,
+        "document_id": "d1",
+        "filename": "a.pdf",
+        "section": None,
+        "text": text,
+    }
+
+
+def _judged(monkeypatch: pytest.MonkeyPatch, passages: list[dict], judge: object) -> None:
+    monkeypatch.setattr(search, "rankings", AsyncMock(return_value={"vector": passages}))
+    monkeypatch.setattr(search, "indexed", AsyncMock(return_value={"d1"}))
+    monkeypatch.setattr(search, "decide", SimpleNamespace(ainvoke=judge))
+
+
+async def test_search_keeps_relevant_passages_most_relevant_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scores = {"unrelated": 0.02, "definition": 0.2, "answer": 0.9}
+
+    async def judge(payload: dict) -> SimpleNamespace:
+        assert payload["state"]["question"] == "How much leave?"
+        score = scores[payload["state"]["passage"]["text"]]
+        return SimpleNamespace(answers={"relevant": SimpleNamespace(noul=score)})
+
+    _judged(monkeypatch, [_passage(name, name) for name in scores], judge)
+    found = await search.search("How much leave?", [], ["hr"])
+    assert [row["chunk_id"] for row in found] == ["answer", "definition"]
+
+
+async def test_search_keeps_the_fused_order_when_relevance_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    passages = [_passage("first"), _passage("second")]
+    _judged(monkeypatch, passages, AsyncMock(side_effect=httpx.ConnectError("down")))
+    assert await search.search("How much leave?", [], ["hr"]) == passages
+
+
+async def test_a_spent_budget_stops_the_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    request = httpx.Request("POST", "http://litellm")
+    spent = httpx.HTTPStatusError("", request=request, response=httpx.Response(402))
+    _judged(monkeypatch, [_passage("first")], AsyncMock(side_effect=spent))
+    with pytest.raises(httpx.HTTPStatusError):
+        await search.search("How much leave?", [], ["hr"])
+
+
+def test_evidence_fits_its_size_and_a_long_passage_leaves_room_for_a_short_one() -> None:
+    half = search.EVIDENCE_CHARS // 2
+    passages = [_passage("a", "x" * half), _passage("b", "x" * (half + 1)), _passage("c", "x")]
+    assert [row["chunk_id"] for row in search.fitting(passages)] == ["a", "c"]
