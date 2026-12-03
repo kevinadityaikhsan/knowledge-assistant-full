@@ -39,18 +39,11 @@ function matches(fact: Fact, filter: string): boolean {
   return words.every((word) => text.includes(word));
 }
 
-/** A fact in a role's cell: what, on which condition, and where it says so, held together by a rule. */
-function RoleItem({ fact, onOpen }: { fact: Fact; onOpen: (id: string) => void }) {
+/** A fact in a role's cell: the duty as the document states it and where it says so, held together by a rule. */
+function RoleItem({ fact }: { fact: Fact }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 border-l-2 pl-2.5">
-      {fact.object ? <EntityChip entity={fact.object} onOpen={onOpen} /> : <span>{fact.statement}</span>}
-      {(fact.condition || fact.value) && (
-        <span className="text-xs text-muted-foreground">
-          {fact.value && <span className="font-medium text-foreground">{fact.value}</span>}
-          {fact.value && fact.condition && " · "}
-          {fact.condition}
-        </span>
-      )}
+      <span>{fact.statement}</span>
       <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
     </li>
   );
@@ -92,7 +85,7 @@ function RolesTable({ facts, onOpen }: { facts: Fact[]; onOpen: (id: string) => 
               return (
                 <td key={predicate} className="px-3 py-3 max-lg:p-0">
                   {own.length > 0 && <span className="mb-1 block text-xs font-medium text-muted-foreground lg:hidden">{title}</span>}
-                  <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">{own.map((fact) => <RoleItem key={fact.id} fact={fact} onOpen={onOpen} />)}</ul>
+                  <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">{own.map((fact) => <RoleItem key={fact.id} fact={fact} />)}</ul>
                   {own.length === 0 && <span className="text-muted-foreground max-lg:hidden">–</span>}
                 </td>
               );
