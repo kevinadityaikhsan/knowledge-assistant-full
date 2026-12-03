@@ -89,8 +89,3 @@ def pick_name(names: list[str]) -> str:
     """The most frequent name, the longest on a tie."""
     counts = Counter(names)
     return max(counts, key=lambda name: (counts[name], len(name)))
-
-
-def occurs(name: str, squashed: str) -> bool:
-    """The name occurs as whole words in text already passed through squash()."""
-    return re.search(rf"(?<!\w){re.escape(squash(name))}(?!\w)", squashed) is not None

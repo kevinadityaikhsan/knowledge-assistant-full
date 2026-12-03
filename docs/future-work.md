@@ -75,7 +75,6 @@ This file contains pending work. Remove an item when its implementation and veri
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
 - **Retrieval at scale:** measure evidence recall among the fused candidates with facts and entities indexed and in a space of several hundred documents, and raise `CANDIDATES` if labelled evidence falls outside them. Measure the relevance judgment's cost and latency there.
 - **Section names:** a passage that opens with a page's running header takes the previous section's name. Name it by the section its text belongs to, without removing header text such as a revision or an effective date.
-- **Page furniture:** `bodies()` in `indexing/structure.py` treats page edges that differ only in their numbers as repeated, so it drops headings such as `Article 1` and `Article 2`, and it drops a header's revision and effective date. Keep both before any indexed text depends on it.
 - Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.
 
 ## Multi-replica coordination

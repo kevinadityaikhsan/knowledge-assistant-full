@@ -143,12 +143,6 @@ The browser evaluation uses `evaluation/visualization_cases.json` to check groun
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live
 ```
 
-`evaluation/outline_cases.json` holds hand-made outlines of the development documents and three synthetic cases. The check transcribes each document, runs the outline step and reports missed, false and misplaced headings, the tables of contents left out, and usage, about USD 0.05 a run:
-
-```sh
-docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_outline.py --live
-```
-
 ## Repository
 
 | Path | Content |
@@ -161,7 +155,6 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
 | `postman/` | API contract and request/response examples |
 | `docs/architecture.md` | System boundaries, data ownership and operational constraints |
-| `docs/indexing-pipeline.md` | One PDF through the knowledge indexing steps: each step's code, inputs, model requests and replies, and outputs, beside `apps/api/notebooks/indexing_pipeline.ipynb`, which runs them |
 | `docs/prompt-quality.md` | The standard every prompt change is reviewed against |
 | `docs/future-work.md` | Deployment, capacity and coordination plans |
 | `docs/plans/` | Feature plans too large for `future-work.md` |

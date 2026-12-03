@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexing worker, an embedding service, and the services around them in Docker Compose. `docs/architecture.md` describes the system; `docs/indexing-pipeline.md` follows one PDF through the knowledge indexing steps, which `apps/api/notebooks/indexing_pipeline.ipynb` runs and prints; `docs/technical-documentation/main.html` is the engineering guide to its execution paths, assembled from its chapter files, diagrams and styles with `python docs/technical-documentation/build.py`; `postman/knowledge-assistant.postman_collection.json` is the API contract.
+Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexing worker, an embedding service, and the services around them in Docker Compose. `docs/architecture.md` describes the system; `docs/technical-documentation/main.html` is the engineering guide to its execution paths, assembled from its chapter files, diagrams and styles with `python docs/technical-documentation/build.py`; `postman/knowledge-assistant.postman_collection.json` is the API contract.
 
 ## Layout
 - `apps/api`: API and worker, one image with two commands. Python 3.13, uv.
@@ -22,9 +22,8 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | End-to-end tests (stack running) | `cd apps/api && uv run pytest -m integration` |
 | Python lint, every directory | `uvx ruff@0.16.10 check . && uvx ruff@0.16.10 format --check .` |
 | Corpus, settings, comment and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && uv run scripts/check_comments.py && uv run scripts/test_check_comments.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
-| Offline evaluation checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py && uv run evaluation/test_kg.py && uv run evaluation/test_outline.py` |
+| Offline evaluation checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py && uv run evaluation/test_kg.py` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort |
-| Indexing pipeline on one PDF, every step printed (stack running, paid) | run `apps/api/notebooks/indexing_pipeline.ipynb` on the `apps/api/.venv` kernel |
 | Web dev server | `docker compose stop nginx web`, then `cd apps/web && npm run dev` |
 | Web lint, types, production build and browser tests | `cd apps/web && npm run lint && npx next typegen && npx tsc --noEmit && npm test` |
 

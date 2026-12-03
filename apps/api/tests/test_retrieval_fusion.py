@@ -112,3 +112,7 @@ def test_evidence_fits_its_size_and_a_long_passage_leaves_room_for_a_short_one()
     half = search.EVIDENCE_CHARS // 2
     passages = [_passage("a", "x" * half), _passage("b", "x" * (half + 1)), _passage("c", "x")]
     assert [row["chunk_id"] for row in search.fitting(passages)] == ["a", "c"]
+
+
+async def test_mock_mode_finds_passages_relevant() -> None:
+    assert min(await search.relevance("How much leave?", [_passage("first")])) >= search.RELEVANT

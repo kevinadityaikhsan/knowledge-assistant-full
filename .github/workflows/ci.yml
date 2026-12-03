@@ -42,7 +42,6 @@ jobs:
       - run: uv run evaluation/test_client.py
       - run: uv run evaluation/test_run.py
       - run: uv run evaluation/test_kg.py
-      - run: uv run evaluation/test_outline.py
       - run: python docs/technical-documentation/test_build.py
       - run: python docs/technical-documentation/build.py --check
 

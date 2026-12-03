@@ -104,7 +104,7 @@ def test_indexing_runs_at_temperature_0_and_temperature_runs_without_reasoning()
         (Path(__file__).parents[3] / "infra/litellm/config.yaml").read_text(encoding="utf-8")
     )
     deployments = {entry["model_name"]: entry["litellm_params"] for entry in config["model_list"]}
-    for alias in ("ocr", "outline", "describe", "extract"):
+    for alias in ("ocr", "extract"):
         assert (
             deployments[alias]["temperature"]
             == deployments[f"{alias}-standard"]["temperature"]

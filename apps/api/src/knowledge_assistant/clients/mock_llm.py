@@ -6,34 +6,6 @@ import httpx
 
 STATEMENT = "Reimbursement claims are submitted within 30 days of the expense date."
 OCR = f"# Mock page\n\n{STATEMENT}"
-STATEMENTS = {
-    "entities": [
-        {
-            "name": "Reimbursement claim",
-            "type": "process",
-            "names": ["Reimbursement claims"],
-            "holds": None,
-        }
-    ],
-    "statements": [
-        {
-            "passage": 0,
-            "quote": STATEMENT,
-            "record": {
-                "kind": "rule",
-                "actors": [],
-                "action": "submit",
-                "object": "Reimbursement claim",
-                "condition": None,
-                "exception": None,
-                "deadline": "within 30 days of the expense date",
-                "limit": None,
-                "applies_to": None,
-            },
-            "text": STATEMENT,
-        }
-    ],
-}
 RESPONSES: dict[str, str | dict] = {
     "chat": "This is a canned answer about the document's reimbursement deadline [1].",
     "analyze": {
@@ -48,7 +20,6 @@ RESPONSES: dict[str, str | dict] = {
         "unsafe": False,
     },
     "ocr": OCR,
-    "outline": {"headings": [{"first": 0, "last": 0, "level": 1}], "contents": []},
     "extract": {
         "entities": [
             {
@@ -84,15 +55,6 @@ RESPONSES: dict[str, str | dict] = {
     "review": {"changes": [], "verdicts": []},
     "coverage": {"level": "full", "missing": ""},
     "summarize": "This synthetic document describes reimbursement claims and their deadline.",
-    "describe": {
-        "kind": "policy",
-        "pronouns": [],
-        "actors": [{"name": "Employee", "type": "role", "names": ["employees"]}],
-        "applies_to": "Employees who claim reimbursement",
-        "jurisdiction": "",
-        "edition": "",
-        "summary": "This synthetic document describes reimbursement claims and their deadline.",
-    },
     "title": "Reimbursement claims",
     "memory": {"memory": [{"id": "0", "text": "The user prefers concise answers."}]},
 }
@@ -118,8 +80,6 @@ def respond(request: httpx.Request) -> httpx.Response:
             "total_rows": [],
             "subtotal_rows": [],
         }
-    if alias == "extract" and "statements" in schema.get("properties", {}):
-        content = STATEMENTS
     if isinstance(content, dict) and "properties" in schema:
         content = {key: value for key, value in content.items() if key in schema["properties"]}
     text = content if isinstance(content, str) else json.dumps(content)
@@ -190,10 +150,8 @@ def decision_response(payload: dict) -> httpx.Response:
         if question["type"] == "noul":
             answers[name] = {
                 "type": "noul",
-                # A statement's passage states it, so checked statements stay in mock mode.
                 "noul": 0.99
-                if name in {"in_scope", "query_aligned", "evidence_sufficient"}
-                or name.endswith("_said")
+                if name in {"in_scope", "query_aligned", "evidence_sufficient", "relevant"}
                 else 0.01,
             }
         else:
