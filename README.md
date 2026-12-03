@@ -154,6 +154,7 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `infra/` | Service images, configuration, bootstrap scripts and dashboards |
 | `scripts/` | `configure_env.py`: `.env` with generated passwords and keys |
 | `postman/` | API contract and request/response examples |
+| `docs/document-to-answer.md` | The path from an uploaded document to a cited answer, in diagrams |
 | `docs/architecture.md` | System boundaries, data ownership and operational constraints |
 | `docs/prompt-quality.md` | The standard every prompt change is reviewed against |
 | `docs/future-work.md` | Deployment, capacity and coordination plans |

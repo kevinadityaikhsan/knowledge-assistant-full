@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexing worker, an embedding service, and the services around them in Docker Compose. `docs/architecture.md` describes the system; `apps/api/notebooks/indexing_pipeline.ipynb` runs one PDF and one question through the app's own code and prints every step; `docs/technical-documentation/main.html` is the engineering guide to its execution paths, assembled from its chapter files, diagrams and styles with `python docs/technical-documentation/build.py`; `postman/knowledge-assistant.postman_collection.json` is the API contract.
+Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexing worker, an embedding service, and the services around them in Docker Compose. `docs/architecture.md` describes the system; `docs/document-to-answer.md` draws the path from a document to a cited answer; `apps/api/notebooks/indexing_pipeline.ipynb` runs one PDF and one question through the app's own code and prints every step; `docs/technical-documentation/main.html` is the engineering guide to its execution paths, assembled from its chapter files, diagrams and styles with `python docs/technical-documentation/build.py`; `postman/knowledge-assistant.postman_collection.json` is the API contract.
 
 ## Layout
 - `apps/api`: API and worker, one image with two commands. Python 3.13, uv.
@@ -45,7 +45,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 - Model aliases, Jev's task aliases included, live in `infra/litellm/config.yaml`; their prices live in `apps/api/src/knowledge_assistant/usage/pricing.py`, and both change together. A model missing from the price list inside the pinned LiteLLM image carries its price in the config too.
 - Usage and cost fields are returned to their owner and to admins.
 - Secrets live in `.env`, which stays out of version control; `.env.example` lists every variable.
-- Docs describe the current state. `docs/architecture.md`, and the engineering guide's chapters when an execution path changes, change together with the code; rebuild `main.html` after editing a chapter.
+- Docs describe the current state. `docs/architecture.md`, `docs/document-to-answer.md`, and the engineering guide's chapters when an execution path changes, change together with the code; rebuild `main.html` after editing a chapter.
 - `docs/` holds only committed documentation, named in lowercase with hyphens, with plans in `docs/plans/`. Root files keep their conventional names, such as `README.md` and `AGENTS.md`. Local working files, such as review reports, live in the ignored `.work/`.
 
 ## Prompt quality
