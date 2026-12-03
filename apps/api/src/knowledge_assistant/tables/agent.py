@@ -420,7 +420,7 @@ def computed(
         if aggregate == "count" or (aggregate == "count_star"):
             column = {"type": "count", "label": name.replace("_", " ").capitalize()}
         elif column.get("type") == "mixed" or (numeric and column.get("type") not in VALUE_TYPES):
-            column = {key: column.get(key) for key in ("label", "header", "places")}
+            column = {key: column.get(key) for key in ("label", "header", "places", "period")}
         declared = types.get(name)
         kind = declared or column.get("type") or ("measure" if numeric else "category")
         role = "value" if numeric and kind in VALUE_TYPES else "label"

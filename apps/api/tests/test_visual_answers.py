@@ -654,3 +654,17 @@ async def test_the_lowest_items_come_first_when_the_question_asks_for_them(
         )
         drawn[lowest] = content["views"][0]["spec"]["series"][0]["values"]
     assert drawn[True] == sorted(drawn[True]) and drawn[False] == drawn[True][::-1]
+
+
+async def test_a_trend_keeps_its_periods_without_the_row_number(
+    session: agent.TableSession,
+) -> None:
+    years = ["value_2014_15", "value_2015_16", "value_2016_17", "value_2017_18", "value_2018_19"]
+    sql = f"SELECT school_type, {', '.join(years)} FROM a1 WHERE _row = 28"
+    drawn = view(
+        task="trend", sql=sql, x="school_type", y=years, types=dict.fromkeys(years, "percent")
+    )
+    reply, content = await draw(session, drawn)
+    assert content["views"][0]["spec"]["form"] == "line"
+    facts = reply["facts"]["series"]
+    assert next(iter(facts.values()))["last"].endswith("in 2018/19")

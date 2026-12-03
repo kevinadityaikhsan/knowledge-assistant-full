@@ -348,8 +348,10 @@ def _trend_facts(frame: Frame, places: int) -> dict:
 def facts(frame: Frame) -> dict:
     """The numbers the prose may state, computed at the displayed precision."""
     places = _places([t for s in frame.series for t in s.shown])
-    if not frame.series or frame.task == "trend" or frame.wide:
-        return _trend_facts(frame, places) if frame.series else {}
+    if not frame.series:
+        return {}
+    if len(frame.axis) > 1 and (frame.task == "trend" or frame.wide):
+        return _trend_facts(frame, places)
     lead = frame.series[-1]
     items = [i for i in zip(frame.axis, lead.values, lead.shown, strict=True) if i[1] is not None]
     if not items:
