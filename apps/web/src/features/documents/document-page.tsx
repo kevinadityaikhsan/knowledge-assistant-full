@@ -100,7 +100,7 @@ function Facts({ document, facts }: { document: KnowledgeDocument; facts: Fact[]
                     {fact.condition}
                   </p>
                 )}
-                <span><PageChip documentId={document.id} filename={document.filename} page={fact.page} /></span>
+                <span><PageChip documentId={document.id} filename={document.filename} page={fact.page} quote={fact.quote} /></span>
               </li>
             ))}
           </ul>

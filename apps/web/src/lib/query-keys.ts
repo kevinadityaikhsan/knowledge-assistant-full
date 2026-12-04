@@ -15,7 +15,11 @@ export const queryKeys = {
     search: (words: string) => ["chatrooms", "section", "search", words],
     detail: (id: string) => ["chatrooms", "detail", id],
   },
-  messages: { all: ["messages"], room: (roomId: string) => ["messages", roomId] },
+  messages: {
+    all: ["messages"],
+    room: (roomId: string) => ["messages", roomId],
+    proof: (messageId: string, source: number, claims: string[]) => ["proof", messageId, source, claims],
+  },
   visualizations: {
     all: ["visualizations"],
     room: (roomId: string) => ["visualizations", "room", roomId],

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 
 import type { GraphResponse, KnowledgeDocument, Me, SpaceOverview } from "../src/lib/types";
 
@@ -66,6 +67,7 @@ export async function mockApi(page: Page) {
     else if (path === "/documents/document/deactivate") result = { ...document, status: "inactive" };
     else if (path.endsWith("/graph")) result = graph;
     else if (path.endsWith("/overview")) result = overview;
+    else if (path.endsWith("/facts/counts")) result = { responsible_for: 2, has_value: 1 };
     else if (path.endsWith("/facts") || path.endsWith("/entities")) result = [];
     else return route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "No fixture for this request." } } });
     return route.fulfill({ json: result });
@@ -95,4 +97,13 @@ export async function mockRooms<T extends { id: string }>(page: Page, items: T[]
     const room = items.find((item) => route.request().url().endsWith(`/chatrooms/${item.id}`));
     return room ? route.fulfill({ json: room }) : route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "Chat not found." } } });
   });
+}
+
+/** A PDF with one line of text to a page, served where a document's file link points. */
+export async function mockPdf(page: Page, pages: string[]) {
+  const pdf = await PDFDocument.create();
+  for (const text of pages) pdf.addPage([595, 842]).drawText(text, { x: 60, y: 420, size: 14 });
+  const body = Buffer.from(await pdf.save());
+  await page.route("**/api/v1/documents/document/file-link?**", (route) => route.fulfill({ json: { url: "/policy-file.pdf#page=2" } }));
+  await page.route("**/policy-file.pdf", (route) => route.fulfill({ contentType: "application/pdf", body }));
 }

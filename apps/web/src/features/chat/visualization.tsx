@@ -13,6 +13,7 @@ import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { claimsOf } from "@/lib/claims";
 import type { Message } from "@/lib/types";
 import type { Visualization } from "@/lib/visualizations";
 import { queryKeys } from "@/lib/query-keys";
@@ -42,9 +43,10 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: {
   const visual = query.data;
   useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
   const parts = message.parts?.length ? message.parts : [{ type: "text" as const, id: message.id, text: message.content }];
+  const before = (at: number) => claimsOf(parts.slice(0, at).map((part) => part.type === "text" ? part.text : "").join("\n")).length;
   return <div ref={root} className="space-y-3">
-    {parts.map((part) => {
-      if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} citations={message.citations ?? []} /> : null;
+    {parts.map((part, at) => {
+      if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} first={before(at)} citations={message.citations ?? []} /> : null;
       if (earlier) return null;
       const activity = visual?.activities.find((item) => item.id === part.id);
       if (activity && isFigure(activity)) return <VisualCard key={activity.id} activity={activity} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} />;

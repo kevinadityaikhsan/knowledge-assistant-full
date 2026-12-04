@@ -2,7 +2,7 @@ import Graph from "graphology";
 
 import { type GraphPalette, familyOf } from "@/features/graph/colors";
 import type { NodeIcons } from "@/features/graph/icons";
-import { type Caption, type Point, hubMap, lanes, pathColumns, spiral } from "@/features/graph/layouts";
+import { type Caption, type Point, hubMap, pathColumns, spiral } from "@/features/graph/layouts";
 import { relation } from "@/features/graph/relations";
 import type { FactPath, GraphData } from "@/lib/types";
 
@@ -20,13 +20,13 @@ export interface GraphProps {
   palette: GraphPalette;
   icons: NodeIcons | null;
   mode: GraphMode;
-  /** The entity the lanes are centred on. */
+  /** The entity whose neighbourhood is shown. */
   focus: string | null;
-  /** A neighbour picked in the lanes, whose facts with the focus the panel shows. */
+  /** A picked neighbour, whose facts with the focus the panel shows. */
   selected: string | null;
   paths: FactPath[];
   hubs: Record<string, HubInfo>;
-  /** Compact spacing, with below-node labels in focus and path views. */
+  /** Compact spacing, with below-node labels in the path view. */
   compact: boolean;
   onOpen: (entityId: string) => void;
   onSelect: (entityId: string | null) => void;
@@ -46,7 +46,7 @@ export const HUB = "doc:";
 export const ICON_SIZE = 7;
 
 // Long names are cut on the canvas, while the hover card and the panel show them whole.
-export const LABEL_CHARS = { overview: 30, focus: 26, path: 34 } as const;
+export const LABEL_CHARS = { overview: 30, focus: 30, path: 34 } as const;
 
 export const COMPACT_CHARS = 16;
 
@@ -61,7 +61,7 @@ export function shorten(name: string, chars: number): string {
 
 export function nodeSize(mode: GraphMode, degree: number, central: boolean): number {
   if (mode === "path") return 10;
-  if (mode === "focus") return central ? 15 : 8 + Math.sqrt(degree);
+  if (central) return 22;
   return 3 + Math.sqrt(degree) * 2.2;
 }
 
@@ -74,7 +74,7 @@ export function buildScene(
     const shared = node.document_ids.length > 1;
     const size = nodeSize(mode, node.degree, node.id === focus) + (mode === "overview" && shared ? 2 : 0);
     graph.addNode(node.id, {
-      label: shorten(node.name, compact && mode !== "overview" ? COMPACT_CHARS : LABEL_CHARS[mode]),
+      label: shorten(node.name, compact && mode === "path" ? COMPACT_CHARS : LABEL_CHARS[mode]),
       name: node.name,
       entityType: node.type,
       // Path results carry no fact counts.
@@ -85,7 +85,7 @@ export function buildScene(
       type: "pictogram",
       image: icons && size >= ICON_SIZE ? (icons[node.type] ?? icons.concept) : undefined,
       pictoColor: "#ffffff",
-      forceLabel: mode !== "overview",
+      forceLabel: mode === "path" || node.id === focus,
       ...spiral(index),
     });
   });
@@ -100,12 +100,12 @@ export function buildScene(
   }
   let captions: Caption[] = [];
   let positions: Map<string, Point> | null = null;
-  if (mode === "focus" && focus && graph.hasNode(focus)) {
-    ({ positions, headers: captions } = lanes(data.nodes, data.edges, focus));
-  } else if (mode === "path") {
+  if (mode === "path") {
     ({ positions, captions } = pathColumns(paths));
     // Entities hidden by the legend take their relation names with them.
-    captions = captions.filter((caption) => !caption.ends || caption.ends.every((id) => graph.hasNode(id)));
+    captions = captions.filter((caption) => caption.ends.every((id) => graph.hasNode(id)));
+  } else if (mode === "focus") {
+    hubMap(graph);
   } else {
     // Documents join the overview as hubs tied to the entities they mention.
     for (const doc of data.documents) {
@@ -134,12 +134,7 @@ export function buildScene(
     hubMap(graph);
   }
   positions?.forEach((point, id) => graph.hasNode(id) && graph.mergeNodeAttributes(id, point));
-  if (mode !== "overview") {
-    graph.forEachNode((node, attributes) => {
-      const side = compact || attributes.x === 0 ? "below" : attributes.x < 0 ? "left" : "right";
-      graph.setNodeAttribute(node, "labelSide", mode === "path" && !compact ? "right" : side);
-    });
-  }
+  if (mode === "path" && compact) graph.forEachNode((node) => graph.setNodeAttribute(node, "labelSide", "below"));
   const order = graph
     .nodes()
     .sort((a, b) => graph.getNodeAttribute(a, "x") - graph.getNodeAttribute(b, "x") || graph.getNodeAttribute(b, "y") - graph.getNodeAttribute(a, "y"));

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ListFilter } from "lucide-react";
+import { ListFilter, X } from "lucide-react";
 
 import { documentsPath } from "@/lib/documents";
 import { FAMILIES, familyOf } from "@/features/graph/colors";
@@ -69,18 +69,12 @@ export function DocumentFilter({ spaceId, value, onChange }: {
   const names: Record<string, string> = { all: "All documents", ...Object.fromEntries(items.map((d) => [d.id, d.filename])) };
   const name = value ? names[value] ?? "1 document" : names.all;
   return (
-    <div className="flex w-34 shrink-0 items-center gap-1 sm:w-66" data-slot="document-scope">
-      <span className="flex size-8 shrink-0 items-center justify-center">
-        {value && <Button variant="ghost" size="icon-sm" aria-label="Back to full graph" title="Back to full graph"
-          onClick={() => onChange(null)}>
-          <ArrowLeft aria-hidden />
-        </Button>}
-      </span>
+    <div className="relative flex w-24 shrink-0 items-center sm:w-58" data-slot="document-scope">
       <Select value={value ?? "all"} items={names}
         onOpenChange={(open) => { if (open && active.error) void active.refetch(); }}
         onValueChange={(next) => onChange(!next || next === "all" ? null : String(next))}>
         <SelectTrigger aria-label={`Document scope: ${name}`} title={name}
-          className={cn("min-w-0 flex-1", value && "border-primary/30 bg-accent text-accent-foreground")}>
+          className={cn("w-full min-w-0", value && "border-primary/30 bg-accent pr-9 text-accent-foreground pointer-coarse:pr-12 [&>svg:last-child]:hidden")}>
           <ListFilter aria-hidden className={cn(value && "max-sm:hidden")} />
           <span className="hidden min-w-0 flex-1 truncate text-left sm:inline">{name}</span>
           {value && <span className="sm:hidden">1</span>}
@@ -94,6 +88,8 @@ export function DocumentFilter({ spaceId, value, onChange }: {
           </SelectItem>)}
         </SelectContent>
       </Select>
+      {value && <Button variant="ghost" size="icon-sm" aria-label={`Show every document instead of ${name}`} title="Show every document"
+        className="absolute right-0.5" onClick={() => onChange(null)}><X aria-hidden /></Button>}
     </div>
   );
 }

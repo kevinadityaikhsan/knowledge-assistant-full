@@ -7,6 +7,7 @@ from collections import Counter
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from knowledge_assistant.knowledge.identity import squash
+from knowledge_assistant.shared.sentences import sentences
 from knowledge_assistant.tables.passages import HEADING, table_at
 from knowledge_assistant.visualizations.models import FigureRefused
 
@@ -22,23 +23,6 @@ UNVERIFIED = "Not verified from the selected passages"
 BREAK = re.compile(r"<br\s*/?>", re.I)
 # A table cell's points are separated by blank lines, written as two or more breaks, or by bullets.
 POINTS = re.compile(r"(?:\s*<br\s*/?>\s*){2,}|\s*<br\s*/?>\s*(?=[•·])", re.I)
-SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(“\"])")
-ABBREVIATIONS = {
-    "e.g.",
-    "i.e.",
-    "etc.",
-    "cf.",
-    "vs.",
-    "mr.",
-    "mrs.",
-    "ms.",
-    "dr.",
-    "no.",
-    "p.",
-    "pp.",
-    "para.",
-    "s.",
-}
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 
@@ -134,17 +118,6 @@ def _blocks(passage: str, section: str | None) -> list[tuple[list[str], str, boo
     return blocks
 
 
-def _sentences(text: str) -> list[str]:
-    """The text's sentences, not split after an abbreviation such as e.g."""
-    found: list[str] = []
-    for piece in SENTENCE.split(text):
-        if found and found[-1].split()[-1].lower().lstrip('("“') in ABBREVIATIONS:
-            found[-1] += " " + piece
-        else:
-            found.append(piece)
-    return found
-
-
 def _sentence(block: str, quote: str, table: bool) -> str:
     """A table cell's point, or a paragraph's sentence, that holds the quotation."""
     for point in POINTS.split(block):
@@ -153,7 +126,7 @@ def _sentence(block: str, quote: str, table: bool) -> str:
             # A cell's point keeps the exceptions written after it, and prose its own sentence.
             if table:
                 return text.lstrip("•· ")
-            return next((unit for unit in _sentences(text) if quote in squash(unit)), text)
+            return next((unit for unit in sentences(text) if quote in squash(unit)), text)
     return plain(block)
 
 

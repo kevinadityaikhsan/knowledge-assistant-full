@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chatrooms.service import (
     SectionId,
+    completed_answer,
     create_chatroom,
     current_section,
     delete_chatroom,
@@ -242,33 +243,13 @@ async def list_messages(
     }
 
 
-async def rated_answer(message_id: str, user: dict) -> ObjectId:
-    """A completed answer in one of the user's chats, which the user may rate."""
-    try:
-        message = await messages.find_one(
-            {
-                "_id": ObjectId(message_id),
-                "user_id": user["_id"],
-                "role": "assistant",
-                "status": "completed",
-            },
-            {"chatroom_id": 1},
-        )
-    except InvalidId:
-        message = None
-    if message is None:
-        raise not_found()
-    await get_owned_chatroom(str(message["chatroom_id"]), user)
-    return message["_id"]
-
-
 @router.post("/messages/{message_id}/feedback")
 async def give_feedback(message_id: str, body: FeedbackBody, user: CurrentUser) -> dict:
     if body.reason and body.rating != "down":
         raise ApiError(422, "REASON_NEEDS_DOWN", "A reason goes with a thumbs-down only.")
     feedback = {"rating": body.rating, "reason": body.reason, "comment": body.comment, "at": now()}
-    answer_id = await rated_answer(message_id, user)
-    await messages.update_one({"_id": answer_id}, {"$set": {"feedback": feedback}})
+    answer = await completed_answer(message_id, user)
+    await messages.update_one({"_id": answer["_id"]}, {"$set": {"feedback": feedback}})
     CHAT_FEEDBACK.labels(body.rating).inc()
     return {**feedback, "at": iso(feedback["at"])}
 
@@ -276,5 +257,5 @@ async def give_feedback(message_id: str, body: FeedbackBody, user: CurrentUser) 
 @router.delete("/messages/{message_id}/feedback", status_code=204)
 async def remove_feedback(message_id: str, user: CurrentUser) -> None:
     """Takes a rating back, so the answer has none."""
-    answer_id = await rated_answer(message_id, user)
-    await messages.update_one({"_id": answer_id}, {"$set": {"feedback": None}})
+    answer = await completed_answer(message_id, user)
+    await messages.update_one({"_id": answer["_id"]}, {"$set": {"feedback": None}})

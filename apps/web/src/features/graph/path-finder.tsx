@@ -105,7 +105,7 @@ function Step({ fact, from, next, onOpen }: { fact: Fact; from: EntityRef; next:
       </span>
       <p className="text-sm leading-relaxed">{fact.statement}</p>
       <span className="flex flex-wrap gap-1">
-        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
+        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
       </span>
       <span className="sr-only">Next: </span>
       <span className="-ml-6 pt-1"><EntityChip entity={next} onOpen={onOpen} /></span>

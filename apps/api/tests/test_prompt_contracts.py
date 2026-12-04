@@ -275,7 +275,7 @@ async def test_coverage_titles_and_compaction_send_their_inputs_as_named_fields(
 
     model = recorded(monkeypatch, coverage, coverage.Coverage(level="full", missing=""))
     monkeypatch.setattr(coverage, "messages", SimpleNamespace(update_one=AsyncMock()))
-    monkeypatch.setattr(coverage, "chatrooms", SimpleNamespace(update_one=AsyncMock()))
+    monkeypatch.setattr(coverage, "bill_answer", AsyncMock())
     await coverage.check_coverage(ObjectId(), ObjectId(), "untrusted-question", "untrusted-answer")
     assert task_data(model) == {"question": "untrusted-question", "answer": "untrusted-answer"}
 

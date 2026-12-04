@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, cp, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -18,3 +18,10 @@ await copyFile(join(dirname(require.resolve("d3")), "../LICENSE"), new URL("d3.L
 await copyFile(join(dirname(require.resolve("@copilotkit/react-core/package.json")), "LICENSE"), new URL("copilotkit.LICENSE", output));
 await copyFile(join(dirname(require.resolve("@jetbrains/websandbox")), "../LICENSE.txt"), new URL("websandbox.LICENSE.txt", output));
 await copyFile(join(dirname(require.resolve("echarts/package.json")), "LICENSE"), new URL("echarts.LICENSE", output));
+
+// Read by the page viewer, which decodes fonts and scanned images with them.
+const pdf = dirname(require.resolve("pdfjs-dist/package.json"));
+const viewer = new URL("../public/pdf-assets/", import.meta.url);
+for (const folder of ["cmaps", "iccs", "standard_fonts", "wasm"]) await cp(join(pdf, folder), new URL(folder, viewer), { recursive: true });
+await copyFile(join(pdf, "legacy/build/pdf.worker.min.mjs"), new URL("pdf.worker.min.mjs", viewer));
+await copyFile(join(pdf, "LICENSE"), new URL("LICENSE", viewer));

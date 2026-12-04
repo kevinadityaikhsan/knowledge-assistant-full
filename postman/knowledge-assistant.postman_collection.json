@@ -2930,10 +2930,15 @@
                   "value": "200",
                   "description": "1-500; at most 20 with `q`",
                   "disabled": true
+                },
+                {
+                  "key": "skip",
+                  "value": "0",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Roles and Rules tables, by document for the document page, or by text for search."
+            "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search. Without q, facts come by subject, the one with the most facts first, and skip pages through them."
           },
           "response": [
             {
@@ -2964,7 +2969,7 @@
                     }
                   ]
                 },
-                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Roles and Rules tables, by document for the document page, or by text for search."
+                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search."
               },
               "status": "OK",
               "code": 200,
@@ -3005,7 +3010,7 @@
                     }
                   ]
                 },
-                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Roles and Rules tables, by document for the document page, or by text for search."
+                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search."
               },
               "status": "OK",
               "code": 200,
@@ -3024,6 +3029,33 @@
               "body": "[\n  {\n    \"id\": \"f3c1a9e07b2d4c58a6e1f0b9d2c7a4e3\",\n    \"predicate\": \"has_limit\",\n    \"value\": \"IDR 1,000,000\",\n    \"condition\": \"a single payment\",\n    \"statement\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n    \"quote\": \"A single petty cash payment may not exceed IDR 1,000,000.\",\n    \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n    \"filename\": \"Petty Cash Procedure.pdf\",\n    \"page\": 2,\n    \"subject\": {\n      \"id\": \"ent_7f3a91c2d4e5b6a7\",\n      \"name\": \"Petty cash\",\n      \"type\": \"concept\"\n    },\n    \"object\": null\n  }\n]"
             }
           ]
+        },
+        {
+          "name": "Count facts by relation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/spaces/{{space_id}}/facts/counts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "spaces",
+                "{{space_id}}",
+                "facts",
+                "counts"
+              ],
+              "query": [
+                {
+                  "key": "document_id",
+                  "value": "{{document_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The number of facts under each relation, in the space or in one of its documents."
+          }
         },
         {
           "name": "Connections between two entities",
@@ -4949,6 +4981,39 @@
               }
             }
           ]
+        },
+        {
+          "name": "Find the proof of a claim",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": 1,\n  \"claims\": [\n    \"Employees get 25 days of leave\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/messages/{{message_id}}/proof",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "messages",
+                "{{message_id}}",
+                "proof"
+              ]
+            },
+            "description": "The sentences of a numbered source that state what the answer claims, for marking them on the cited page. claims are the answer's own words (1 to 20). Returns quotes, empty for a worksheet or a passage that is gone. 422 when a claim is not in the answer; 60 requests per minute."
+          }
         },
         {
           "name": "Feedback",

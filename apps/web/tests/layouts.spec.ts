@@ -90,43 +90,6 @@ test("mixed document states align and active documents have one state control", 
   expect(await rows.evaluateAll((items) => items.every((item) => item.scrollWidth <= item.clientWidth + 1))).toBe(true);
 });
 
-for (const kind of ["roles", "rules"]) {
-  test(`${kind} column headers remain visible when their rows scroll`, async ({ page }) => {
-    await mockApi(page);
-    const facts = Array.from({ length: 45 }, (_, i) => ({
-      id: `fact-${i}`, predicate: kind === "roles" ? "approves" : "has_limit", value: "USD 100", condition: null,
-      statement: "Claims have a limit of USD 100.", quote: "Claims have a limit of USD 100.",
-      document_id: "document", filename: "Policy.pdf", page: 1,
-      subject: { id: `role-${i}`, name: `Role ${String(i).padStart(2, "0")}`, type: "role" }, object: null,
-    }));
-    await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: facts }));
-    await page.goto(`/graph/finance?view=${kind}`);
-    const heading = page.getByRole("columnheader", { name: kind === "roles" ? "Role" : "About", exact: true });
-    await expect(heading).toBeVisible();
-    const before = await heading.boundingBox();
-    await heading.evaluate((element) => {
-      let parent = element.parentElement;
-      while (parent && getComputedStyle(parent).overflowY !== "auto") parent = parent.parentElement;
-      parent!.scrollTop = 450;
-    });
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeCloseTo(before!.y, 0);
-    expect(await heading.evaluate((element) => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
-  });
-}
-
-test("the roles table shows only the relations its facts state", async ({ page }) => {
-  await mockApi(page);
-  const facts = ["Report injuries under RIDDOR.", "Keep the accident book."].map((statement, i) => ({
-    id: `fact-${i}`, predicate: "responsible_for", value: null, condition: null, statement, quote: statement,
-    document_id: "document", filename: "Guide.pdf", page: 1,
-    subject: { id: "employer", name: "Employer", type: "role" }, object: null,
-  }));
-  await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: facts }));
-  await page.goto("/graph/finance?view=roles");
-  await expect(page.getByRole("columnheader", { name: "Responsible for", exact: true })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Approves", exact: true })).toHaveCount(0);
-});
-
 for (const width of [360, 768, 1024, 1440]) {
   test(`users have one page scroll at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

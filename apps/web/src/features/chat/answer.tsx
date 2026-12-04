@@ -24,13 +24,16 @@ const MARKDOWN = cn(
 );
 
 /** Answer Markdown whose [n] markers become citations and whose entities link to the graph. */
-export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations, entities = null }: {
+export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0, citations, entities = null }: {
   content: string;
+  /** How many markers the answer holds before this text. */
+  first?: number;
   citations: Citation[];
   entities?: EntityMatcher | null;
 }) {
   const byNumber = new Map(citations.map((c) => [c.n, c]));
-  const linked = content.replace(MARKER, `[$1](${CITE}$1)`);
+  let marker = 0;
+  const linked = content.replace(MARKER, (_, number: string) => `[${number}](${CITE}${number}-${marker++})`);
   const rehypePlugins = useMemo(() => [linkEntities(entities)], [entities]);
 
   return (
@@ -50,10 +53,11 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations,
             if (!href?.startsWith(CITE)) {
               return <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a>;
             }
-            const citation = byNumber.get(Number(href.slice(CITE.length)));
+            const [number, at] = href.slice(CITE.length).split("-").map(Number);
+            const citation = byNumber.get(number);
             if (!citation) return <span className="text-muted-foreground">[{children}]</span>;
             return (
-              <CitationCard citation={citation}
+              <CitationCard citation={citation} marker={first + at}
                 className="mx-0.5 rounded-sm bg-mark px-1 align-[0.15em] text-xs font-medium text-mark-foreground tabular-nums transition-[filter] hover:brightness-95 dark:hover:brightness-125">
                 {citation.n}
               </CitationCard>

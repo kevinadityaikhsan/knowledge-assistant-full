@@ -52,11 +52,11 @@ function ViewSettings({ mode, palette, small, compact }: Pick<GraphProps, "mode"
 
 function viewSettings(mode: GraphMode, palette: GraphPalette, small: boolean, compact: boolean) {
   return {
-    labelRenderedSizeThreshold: mode !== "overview" ? 0 : small ? 3 : 5,
+    labelRenderedSizeThreshold: mode === "path" ? 0 : small ? 3 : 5,
     defaultDrawNodeHover: hoverDrawer(palette.label),
     enableEdgeEvents: mode === "focus",
-    // The lanes' labels point outwards, so they need room at the sides.
-    stagePadding: compact ? 28 : mode === "overview" ? 60 : 150,
+    // A path's labels sit beside its entities, so they need room at the sides.
+    stagePadding: compact ? 28 : mode === "path" ? 150 : 60,
     defaultEdgeColor: palette.edge,
   };
 }
@@ -105,7 +105,7 @@ function Interaction({ scene, mode, focus, selected, cursor, hovered, palette, o
   useEffect(() => {
     // Reducers read sigma's graph, which LoadGraph refills, so they also hold while a new scene loads.
     const graph = sigma.getGraph();
-    // The lanes stay in full colour until something is hovered or picked.
+    // Every entity stays in full colour until something is hovered or picked.
     const active = hovered ?? cursor ?? selected;
     const near = active && scene.graph.hasNode(active) ? new Set([active, ...scene.graph.neighbors(active)]) : null;
     const pair = mode === "focus" && selected && focus ? [focus, selected] : null;
@@ -191,7 +191,7 @@ export default function KnowledgeGraph(props: GraphProps) {
       <SigmaContainer style={{ position: "absolute", inset: 0, background: "transparent" }} settings={settings}>
         <LoadGraph scene={scene} />
         <ViewSettings mode={mode} palette={palette} small={small} compact={compact} />
-        <LabelLayer palette={palette} font={font} avoidNodes={mode !== "overview"} />
+        <LabelLayer palette={palette} font={font} avoidNodes={mode === "path"} />
         <Interaction {...props} scene={scene} cursor={cursor} hovered={hovered} onHover={setHovered} />
         <Captions captions={scene.captions} />
         <HoverCard scene={scene} node={hovered} />

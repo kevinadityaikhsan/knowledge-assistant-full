@@ -34,15 +34,14 @@ export function useViewport<T extends Point>(points: T[]): (T & { left: number; 
   return placed;
 }
 
-/** Relation headings over the lanes' groups, and relation names on a path's edges. */
+/** Relation names on a path's edges. */
 export function Captions({ captions }: { captions: Caption[] }) {
   const placed = useViewport(captions);
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {placed.map((caption, index) => (
         <span key={index} style={{ left: caption.left, top: caption.top }}
-          className={cn("absolute rounded bg-card/85 px-1 text-[11px] font-medium text-muted-foreground",
-            caption.kind === "header" ? "-translate-x-2 -translate-y-full tracking-wide uppercase" : "-translate-x-1/2 -translate-y-1/2")}>
+          className="absolute -translate-x-1/2 -translate-y-1/2 rounded bg-card/85 px-1 text-[11px] font-medium text-muted-foreground">
           {caption.label}
         </span>
       ))}

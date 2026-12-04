@@ -1,6 +1,6 @@
 """A space's facts by relation, by text, and as chains connecting two entities."""
 
-from typing import Annotated
+from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, Query
 
@@ -22,6 +22,8 @@ router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
 # Matches the indexes return before the space, document and relation filters apply.
 SEARCH_CANDIDATES = 200
+# Facts close in meaning join the ones holding the words until a search has this many.
+ENOUGH = 20
 MAX_PATHS = 5
 # Six facts: a chain longer than that rarely says anything about how two things relate.
 MAX_HOPS = 12
@@ -33,8 +35,14 @@ WHERE (size($predicates) = 0 OR f.predicate IN $predicates)
   AND ($document_id IS NULL OR c.document_id = $document_id)
 {ENDS}
 RETURN {FACT_FIELDS}
-ORDER BY s.name, f.predicate, filename, page
+ORDER BY COUNT {{ (s)<-[:SUBJECT]-(:Fact) }} DESC, s.name,
+  [n IN range(0, size($order) - 1) WHERE $order[n] = f.predicate], filename, page, f.id
+SKIP $skip
 LIMIT $limit"""
+
+COUNTS_QUERY = """MATCH (c:Chunk {space_id: $space_id})-[:STATES]->(f:Fact)
+WHERE c.document_id IN $published_ids
+RETURN f.predicate AS predicate, count(*) AS facts"""
 
 TEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('fact_text', $query, {{limit: $candidates}})
 YIELD node AS f, score
@@ -87,14 +95,15 @@ async def search_facts(
             TEXT_QUERY, query=query, candidates=SEARCH_CANDIDATES, limit=limit, **params
         )
         found = {fact["id"]: fact for fact in hits}
-    if len(found) < limit:
+    enough = min(limit, ENOUGH)
+    if len(found) < enough:
         vector = await embed_query(text)
         near = await rows(
-            NEAR_QUERY, vector=vector, candidates=SEARCH_CANDIDATES, limit=limit, **params
+            NEAR_QUERY, vector=vector, candidates=SEARCH_CANDIDATES, limit=enough, **params
         )
-        for fact in near:
-            found.setdefault(fact["id"], fact)
-    return await public_facts(list(found.values())[:limit], published)
+        new = [fact for fact in near if fact["id"] not in found]
+        found |= {fact["id"]: fact for fact in new[: enough - len(found)]}
+    return await public_facts(list(found.values()), published)
 
 
 @router.get("/spaces/{space_id}/facts", dependencies=[Depends(require_space)])
@@ -105,11 +114,12 @@ async def list_facts(
     predicate: Annotated[list[Predicate] | None, Query()] = None,
     document_id: Annotated[str | None, Query(max_length=40)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    skip: Annotated[int, Query(ge=0)] = 0,
 ) -> list[dict]:
-    """Facts by text when `q` is given, otherwise every fact, filtered by relation and document."""
+    """Facts by text when `q` is given, otherwise by subject, the one with the most facts first."""
     published = await published_ids(space_id, document_id)
     if q is not None:
-        return await search_facts(space_id, q, min(limit, 20), published, predicate or [])
+        return await search_facts(space_id, q, min(limit, 100), published, predicate or [])
     found = await rows(
         LIST_QUERY,
         space_id=space_id,
@@ -117,8 +127,22 @@ async def list_facts(
         document_id=document_id,
         published_ids=published,
         limit=limit,
+        skip=skip,
+        order=get_args(Predicate),
     )
     return await public_facts(found, published)
+
+
+@router.get("/spaces/{space_id}/facts/counts", dependencies=[Depends(require_space)])
+async def count_facts(
+    space_id: SpaceId,
+    _: CurrentUser,
+    document_id: Annotated[str | None, Query(max_length=40)] = None,
+) -> dict[str, int]:
+    """How many facts the space, or one of its documents, states under each relation."""
+    published = await published_ids(space_id, document_id)
+    found = await rows(COUNTS_QUERY, space_id=space_id, published_ids=published)
+    return {row["predicate"]: row["facts"] for row in found}
 
 
 def assemble(found: list[dict], facts: dict[str, dict], entities: dict[str, dict]) -> list[dict]:

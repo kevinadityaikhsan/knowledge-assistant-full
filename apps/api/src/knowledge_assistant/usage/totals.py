@@ -4,7 +4,7 @@ from datetime import datetime
 
 from bson import ObjectId
 
-from knowledge_assistant.clients.mongo import messages
+from knowledge_assistant.clients.mongo import chatrooms, messages
 from knowledge_assistant.metrics import RATE_LIMITED
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
@@ -37,6 +37,13 @@ async def usage_by_user(user_ids: list[ObjectId], since: datetime | None = None)
 
 async def usage_today(user_id: ObjectId) -> dict:
     return (await usage_by_user([user_id], jakarta_day_start()))[user_id]
+
+
+async def bill_answer(message_id: ObjectId, chatroom_id: ObjectId, usage: dict) -> None:
+    """Adds a later call's usage to its answer, which account totals and the daily cap add up."""
+    change = {"$inc": {f"usage.{key}": value for key, value in usage.items()}}
+    await messages.update_one({"_id": message_id}, change)
+    await chatrooms.update_one({"_id": chatroom_id}, change)
 
 
 def daily_limit(user: dict) -> float | None:

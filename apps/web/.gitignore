@@ -20,6 +20,7 @@
 # production
 /build
 /public/visualization-assets/
+/public/pdf-assets/
 
 # misc
 .DS_Store

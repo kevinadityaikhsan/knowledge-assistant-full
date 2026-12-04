@@ -10,7 +10,7 @@ Admins manage accounts, user groups, knowledge spaces and document availability.
 
 Chat supports document questions, catalog questions and personal-memory controls in English and Indonesian. Answers link to evidence and the knowledge graph. Admin insights collect coverage gaps, positive and negative feedback, and possible policy conflicts.
 
-One sidebar holds the pages, the search of chat titles, the chats and the account menu. It narrows to icons between 1024 and 1280 px and opens from a menu button below that. Knowledge graph navigation opens the first space with indexed documents, falling back to Default. The space selector shows active document counts; empty maps link to populated spaces. Direct graph links retain their selected scope.
+One sidebar holds the pages, the search of chat titles, the chats and the account menu. It narrows to icons between 1024 and 1280 px and opens from a menu button below that. Knowledge graph navigation opens the first space with indexed documents, falling back to Default. The space selector shows active document counts; empty maps link to populated spaces. Direct graph links retain their selected scope. The map shows documents and entities, and an opened entity shows its neighbours in the same layout. The Facts view lists what the documents state under each subject, by kind, by words or for one document.
 
 ## 2. System
 

@@ -68,11 +68,6 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
             </li>
           ))}
         </ul>
-        {documentId && (
-          <button type="button" onClick={() => onDocument(null)} className="w-fit px-2 text-xs font-medium text-primary hover:underline">
-            Show every document
-          </button>
-        )}
       </section>
 
       {overview.shared.length > 0 && !documentId && (
@@ -91,7 +86,7 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
           </h2>
           <p className="text-sm leading-relaxed">{fact.statement}</p>
           <div className="flex flex-wrap items-center gap-1.5">
-            <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
+            <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
             <Link href={chatAbout(spaceId, askAbout(fact.subject.name, overview.language))}
               className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground pointer-coarse:py-1.5">
               <MessageSquare aria-hidden className="size-3" /> Ask about this

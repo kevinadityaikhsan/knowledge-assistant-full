@@ -164,18 +164,20 @@ for (const width of [360, 1024, 1440]) {
     await mockConversation(page);
     await page.goto("/chat/room");
     const actions = page.getByRole("group", { name: "Answer actions", exact: true });
-    for (const name of ["Copy the answer", "Helpful", "Not helpful", "More about this answer"]) {
+    for (const name of ["Copy the answer", "Helpful", "Not helpful", "Answer again", "More about this answer"]) {
       await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByText("21.5 s", { exact: true })).toHaveCount(0);
     await actions.getByRole("button", { name: "More about this answer", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Think harder and answer again", exact: true })).toBeVisible();
     for (const value of ["21.5 s", "medium", "$0.01"]) await expect(page.getByText(value, { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await actions.getByRole("button", { name: "Not helpful", exact: true }).click();
     await expect(page.getByRole("heading", { name: "What was wrong with this answer?", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "Who approves the request?", exact: true })).toBeVisible();
+    const next = page.getByRole("button", { name: "Who approves the request?", exact: true });
+    await expect(next).toHaveCount(0);
+    await actions.getByRole("button", { name: "Ask next", exact: true }).hover();
+    await expect(next).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

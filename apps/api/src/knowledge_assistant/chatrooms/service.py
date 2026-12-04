@@ -26,6 +26,26 @@ async def get_owned_chatroom(chatroom_id: str, user: dict) -> dict:
     return {**chatroom, "section_id": current_section(chatroom, user)}
 
 
+async def completed_answer(message_id: str, user: dict) -> dict:
+    """A completed answer in one of the user's open chats."""
+    try:
+        message = await messages.find_one(
+            {
+                "_id": ObjectId(message_id),
+                "user_id": user["_id"],
+                "role": "assistant",
+                "status": "completed",
+            },
+            {"chatroom_id": 1, "content": 1, "citations": 1},
+        )
+    except InvalidId:
+        message = None
+    if message is None:
+        raise not_found()
+    await get_owned_chatroom(str(message["chatroom_id"]), user)
+    return message
+
+
 async def create_chatroom(
     user: dict, title: str | None, space_ids: list[str], scope: list[dict] | None = None
 ) -> dict:

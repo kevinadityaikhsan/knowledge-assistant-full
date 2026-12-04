@@ -178,15 +178,17 @@ async def test_only_completed_answers_in_open_chats_can_be_rated(
 ) -> None:
     answer = {"_id": ObjectId(), "chatroom_id": ObjectId()}
     find = AsyncMock(return_value=None)
-    monkeypatch.setattr(router, "messages", SimpleNamespace(find_one=find))
+    monkeypatch.setattr(service, "messages", SimpleNamespace(find_one=find))
     with pytest.raises(ApiError) as missing:
-        await router.rated_answer(str(answer["_id"]), owner)
+        await service.completed_answer(str(answer["_id"]), owner)
     assert missing.value.status == 404
     assert find.await_args.args[0]["status"] == "completed"
     find.return_value = answer
-    monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(side_effect=ApiError(404, "X", "")))
+    monkeypatch.setattr(
+        service, "get_owned_chatroom", AsyncMock(side_effect=ApiError(404, "X", ""))
+    )
     with pytest.raises(ApiError):
-        await router.rated_answer(str(answer["_id"]), owner)
+        await service.completed_answer(str(answer["_id"]), owner)
 
 
 async def test_an_unusable_selected_view_is_refused_before_the_stream_starts(

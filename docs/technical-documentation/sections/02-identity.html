@@ -25,7 +25,7 @@
   <p>The chat start page offers starter questions from the overviews of the chosen spaces, or from the chosen documents. Suggested questions use the language of the user's latest answer, with English as the initial language. Selected spaces and documents determine the room's search scope.</p>
   <p>TanStack Query caches profile, group/space catalogs, room, document, graph, and insight requests. Each sign-in and sign-out starts a new cache, so a request that finishes after a session ends cannot show its data to the next account. Queued and processing records are polled. A document action invalidates dependent graph, facts, entity, path, overview, and citation queries. Document, room/history, scope-picker and initial profile reads display retryable errors; cached records remain visible when a refresh fails.</p>
   <p>Chat streaming uses CopilotKit's headless agent lifecycle and AG-UI events through the authenticated Next.js runtime. The room view handles progress, ordered text/activities and saved message IDs. Upload progress uses XMLHttpRequest for per-file transfer updates.</p>
-  <p>An open PDF preview keeps its iframe and signed URL across focus and network reconnection. Reopening the preview obtains a fresh link.</p>
+  <p>An open PDF keeps its place and its signed URL across focus and network reconnection. Reopening the preview obtains a fresh link.</p>
   <pre><code>Browser action
   &rarr; apiFetch() / upload() &rarr; NGINX &rarr; FastAPI
   &rarr; CopilotKit agent &rarr; NGINX &rarr; Next.js runtime &rarr; FastAPI AG-UI

@@ -32,10 +32,10 @@ export function EntityChip({ entity, onOpen, href, className }: {
 }
 
 /** A page of a document named beside it, which opens the PDF there. */
-export function PageChip({ documentId, filename, page }: { documentId: string; filename: string; page: number }) {
+export function PageChip({ documentId, filename, page, quote }: { documentId: string; filename: string; page: number; quote?: string }) {
   const view = useDocumentViewer();
   return (
-    <button type="button" onClick={() => view({ documentId, filename, page })} aria-label={`${filename}, page ${page}`}
+    <button type="button" onClick={() => view({ documentId, filename, page, quote })} aria-label={`${filename}, page ${page}`}
       className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 pointer-coarse:px-2.5 pointer-coarse:py-1.5">
       p. {page}
     </button>
@@ -43,10 +43,10 @@ export function PageChip({ documentId, filename, page }: { documentId: string; f
 }
 
 /** The document and page a fact comes from, which opens the PDF there. */
-export function SourceChip({ documentId, filename, page }: { documentId: string; filename: string; page: number }) {
+export function SourceChip({ documentId, filename, page, quote }: { documentId: string; filename: string; page: number; quote?: string }) {
   const view = useDocumentViewer();
   return (
-    <button type="button" onClick={() => view({ documentId, filename, page })}
+    <button type="button" onClick={() => view({ documentId, filename, page, quote })}
       className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 pointer-coarse:py-1.5">
       <FileText aria-hidden className="size-3 shrink-0" />
       <span className="truncate">{filename}</span>

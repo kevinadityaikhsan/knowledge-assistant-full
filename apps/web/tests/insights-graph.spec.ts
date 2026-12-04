@@ -57,9 +57,9 @@ test("a document scope excludes another document's spotlight and restores it on 
       predicate: "has_limit", statement: "The allowance is USD 100.", quote: "USD 100" },
   } }));
   await page.goto("/graph/finance?view=map&document=document");
-  await expect(page.getByRole("button", { name: "Back to full graph", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show every document instead of Policy.pdf", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Did you know?", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Back to full graph", exact: true }).click();
+  await page.getByRole("button", { name: "Show every document instead of Policy.pdf", exact: true }).click();
   await expect(page.getByRole("region", { name: "Did you know?", exact: true })).toContainText("The allowance is USD 100.");
 });
 

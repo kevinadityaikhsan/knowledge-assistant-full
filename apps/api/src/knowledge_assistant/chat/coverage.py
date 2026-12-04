@@ -8,7 +8,8 @@ from bson import ObjectId
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.clients.mongo import chatrooms, messages
+from knowledge_assistant.clients.mongo import messages
+from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
 logger = logging.getLogger(__name__)
@@ -48,9 +49,6 @@ async def check_coverage(
         logger.warning("Checking the coverage of %s failed", message_id, exc_info=True)
         return
     finally:
-        # Account totals and the daily cap add up answers, so the check counts on its answer too.
-        usage = {"$inc": {f"usage.{key}": value for key, value in tracker.totals().items()}}
-        await messages.update_one({"_id": message_id}, usage)
-        await chatrooms.update_one({"_id": chatroom_id}, usage)
+        await bill_answer(message_id, chatroom_id, tracker.totals())
     coverage = {"level": result.level, "missing": result.missing.strip() or None}
     await messages.update_one({"_id": message_id}, {"$set": {"coverage": coverage}})

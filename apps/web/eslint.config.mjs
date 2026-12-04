@@ -37,6 +37,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "public/visualization-assets/**",
+    "public/pdf-assets/**",
     "next-env.d.ts",
   ]),
 ]);

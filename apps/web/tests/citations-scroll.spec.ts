@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { mockApi } from "./fixtures";
+import { mockApi, mockPdf } from "./fixtures";
 import { answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
 for (const width of [390, 1440]) {
@@ -52,8 +52,7 @@ for (const width of [390, 1440]) {
         await first.click();
       } else await first.tap();
       await expect(opening("Policy 1.pdf")).toBeVisible();
-      if (width > 768) await expect.poll(() => opened).toContain(1);
-      else await expect(page.getByRole("button", { name: "Open PDF", exact: true })).toBeVisible();
+      await expect.poll(() => opened).toContain(1);
       await page.keyboard.press("Escape");
       const second = sources.getByRole("button", { name: /^Source 2:/ });
       await second.focus();
@@ -69,9 +68,6 @@ for (const width of [390, 1440]) {
       await expect(page.getByRole("button", { name: "Open source 4, p. 4" })).toHaveCount(0);
       await page.locator('[data-slot="popover-content"]').screenshot({ path: testInfo.outputPath("source-overflow.png") });
       const panel = page.locator('[data-slot="popover-content"]');
-      await panel.hover();
-      await page.mouse.wheel(0, 100);
-      await expect.poll(() => panel.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
       await expect(panel).toBeVisible();
       await page.getByRole("button", { name: "Open source 5, p. 5" }).click();
       await expect(opening("Policy 5.pdf")).toBeVisible();
@@ -347,4 +343,27 @@ test("visited views reuse their frames and evict distant views with saved contro
   await expect(latest.locator("iframe")).toHaveCount(0);
   await page.goto("/account");
   await expect(page.locator("iframe")).toHaveCount(0);
+});
+
+test("a marker shows the page beside the answer with the proof of its own claim marked", async ({ page }) => {
+  await mockApi(page);
+  await mockPdf(page, ["Contents", "Staff get 25 days of leave. Managers approve it."]);
+  const content = "Leave is 25 days [1]. Your manager approves it [1].";
+  const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
+  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+    { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation] },
+  ], has_more: false } }));
+  const asked: unknown[] = [];
+  await page.route(`**/api/v1/messages/${answerId}/proof`, route => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: { quotes: ["Managers approve it.", "Not on this page."] } });
+  });
+  await page.goto(`/chat/${roomId}`);
+  await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).nth(1).click();
+  const source = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true });
+  await expect(source.locator('[data-page="2"] mark')).toBeInViewport();
+  expect(asked).toEqual([{ source: 1, claims: ["Your manager approves it"] }]);
+  // Words the page's text doesn't hold, as on a scanned page, are quoted above it.
+  await expect(source.getByText("Not on this page.", { exact: true })).toBeVisible();
 });

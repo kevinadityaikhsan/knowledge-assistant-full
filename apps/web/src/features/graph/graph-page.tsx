@@ -10,10 +10,10 @@ import { useCallback, useMemo, useState } from "react";
 import { familyOf, useGraphPalette } from "@/features/graph/colors";
 import { EntityPanel } from "@/features/graph/entity-panel";
 import { EntitySearch } from "@/features/graph/entity-search";
+import { FactList, FactSearch } from "@/features/graph/fact-list";
 import { useNodeIcons } from "@/features/graph/icons";
 import type { GraphMode, HubInfo } from "@/features/graph/scene";
 import { ConnectButton, PathPanel, usePaths } from "@/features/graph/path-finder";
-import { RuleFilter, RuleTables, type TableKind } from "@/features/graph/rule-tables";
 import { StartHere } from "@/features/graph/start-here";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -33,11 +33,10 @@ const NO_PATHS: FactPath[] = [];
 
 const VIEWS = [
   { value: "map", label: "Map" },
-  { value: "roles", label: "Roles" },
-  { value: "rules", label: "Rules" },
+  { value: "facts", label: "Facts" },
 ] as const;
 
-type View = "map" | TableKind;
+type View = "map" | "facts";
 
 const DEPTHS = [
   { value: "1", label: "Neighbours" },
@@ -50,8 +49,7 @@ const COMPACT = "(max-width: 1023px)";
 const COMPACT_VIEWS = [
   { value: "map", label: "Map" },
   { value: "details", label: "Details" },
-  { value: "roles", label: "Roles" },
-  { value: "rules", label: "Rules" },
+  { value: "facts", label: "Facts" },
 ] as const;
 
 type Pane = "map" | "details";
@@ -69,7 +67,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
   const names = Object.fromEntries((spaces.data ?? []).map(({ id, name }) => [id, name]));
   const router = useRouter();
   const searchParams = useSearchParams();
-  // Narrow screens open on the tables.
+  // Narrow screens open on the facts.
   const compact = useMediaQuery(COMPACT);
   const focus = searchParams.get("entity");
   const selected = searchParams.get("with");
@@ -81,9 +79,9 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
   const expanded = useMemo(() => (searchParams.get("expand") ?? "").split(",").filter(Boolean), [searchParams]);
   const mode: GraphMode = from && to ? "path" : focus ? "focus" : "overview";
   // An entity or connection link opens the map even on a narrow screen.
-  const view = (searchParams.get("view") as View | null) ?? (compact && mode === "overview" ? "rules" : "map");
+  const view = (searchParams.get("view") as View | null) ?? (compact && mode === "overview" ? "facts" : "map");
   const [picked, setPicked] = useState<string[]>([]);
-  const [filter, setFilter] = useState("");
+  const [words, setWords] = useState("");
   const [trail, setTrail] = useState<EntityRef[]>([]);
   // The connection an entity was opened from, so the trail leads back to it.
   const [origin, setOrigin] = useState<{ from: string; to: string; label: string } | null>(null);
@@ -150,7 +148,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
 
   const [connecting, setConnecting] = useState(false);
 
-  /** Opens an entity in the lanes, adding the one left behind to the trail. */
+  /** Opens an entity's neighbourhood, adding the one left behind to the trail. */
   function open(id: string) {
     if (mode === "path" && from && to) {
       setOrigin({ from, to, label: paths.data ? `${paths.data.source.name} → ${paths.data.target.name}` : "Connection" });
@@ -215,8 +213,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
               onFact={(fact) => navigate({ entity: fact.subject.id, fact: fact.id, with: null, expand: null, from: null, to: null, view: "map" })}
               className="min-w-0 flex-1 sm:max-w-sm" />
           ) : (
-            <RuleFilter spaceId={spaceId} documentId={documentId} kind={view} value={filter} onChange={setFilter}
-              className="min-w-0 flex-1 sm:max-w-sm" />
+            <FactSearch value={words} onChange={setWords} className="min-w-0 flex-1 sm:max-w-sm" />
           )}
           <DocumentFilter spaceId={spaceId} value={documentId} onChange={(id) => {
             if (!id) setChosenPane(null);
@@ -270,7 +267,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
           {view === "map" && failed && <div className="shrink-0 p-4"><QueryError error={failed}
             retry={() => void (mode === "path" ? paths.refetch() : graph.refetch())} /></div>}
           {view !== "map" ? (
-            <RuleTables spaceId={spaceId} documentId={documentId} kind={view} filter={filter} onOpen={open} />
+            <FactList spaceId={spaceId} documentId={documentId} kind={searchParams.get("kind")} words={words} onKind={(kind) => navigate({ kind })} onOpen={open} />
           ) : !showMap ? null : shown.nodes.length > 0 || shown.documents.length > 0 ? (
             <>
               <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />

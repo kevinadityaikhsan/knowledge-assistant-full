@@ -1,18 +1,20 @@
 "use client";
 
 import { type InfiniteData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Brain, Copy, CornerDownRight, MoreHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Copy, CornerDownRight, MessageSquareText, MoreHorizontal, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MessageVisualization } from "@/features/chat/visualization";
 
 import { AnswerMarkdown, CitationList } from "@/features/chat/answer";
+import { AnswerContext } from "@/features/chat/citation-card";
 import type { EntityMatcher } from "@/features/chat/entity-links";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
+import { claimsOf } from "@/lib/claims";
 import { figureSources, figureText, isFigure, type FigureContent } from "@/lib/figures";
 import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
@@ -120,24 +122,71 @@ function Feedback({ message }: { message: Message }) {
   );
 }
 
-/** How the answer was made, and a way to have it made more carefully. */
-function Details({ message, onThinkHarder }: { message: Message; onThinkHarder?: () => void }) {
+/** The questions to ask next, in a list opening above its button across the `column` width. */
+function AskNext({ suggestions, onAsk, column }: {
+  suggestions: string[];
+  onAsk: (question: string) => void;
+  column: React.RefObject<HTMLElement | null>;
+}) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const anchor = useMemo(() => ({
+    getBoundingClientRect: () => {
+      const across = column.current?.getBoundingClientRect();
+      const button = trigger.current?.getBoundingClientRect();
+      return across && button ? new DOMRect(across.left, button.top, across.width, button.height) : new DOMRect();
+    },
+    get contextElement() {
+      return trigger.current ?? undefined;
+    },
+  }), [column]);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger ref={trigger} openOnHover delay={150} render={<Button variant="ghost" />}>
+        <CornerDownRight /> Ask next
+      </PopoverTrigger>
+      {/* A tray of question cards, set apart from the answer it covers by its own surface. */}
+      <PopoverContent anchor={anchor} side="top" align="start"
+        className="w-(--anchor-width) gap-1.5 bg-muted p-2">
+        <PopoverTitle className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+          <CornerDownRight aria-hidden className="size-3.5" /> Ask next
+        </PopoverTitle>
+        <ul className="grid gap-1">
+          {suggestions.map((suggestion) => (
+            <li key={suggestion}>
+              <button type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onAsk(suggestion);
+                }}
+                className="flex w-full items-start gap-2 rounded-lg border bg-card px-3 py-2 text-left text-sm leading-snug shadow-xs transition-colors hover:border-primary/40 hover:bg-accent pointer-coarse:py-2.5">
+                <MessageSquareText aria-hidden className="mt-0.5 size-4 shrink-0 text-primary/70" />
+                {suggestion}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** How the answer was made. */
+function Details({ message }: { message: Message }) {
   const { reasoning_effort: effort, latency, usage } = message;
   const facts = [
     latency && ["Time to answer", formatDuration(latency.total_ms)],
     effort && ["Reasoning", effort],
     usage && usage.cost_usd > 0 && ["Cost", formatUsd(usage.cost_usd)],
   ].filter((fact): fact is string[] => !!fact);
-  if (!facts.length && !onThinkHarder) return null;
+  if (!facts.length) return null;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover>
       <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More about this answer" title="More" />}><MoreHorizontal /></PopoverTrigger>
       <PopoverContent align="start" className="w-64 gap-3">
-        {onThinkHarder && <Button variant="outline" onClick={() => { setOpen(false); onThinkHarder(); }}><Brain /> Think harder and answer again</Button>}
-        {facts.length > 0 && <dl aria-label="Answer details" className="grid grid-cols-[1fr_auto] gap-y-1 px-1 text-sm">
+        <dl aria-label="Answer details" className="grid grid-cols-[1fr_auto] gap-y-1 px-1 text-sm">
           {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="text-right tabular-nums">{value}</dd></div>)}
-        </dl>}
+        </dl>
       </PopoverContent>
     </Popover>
   );
@@ -194,8 +243,11 @@ export function AssistantMessage({ message, question, latest = false, entities =
     }
   }
 
+  const row = useRef<HTMLDivElement>(null);
+  const cited = useMemo(() => ({ messageId: message.id, claims: claimsOf(message.content) }), [message.id, message.content]);
+
   return (
-    <div id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+    <AnswerContext.Provider value={cited}><div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} />
         : <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />}
       {!earlierVersion && <CitationList citations={citations} content={message.content} drawn={drawn} reserveSpace={!!message.visualization_id} />}
@@ -203,25 +255,15 @@ export function AssistantMessage({ message, question, latest = false, entities =
         <div data-read-anchor role="group" aria-label="Answer actions" className="mt-2 -ml-2 flex items-center gap-0.5 text-muted-foreground">
           <Button variant="ghost" size="icon" aria-label="Copy the answer" title="Copy the answer" onClick={copy}><Copy /></Button>
           <Feedback message={message} />
-          <Details message={message} onThinkHarder={question && onAsk && message.reasoning_effort !== "high" ? () => onAsk(question, "high") : undefined} />
+          {question && onAsk && <Button variant="ghost" size="icon" aria-label="Answer again" title="Answer again, thinking harder" onClick={() => onAsk(question, "high")}><RotateCcw /></Button>}
+          <Details message={message} />
+          {suggestions.length > 0 && onAsk && <AskNext suggestions={suggestions} onAsk={onAsk} column={row} />}
         </div>
       )}
       {message.status === "failed" && <p data-read-anchor className="mt-2 text-sm font-medium text-destructive">This answer failed.</p>}
       {message.status === "refused" && <p data-read-anchor className="mt-3 text-sm text-muted-foreground">
         Not covered by your documents. <Link href="/documents" className="font-medium text-foreground underline underline-offset-4">See what is covered</Link>
       </p>}
-      {suggestions.length > 0 && (
-        <section data-read-anchor aria-label="Ask next" className="mt-5 border-t pt-2">
-          <ul className="grid">
-            {suggestions.map((suggestion) => <li key={suggestion}>
-              <button type="button" onClick={() => onAsk?.(suggestion)}
-                className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-2 text-left text-sm leading-snug text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:py-3">
-                <CornerDownRight aria-hidden className="mt-0.5 size-4 shrink-0" />{suggestion}
-              </button>
-            </li>)}
-          </ul>
-        </section>
-      )}
-    </div>
+    </div></AnswerContext.Provider>
   );
 }

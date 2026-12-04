@@ -51,7 +51,7 @@ function FactItem({ fact, other, highlighted, onOpen }: {
       <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic wrap-anywhere">“{plainWords(fact.quote)}”</blockquote>
       <div className="flex flex-wrap items-center gap-1.5">
         {other && <EntityChip entity={other} onOpen={onOpen} />}
-        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} />
+        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
       </div>
     </li>
   );
@@ -133,7 +133,7 @@ export function EntityPanel({ spaceId, entityId, documentId, selected, selectedR
   entityId: string;
   /** The document the graph is showing, whose facts alone the panel lists, or null for all. */
   documentId: string | null;
-  /** An entity picked in the lanes, and its name from the graph. */
+  /** An entity picked on the map, and its name from the graph. */
   selected: string | null;
   selectedRef: EntityRef | null;
   /** A fact picked in search, shown highlighted. */

@@ -1,13 +1,14 @@
 "use client";
 
 import { FileText } from "lucide-react";
-import { useContext, useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 import { useDocumentViewer } from "@/components/document-viewer";
 import { SourceContext } from "@/features/chat/source-panel";
 import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { Claim } from "@/lib/claims";
 import { citationLocation, plainWords } from "@/lib/format";
 import type { Citation } from "@/lib/types";
 
@@ -17,9 +18,14 @@ const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   deleted: "This document was deleted.",
 };
 
+/** The answer whose sources are shown, with the words each of its markers stands for. */
+export const AnswerContext = createContext<{ messageId: string; claims: Claim[] } | null>(null);
+
 /** A source card opening its page, or a preview for grouped and deleted sources. */
-export function CitationCard({ citation, additional = [], previewOnClick = false, label, className, children }: {
+export function CitationCard({ citation, marker, additional = [], previewOnClick = false, label, className, children }: {
   citation: Citation;
+  /** The marker's place among the answer's markers, or every marker of the source without it. */
+  marker?: number;
   additional?: Citation[];
   previewOnClick?: boolean;
   label?: string;
@@ -28,13 +34,19 @@ export function CitationCard({ citation, additional = [], previewOnClick = false
 }) {
   const view = useDocumentViewer();
   const showBeside = useContext(SourceContext);
+  const answer = useContext(AnswerContext);
   const [open, setOpen] = useState(false);
   const sources = [citation, ...additional];
   function openPage(source: Citation) {
     if (source.document_status === "deleted") return;
     setOpen(false);
-    if (showBeside) showBeside(source);
-    else view({ documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end });
+    const claims = answer?.claims.filter((claim, index) => claim.text && claim.source === source.n && (marker === undefined || index === marker)) ?? [];
+    const target = {
+      documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end,
+      proof: answer && claims.length ? { messageId: answer.messageId, source: source.n, claims: [...new Set(claims.map((claim) => claim.text))].slice(0, 20) } : undefined,
+    };
+    if (showBeside) showBeside(source, target);
+    else view(target);
   }
   return (
     <Popover open={open}
@@ -58,7 +70,7 @@ export function CitationCard({ citation, additional = [], previewOnClick = false
             {!source.worksheet && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{citationLocation(source)}</span>}
           </p>
           {source.worksheet && <p className="wrap-anywhere text-muted-foreground">{citationLocation(source)}</p>}
-          <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(source.snippet)}…</blockquote>
+          {source.document_status === "deleted" && <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(source.snippet)}…</blockquote>}
           {STATUS_NOTES[source.document_status] && (
             <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[source.document_status]}</p>
           )}

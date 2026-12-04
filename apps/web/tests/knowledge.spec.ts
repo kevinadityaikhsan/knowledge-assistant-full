@@ -1,29 +1,50 @@
 import { expect, test } from "@playwright/test";
 
-import { document as documentFixture, mockApi } from "./fixtures";
+import { document as documentFixture, mockApi, mockPdf } from "./fixtures";
 
 test("an open PDF keeps its reading position across focus and reconnect", async ({ page }) => {
   await mockApi(page);
-  let links = 0;
-  await page.route("**/api/v1/documents/document/file-link?**", (route) => route.fulfill({ json: { url: `/preview-file?link=${++links}` } }));
-  await page.route("**/preview-file?**", (route) => route.fulfill({ contentType: "text/html", body: '<button onclick="this.textContent=\'Page 11\'">Page 1</button>' }));
+  await mockPdf(page, Array.from({ length: 6 }, (_, index) => `Page ${index + 1}`));
+  const links: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("/file-link")) links.push(request.url()); });
   await page.goto("/documents");
   await page.getByRole("button", { name: "Policy.pdf", exact: true }).click();
   await page.getByRole("button", { name: "View PDF", exact: true }).click();
-  const frame = page.frameLocator('iframe[title="Policy.pdf"]');
-  await frame.getByRole("button", { name: "Page 1", exact: true }).click();
+  const reader = page.getByRole("document", { name: "Policy.pdf", exact: true });
+  await expect(reader.getByText("Page 1", { exact: true })).toBeAttached();
+  await reader.evaluate((element) => { element.scrollTop = 1500; });
   await page.evaluate(() => {
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new Event("offline"));
     window.dispatchEvent(new Event("online"));
   });
   await page.waitForTimeout(400);
-  expect(links).toBe(1);
-  await expect(frame.getByRole("button", { name: "Page 11", exact: true })).toBeVisible();
-  await page.getByRole("dialog").filter({ has: page.locator("iframe") }).getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("button", { name: "View PDF", exact: true }).click();
-  await expect(page.locator('iframe[title="Policy.pdf"]')).toHaveAttribute("src", "/preview-file?link=2");
+  expect(links).toHaveLength(1);
+  expect(await reader.evaluate((element) => element.scrollTop)).toBe(1500);
 });
+
+for (const width of [390, 1440]) {
+  test(`a fact opens its page with its exact words marked at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page);
+    await mockPdf(page, ["Contents", "Claims have a limit of USD 100 a day."]);
+    await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: [{
+      id: "fact", predicate: "has_value", value: "USD 100", condition: null, statement: "The limit is USD 100.", quote: "a limit of **USD 100**",
+      document_id: "document", filename: "Policy.pdf", page: 2, subject: { id: "claim", name: "Claim", type: "concept" }, object: null,
+    }] }));
+    await page.goto("/graph/finance?view=facts");
+    await page.getByRole("button", { name: "Policy.pdf · p. 2" }).click();
+    const reader = page.getByRole("document", { name: "Policy.pdf", exact: true });
+    const sheet = reader.locator('[data-page="2"]');
+    const mark = sheet.locator("mark");
+    await expect(mark).toBeInViewport();
+    const [marked, line] = await Promise.all([mark.boundingBox(), sheet.getByText("Claims have a limit of USD 100 a day.").boundingBox()]);
+    expect(marked!.x).toBeGreaterThan(line!.x + 10);
+    expect(marked!.width).toBeLessThan(line!.width * 0.75);
+    expect(Math.abs(marked!.y - line!.y)).toBeLessThan(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}
 
 test("document failures show an error and retry without claiming there are no documents", async ({ page }) => {
   const state = await mockApi(page);
@@ -49,16 +70,37 @@ test("a failed list refresh keeps the previous documents visible", async ({ page
   await expect(active.getByRole("button", { name: "Policy.pdf", exact: true })).toBeVisible();
 });
 
-test("rules failures are distinct from an empty result", async ({ page }) => {
+test("a failed facts request is distinct from an empty result", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "facts";
-  await page.goto("/graph/finance?view=rules");
+  await page.goto("/graph/finance?view=facts");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("temporarily unavailable");
-  await expect(page.getByText("Nothing here matches.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("0 facts", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("No facts yet. They appear once documents in this space are indexed.", { exact: true })).toHaveCount(0);
   state.failure = "";
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByText("Nothing here matches.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No facts yet. They appear once documents in this space are indexed.", { exact: true })).toBeVisible();
+});
+
+test("facts are narrowed by the kinds the documents hold, and by words", async ({ page }) => {
+  await mockApi(page);
+  const asked: URLSearchParams[] = [];
+  await page.route("**/api/v1/spaces/finance/facts?**", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    asked.push(params);
+    return route.fulfill({ json: ["Report injuries.", "Keep the accident book."].map((statement, index) => ({
+      id: `fact-${index}`, predicate: "responsible_for", value: null, condition: null, statement, quote: statement,
+      document_id: "document", filename: "Policy.pdf", page: 1, subject: { id: "employer", name: "Employer", type: "role" }, object: null,
+    })) });
+  });
+  await page.goto("/graph/finance?view=facts");
+  const kinds = page.getByRole("group", { name: "Kinds of fact" });
+  await expect(kinds.getByRole("button")).toHaveText(["All 3", "Who does what 2", "Figures 1"]);
+  await expect(page.getByRole("region", { name: "Employer", exact: true }).getByRole("listitem")).toHaveCount(2);
+  await kinds.getByRole("button", { name: /^Who does what/ }).click();
+  await expect(page).toHaveURL(/kind=duties/);
+  await expect.poll(() => asked.at(-1)!.getAll("predicate")).toEqual(["responsible_for", "approves"]);
+  await page.getByRole("searchbox", { name: "Search facts" }).fill("injuries");
+  await expect.poll(() => asked.at(-1)!.get("q")).toBe("injuries");
 });
 
 test("related documents render without expanding the filtered graph", async ({ page }) => {
@@ -144,7 +186,7 @@ for (const width of [390, 768, 1024, 1440]) {
     });
     await page.goto("/graph/finance");
     const views = page.getByRole("group", { name: "View", exact: true });
-    if (width < 1024) await expect(views.getByRole("button", { name: "Rules", exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (width < 1024) await expect(views.getByRole("button", { name: "Facts", exact: true })).toHaveAttribute("aria-pressed", "true");
     await views.getByRole("button", { name: "Map", exact: true }).click();
     await expect(page.getByRole("application", { name: /Knowledge graph/ })).toBeVisible();
     await expect.poll(() => page.evaluate(() =>
