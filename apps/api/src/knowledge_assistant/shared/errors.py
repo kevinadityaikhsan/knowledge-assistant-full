@@ -2,12 +2,26 @@
 
 import logging
 
+import botocore.exceptions
+import httpx
+import neo4j.exceptions
+import pymongo.errors
+import redis.exceptions
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
+# What the clients of the databases, storage and internal services raise when one is down.
+UNREACHABLE = (
+    redis.exceptions.ConnectionError,
+    redis.exceptions.TimeoutError,
+    pymongo.errors.ConnectionFailure,
+    neo4j.exceptions.ServiceUnavailable,
+    botocore.exceptions.ConnectionError,
+    httpx.TransportError,
+)
 
 HTTP_CODES = {
     400: "BAD_REQUEST",
@@ -62,6 +76,14 @@ def install_error_handlers(app: FastAPI) -> None:
     async def http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = HTTP_CODES.get(exc.status_code, "BAD_REQUEST")
         return JSONResponse(error_body(code, str(exc.detail)), exc.status_code, exc.headers)
+
+    async def unreachable(_: Request, exc: Exception) -> JSONResponse:
+        logger.error("A service could not be reached", exc_info=exc)
+        message = "The app cannot reach one of its services. Try again in a moment."
+        return JSONResponse(error_body("SERVICE_UNAVAILABLE", message), 503, {"Retry-After": "5"})
+
+    for kind in UNREACHABLE:
+        app.add_exception_handler(kind, unreachable)
 
     @app.exception_handler(Exception)
     async def unexpected_error(_: Request, exc: Exception) -> JSONResponse:

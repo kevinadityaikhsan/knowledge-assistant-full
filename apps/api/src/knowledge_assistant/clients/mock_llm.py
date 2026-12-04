@@ -8,6 +8,7 @@ STATEMENT = "Reimbursement claims are submitted within 30 days of the expense da
 OCR = f"# Mock page\n\n{STATEMENT}"
 RESPONSES: dict[str, str | dict] = {
     "chat": "This is a canned answer about the document's reimbursement deadline [1].",
+    "visualize": "This is a canned answer about the document's reimbursement deadline [1].",
     "analyze": {
         "in_scope": True,
         "language": "en",
@@ -78,6 +79,8 @@ def respond(request: httpx.Request) -> httpx.Response:
             "total_rows": [],
             "subtotal_rows": [],
         }
+    if schema.get("properties", {}).get("question", {}).get("minLength"):
+        content = {"question": "When are reimbursement claims due?"}
     if isinstance(content, dict) and "properties" in schema:
         content = {key: value for key, value in content.items() if key in schema["properties"]}
     text = content if isinstance(content, str) else json.dumps(content)

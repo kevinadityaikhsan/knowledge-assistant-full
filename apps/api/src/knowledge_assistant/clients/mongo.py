@@ -5,7 +5,10 @@ from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.time import now
 
-client: AsyncMongoClient = AsyncMongoClient(settings.mongodb_uri, tz_aware=True)
+# A restart is waited out, while a longer outage is answered before the reader gives up.
+client: AsyncMongoClient = AsyncMongoClient(
+    settings.mongodb_uri, tz_aware=True, serverSelectionTimeoutMS=10_000
+)
 db = client[settings.mongodb_db]
 
 users = db.users
