@@ -146,13 +146,12 @@ async function mockConversation(page: Parameters<typeof mockApi>[0], overrides: 
 }
 
 for (const width of [360, 1024]) {
-  test(`an answer outside the documents says what they cover at ${width}px`, async ({ page }) => {
+  test(`a reply to small talk stands on its own at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await mockConversation(page, { status: "refused", content: "I can help with the policies in Finance, HR and Marketing.", suggestions: [] });
+    await mockConversation(page, { status: "refused", content: "Happy to help.", suggestions: [] });
     await page.goto("/chat/room");
     const answer = page.locator("#message-answer");
-    await expect(answer).toContainText("Not covered by your documents.");
-    await expect(answer.getByRole("link", { name: "See what is covered" })).toHaveAttribute("href", "/documents");
+    await expect(answer).toHaveText("Happy to help.");
     await expect(answer.getByRole("group", { name: "Answer actions", exact: true })).toHaveCount(0);
     expect(await answer.evaluate((element) => element.scrollWidth > element.clientWidth + 1)).toBe(false);
   });

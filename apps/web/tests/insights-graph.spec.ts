@@ -74,32 +74,3 @@ test("graph overview can retry independently of the working map", async ({ page 
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByRole("button", { name: "Policy.pdf 40 facts", exact: true })).toBeVisible();
 });
-
-test("Insights validates its tab, retries reads and retains cached questions after failed refresh", async ({ page }) => {
-  await mockApi(page);
-  let failed = true;
-  await page.route("**/api/v1/insights/gaps?**", (route) => failed
-    ? route.fulfill({ status: 503, json: unavailable })
-    : route.fulfill({ json: [{ kind: "none", question: "What is the travel limit?", missing: "The limit.",
-      space_ids: ["finance"], count: 1, last_at: "2026-10-27T00:00:00Z" }] }));
-  await page.goto("/admin/insights?tab=unknown&space=unknown");
-  await expect(page.getByRole("group", { name: "Space", exact: true }).getByRole("button", { name: "All spaces", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toContainText("Temporarily unavailable");
-  await expect(page.getByText("No knowledge gaps were recorded in the last 30 days.", { exact: true })).toHaveCount(0);
-  failed = false;
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
-  const question = page.getByText("What is the travel limit?", { exact: true });
-  await expect(question).toBeVisible();
-  await page.clock.install();
-  await page.clock.fastForward(11_000);
-  failed = true;
-  const refresh = page.waitForResponse((response) => response.url().includes("/insights/gaps?") && response.status() === 503);
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await refresh;
-  await page.clock.runFor(2000);
-  await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toBeVisible();
-  await expect(question).toBeVisible();
-  failed = false;
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toHaveCount(0);
-});

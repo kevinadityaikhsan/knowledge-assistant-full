@@ -13,7 +13,7 @@ STATED = 0.5
 # A table row this short reads as one statement, and a longer one is split into its cells' lines.
 ROW_CHARS = 160
 BREAKS = re.compile(r"(?:<br\s*/?>\s*)+", re.I)
-# A list item such as a) or iv. starts in lower case without continuing the line before it.
+# A list item such as a) or b) starts in lower case without continuing the line before it.
 LETTERED = re.compile(r"\w{1,4}[.)]\s")
 # Words or a grouped figure, which page numbers and table rules lack.
 READABLE = re.compile(r"[^\W\d]{2}|\d[.,]\d{3}")

@@ -376,7 +376,7 @@ async def test_coverage_reviews_the_saved_answer_with_its_view_source_once(
     await stream._after_answer(run, room, user, str(ObjectId()), "auto:text")
     await stream.drain_background(1)
     assert checked == [run.answer]
-    assert checked[0].count("Interactive answer source:") == 1
+    assert checked[0].count("Drawn on the reader's screen:") == 1
 
 
 class FigureRun(StreamRun):

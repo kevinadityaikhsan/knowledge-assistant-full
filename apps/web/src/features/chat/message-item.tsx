@@ -2,7 +2,6 @@
 
 import { type InfiniteData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, CornerDownRight, MessageSquareText, MoreHorizontal, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
-import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MessageVisualization } from "@/features/chat/visualization";
@@ -148,9 +147,7 @@ function AskNext({ suggestions, onAsk, column }: {
       {/* A tray of question cards, set apart from the answer it covers by its own surface. */}
       <PopoverContent anchor={anchor} side="top" align="start"
         className="w-(--anchor-width) gap-1.5 bg-muted p-2">
-        <PopoverTitle className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
-          <CornerDownRight aria-hidden className="size-3.5" /> Ask next
-        </PopoverTitle>
+        <PopoverTitle className="sr-only">Ask next</PopoverTitle>
         <ul className="grid gap-1">
           {suggestions.map((suggestion) => (
             <li key={suggestion}>
@@ -182,7 +179,7 @@ function Details({ message }: { message: Message }) {
   if (!facts.length) return null;
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More about this answer" title="More" />}><MoreHorizontal /></PopoverTrigger>
+      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More about this answer" />}><MoreHorizontal /></PopoverTrigger>
       <PopoverContent align="start" className="w-64 gap-3">
         <dl aria-label="Answer details" className="grid grid-cols-[1fr_auto] gap-y-1 px-1 text-sm">
           {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="text-right tabular-nums">{value}</dd></div>)}
@@ -253,17 +250,14 @@ export function AssistantMessage({ message, question, latest = false, entities =
       {!earlierVersion && <CitationList citations={citations} content={message.content} drawn={drawn} reserveSpace={!!message.visualization_id} />}
       {!earlierVersion && completed && (
         <div data-read-anchor role="group" aria-label="Answer actions" className="mt-2 -ml-2 flex items-center gap-0.5 text-muted-foreground">
-          <Button variant="ghost" size="icon" aria-label="Copy the answer" title="Copy the answer" onClick={copy}><Copy /></Button>
+          <Button variant="ghost" size="icon" aria-label="Copy the answer" onClick={copy}><Copy /></Button>
           <Feedback message={message} />
-          {question && onAsk && <Button variant="ghost" size="icon" aria-label="Answer again" title="Answer again, thinking harder" onClick={() => onAsk(question, "high")}><RotateCcw /></Button>}
+          {question && onAsk && <Button variant="ghost" size="icon" aria-label="Answer again" onClick={() => onAsk(question, "high")}><RotateCcw /></Button>}
           <Details message={message} />
           {suggestions.length > 0 && onAsk && <AskNext suggestions={suggestions} onAsk={onAsk} column={row} />}
         </div>
       )}
       {message.status === "failed" && <p data-read-anchor className="mt-2 text-sm font-medium text-destructive">This answer failed.</p>}
-      {message.status === "refused" && <p data-read-anchor className="mt-3 text-sm text-muted-foreground">
-        Not covered by your documents. <Link href="/documents" className="font-medium text-foreground underline underline-offset-4">See what is covered</Link>
-      </p>}
     </div></AnswerContext.Provider>
   );
 }

@@ -339,10 +339,10 @@ def test_document_to_cited_answer(
     deadline = time.time() + 60
     while time.time() < deadline:
         gaps = admin.get("/insights/gaps", params={"space_id": space, "days": 1}).json()
-        if any(name in gap["question"] for gap in gaps):
+        if any(name in " ".join(gap["questions"]) for gap in gaps):
             break
         time.sleep(2)
-    assert any(name in gap["question"] for gap in gaps)
+    assert any(name in " ".join(gap["questions"]) for gap in gaps)
 
     # An inactive document stays listed but out of answers until it is activated.
     assert admin.post(f"/documents/{first['id']}/deactivate").json()["status"] == "inactive"

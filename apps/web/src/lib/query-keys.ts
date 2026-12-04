@@ -49,9 +49,7 @@ export const queryKeys = {
   },
   insights: {
     all: ["insights"],
-    gaps: (space: string) => ["insights", "gaps", space],
-    rated: (space: string, rating: string) => ["insights", "rated", space, rating],
-    conflicts: { all: ["insights", "conflicts"], list: (space: string, status: string) => ["insights", "conflicts", space, status] },
+    list: (name: string, ...filters: unknown[]) => ["insights", name, ...filters],
   },
 };
 

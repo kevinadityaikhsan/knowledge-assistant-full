@@ -7643,6 +7643,36 @@
       "description": "Requests here use `admin_access_token` (run Auth → Login (admin) first).",
       "item": [
         {
+          "name": "Read usage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/insights/usage",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "insights",
+                "usage"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30",
+                  "disabled": true
+                },
+                {
+                  "key": "space_id",
+                  "value": "default",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Questions, people, how far answers covered them, ratings and each day of the period, beside the period before it, with the active documents answers cited most and those none cited. Admin only, without account identities."
+          }
+        },
+        {
           "name": "Knowledge gaps",
           "request": {
             "method": "GET",
@@ -7668,10 +7698,15 @@
                   "value": "30",
                   "description": "1-365",
                   "disabled": true
+                },
+                {
+                  "key": "done",
+                  "value": "true",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Questions of the last `days` that the documents covered in part (`partial`) or not at all (`none`), and questions outside the spaces (`outside`); a question asked again counts once more. Gaps the documents could fill come first, then by how often they were asked. `missing` names what the documents didn't cover. No user is named."
+            "description": "What people asked for and the documents lack, the most asked first: the missing information, the questions that asked for it, how many people did, and the answers' message_ids. done lists the ones ticked off. Admin only, without account identities."
           },
           "response": [
             {
@@ -7771,6 +7806,38 @@
           ]
         },
         {
+          "name": "Tick answers off",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_ids\": [\n    \"{{message_id}}\"\n  ],\n  \"done\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/insights/reviewed",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "insights",
+                "reviewed"
+              ]
+            },
+            "description": "Takes answers off the gaps and feedback to look at, or puts them back with done false. Admin only."
+          }
+        },
+        {
           "name": "Answer feedback",
           "request": {
             "method": "GET",
@@ -7800,6 +7867,11 @@
                   "key": "days",
                   "value": "30",
                   "description": "1-365, by rating date",
+                  "disabled": true
+                },
+                {
+                  "key": "done",
+                  "value": "true",
                   "disabled": true
                 }
               ]

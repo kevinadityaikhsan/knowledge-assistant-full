@@ -8,7 +8,7 @@ A document knowledge assistant. Users chat with shared knowledge spaces, and ans
 - **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. The Saved memories page and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
 - **Model routing:** Jev classifies intent, safety, language and reasoning effort, with an OpenAI fallback. LiteLLM supplies task aliases and budgets; one CPU embedding service serves document retrieval and personal memory.
 - **Document governance:** PDF, Office and image uploads pass through conversion, OCR and graph indexing. Admin review, version confirmation, active/inactive states, quotas and recoverable cleanup control availability.
-- **Insights and usage:** admins review coverage gaps, positive and negative feedback, and possible policy conflicts. Owners and admins can inspect token usage, provider-cache usage, latency and cost.
+- **Insights and usage:** admins see how many people ask how much, how often answers cover it and which documents they rest on, and work through a list of missing information, poor ratings and possible policy conflicts, without who asked what. Owners and admins can inspect token usage, provider-cache usage, latency and cost.
 - **Evaluation and operations:** golden-set and graph evaluations, MLflow traces with online judges and issue detection, Prometheus/Grafana monitoring, Superset analytics and a Mem0 administration dashboard.
 - **Responsive interface:** shared controls and formatting, keyboard interaction, narrow-screen layouts and light/dark themes.
 

@@ -57,6 +57,17 @@ const THEMES = [
 
 const OpenSidebar = createContext<(() => void) | null>(null);
 
+const ReadingContext = createContext<(reading: boolean) => void>(() => undefined);
+
+/** Narrows the sidebar while a document is read beside the page, where both would be cramped. */
+export function useReading(reading: boolean) {
+  const setReading = useContext(ReadingContext);
+  useEffect(() => {
+    setReading(reading);
+    return () => setReading(false);
+  }, [reading, setReading]);
+}
+
 /** Opens the sidebar on screens too narrow to keep it beside the page. */
 export function SidebarButton() {
   const open = useContext(OpenSidebar);
@@ -127,6 +138,8 @@ export function AppShell({ chats, children }: { chats: React.ReactNode; children
   const pathname = usePathname();
   const beside = useMediaQuery("(min-width: 1024px)");
   const roomy = useMediaQuery("(min-width: 1280px)");
+  const spacious = useMediaQuery("(min-width: 1600px)");
+  const [reading, setReading] = useState(false);
   // The reader's own choice, or else the sidebar is full size where there is room for it.
   const [choice, setChoice] = useState<boolean | null>(null);
   const [menu, setMenu] = useState(false);
@@ -184,7 +197,7 @@ export function AppShell({ chats, children }: { chats: React.ReactNode; children
     </>;
   }
 
-  const compact = !(choice ?? roomy);
+  const compact = !(choice ?? (reading ? spacious : roomy));
   return (
     <OpenSidebar.Provider value={beside ? null : () => setMenu(true)}>
       <div className={cn("flex max-lg:flex-col", pageScroll ? "min-h-dvh" : "h-dvh")}>
@@ -208,7 +221,7 @@ export function AppShell({ chats, children }: { chats: React.ReactNode; children
           </Sheet>
         </>}
         <div className={cn("flex min-w-0 flex-1", !pageScroll && "min-h-0")}>
-          <DocumentViewerProvider>{children}</DocumentViewerProvider>
+          <ReadingContext.Provider value={setReading}><DocumentViewerProvider>{children}</DocumentViewerProvider></ReadingContext.Provider>
         </div>
       </div>
     </OpenSidebar.Provider>

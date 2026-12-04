@@ -3,6 +3,7 @@
 import { ExternalLink, X } from "lucide-react";
 import { createContext, useEffect, useRef, useState } from "react";
 
+import { useReading } from "@/components/app-shell";
 import { DocumentPdf, openInNewTab, type ViewerTarget } from "@/components/document-viewer";
 import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
@@ -15,11 +16,13 @@ export const SourceContext = createContext<((source: Citation, target: ViewerTar
 
 /** The chat with the page that proves its answer next to it, on screens wide enough for both. */
 export function SourceBeside({ children }: { children: React.ReactNode }) {
-  const beside = useMediaQuery("(min-width: 1280px) and (pointer: fine)");
+  const beside = useMediaQuery("(min-width: 900px)");
   const [source, setSource] = useState<{ citation: Citation; target: ViewerTarget } | null>(null);
   const close = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
   const shown = beside ? source?.citation : undefined;
+
+  useReading(!!shown);
 
   useEffect(() => { if (source) close.current?.focus(); }, [source]);
 
@@ -43,8 +46,8 @@ export function SourceBeside({ children }: { children: React.ReactNode }) {
               <h2 className="truncate text-sm font-semibold" title={shown.filename}>{shown.filename}</h2>
               <p className="text-xs text-muted-foreground">{citationLocation(shown)}</p>
             </div>
-            <Button variant="ghost" size="icon" aria-label="Open in new tab" title="Open in new tab" onClick={() => openInNewTab(shown.document_id, shown.page_start)}><ExternalLink /></Button>
-            <Button ref={close} variant="ghost" size="icon" aria-label="Close the source" title="Close" onClick={leave}><X /></Button>
+            <Button variant="ghost" size="icon" aria-label="Open in new tab" onClick={() => openInNewTab(shown.document_id, shown.page_start)}><ExternalLink /></Button>
+            <Button ref={close} variant="ghost" size="icon" aria-label="Close the source" onClick={leave}><X /></Button>
           </header>
           {shown.worksheet && shown.document_status !== "replaced" && <div className="px-1"><OriginalFile documentId={shown.document_id} filename={shown.filename} /></div>}
           <DocumentPdf key={`${shown.document_id}-${shown.page_start}`} target={source.target} />

@@ -273,11 +273,18 @@ async def test_coverage_titles_and_compaction_send_their_inputs_as_named_fields(
 
     from knowledge_assistant.chat import coverage, memory, titles
 
-    model = recorded(monkeypatch, coverage, coverage.Coverage(level="full", missing=""))
+    model = recorded(
+        monkeypatch, coverage, coverage.Coverage(level="full", missing="", documents_lack_it=False)
+    )
     monkeypatch.setattr(coverage, "messages", SimpleNamespace(update_one=AsyncMock()))
+    monkeypatch.setattr(coverage, "known_gaps", AsyncMock(return_value=["untrusted-gap"]))
     monkeypatch.setattr(coverage, "bill_answer", AsyncMock())
     await coverage.check_coverage(ObjectId(), ObjectId(), "untrusted-question", "untrusted-answer")
-    assert task_data(model) == {"question": "untrusted-question", "answer": "untrusted-answer"}
+    assert task_data(model) == {
+        "question": "untrusted-question",
+        "answer": "untrusted-answer",
+        "known_gaps": ["untrusted-gap"],
+    }
 
     model = recorded(monkeypatch, titles, SimpleNamespace(text="Petty cash"))
     found = SimpleNamespace(to_list=AsyncMock(return_value=[{"content": "untrusted-question"}]))

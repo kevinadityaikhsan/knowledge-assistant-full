@@ -1,4 +1,4 @@
-"""Anonymous knowledge gaps, answer feedback and possible policy conflicts for admins."""
+"""Anonymous usage, knowledge gaps, answer feedback and possible policy conflicts for admins."""
 
 from datetime import timedelta
 from typing import Annotated, Literal
@@ -6,10 +6,12 @@ from typing import Annotated, Literal
 from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field, StringConstraints
 
 from knowledge_assistant.auth.deps import AdminUser
 from knowledge_assistant.clients.mongo import conflicts, documents, messages
 from knowledge_assistant.documents.citations import citation_out, document_statuses
+from knowledge_assistant.insights import usage
 from knowledge_assistant.shared.errors import not_found
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.spaces.catalog import SpaceId
@@ -19,8 +21,6 @@ router = APIRouter(prefix="/insights", tags=["insights"])
 
 SCANNED = 500
 QUESTION_FIELDS = {"standalone": 1, "question": 1, "created_at": 1, "space_ids": 1}
-# Gaps the documents could fill come first and questions outside the spaces last.
-KIND_ORDER = {"none": 0, "partial": 1, "outside": 2}
 Days = Annotated[int, Query(ge=1, le=365)]
 
 
@@ -36,55 +36,55 @@ def _question(message: dict) -> str:
     return message.get("standalone") or message.get("question") or ""
 
 
-def _gap_kind(message: dict) -> str:
-    if message["status"] == "refused":
-        return "outside"
-    return message["coverage"]["level"]
+@router.get("/usage")
+async def read_usage(_: AdminUser, space_id: SpaceId | None = None, days: Days = 30) -> dict:
+    """How many people ask how much, how often answers cover it, and from which documents."""
+    return await usage.usage(days, space_id)
+
+
+class Review(BaseModel):
+    message_ids: list[Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]] = Field(
+        min_length=1, max_length=SCANNED
+    )
+    done: bool
+
+
+@router.post("/reviewed", status_code=204)
+async def review_answers(body: Review, _: AdminUser) -> None:
+    """Takes answers off the gaps and feedback to look at, or puts them back."""
+    if not await usage.set_done([ObjectId(i) for i in body.message_ids], body.done):
+        raise not_found()
 
 
 @router.get("/gaps")
 async def knowledge_gaps(
-    _: AdminUser, space_id: SpaceId | None = None, days: Days = 30
+    _: AdminUser, space_id: SpaceId | None = None, days: Days = 30, done: bool = False
 ) -> list[dict]:
-    """Questions covered in part, not at all, or outside the spaces, most asked first."""
+    """What people asked for and the documents lack, the most asked first."""
     match = _since(days, space_id) | {
-        "$or": [{"coverage.level": {"$in": ["partial", "none"]}}, {"status": "refused"}],
-        "guarded": {"$ne": True},
+        "coverage.documents_lack_it": True,
+        "reviewed": True if done else {"$ne": True},
     }
     found = (
-        await messages.find(match, {**QUESTION_FIELDS, "status": 1, "coverage": 1})
+        await messages.find(match, {**QUESTION_FIELDS, "coverage": 1, "user_id": 1})
         .sort("created_at", -1)
         .limit(SCANNED)
         .to_list()
     )
-    groups: dict[str, dict] = {}
+    groups: dict[str, list[dict]] = {}
     for message in found:
-        question = _question(message)
-        if not normalise(question):
-            continue
-        group = groups.setdefault(
-            normalise(question),
-            {
-                "question": question,
-                "kind": _gap_kind(message),
-                "missing": (message.get("coverage") or {}).get("missing"),
-                "space_ids": set(),
-                "count": 0,
-                "last_at": message["created_at"],
-            },
-        )
-        group["count"] += 1
-        group["space_ids"].update(message["space_ids"])
-    ranked = sorted(
-        groups.values(),
-        key=lambda group: (
-            KIND_ORDER[group["kind"]],
-            -group["count"],
-            -group["last_at"].timestamp(),
-        ),
-    )
+        groups.setdefault(normalise(message["coverage"]["missing"]), []).append(message)
+    ranked = sorted(groups.values(), key=len, reverse=True)
     return [
-        {**group, "space_ids": sorted(group["space_ids"]), "last_at": iso(group["last_at"])}
+        {
+            "missing": group[0]["coverage"]["missing"],
+            "questions": list(dict.fromkeys(map(_question, group))),
+            "count": len(group),
+            "people": len({message["user_id"] for message in group}),
+            "space_ids": sorted({space for message in group for space in message["space_ids"]}),
+            "last_at": iso(group[0]["created_at"]),
+            "message_ids": [str(message["_id"]) for message in group],
+        }
         for group in ranked
     ]
 
@@ -95,9 +95,13 @@ async def rated_answers(
     rating: Literal["up", "down"] = "down",
     space_id: SpaceId | None = None,
     days: Days = 30,
+    done: bool = False,
 ) -> list[dict]:
     """Answers with the selected rating, newest feedback first, without account identities."""
-    match = _since(days, space_id, "feedback.at") | {"feedback.rating": rating}
+    match = _since(days, space_id, "feedback.at") | {
+        "feedback.rating": rating,
+        "reviewed": True if done else {"$ne": True},
+    }
     found = (
         await messages.find(match, {**QUESTION_FIELDS, "content": 1, "citations": 1, "feedback": 1})
         .sort("feedback.at", -1)

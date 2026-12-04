@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useState } from "react";
 
-import { AdminTabs } from "@/features/admin/admin-tabs";
 import { Avatar } from "@/components/brand";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -130,7 +129,6 @@ export function UsersPage() {
   return (
     <main className="relative min-w-0 flex-1">
       <div className="mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-5 p-4 sm:p-6">
-        <AdminTabs current="/admin/users" />
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="flex items-baseline gap-2">

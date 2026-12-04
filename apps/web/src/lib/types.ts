@@ -231,13 +231,37 @@ export interface DocumentChanges {
   compared_at: string;
 }
 
+/** Information people asked for that the documents lack. */
 export interface KnowledgeGap {
-  question: string;
-  kind: "partial" | "none" | "outside";
-  missing: string | null;
-  space_ids: SpaceId[];
+  missing: string;
+  questions: string[];
   count: number;
+  people: number;
+  space_ids: SpaceId[];
   last_at: string;
+  message_ids: string[];
+}
+
+export interface UsageDay {
+  date: string;
+  questions: number;
+  full: number;
+  partial: number;
+  none: number;
+}
+
+interface UsageTotals extends Omit<UsageDay, "date"> {
+  people: number;
+  helpful: number;
+  unhelpful: number;
+}
+
+export interface UsageReport extends UsageTotals {
+  /** The same number of days before this period. */
+  previous: UsageTotals;
+  daily: UsageDay[];
+  documents: { id: string; filename: string; answers: number }[];
+  unused_documents: { id: string; filename: string }[];
 }
 
 export interface RatedAnswer {

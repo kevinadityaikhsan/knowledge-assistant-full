@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 
-import type { GraphResponse, KnowledgeDocument, Me, SpaceOverview } from "../src/lib/types";
+import type { GraphResponse, KnowledgeDocument, Me, SpaceOverview, UsageReport } from "../src/lib/types";
 
 const date = "2026-10-27T00:00:00Z";
 const actor = { user_id: "admin", name: "Admin" };
@@ -33,6 +33,14 @@ const overview: SpaceOverview = {
   language: "en", documents: [{ id: document.id, filename: document.filename,
     summary: document.summary, facts: 40, entities: 40 }],
   facts: 40, entities: 40, shared: [], fact: null, questions: [],
+};
+
+const totals = { questions: 12, full: 9, partial: 2, none: 1, people: 4, helpful: 3, unhelpful: 1 };
+const usage: UsageReport = {
+  ...totals, previous: { ...totals, questions: 8 },
+  daily: ["2026-11-29", "2026-11-30"].map((day) => ({ date: day, questions: 6, full: 4, partial: 1, none: 1 })),
+  documents: [{ id: document.id, filename: document.filename, answers: 7 }],
+  unused_documents: [{ id: "other", filename: "Other.pdf" }],
 };
 
 export async function mockApi(page: Page) {
@@ -67,6 +75,8 @@ export async function mockApi(page: Page) {
     else if (path === "/documents/document/deactivate") result = { ...document, status: "inactive" };
     else if (path.endsWith("/graph")) result = graph;
     else if (path.endsWith("/overview")) result = overview;
+    else if (path === "/insights/usage") result = usage;
+    else if (path.startsWith("/insights/")) result = [];
     else if (path.endsWith("/facts/counts")) result = { responsible_for: 2, has_value: 1 };
     else if (path.endsWith("/facts") || path.endsWith("/entities")) result = [];
     else return route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "No fixture for this request." } } });

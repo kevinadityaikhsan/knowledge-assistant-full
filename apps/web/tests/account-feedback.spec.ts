@@ -33,33 +33,6 @@ for (const width of [360, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
-  test(`positive and negative feedback share filters and preserve space at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await mockApi(page);
-    await page.route("**/api/v1/insights/feedback?**", (route) => {
-      const params = new URL(route.request().url()).searchParams;
-      const rating = params.get("rating");
-      return route.fulfill({ json: params.get("space_id") === "hr" ? [] : [{
-        message_id: rating, question: rating === "up" ? "A helpful answer?" : "A missing answer?",
-        answer: "The saved answer.", citations: [], reason: rating === "down" ? "incomplete" : null,
-        comment: null, at: "2026-11-01T00:00:00Z", space_ids: ["finance"],
-      }] });
-    });
-    await page.goto("/admin/insights?tab=rated&rating=up&space=finance");
-    await expect(page.getByText("A helpful answer?", { exact: true })).toBeVisible();
-    await page.getByText("Show the answer", { exact: true }).click();
-    await expect(page.getByText("The saved answer.", { exact: true })).toBeVisible();
-    const rating = page.getByRole("group", { name: "Rating", exact: true });
-    await rating.getByRole("button", { name: "Rated down", exact: true }).click();
-    await expect(page.getByText("A missing answer?", { exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/space=finance/);
-    await page.getByRole("group", { name: "Space", exact: true }).getByRole("button", { name: "HR", exact: true }).click();
-    await expect(page.getByText("No answers were rated down in the last 30 days.", { exact: true })).toBeVisible();
-    await rating.getByRole("button", { name: "Rated up", exact: true }).click();
-    await expect(page.getByText("No answers were rated up in the last 30 days.", { exact: true })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-
   test(`reset password uses a labelled icon at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);

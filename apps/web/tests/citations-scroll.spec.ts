@@ -346,6 +346,8 @@ test("visited views reuse their frames and evict distant views with saved contro
 });
 
 test("a marker shows the page beside the answer with the proof of its own claim marked", async ({ page }) => {
+  // A full HD laptop at 150% scaling.
+  await page.setViewportSize({ width: 1280, height: 560 });
   await mockApi(page);
   await mockPdf(page, ["Contents", "Staff get 25 days of leave. Managers approve it."]);
   const content = "Leave is 25 days [1]. Your manager approves it [1].";
@@ -363,6 +365,7 @@ test("a marker shows the page beside the answer with the proof of its own claim 
   await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).nth(1).click();
   const source = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true });
   await expect(source.locator('[data-page="2"] mark')).toBeInViewport();
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeInViewport();
   expect(asked).toEqual([{ source: 1, claims: ["Your manager approves it"] }]);
   // Words the page's text doesn't hold, as on a scanned page, are quoted above it.
   await expect(source.getByText("Not on this page.", { exact: true })).toBeVisible();
