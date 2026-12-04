@@ -20,8 +20,8 @@ QUOTE_CHARS = 400
 MIN_QUOTE_WORDS = 3
 UNVERIFIED = "Not verified from the selected passages"
 BREAK = re.compile(r"<br\s*/?>", re.I)
-# A table cell's points are separated by blank lines, written as two or more breaks.
-POINTS = re.compile(r"(?:\s*<br\s*/?>\s*){2,}", re.I)
+# A table cell's points are separated by blank lines, written as two or more breaks, or by bullets.
+POINTS = re.compile(r"(?:\s*<br\s*/?>\s*){2,}|\s*<br\s*/?>\s*(?=[•·])", re.I)
 SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(“\"])")
 ABBREVIATIONS = {
     "e.g.",
@@ -85,14 +85,21 @@ def plain(text: str) -> str:
     return " ".join(BREAK.sub(" ", text).split())
 
 
+def _title(header: str) -> str:
+    """A row header's first line, which names the row above any examples written under it."""
+    return next((line for line in BREAK.split(header) if line.strip()), "")
+
+
 def _table_blocks(header: list[str], rows: list[list[str]]) -> list[tuple[list[str], str, bool]]:
     """Each cell with the headers its heading must name, the row header too in a many-row table."""
-    blocks = []
+    blocks, title = [], ""
     for row in rows:
+        # A blank header continues the row above, as a cell spanning several rows is written.
+        title = _title(row[0]) or title
         for at, cell in enumerate(row):
             column = header[at] if at < len(header) else ""
             # Several rows share a column header, so only the row header tells their cells apart.
-            named = [row[0], column] if len(rows) > 1 and at and row[0] else [column]
+            named = [title, column] if len(rows) > 1 and at else [column]
             blocks.append(([name for name in named if name], cell, True))
     return blocks
 
@@ -145,7 +152,7 @@ def _sentence(block: str, quote: str, table: bool) -> str:
         if quote in squash(text):
             # A cell's point keeps the exceptions written after it, and prose its own sentence.
             if table:
-                return text
+                return text.lstrip("•· ")
             return next((unit for unit in _sentences(text) if quote in squash(unit)), text)
     return plain(block)
 

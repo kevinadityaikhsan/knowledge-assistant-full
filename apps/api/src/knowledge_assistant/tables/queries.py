@@ -31,8 +31,9 @@ TABLE_GUIDANCE = """## Tables (DescribeTable, RunSql)
 tables read from the numbered passages (`p1`, `p2`, ...). Each lists its columns with their type,
 label, unit and period, and the first ones list their rows by label. Every table has:
 - `_row`, the row number; `row_kind`, `'data'`, `'subtotal'` or `'total'`; `row_group`, the group
-  label of sectioned rows; `row_hidden`, whether the sheet hides the row; `row_unit`, each row's
-  unit (percent, count, amount or measure) in a table with a mixed column.
+  label of sectioned rows; `row_hidden`, whether the sheet's author hid the row, which totals count
+  and lists and charts leave out unless the question asks for it; `row_unit`, each row's unit
+  (percent, count, amount or measure) in a table with a mixed column.
 - label columns, and value columns paired with `<name>_shown`, their displayed text.
 Call DescribeTable only when a brief leaves the rows or columns unclear. RunSql runs one
 read-only DuckDB SELECT to look up or compute a value, and returns a numbered source to cite as

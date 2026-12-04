@@ -30,11 +30,17 @@ function tooltip(palette: ChartPalette, rows: (index: number) => string[], title
 
 const cell = (series: SpecSeries, at: number) => series.cells?.[at] ? `, cell ${series.cells[at]}` : "";
 
-/** Every item label shows, taking up to a third of the chart, or nearly half on a phone, and wrapping beyond it. */
-const itemLabels = (palette: ChartPalette, width: number) => ({
-  color: palette.foreground, fontSize: 12, lineHeight: 14, interval: 0, overflow: "break" as const,
-  width: Math.round(Math.min(260, width * (width < 480 ? 0.45 : 0.33))),
-});
+/** Every item label shows on up to the two lines a row has room for, while the tooltip holds its full text. */
+function itemLabels(palette: ChartPalette, chart: number) {
+  const width = Math.round(Math.min(260, chart * (chart < 480 ? 0.45 : 0.33)));
+  // An average letter of 12px text takes 6px, and wrapping leaves part of each line empty.
+  const room = Math.floor((2 * width) / 6.8);
+  return {
+    color: palette.foreground, fontSize: 12, lineHeight: 14, interval: 0, width, height: 28,
+    overflow: "break" as const, lineOverflow: "truncate" as const,
+    formatter: (name: string) => name.length > room ? `${name.slice(0, room - 1).trimEnd()}…` : name,
+  };
+}
 
 function bars(spec: Spec, palette: ChartPalette, grouped: boolean, width: number): ECBasicOption {
   const reference = !grouped && spec.series.length === 1 ? spec.references[0] : undefined;

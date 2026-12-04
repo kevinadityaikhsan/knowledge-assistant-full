@@ -9,7 +9,9 @@ from xml.etree import ElementTree
 import openpyxl
 import pytest
 from bson import ObjectId
+from openpyxl.worksheet.filters import AutoFilter, FilterColumn, Filters
 from openpyxl.worksheet.formula import ArrayFormula
+from openpyxl.worksheet.table import Table as NamedTable
 
 from knowledge_assistant.chat.citations import build_citations
 from knowledge_assistant.documents import packages
@@ -355,3 +357,25 @@ def test_a_csv_number_reads_as_written_unless_it_is_a_long_calculation() -> None
         (11.492371, "11.5"),
         (0.1234, "0.1234"),
     ]
+
+
+def test_rows_a_filter_or_a_closed_group_folds_away_are_not_hidden() -> None:
+    book = openpyxl.Workbook()
+    for title in ("Filtered", "Named table", "Buttons only"):
+        sheet = book.create_sheet(title) if title != "Filtered" else book.active
+        for row in (["Region", "Sales"], *([f"Region {n}", n] for n in range(6))):
+            sheet.append(row)
+        sheet.row_dimensions[3].hidden = True
+        sheet.row_dimensions[9].hidden = sheet.row_dimensions[10].hidden = True
+        sheet.row_dimensions[10].outlineLevel = 1
+    column = FilterColumn(colId=0, filters=Filters(filter=["Region 0"]))
+    book.worksheets[0].auto_filter.ref = "A1:B7"
+    book.worksheets[0].auto_filter.filterColumn.append(column)
+    table = NamedTable(displayName="Sales", ref="A1:B7")
+    table.autoFilter = AutoFilter(ref="A1:B7", filterColumn=[column])
+    book.worksheets[1].add_table(table)
+    book.worksheets[2].auto_filter.ref = "A1:B7"
+    data = io.BytesIO()
+    book.save(data)
+    hidden = [sheet.hidden_rows for sheet in native.read(data.getvalue(), "xlsx")]
+    assert hidden == [{9}, {9}, {3, 9}]

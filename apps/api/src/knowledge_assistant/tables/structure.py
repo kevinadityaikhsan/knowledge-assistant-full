@@ -33,7 +33,7 @@ ColumnType = Literal[
     "percent", "count", "amount", "measure", "mixed", "period", "ordinal", "category", "text"
 ]
 RowType = Literal["percent", "count", "amount", "measure"]
-FOOTNOTE = re.compile(r"\s*\([0-9]{1,2}\)")
+FOOTNOTE = re.compile(r"\s*(?:\([0-9]{1,2}\)|\[note [^\]]*\])", re.I)
 
 STRUCTURE_SYSTEM = """You confirm the structure of one spreadsheet table so code can query and
 chart it. The input lists each column with its letter, header text and sample values, and each

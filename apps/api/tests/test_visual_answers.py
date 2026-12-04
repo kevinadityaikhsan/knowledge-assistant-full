@@ -3,6 +3,7 @@
 import copy
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -675,3 +676,27 @@ async def test_a_trend_keeps_its_periods_without_the_row_number(
     assert content["views"][0]["spec"]["form"] == "line"
     facts = reply["facts"]["series"]
     assert next(iter(facts.values()))["last"].endswith("in 2018/19")
+
+
+def test_labels_are_drawn_without_footnotes_unless_two_would_read_the_same() -> None:
+    def frame(*axis: str) -> design.Frame:
+        series = design.Series("Deaths [Note 6]", [1, 2], ["1", "2"], [None, None], "")
+        return design.Frame("trend", list(axis), True, [series], "count", focus=[axis[0]])
+
+    marked = frame("2019/20 [Note 10]", "ENGLAND (5)")
+    charts._without_footnotes(marked)
+    assert (marked.axis, marked.focus) == (["2019/20", "ENGLAND"], ["2019/20"])
+    assert marked.series[0].name == "Deaths"
+    alike = frame("Room (1)", "Room (2)")
+    charts._without_footnotes(alike)
+    assert alike.axis == ["Room (1)", "Room (2)"]
+
+
+async def test_rows_the_sheet_hides_are_drawn_when_the_query_returns_them(
+    table: structure.Table, session: queries.TableSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    every = frozenset(range(1, 100))
+    monkeypatch.setattr(table, "layout", replace(table.layout, hidden_rows=every))
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    _, content = await draw(session, view(sql=OVERALL_2018, x="school_type", y=["value_2018_19"]))
+    assert len(content["views"][0]["spec"]["axis"]) > 1

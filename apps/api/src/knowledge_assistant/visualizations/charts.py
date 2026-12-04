@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.tables.queries import TableSession
 from knowledge_assistant.tables.sandbox import QueryError
-from knowledge_assistant.tables.structure import ColumnType
+from knowledge_assistant.tables.structure import ColumnType, plain
 from knowledge_assistant.visualizations import design as rules
 from knowledge_assistant.visualizations import statements
 from knowledge_assistant.visualizations.design import Frame, Series
@@ -399,6 +399,18 @@ def _change(frame: Frame, language: str) -> dict:
     return {"change": notation.in_language(change, language), "against": first.period}
 
 
+def _without_footnotes(frame: Frame) -> None:
+    """Writes the labels as people read them, unless two would then read the same."""
+    drawn = [*frame.series, *frame.references, *([frame.whole] if frame.whole else [])]
+    for labels in (frame.axis, [s.name for s in drawn]):
+        if len({plain(label) for label in labels}) < len(set(labels)):
+            return
+    frame.axis = [plain(label) for label in frame.axis]
+    frame.focus = [plain(name) for name in frame.focus]
+    for series in drawn:
+        series.name = plain(series.name)
+
+
 def _in_language(frame: Frame, language: str) -> None:
     """Writes every value the visual shows in the answer's notation."""
     for drawn in [*frame.series, *frame.references]:
@@ -415,9 +427,9 @@ async def _view(
     language: str,
 ) -> dict:
     found = await _bind(view, session, results, sources)
-    rows = [row for row in found["rows"] if not _meta(found, row).get("hidden")]
+    rows = found["rows"]
     if not rows:
-        raise FigureRefused("The query returns no rows the workbook shows.")
+        raise FigureRefused("The query returns no rows.")
     frame, kinds = _frame(view, found, rows)
     _references(frame, kinds)
     if view.task == "compare":
@@ -429,6 +441,7 @@ async def _view(
         await _check_parts(view, found, frame, session)
     if frame.wide:
         _period_gaps(view, found, session)
+    _without_footnotes(frame)
     shared = await _shared(found, rows, {view.x, view.series}, session)
     caption = _caption(
         view, found, frame, shared, _limit(frame, "table" not in (view.task, view.form))

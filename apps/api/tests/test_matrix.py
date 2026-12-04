@@ -134,6 +134,23 @@ def test_a_cell_lists_each_distinct_point_and_counts_quotations_it_leaves_out() 
         run_matrix({**CALL, "cells": [legal] * (MAX_POINTS + 1)}, [PERSISTENT, SEVERE])
 
 
+def test_each_bullet_of_a_table_cell_is_a_point_of_its_own() -> None:
+    bullets = "• Strong stepladder provided.<br>• Staff shown how to use it.<br>• Shoes worn."
+    source = {
+        **PERSISTENT,
+        "text": f"| Control | Action |\n|---|---|\n| {bullets} | Remind staff. |",
+    }
+    quotes = [
+        cell(1, 1, 1, "Strong stepladder provided", "Control"),
+        cell(1, 2, 1, "Staff shown how to use it", "Control"),
+        cell(2, 1, 1, "• Strong stepladder provided.<br>• Staff shown how to use it.", "Control"),
+    ]
+    content = run_matrix({**CALL, "cells": quotes}, [source])
+    first, second = "Strong stepladder provided.", "Staff shown how to use it."
+    assert (texts(content, 0, 0), texts(content, 0, 1)) == ([first], [second])
+    assert texts(content, 1, 0) == [first, second]
+
+
 def test_a_quotation_spanning_two_points_shows_each_of_them() -> None:
     joined = (
         "Where absence becomes persistent, put additional targeted support in place to remove any "
@@ -304,6 +321,19 @@ ACTORS = (
     "| Parents | Must ensure their child attends school daily. |\n"
     "| Schools | Must provide intensive support to the family. |"
 )
+
+
+def test_a_row_is_named_by_the_first_line_of_its_header() -> None:
+    table = (
+        "| Hazard | Control |\n|---|---|\n"
+        "| **Slips**<br><br>Doorways and spillages. | Mats are used. |\n"
+        "| | Spills are cleaned. |\n"
+        "| **Fire**<br>Faulty electrics. | Exits are kept clear. |"
+    )
+    assert texts(one_cell(table, "Mats are used", "Slips · Control"), 0, 0) == ["Mats are used."]
+    assert texts(one_cell(table, "Spills are cleaned", "Slips · Control"), 0, 0)
+    with pytest.raises(FigureRefused, match="None of the clauses"):
+        one_cell(table, "Mats are used", "Fire · Control")
 
 
 def test_a_shared_column_header_does_not_verify_another_rows_clause() -> None:

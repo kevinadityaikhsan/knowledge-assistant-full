@@ -84,7 +84,7 @@ class Sheet:
     merged: list[str] = field(default_factory=list)
     hidden: bool = False
     tables: list[dict] = field(default_factory=list)
-    # The rows and columns the sheet hides, by number.
+    # The rows and columns the author hid, by number, not those a filter or closed group folds away.
     hidden_rows: set[int] = field(default_factory=set)
     hidden_columns: set[int] = field(default_factory=set)
     # The table region a slice of the sheet holds, empty for a whole sheet.
@@ -99,6 +99,16 @@ class Sheet:
             f"{get_column_letter(min(b[0] for b in bounds))}{min(b[1] for b in bounds)}:"
             f"{get_column_letter(max(b[2] for b in bounds))}{max(b[3] for b in bounds)}"
         )
+
+
+def _narrowed(auto_filter: Element) -> list[str]:
+    """The range of a filter that is set, as filter buttons alone hide no rows."""
+    return [auto_filter.get("ref", "A1")] if any(map(len, auto_filter)) else []
+
+
+def _outside(rows: set[int], ranges: list[str]) -> set[int]:
+    spans = [range_boundaries(ref)[1::2] for ref in ranges]
+    return {row for row in rows if not any(top <= row <= bottom for top, bottom in spans)}
 
 
 def table_definitions(data: bytes) -> dict[str, list[dict]]:
@@ -129,6 +139,11 @@ def table_definitions(data: bytes) -> dict[str, list[dict]]:
                         or f"table {len(tables) + 1}",
                         "cell_range": table.attrib["ref"],
                         "columns": [c.attrib["name"] for c in table.iter(NS + "tableColumn")],
+                        "filtered": [
+                            ref
+                            for found in table.iter(NS + "autoFilter")
+                            for ref in _narrowed(found)
+                        ],
                     }
                 )
             result["xl/worksheets/" + name.rsplit("/", 1)[1][:-5]] = tables
@@ -170,6 +185,7 @@ def _worksheet_metadata(
         "merged": [],
         "hidden_rows": set(),
         "hidden_columns": set(),
+        "filtered": [],
         "empty_strings": set(),
     }
     coordinates = []
@@ -218,9 +234,16 @@ def _metadata_element(element: Element, meta: dict, coordinates: list[tuple[int,
                 meta["empty_strings"].add(coordinate)
     elif element.tag == NS + "mergeCell":
         _merged(element.get("ref", ""), meta)
-    elif element.tag == NS + "row" and element.get("hidden") == "1":
+    elif element.tag == NS + "autoFilter":
+        meta["filtered"] += _narrowed(element)
+    elif element.get("hidden") == "1" and not int(element.get("outlineLevel", 0)):
+        _hide(element, meta)
+
+
+def _hide(element: Element, meta: dict) -> None:
+    if element.tag == NS + "row":
         meta["hidden_rows"].add(meta["row"])
-    elif element.tag == NS + "col" and element.get("hidden") == "1":
+    elif element.tag == NS + "col":
         if not 1 <= int(element.attrib["min"]) <= int(element.attrib["max"]) <= 16384:
             raise invalid("The workbook contains an invalid column span.")
         meta["hidden_columns"].update(
@@ -248,6 +271,8 @@ def _xlsx(data: bytes) -> list[Sheet]:
                 sheet.title, page, merged=meta["merged"], hidden=sheet.sheet_state != "visible"
             )
             result.tables = definitions.get(sheet._worksheet_path, [])
+            filtered = meta["filtered"] + [ref for t in result.tables for ref in t["filtered"]]
+            meta["hidden_rows"] = _outside(meta["hidden_rows"], filtered)
             result.hidden_rows, result.hidden_columns = meta["hidden_rows"], meta["hidden_columns"]
             left, top, right, bottom = meta["bounds"]
             scope = {"min_row": top, "max_row": bottom, "min_col": left, "max_col": right}
@@ -292,6 +317,10 @@ def _xlsx_cell(cell: object, cached: object, meta: dict) -> Cell:
     )
 
 
+def _hidden(infos: dict) -> set[int]:
+    return {at + 1 for at, info in infos.items() if info.hidden and not info.outline_level}
+
+
 def _xls(data: bytes) -> list[Sheet]:
     book = xlrd.open_workbook(
         file_contents=data, formatting_info=True, on_demand=True, ragged_rows=True
@@ -305,8 +334,8 @@ def _xls(data: bytes) -> list[Sheet]:
             if scanned > MAX_SCAN_CELLS:
                 raise invalid("The workbook's used ranges exceed the parsing limit.")
             sheet = Sheet(source.name, page + 1, hidden=bool(source.visibility))
-            sheet.hidden_rows = {r + 1 for r, info in source.rowinfo_map.items() if info.hidden}
-            sheet.hidden_columns = {c + 1 for c, info in source.colinfo_map.items() if info.hidden}
+            sheet.hidden_rows = _hidden(source.rowinfo_map)
+            sheet.hidden_columns = _hidden(source.colinfo_map)
             sheet.merged = [
                 f"{get_column_letter(c + 1)}{r + 1}:{get_column_letter(d)}{s}"
                 for r, s, c, d in source.merged_cells

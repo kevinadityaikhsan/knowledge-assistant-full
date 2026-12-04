@@ -233,21 +233,17 @@ class Workspace:
         }
 
     def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
-        """Each stored row's kind, visibility and unit, whether or not a query returned them."""
+        """Each stored row's kind and unit, whether or not a query returned them."""
         if alias not in self.aliases:
             raise QueryError(f"No table has the alias {alias}.")
         with self.lock:
             if self.closed:
                 raise QueryError("The tables are closed.")
             found = self.connection.execute(
-                f'SELECT _row, row_kind, row_hidden, row_unit FROM "{alias}" '
-                "WHERE list_contains(?, _row)",
+                f'SELECT _row, row_kind, row_unit FROM "{alias}" WHERE list_contains(?, _row)',
                 [rows],
             ).fetchall()
-        return {
-            str(row): {"kind": kind, "hidden": bool(hidden), "unit": unit}
-            for row, kind, hidden, unit in found
-        }
+        return {str(row): {"kind": kind, "unit": unit} for row, kind, unit in found}
 
     def row_shown(
         self, alias: str, rows: list[int], columns: list[str]
