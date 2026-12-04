@@ -3,6 +3,8 @@
 import asyncio
 import copy
 import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -74,6 +76,7 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
     [
         (429, "Rate limit reached", False),
         (529, "Temporarily overloaded", False),
+        (408, "Timed out", False),
         (401, "Invalid credentials", False),
         (400, "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0", True),
         (429, "credit_balance_exhausted", True),
@@ -81,7 +84,7 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
         (402, "Payment Required", True),
     ],
 )
-async def test_litellm_retries_so_errors_raise_after_one_call(
+async def test_only_temporary_errors_ask_again_before_they_raise(
     monkeypatch: pytest.MonkeyPatch, status: int, body: str, spent: bool
 ) -> None:
     calls = []
@@ -95,15 +98,16 @@ async def test_litellm_retries_so_errors_raise_after_one_call(
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError) as caught:
             await decisions.decide.ainvoke(PAYLOAD)
-    assert len(calls) == 1
-    assert call_count() == calls_before + 1
+    expected = 1 if spent or status == 401 else 3
+    assert len(calls) == expected
+    assert call_count() == calls_before + expected
     assert is_budget_error(caught.value) is spent
 
 
 @pytest.mark.parametrize(
     "failure", [httpx.ReadTimeout("Timed out"), asyncio.CancelledError()], ids=["timeout", "cancel"]
 )
-async def test_timeouts_and_cancellation_end_the_call(
+async def test_a_timeout_asks_again_and_a_cancelled_call_ends(
     monkeypatch: pytest.MonkeyPatch, failure: BaseException
 ) -> None:
     calls = []
@@ -116,7 +120,7 @@ async def test_timeouts_and_cancellation_end_the_call(
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(type(failure)):
             await decisions.decide.ainvoke(PAYLOAD)
-    assert len(calls) == 1
+    assert len(calls) == (1 if isinstance(failure, asyncio.CancelledError) else 3)
 
 
 @pytest.mark.parametrize(
@@ -152,7 +156,8 @@ async def test_invalid_answers_are_rejected_but_returned_usage_is_counted(
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(ValueError):
             await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
-    assert tracker.input_tokens == 50 and tracker.cost > 0
+    # Each of the three attempts is paid for.
+    assert tracker.input_tokens == 150 and tracker.cost > 0
 
 
 @pytest.mark.parametrize("tokens", [-1, 1.5, True, "50"])
@@ -223,4 +228,23 @@ async def test_malformed_decisions_count_as_failed_calls(
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises((KeyError, ValueError)):
             await decisions.decide.ainvoke(PAYLOAD)
-    assert bad_responses() == before + 1
+    assert bad_responses() == before + 3
+
+
+async def test_a_call_that_fails_asks_again_from_its_place_and_holds_the_others_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    places, pauses = [], []
+    replies = iter([httpx.Response(429, json={"error": "Too many"}), decision_response(PAYLOAD)])
+    queue = SimpleNamespace(
+        join=AsyncMock(return_value="place 7"),
+        turn=AsyncMock(side_effect=lambda place, _: places.append(place)),
+        pause=AsyncMock(side_effect=pauses.append),
+    )
+    monkeypatch.setattr(decisions, "decision_queue", queue)
+    monkeypatch.setattr(decisions.settings, "llm_mode", "live")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: next(replies))) as client:
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
+        await decisions.decide.ainvoke(PAYLOAD)
+    queue.join.assert_awaited_once_with("decide")
+    assert places == ["place 7", "place 7"] and pauses == [0]

@@ -7,7 +7,7 @@ from pathlib import PurePath
 
 import httpx
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import FileNotDecryptedError, PdfReadError
 
 from knowledge_assistant.clients.gotenberg import convert_to_pdf
 from knowledge_assistant.shared.errors import ApiError
@@ -67,6 +67,8 @@ def check_format(filename: str, data: bytes) -> str:
     extension = PurePath(filename).suffix.lower().lstrip(".")
     if extension not in SIGNATURES:
         raise unsupported()
+    if not data:
+        raise ApiError(422, "EMPTY_DOCUMENT", "The file is empty.")
     signature = SIGNATURES[extension]
     matches = _is_text(data) if signature is None else data.startswith(signature)
     if not matches:
@@ -96,6 +98,9 @@ async def to_pdf(filename: str, file_format: str, data: bytes) -> bytes:
 def page_count(pdf: bytes) -> int:
     try:
         pages = len(PdfReader(io.BytesIO(pdf)).pages)
+    except FileNotDecryptedError as exc:
+        message = "The PDF has a password. Remove it and upload the file again."
+        raise ApiError(422, "CONVERSION_FAILED", message) from exc
     except (PdfReadError, ValueError) as exc:
         raise ApiError(422, "CONVERSION_FAILED", "The PDF couldn't be read.") from exc
     if pages == 0:

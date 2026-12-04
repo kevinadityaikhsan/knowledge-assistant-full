@@ -1,7 +1,8 @@
-"""OpenIntelligentUI authoring guidance supplied through MCP for custom diagrams."""
+"""Custom diagrams: the model's instructions, their design guidance and the drawn activity."""
 
 import asyncio
 import logging
+import re
 import time
 from contextlib import nullcontext
 from datetime import timedelta
@@ -13,7 +14,10 @@ from mcp.client.streamable_http import streamable_http_client
 
 from knowledge_assistant import tracing
 from knowledge_assistant.settings import settings
+from knowledge_assistant.visualizations.models import UiCode
 
+# The sandbox's local libraries by the global name their code uses.
+LIBRARIES = {"Chart": "chart.umd.js", "d3": "d3.min.js", "dagre": "dagre.min.js"}
 # Answers skip the guidance for this long after a failed fetch.
 RETRY_SECONDS = 60
 
@@ -51,9 +55,8 @@ named controls, visible focus and reduced-motion support.
 ## Runtime and output
 The host owns conversation, navigation, source references, version history and exports. The
 isolated iframe has no network, storage, parent DOM access, navigation or download permissions.
-Only these local libraries are available via script tags in the HTML head:
-/visualization-assets/chart.umd.js, /visualization-assets/d3.min.js and
-/visualization-assets/dagre.min.js (exposes window.dagre). Use system fonts and host theme CSS
+Only these libraries are available, as globals the host loads when the code uses them: Chart
+(Chart.js), d3 and dagre. Use system fonts and host theme CSS
 variables: --color-background-primary, --color-background-secondary, --color-text-primary,
 --color-text-secondary, --color-border-tertiary, --color-text-info and --color-series-1 through
 --color-series-5. Controls wrap within 300px; grid columns use minmax(0, 1fr).
@@ -109,3 +112,36 @@ async def guidance() -> str:
         _failed_at = time.monotonic()
         logger.warning("UI authoring guidance is unavailable", exc_info=True)
         return ""
+
+
+def _libraries(code: UiCode) -> str:
+    """Script tags for the libraries the code uses and its markup does not load."""
+    text = " ".join([code.html, code.js_functions, *code.js_expressions])
+    return "".join(
+        f'<script src="/visualization-assets/{file}"></script>'
+        for name, file in LIBRARIES.items()
+        if re.search(rf"\b{name}\b", text) and file not in code.html
+    )
+
+
+def activity(call: dict) -> dict:
+    if call["name"] != "generateSandboxedUi":
+        raise ValueError("Unsupported frontend tool.")
+    code = UiCode.model_validate(call["args"])
+    return {
+        "id": f"{call['id']}-activity",
+        "role": "activity",
+        "activityType": "open-generative-ui",
+        "content": {
+            "initialHeight": code.initial_height,
+            "generating": False,
+            "css": code.css,
+            "cssComplete": True,
+            "html": [_libraries(code) + code.html],
+            "htmlComplete": True,
+            "jsFunctions": code.js_functions,
+            "jsFunctionsComplete": True,
+            "jsExpressions": code.js_expressions,
+            "jsExpressionsComplete": True,
+        },
+    }

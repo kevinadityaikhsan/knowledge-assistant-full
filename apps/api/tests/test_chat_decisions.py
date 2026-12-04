@@ -10,12 +10,12 @@ import openai
 import pytest
 from bson import ObjectId
 
-from knowledge_assistant.chat import evidence, stream
+from knowledge_assistant.chat import analysis, stream
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
-from knowledge_assistant.tables import agent as table_agent
+from knowledge_assistant.tables import discovery as table_agent
 from knowledge_assistant.usage.tracker import UsageTracker
 
 STATE = {
@@ -42,6 +42,7 @@ SOURCE = {
     "page_end": 1,
     "text": "Claims must be submitted within 30 days.",
     "space_id": "finance",
+    "relevance": 0.9,
 }
 
 
@@ -155,10 +156,31 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
     assert run.tracker.input_tokens == 50
 
 
+@pytest.mark.parametrize("failure", ["malformed", "unavailable"])
+async def test_an_answer_fails_when_its_decisions_do(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, failure: str
+) -> None:
+    calls = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append(task(request, payload))
+        if failure == "unavailable":
+            return httpx.Response(503, json={"error": "Unavailable"})
+        return httpx.Response(200, json={**decision_response(payload).json(), "answers": {}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
+        with pytest.raises((httpx.HTTPStatusError, ValueError)):
+            await chat_graph.graph.ainvoke(STATE)
+    assert calls == ["decide"] * 3 and not retrieval.called
+
+
 @pytest.mark.parametrize(
-    "ambiguous", [*sorted(set(QUESTIONS) - {"reasoning_effort"}), "malformed", "unavailable"]
+    "ambiguous", sorted(set(QUESTIONS) - {"in_scope", "language", "reasoning_effort", "visual"})
 )
-async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
+async def test_uncertain_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
 ) -> None:
     requests = []
@@ -167,12 +189,8 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
         payload = json.loads(request.content)
         requests.append({**payload, "model": task(request, payload)})
         if task(request, payload) == "decide":
-            if ambiguous == "unavailable":
-                return httpx.Response(401, json={"error": "Invalid credentials"})
             raw = decision_response(payload).json()
-            if ambiguous == "malformed":
-                raw["answers"] = {}
-            elif ambiguous in {"in_scope", "unsafe", "follows_visual"}:
+            if ambiguous in {"in_scope", "unsafe", "follows_visual"}:
                 raw["answers"][ambiguous]["noul"] = 0.5
             else:
                 answer = raw["answers"][ambiguous]
@@ -193,7 +211,7 @@ async def test_uncertain_or_failed_decisions_use_full_luna_analysis(
     schema = requests[1]["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]) == set(chat_graph.Analysis.model_fields)
     assert "unsafe" in schema["required"]
-    assert tracker.input_tokens == (100 if ambiguous == "unavailable" else 150)
+    assert tracker.input_tokens == 150
 
 
 async def test_exhausted_key_budget_never_falls_back_to_luna(
@@ -279,7 +297,7 @@ async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_s
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, second: float
 ) -> None:
     catalog = AsyncMock(return_value=[SOURCE])
-    monkeypatch.setattr(evidence, "catalog_sources", catalog)
+    monkeypatch.setattr(analysis, "catalog_sources", catalog)
     retrieval.side_effect = [[{**SOURCE, "relevance": score}] for score in (0.3, second)]
     question = "How are unidentified cash receipts handled?"
 
@@ -297,31 +315,22 @@ async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_s
     assert retrieval.await_args.args[0] == [question]
 
 
-@pytest.mark.parametrize("problem", ["unavailable", "malformed", "budget"])
-async def test_a_failed_rewording_keeps_the_sources_but_stops_on_budget_exhaustion(
-    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, problem: str
+async def test_a_failed_rewording_fails_the_answer(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
 ) -> None:
-    monkeypatch.setattr(evidence, "catalog_sources", AsyncMock(return_value=[SOURCE]))
-    weak = [{**SOURCE, "relevance": 0.3}]
-    retrieval.return_value = weak
+    monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=[SOURCE]))
+    retrieval.return_value = [{**SOURCE, "relevance": 0.3}]
 
     def capture(request: httpx.Request) -> httpx.Response:
-        if problem == "malformed" or b"SearchQuery" not in request.content:
-            return refined(request, '{"question":" "}')
-        code = 400 if problem == "budget" else 503
-        message = "Budget has been exceeded!" if problem == "budget" else "Unavailable"
-        return httpx.Response(code, json={"error": {"message": message}})
+        if b"SearchQuery" in request.content:
+            return httpx.Response(503, json={"error": {"message": "Unavailable"}})
+        return respond(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
         monkeypatch.setattr(llm, "http_client", lambda _: client)
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
-        if problem == "budget":
-            with pytest.raises(openai.OpenAIError) as failure:
-                await chat_graph.graph.ainvoke(STATE)
-            assert llm.is_budget_error(failure.value)
-        else:
-            final = await chat_graph.graph.ainvoke(STATE)
-            assert final["status"] == "completed" and final["sources"] == weak
+        with pytest.raises(openai.OpenAIError):
+            await chat_graph.graph.ainvoke(STATE)
     retrieval.assert_awaited_once()
 
 

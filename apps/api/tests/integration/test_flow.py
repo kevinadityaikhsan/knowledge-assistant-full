@@ -228,18 +228,21 @@ def test_document_to_cited_answer(
     indexed = _wait_for(user, first["id"], {"indexed", "failed"})
     assert indexed["status"] == "indexed", indexed["processing"]["error"]
     stages = [stage["name"] for stage in indexed["processing"]["stages"]]
-    assert stages == [
-        "ocr",
-        "summarize",
-        "chunk",
-        "embed",
-        "extract",
-        "merge",
-        "write",
-        "suggest",
-        "conflicts",
-        "finalize",
-    ]
+    # Embedding finishes alongside the summary and extraction.
+    assert sorted(stages) == sorted(
+        [
+            "ocr",
+            "chunk",
+            "embed",
+            "summarize",
+            "extract",
+            "merge",
+            "write",
+            "suggest",
+            "conflicts",
+            "finalize",
+        ]
+    )
     assert indexed["summary"]
     assert indexed["knowledge"]["facts"] > 0
     assert indexed["usage"]["input_tokens"] > 0

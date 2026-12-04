@@ -18,7 +18,7 @@ import xlrd
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
-from knowledge_assistant.documents import number_formats, packages
+from knowledge_assistant.documents import notation, number_formats, packages
 from knowledge_assistant.shared.errors import ApiError
 
 FORMATS = {"xlsx", "xls", "csv"}
@@ -54,6 +54,13 @@ def shown(value: object, number_format: str) -> tuple[str, bool]:
     if text is None:
         return f"{value} [format: {number_format}]", False
     return text, True
+
+
+def scaled(value: object, number_format: str) -> object:
+    """A cell's value, where a number has the scale its format shows."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return value
+    return number_formats.scaled(value, number_format)
 
 
 @dataclass(slots=True)
@@ -275,7 +282,7 @@ def _xlsx_cell(cell: object, cached: object, meta: dict) -> Cell:
     text, rendered = (f"[{error}]", True) if error else shown(value, cell.number_format)
     return Cell(
         cell.coordinate,
-        value,
+        scaled(value, cell.number_format),
         text,
         cell.number_format,
         formula,
@@ -342,7 +349,7 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
     text, rendered = (f"[{error}]", True) if error else shown(value, code)
     return Cell(
         f"{get_column_letter(col + 1)}{row + 1}",
-        value,
+        scaled(value, code),
         text,
         code,
         error=error,
@@ -351,16 +358,15 @@ def _xls_cell(book: object, sheet: object, row: int, col: int) -> Cell:
     )
 
 
-# CSV text that plainly writes a number of up to 15 digits each side, unlike codes such as 007.
-CSV_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,15})?")
-
-
-def _csv_value(text: str) -> object:
-    """A CSV cell's value, which is the number it plainly writes or else its text."""
-    number = text.strip()
-    if not CSV_NUMBER.fullmatch(number):
-        return text
-    return float(number) if "." in number else int(number)
+def _csv_cell(coordinate: str, text: str, mark: str | None) -> Cell:
+    value = notation.number(text, mark or ".") if mark or text.strip().isdigit() else None
+    if value is None:
+        return Cell(coordinate, text, text)
+    if value.is_integer() and "%" not in text:
+        value = int(value)
+    if round(value, number_formats.places(value)) != value:
+        text = shown(value, "General")[0]
+    return Cell(coordinate, value, text)
 
 
 def _csv(data: bytes) -> list[Sheet]:
@@ -371,14 +377,16 @@ def _csv(data: bytes) -> list[Sheet]:
         dialect = csv.excel
     sheet = Sheet("Sheet1", 1)
     count = scanned = 0
-    for number, row in enumerate(csv.reader(io.StringIO(text, newline=""), dialect), 1):
+    rows = list(csv.reader(io.StringIO(text, newline=""), dialect))
+    mark = notation.decimal_mark(cell for row in rows for cell in row)
+    for number, row in enumerate(rows, 1):
         scanned += max(1, len(row))
         if scanned > MAX_SCAN_CELLS or len(row) > 16384:
             raise invalid("The CSV exceeds the row/column parsing limit.")
         cells = [
-            Cell(f"{get_column_letter(col)}{number}", _csv_value(value), value)
-            for col, value in enumerate(row, 1)
-            if value != ""
+            _csv_cell(f"{get_column_letter(col)}{number}", text, mark)
+            for col, text in enumerate(row, 1)
+            if text != ""
         ]
         if cells:
             sheet.rows.append(cells)
@@ -388,10 +396,32 @@ def _csv(data: bytes) -> list[Sheet]:
     return [sheet]
 
 
+def _read_written_numbers(sheet: Sheet) -> None:
+    """Gives each column of numbers that the workbook stores as text their values."""
+    columns: dict[str, list[Cell]] = {}
+    for row in sheet.rows:
+        for cell in row:
+            columns.setdefault(cell.coordinate.rstrip("0123456789"), []).append(cell)
+    texts = [c.value for cells in columns.values() for c in cells if isinstance(c.value, str)]
+    if (mark := notation.decimal_mark(texts)) is None:
+        return
+    for cells in columns.values():
+        found = [(c, notation.number(c.value, mark)) for c in cells if isinstance(c.value, str)]
+        first = next((at for at, (_, value) in enumerate(found) if value is not None), None)
+        body = found[first:] if first is not None else []
+        # A column of plain digits may hold codes, so one of its numbers has to show a mark.
+        marked = any(not cell.value.strip().isdigit() for cell, _ in body)
+        if marked and all(value is not None for _, value in body):
+            for cell, value in body:
+                cell.value = value
+
+
 def read(data: bytes, file_format: str) -> list[Sheet]:
     readers = {"xlsx": _xlsx, "xls": _xls, "csv": _csv}
     try:
         sheets = readers[file_format](data)
+        for sheet in sheets:
+            _read_written_numbers(sheet)
         if sum(len(row) for s in sheets for row in s.rows) > MAX_CELLS:
             raise invalid("The spreadsheet exceeds 250,000 populated cells.")
         return sheets

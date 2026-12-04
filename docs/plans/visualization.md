@@ -213,11 +213,11 @@ Analysis and evidence review stay as they are. A single view takes two answer-mo
 ## 4. Changes in the code
 
 **API**
-- New `visualizations/answer.py`: the `Visualize` contract, binding through `TableSession`, the checks, the facts and the visual state.
+- New `visualizations/charts.py`: the `Visualize` contract, binding through `TableSession`, the checks, the facts and the visual state.
 - New `visualizations/design.py`: the design rules, as pure functions.
 - New `tables/passages.py`: reads Markdown tables in passages into typed tables.
 - `tables/structure.py` and `tables/store.py`: types, labels, units and `row_unit` in place of free-text units.
-- `tables/agent.py`:
+- `tables/queries.py`:
   - briefs with types, labels and row labels;
   - passage tables in the session;
   - typed computed results.

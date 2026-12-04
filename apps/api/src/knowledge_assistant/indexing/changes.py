@@ -144,10 +144,10 @@ async def write_changes(
     try:
         tables = await table_changes(previous, document)
     except (ApiError, ValueError, BotoCoreError, ClientError):
-        # The passage changes, already paid for, are kept when the tables can't be compared.
+        # The passage changes stand on their own, and the document says its tables are unchecked.
         logger.warning("Table changes could not be compared", exc_info=True)
-        tables = []
-    items = sorted([*passages, *tables], key=lambda item: item["page"])
+        tables = None
+    items = sorted([*passages, *(tables or [])], key=lambda item: item["page"])
     changes = {
         "previous": {
             "id": str(previous["_id"]),
@@ -155,6 +155,7 @@ async def write_changes(
             "indexed_at": previous["processing"]["finished_at"],
         },
         "items": items,
+        "tables_compared": tables is not None,
         "compared_at": now(),
     }
     await documents.update_one({"_id": document["_id"]}, {"$set": {"changes": changes}})

@@ -4,7 +4,7 @@ import base64
 import io
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pypdf import PdfReader, PdfWriter
 
 from knowledge_assistant.clients.llm import chat_model, gather_calls
@@ -54,6 +54,16 @@ def _page_message(page: bytes, number: int) -> HumanMessage:
     )
 
 
+def _complete(message: AIMessage, number: int) -> str:
+    """The page's text, which a transcription that was cut off or refused does not hold."""
+    refused = isinstance(message.content, list) and any(
+        isinstance(block, dict) and block.get("type") == "refusal" for block in message.content
+    )
+    if refused or message.response_metadata.get("status") == "incomplete":
+        raise ValueError(f"The transcription of page {number} is incomplete.")
+    return message.text
+
+
 async def transcribe(
     pages: Iterable[bytes], tracker: UsageTracker, progress: Callable[[int], Awaitable[None]]
 ) -> list[str]:
@@ -68,7 +78,7 @@ async def transcribe(
                 [SystemMessage(content=OCR_PROMPT), _page_message(page, number)],
                 config={"callbacks": [tracker]},
             )
-            texts[number] = message.text
+            texts[number] = _complete(message, number)
             OCR_PAGES.inc()
             await progress(1)
             del entry, page

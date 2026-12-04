@@ -29,7 +29,7 @@ from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
 from knowledge_assistant.visualizations import service as visuals
-from knowledge_assistant.visualizations.generate import answer_for_review, evidence
+from knowledge_assistant.visualizations.evidence import answer_for_review, evidence
 from knowledge_assistant.visualizations.models import VISUAL_TYPE
 
 logger = logging.getLogger(__name__)

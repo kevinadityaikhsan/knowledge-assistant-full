@@ -22,6 +22,7 @@ from knowledge_assistant.documents.service import (
     retire,
     sync_search_state,
 )
+from knowledge_assistant.indexing.conflicts import check_new_document
 from knowledge_assistant.indexing.knowledge import context
 from knowledge_assistant.indexing.pipeline import index_document
 from knowledge_assistant.indexing.suggest import document_facts, write_questions
@@ -183,20 +184,29 @@ async def maintain() -> None:
             logger.exception("Entity metadata repair for %s remains pending", document["_id"])
 
 
-async def suggest_missing() -> None:
-    """Writes the questions of every indexed document that has none."""
-    query = {"status": {"$in": list(KNOWLEDGE_STATUSES)}, "questions": None}
-    async for document in documents.find(query):
-        tracker = UsageTracker()
-        try:
-            facts = await document_facts(str(document["_id"]))
-            await write_questions(document["_id"], context(document)["title"], facts, tracker)
-            logger.info("Wrote the questions of %s", document["_id"])
-        except Exception:
-            logger.exception("Writing missing questions for %s failed", document["_id"])
-        finally:
-            usage = {f"usage.{key}": value for key, value in tracker.totals().items()}
-            await documents.update_one({"_id": document["_id"]}, {"$inc": usage})
+async def _questions(document: dict, tracker: UsageTracker) -> None:
+    facts = await document_facts(str(document["_id"]))
+    await write_questions(document["_id"], context(document)["title"], facts, tracker)
+
+
+async def _conflicts(document: dict, tracker: UsageTracker) -> None:
+    await check_new_document(document, [], tracker)
+
+
+async def finish_documents() -> None:
+    """Writes the questions and checks the contradictions that indexing left for later."""
+    for missing, work in (("questions", _questions), ("conflicts_checked_at", _conflicts)):
+        query = {"status": {"$in": list(KNOWLEDGE_STATUSES)}, missing: None}
+        async for document in documents.find(query):
+            tracker = UsageTracker()
+            try:
+                await work(document, tracker)
+                logger.info("Added the missing %s of %s", missing, document["_id"])
+            except Exception:
+                logger.exception("Adding the missing %s of %s failed", missing, document["_id"])
+            finally:
+                usage = {f"usage.{key}": value for key, value in tracker.totals().items()}
+                await documents.update_one({"_id": document["_id"]}, {"$inc": usage})
 
 
 async def handle_failure(document: dict, error: Exception) -> None:
@@ -254,10 +264,10 @@ async def _clean_graph(document_id: ObjectId) -> None:
 
 
 async def hourly() -> None:
-    """Reconciles stored uploads and writes the questions that optional stages left out."""
+    """Reconciles stored uploads and finishes what indexing left for later."""
     for work, name in (
         (clean_orphaned_uploads, "Stored upload reconciliation"),
-        (suggest_missing, "Writing missing questions"),
+        (finish_documents, "Finishing indexed documents"),
     ):
         try:
             await work()

@@ -12,10 +12,10 @@ from test_table_types import MEASURES, UMC, WORKBOOK, table_1_1
 
 from knowledge_assistant.chat import generation
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import agent, structure
+from knowledge_assistant.tables import discovery, queries, structure
 from knowledge_assistant.tables.layout import layout
 from knowledge_assistant.tables.store import card, workbook
-from knowledge_assistant.visualizations import answer, design
+from knowledge_assistant.visualizations import charts, design, statements
 from knowledge_assistant.visualizations.models import FigureRefused
 
 OVERALL_2018 = (
@@ -54,8 +54,8 @@ async def table(sheet: spreadsheets.Sheet, monkeypatch: pytest.MonkeyPatch) -> s
 @pytest.fixture
 async def session(table: structure.Table, monkeypatch: pytest.MonkeyPatch):
     offered = {"a1": ({"_id": "doc1", "filename": "Absence.xlsx"}, card(0, table))}
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=workbook([table])))
-    found = agent.TableSession(offered)
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    found = queries.TableSession(offered)
     yield found
     await found.close()
 
@@ -65,10 +65,10 @@ def view(**fields: object) -> dict:
 
 
 async def draw(
-    session: agent.TableSession, call: dict, colors: dict | None = None
+    session: queries.TableSession, call: dict, colors: dict | None = None
 ) -> tuple[dict, dict]:
     sources: list[dict] = []
-    reply, content = await answer.visualize(call, session, {}, sources, colors or {})
+    reply, content = await charts.visualize(call, session, {}, sources, colors or {})
     return json.loads(reply), content
 
 
@@ -94,7 +94,7 @@ def oracle(content: dict, sheet: spreadsheets.Sheet, table: structure.Table) -> 
 
 
 async def test_a_comparison_draws_ranked_bars_from_its_cells_with_a_caption_and_facts(
-    session: agent.TableSession, sheet: spreadsheets.Sheet, table: structure.Table
+    session: queries.TableSession, sheet: spreadsheets.Sheet, table: structure.Table
 ) -> None:
     reply, content = await draw(
         session, view(sql=OVERALL_2018, x="school_type", y=["value_2018_19"])
@@ -151,7 +151,7 @@ def corrupt(content: dict, how: str) -> dict:
     ],
 )
 async def test_the_grounding_oracle_fails_on_each_corruption(
-    session: agent.TableSession, sheet: spreadsheets.Sheet, table: structure.Table, how: str
+    session: queries.TableSession, sheet: spreadsheets.Sheet, table: structure.Table, how: str
 ) -> None:
     _, content = await draw(session, view(sql=OVERALL_2018, x="school_type", y=["value_2018_19"]))
     with pytest.raises(AssertionError):
@@ -159,7 +159,7 @@ async def test_the_grounding_oracle_fails_on_each_corruption(
 
 
 async def test_literals_under_stored_column_names_have_no_cells_and_fail_the_oracle(
-    session: agent.TableSession, sheet: spreadsheets.Sheet, table: structure.Table
+    session: queries.TableSession, sheet: spreadsheets.Sheet, table: structure.Table
 ) -> None:
     sql = (
         "SELECT 'Special schools' AS school_type, 10.1 AS value_2018_19 UNION ALL "
@@ -171,7 +171,7 @@ async def test_literals_under_stored_column_names_have_no_cells_and_fail_the_ora
 
 
 async def test_a_trend_over_period_columns_draws_lines_with_the_total_as_a_reference(
-    session: agent.TableSession, sheet: spreadsheets.Sheet, table: structure.Table
+    session: queries.TableSession, sheet: spreadsheets.Sheet, table: structure.Table
 ) -> None:
     call = view(sql=TREND, x="school_type", y=YEARS, task="trend")
     reply, content = await draw(session, call, colors={"Special schools": 3})
@@ -198,7 +198,7 @@ async def test_a_trend_over_period_columns_draws_lines_with_the_total_as_a_refer
 
 
 async def test_a_trend_that_skips_a_period_column_is_refused_with_the_missing_column(
-    session: agent.TableSession,
+    session: queries.TableSession,
 ) -> None:
     sql = TREND.replace(" value_2016_17,", "")
     call = view(
@@ -209,7 +209,7 @@ async def test_a_trend_that_skips_a_period_column_is_refused_with_the_missing_co
 
 
 async def test_a_breakdown_draws_the_parts_and_finds_the_whole_they_add_up_to(
-    session: agent.TableSession,
+    session: queries.TableSession,
 ) -> None:
     sql = (
         "SELECT _row, absence_type, value_2018_19 FROM a1 "
@@ -228,7 +228,7 @@ async def test_a_breakdown_draws_the_parts_and_finds_the_whole_they_add_up_to(
 
 
 async def test_one_item_left_is_refused_with_the_parts_and_peers_the_table_holds(
-    session: agent.TableSession,
+    session: queries.TableSession,
 ) -> None:
     sql = OVERALL_2018 + " AND school_type = 'Special schools'"
     with pytest.raises(FigureRefused) as refused:
@@ -261,7 +261,7 @@ async def test_one_item_left_is_refused_with_the_parts_and_peers_the_table_holds
     ],
 )
 async def test_calls_the_data_cannot_support_are_refused_with_their_reason(
-    session: agent.TableSession, sql: str, fields: dict, reason: str
+    session: queries.TableSession, sql: str, fields: dict, reason: str
 ) -> None:
     call = view(sql=sql, x="school_type", y=["value_2018_19"])
     call["views"][0] |= fields
@@ -271,18 +271,18 @@ async def test_calls_the_data_cannot_support_are_refused_with_their_reason(
 
 async def test_a_focus_takes_the_accent_and_a_table_form_draws_rows() -> None:
     sources = [{"text": UMC, "document_id": "d1", "filename": "UMC.pdf", "page_start": 1}]
-    _, offered = agent.with_passages([], {}, sources)
-    session = agent.TableSession(offered)
+    _, offered = discovery.with_passages([], {}, sources)
+    session = queries.TableSession(offered)
     sql = "SELECT _row, application, c_2019 FROM p1"
     try:
-        _, focused = await answer.visualize(
+        _, focused = await charts.visualize(
             view(sql=sql, x="application", y=["c_2019"], focus=["Consumer"]),
             session,
             {},
             sources,
             {},
         )
-        _, share = await answer.visualize(
+        _, share = await charts.visualize(
             view(
                 sql="SELECT _row, application, c_2017, c_2018, c_2019 FROM p1",
                 x="application",
@@ -294,7 +294,7 @@ async def test_a_focus_takes_the_accent_and_a_table_form_draws_rows() -> None:
             sources,
             {},
         )
-        _, rows = await answer.visualize(
+        _, rows = await charts.visualize(
             view(sql=sql, x="application", y=["c_2019"], form="table"), session, {}, sources, {}
         )
     finally:
@@ -341,13 +341,13 @@ def test_prose_numbers_outside_the_results_facts_question_and_passages_are_liste
     }
     results = {"q1": {"rows": [["Special schools", 10.1274]]}}
     prose = "Special schools had the highest rate, 10.1%, against 3 regions and 12.5% [1]."
-    assert answer.untraceable(
+    assert statements.untraceable(
         prose, "Chart 2018/19", content, results, [{"text": "three regions: 3"}]
     ) == ["12.5"]
 
 
 async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
-    session: agent.TableSession, monkeypatch: pytest.MonkeyPatch
+    session: queries.TableSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from langchain_core.messages import AIMessageChunk
 
@@ -415,13 +415,13 @@ async def test_a_follow_up_keeps_the_previous_visuals_tables_under_their_aliases
     for found in document["tables"]:
         found["embedding"] = [1.0]
     monkeypatch.setattr(
-        agent,
+        discovery,
         "documents",
         SimpleNamespace(
             find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[document]))
         ),
     )
-    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
+    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
     drawn = {"tables": [{"alias": "a2", "document_id": "doc1", "table": "t0"}]}
     visual = {"activities": [{"activityType": "knowledge-figure", "content": {"state": drawn}}]}
     state = {
@@ -429,12 +429,12 @@ async def test_a_follow_up_keeps_the_previous_visuals_tables_under_their_aliases
         "analysis": SimpleNamespace(question="Only special schools"),
         "visualization_context": {"visualization": visual},
     }
-    _, offered, _ = await agent.discover(state)
+    _, offered, _ = await discovery.discover(state)
     assert offered["a2"][1]["table"] == "t0" and offered["a1"][1]["table"] == "t5"
     sources = [{"text": UMC, "document_id": "d1", "filename": "UMC.pdf", "page_start": 1}]
     columns = ["application", "c_2017", "c_2018", "c_2019"]
     kept = [{"alias": "p3", "document_id": "d1", "columns": columns}]
-    briefs, tables = agent.with_passages([], {}, sources, kept)
+    briefs, tables = discovery.with_passages([], {}, sources, kept)
     assert list(tables) == ["p3"] and briefs[0]["alias"] == "p3"
 
 
@@ -462,11 +462,11 @@ async def test_the_latest_visual_carries_over_only_to_a_message_that_follows_it(
 FIXTURES = Path(__file__).resolve().parents[2] / "web" / "tests"
 
 
-async def fixtures(session: agent.TableSession) -> dict[str, dict]:
+async def fixtures(session: queries.TableSession) -> dict[str, dict]:
     """The card contents the browser tests draw, each made by the server from real data."""
     sources = [{"text": UMC, "document_id": "d1", "filename": "UMC.pdf", "page_start": 1}]
-    _, passages = agent.with_passages([], {}, sources)
-    umc = agent.TableSession(passages)
+    _, passages = discovery.with_passages([], {}, sources)
+    umc = queries.TableSession(passages)
     tile = "SELECT _row, school_type, value_2017_18, value_2018_19 FROM a1 WHERE _row = 50"
     try:
         made = {
@@ -527,13 +527,15 @@ async def fixtures(session: agent.TableSession) -> dict[str, dict]:
         found = {}
         for name, (where, call) in made.items():
             drawn_from = list(sources) if where is umc else []
-            found[name] = (await answer.visualize(call, where, {}, drawn_from, {}))[1]
+            found[name] = (await charts.visualize(call, where, {}, drawn_from, {}))[1]
         return found
     finally:
         await umc.close()
 
 
-async def test_the_browser_fixtures_are_what_the_server_draws(session: agent.TableSession) -> None:
+async def test_the_browser_fixtures_are_what_the_server_draws(
+    session: queries.TableSession,
+) -> None:
     for name, content in (await fixtures(session)).items():
         if os.environ.get("UPDATE_FIXTURES"):
             (FIXTURES / name).write_text(
@@ -554,7 +556,9 @@ async def test_the_browser_fixtures_are_what_the_server_draws(session: agent.Tab
     }
 
 
-async def test_a_total_the_focus_names_is_drawn_as_a_peer_line(session: agent.TableSession) -> None:
+async def test_a_total_the_focus_names_is_drawn_as_a_peer_line(
+    session: queries.TableSession,
+) -> None:
     call = view(sql=TREND, x="school_type", y=YEARS, task="trend", focus=["total"])
     _, content = await draw(session, call)
     spec = content["views"][0]["spec"]
@@ -562,7 +566,7 @@ async def test_a_total_the_focus_names_is_drawn_as_a_peer_line(session: agent.Ta
 
 
 async def test_values_keep_displayed_precision_and_the_caption_its_rows_shared_label(
-    session: agent.TableSession,
+    session: queries.TableSession,
 ) -> None:
     union = (
         "SELECT 'Primary' AS kind, value_2018_19 FROM a1 WHERE _row = 28 "
@@ -579,7 +583,7 @@ async def test_values_keep_displayed_precision_and_the_caption_its_rows_shared_l
 
 @pytest.mark.parametrize("focused", [False, True])
 async def test_a_count_equal_to_the_others_sum_is_their_total_unless_asked_about(
-    session: agent.TableSession, focused: bool
+    session: queries.TableSession, focused: bool
 ) -> None:
     combined = "State-funded primary, secondary and special schools"
     sql = "SELECT _row, school_type, value_2018_19 FROM a1 WHERE _row IN (12, 23, 34, 45)"
@@ -591,7 +595,7 @@ async def test_a_count_equal_to_the_others_sum_is_their_total_unless_asked_about
 
 
 async def test_a_refusal_asks_for_one_call_that_follows_an_option(
-    session: agent.TableSession, monkeypatch: pytest.MonkeyPatch
+    session: queries.TableSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from langchain_core.messages import AIMessageChunk
 
@@ -647,7 +651,7 @@ def test_an_axis_ends_on_round_numbers() -> None:
 
 
 async def test_the_lowest_items_come_first_when_the_question_asks_for_them(
-    session: agent.TableSession,
+    session: queries.TableSession,
 ) -> None:
     drawn = {}
     for lowest in (False, True):
@@ -660,7 +664,7 @@ async def test_the_lowest_items_come_first_when_the_question_asks_for_them(
 
 
 async def test_a_trend_keeps_its_periods_without_the_row_number(
-    session: agent.TableSession,
+    session: queries.TableSession,
 ) -> None:
     years = ["value_2014_15", "value_2015_16", "value_2016_17", "value_2017_18", "value_2018_19"]
     sql = f"SELECT school_type, {', '.join(years)} FROM a1 WHERE _row = 28"

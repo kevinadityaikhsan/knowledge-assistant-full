@@ -148,7 +148,7 @@ def decision_response(payload: dict) -> httpx.Response:
         if question["type"] == "noul":
             answers[name] = {
                 "type": "noul",
-                "noul": 0.99 if name in {"in_scope", "holds"} else 0.01,
+                "noul": 0.99 if name.startswith(("in_scope", "passage_", "table_")) else 0.01,
             }
         else:
             selected = defaults.get(name, next(iter(question["criteria"])))

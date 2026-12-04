@@ -1,4 +1,7 @@
+import io
+
 import pytest
+from pypdf import PdfWriter
 
 from knowledge_assistant.documents.conversion import (
     check_format,
@@ -66,3 +69,15 @@ def test_a_pdf_without_pages_is_refused() -> None:
     with pytest.raises(ApiError) as refused:
         page_count(empty.getvalue())
     assert refused.value.code == "EMPTY_DOCUMENT"
+
+
+def test_a_locked_pdf_and_an_empty_file_say_what_is_wrong() -> None:
+    writer = PdfWriter()
+    writer.add_blank_page(width=595, height=842)
+    writer.encrypt("secret", algorithm="RC4-128")
+    locked = io.BytesIO()
+    writer.write(locked)
+    with pytest.raises(ApiError, match="has a password"):
+        page_count(locked.getvalue())
+    with pytest.raises(ApiError, match="file is empty"):
+        check_format("Policy.pdf", b"")

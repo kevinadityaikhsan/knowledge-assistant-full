@@ -1,5 +1,7 @@
 """Prompts for the chat graph."""
 
+from knowledge_assistant.documents import notation
+
 DECISION_INPUTS = """The input holds latest_message, history, room_summary, saved_memories,
 enabled_spaces, selected_documents, visualization_requested and latest_visual.
 selected_documents resolve references such as "this document", and a nonempty selection limits the
@@ -55,9 +57,18 @@ NO_SOURCES = "(no sources found)"
 
 RESPONSE_STYLE = """Write clear, concise prose and interface labels without emoji or em dashes.
 Use sentences, colons or parentheses instead. Preserve minus signs, hyphenated identifiers and
-the exact punctuation of necessary source quotations. Do not add decorative symbols to labels."""
+the exact punctuation of necessary source quotations. Do not add decorative symbols to labels.
+Write every number as the answer's language does, whatever notation its source uses. English has a
+decimal point and commas between thousands, and Indonesian the reverse: Rp 1.250.000,50 in a source
+is Rp 1,250,000.50 in an English answer, and a rate of 1.125 in a source is 1,125 in an Indonesian
+one. Keep the decimals that the source or query result shows."""
 
 LANGUAGES = {"en": "English", "id": "Indonesian"}
+# Stated beside a source whose numbers the answer writes the other way round.
+OTHER_NOTATION = {
+    "en": "Its 1.250,5 is 1,250.5 in your answer.",
+    "id": "Its 1,250.5 is 1.250,5 in your answer.",
+}
 
 REFUSALS = {
     "en": "Happy to help. Ask me anything about the documents in your selected spaces.",
@@ -76,7 +87,7 @@ GUARD_REFUSALS = {
 }
 
 
-def format_sources(sources: list[dict]) -> str:
+def format_sources(sources: list[dict], language: str) -> str:
     if not sources:
         return NO_SOURCES
     blocks = []
@@ -89,5 +100,7 @@ def format_sources(sources: list[dict]) -> str:
             heading += f", {source['section']}"
         if source.get("worksheet"):
             heading += f", cells {source.get('cell_range', '')}"
+        if notation.other_notation(source["text"], language):
+            heading += f". {OTHER_NOTATION[language]}"
         blocks.append(f"{heading}\n{source['text']}")
     return "\n\n".join(blocks)

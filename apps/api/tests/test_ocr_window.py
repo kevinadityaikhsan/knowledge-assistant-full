@@ -5,6 +5,7 @@ from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
+from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
@@ -65,7 +66,7 @@ async def test_ocr_serializes_a_sliding_window_and_preserves_order_and_failure(
             await (slow if number == 1 else fast).wait()
             if fail and number == 2:
                 raise RuntimeError("OCR failed")
-            return SimpleNamespace(text=str(number))
+            return AIMessage(str(number))
         finally:
             active -= 1
 
@@ -89,3 +90,25 @@ async def test_ocr_serializes_a_sliding_window_and_preserves_order_and_failure(
             slow.set()
             assert await task == [str(number) for number in range(1, 10)]
     assert maximum == 2 and active == 0
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        AIMessage("The first half", response_metadata={"status": "incomplete"}),
+        AIMessage([{"type": "refusal", "refusal": "I can't help with that."}]),
+    ],
+    ids=["cut off", "refused"],
+)
+async def test_a_page_without_its_whole_transcription_fails(
+    monkeypatch: pytest.MonkeyPatch, message: AIMessage
+) -> None:
+    async def invoke(*_: object, **__: object) -> AIMessage:
+        return message
+
+    async def progress(_: int) -> None:
+        return None
+
+    monkeypatch.setattr(ocr, "chat_model", lambda _: SimpleNamespace(ainvoke=invoke))
+    with pytest.raises(ValueError, match="page 1 is incomplete"):
+        await ocr.transcribe([b"page"], UsageTracker(), progress)

@@ -5,6 +5,7 @@ import tempfile
 
 import duckdb
 
+from knowledge_assistant.documents import number_formats
 from knowledge_assistant.tables.structure import Column, Table, phrase, plain, records
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
@@ -91,12 +92,14 @@ def workbook(tables: list[Table]) -> bytes:
     return database({table_name(at): (t.columns, records(t)) for at, t in enumerate(tables)})
 
 
-def places(found: list[dict], column: Column) -> int | None:
-    """The decimal places a value column's displayed text shows, which computed values keep."""
+def _places(table: Table, column: Column) -> int | None:
+    """The decimals the sheet's formats show in a value column, or None when they leave it open."""
     if column.kind != "value":
         return None
-    shown = [row.get(f"{column.name}_shown") or "" for row in found]
-    return max((len(t.split(".")[-1].rstrip("%").strip()) for t in shown if "." in t), default=0)
+    rows = table.layout.rows.values()
+    codes = {row[column.letter].number_format for row in rows if column.letter in row}
+    shown = [found for code in codes if (found := number_formats.shown_places(code)) is not None]
+    return max(shown, default=None)
 
 
 def row_label(row: dict, columns: list[Column]) -> str:
@@ -158,7 +161,7 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
                 "unit": column.unit,
                 "period": column.period,
                 "hidden": column.letter in table.layout.hidden_columns,
-                "places": places(found, column),
+                "places": _places(table, column),
             }
             for column in table.columns
         ],

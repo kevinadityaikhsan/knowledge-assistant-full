@@ -51,8 +51,9 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
       <p className="text-xs text-muted-foreground">
         Compared with the version indexed {formatDate(changes.previous.indexed_at)}.
       </p>
+      {!changes.tables_compared && <p className="text-sm text-destructive">The table values could not be compared.</p>}
       {changes.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">This version says the same as the previous one.</p>
+        changes.tables_compared && <p className="text-sm text-muted-foreground">This version says the same as the previous one.</p>
       ) : (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {changes.items.map((change, index) => (

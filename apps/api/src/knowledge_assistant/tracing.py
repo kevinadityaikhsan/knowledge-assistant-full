@@ -24,13 +24,20 @@ enabled = False
 
 @contextmanager
 def decision_trace(payload: dict) -> Iterator[LiveSpan | None]:
-    """A span for a decision's usage, cost and errors, inside the one that logs its content."""
+    """A span for a decision's answers, usage, cost and errors under the current trace."""
     if not enabled:
         yield None
         return
     with mlflow.start_span(name=f"jev_{payload['model']}", span_type="LLM") as span:
         span.set_attributes({"mlflow.llm.provider": "typesafe", "endpoint": payload["model"]})
         yield span
+
+
+def slim_span(span: LiveSpan) -> None:
+    """Leaves a step its time and errors, as the spans around it hold the content it passes on."""
+    if span.parent_id and span.span_type == SpanType.CHAIN:
+        span.set_inputs(None)
+        span.set_outputs(None)
 
 
 def price_span(span: LiveSpan) -> None:
@@ -71,7 +78,7 @@ def connect(uri: str) -> None:
                 mlflow.set_tracking_uri(uri)
                 mlflow.set_experiment("knowledge-assistant")
                 mlflow.langchain.autolog()
-                mlflow.tracing.configure(span_processors=[price_span])
+                mlflow.tracing.configure(span_processors=[price_span, slim_span])
                 enabled = True
                 logger.info("MLflow tracing is on: %s", uri)
                 return

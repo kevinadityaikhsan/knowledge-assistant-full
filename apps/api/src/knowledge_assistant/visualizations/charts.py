@@ -2,20 +2,20 @@
 
 import difflib
 import json
-import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from knowledge_assistant.tables.agent import TableSession
+from knowledge_assistant.documents import notation, number_formats
+from knowledge_assistant.tables.queries import TableSession
 from knowledge_assistant.tables.sandbox import QueryError
 from knowledge_assistant.tables.structure import ColumnType
 from knowledge_assistant.visualizations import design as rules
+from knowledge_assistant.visualizations import statements
 from knowledge_assistant.visualizations.design import Frame, Series
 from knowledge_assistant.visualizations.models import MAX_VISUAL_BYTES, VISUAL_TYPE, FigureRefused
 
 TOOL_NAME = "Visualize"
-NUMBER = re.compile(r"(?<![\w/])-?\d[\d.,]*(?![\w/])")
 STATE_ITEMS = 30
 # Last displayed digits per part within which parts still add up to their whole.
 ROUNDING = 1.5
@@ -65,12 +65,10 @@ def _at(found: dict, name: str) -> int:
 
 
 def _shown(number: float, places: int | None) -> str:
-    """A computed value at its column's displayed precision, or at most two places otherwise."""
+    """A computed value at its column's displayed precision."""
     if number == int(number):
         return f"{int(number):,}"
-    if places is not None:
-        return f"{number:,.{places}f}"
-    return f"{number:,.2f}".rstrip("0").rstrip(".")
+    return f"{number:,.{number_formats.places(number) if places is None else places}f}"
 
 
 def _meta(found: dict, row: list) -> dict:
@@ -94,7 +92,8 @@ def _read(found: dict, name: str, rows: list[list]) -> Series:
         line = row[row_at] if row_at is not None else None
         cell = column.get("letter") and number is not None and isinstance(line, int)
         drawn.values.append(number)
-        drawn.shown.append(text or fallback)
+        # Texts share one notation until the visual is drawn in the answer's own.
+        drawn.shown.append(notation.in_english(text, number) if text and number else fallback)
         drawn.cells.append(f"{column['letter']}{line}" if cell else None)
     return drawn
 
@@ -194,10 +193,6 @@ def _references(frame: Frame, kinds: list[str]) -> None:
     _keep(frame, peers)
 
 
-def _places(texts: list[str | None]) -> int:
-    return max((len(t.split(".")[-1]) for t in texts if t and "." in t), default=0)
-
-
 def _sums(parts: list[float], whole: float, places: int) -> bool:
     return abs(sum(parts) - whole) <= ROUNDING * len(parts) * 10**-places + 1e-9
 
@@ -220,7 +215,11 @@ def _summed(frame: Frame) -> int | None:
     lead = frame.series[0]
     for at, value in enumerate(lead.values):
         others = [v for i, v in enumerate(lead.values) if i != at and v is not None]
-        if value is not None and len(others) >= 2 and _sums(others, value, _places(lead.shown)):
+        if (
+            value is not None
+            and len(others) >= 2
+            and _sums(others, value, statements.places_of(lead.shown))
+        ):
             return at
     return None
 
@@ -289,7 +288,7 @@ async def _check_parts(view: View, found: dict, frame: Frame, session: TableSess
         return
     whole = frame.whole.values[0] if frame.whole else 100.0 if frame.kind == "percent" else None
     lead = frame.series[0]
-    if whole and not _sums([v or 0 for v in lead.values], whole, _places(lead.shown)):
+    if whole and not _sums([v or 0 for v in lead.values], whole, statements.places_of(lead.shown)):
         raise FigureRefused("The parts do not add up to their whole: draw a comparison instead.")
     if len(frame.axis) > rules.MAX_PARTS:
         raise FigureRefused(
@@ -321,70 +320,6 @@ def _limit(frame: Frame, chart: bool) -> str:
     else:
         return ""
     return f"{rules.KEPT if chart else rules.MAX_TABLE_ROWS} of {count}"
-
-
-def _gap(a: float, b: float, kind: str, places: int) -> str:
-    """A difference between two values as they are displayed, so it matches their labels."""
-    gap = round(round(a, places) - round(b, places), places)
-    return f"{gap:+,.{places}f}" + (" percentage points" if kind == "percent" else "")
-
-
-def _trend_facts(frame: Frame, places: int) -> dict:
-    found = {}
-    for s in frame.series:
-        points = [p for p in zip(frame.axis, s.values, s.shown, strict=True) if p[1] is not None]
-        if len(points) >= 2:
-            found[s.name] = {
-                "first": f"{points[0][2]} in {points[0][0]}",
-                "last": f"{points[-1][2]} in {points[-1][0]}",
-                "change": _gap(points[-1][1], points[0][1], frame.kind, places),
-                "highest": max(points, key=lambda p: p[1])[0],
-                "lowest": min(points, key=lambda p: p[1])[0],
-                "last_change": _gap(points[-1][1], points[-2][1], frame.kind, places),
-            }
-    return {"series": found}
-
-
-def facts(frame: Frame) -> dict:
-    """The numbers the prose may state, computed at the displayed precision."""
-    places = _places([t for s in frame.series for t in s.shown])
-    if not frame.series:
-        return {}
-    if len(frame.axis) > 1 and (frame.task == "trend" or frame.wide):
-        return _trend_facts(frame, places)
-    lead = frame.series[-1]
-    items = [i for i in zip(frame.axis, lead.values, lead.shown, strict=True) if i[1] is not None]
-    if not items:
-        return {}
-    ranks = sorted(items, key=lambda i: -i[1])
-    found: dict = {"values": {label: text for label, _, text in ranks}}
-    found |= {"largest": ranks[0][0], "smallest": ranks[-1][0]}
-    if len(frame.series) > 1:
-        found["by_series"] = {
-            s.name: dict(zip(frame.axis, s.shown, strict=True)) for s in frame.series
-        }
-    whole = frame.whole.values[0] if frame.whole else None
-    if frame.whole:
-        found["whole"] = f"{frame.whole.name} {frame.whole.shown[0]}"
-    if frame.task == "share" and frame.kind == "percent" and not frame.whole:
-        whole = 100.0
-    if whole and frame.task in ("share", "breakdown"):
-        found["share_of_whole"] = {label: f"{v / whole * 100:.1f}%" for label, v, _ in items}
-    wanted = {name.casefold() for name in frame.focus}
-    subject = next((i for i in ranks if i[0].casefold() in wanted), ranks[0])
-    if subject[0].casefold() in wanted:
-        found["focus"] = {"item": subject[0], "rank": f"{ranks.index(subject) + 1} of {len(ranks)}"}
-    found["compared_with"] = {
-        label: _gap(subject[1], value, frame.kind, places)
-        + (
-            f", {round(subject[1], places) / round(value, places):.1f} times"
-            if round(value, places)
-            else ""
-        )
-        for label, value, _ in ranks
-        if label != subject[0]
-    }
-    return found
 
 
 def _constant(found: dict, rows: list[list], skip: set) -> str:
@@ -449,22 +384,35 @@ async def _bind(view: View, session: TableSession, results: dict, sources: list[
 
 
 def _tile(frame: Frame, caption: dict) -> dict:
-    """A stat tile: one value, labelled, with its change against the period before when drawn."""
+    """A stat tile: one value and its label."""
     lead = frame.series[-1]
-    tile = {"label": caption["measure"], "item": frame.axis[0], "value": lead.shown[0]}
-    if (
-        len(frame.series) == 2
-        and frame.series[0].period
-        and None not in (lead.values[0], frame.series[0].values[0])
-    ):
-        places = _places([lead.shown[0], frame.series[0].shown[0]])
-        change = _gap(lead.values[0], frame.series[0].values[0], frame.kind, places)
-        tile |= {"change": change, "against": frame.series[0].period}
-    return tile
+    return {"label": caption["measure"], "item": frame.axis[0], "value": lead.shown[0]}
+
+
+def _change(frame: Frame, language: str) -> dict:
+    """A stat tile's change against the period before, when that is drawn too."""
+    first, lead = frame.series[0], frame.series[-1]
+    if len(frame.series) != 2 or not first.period or None in (lead.values[0], first.values[0]):
+        return {}
+    places = statements.places_of([lead.shown[0], first.shown[0]])
+    change = statements.gap(lead.values[0], first.values[0], frame.kind, places)
+    return {"change": notation.in_language(change, language), "against": first.period}
+
+
+def _in_language(frame: Frame, language: str) -> None:
+    """Writes every value the visual shows in the answer's notation."""
+    for drawn in [*frame.series, *frame.references]:
+        drawn.shown = [text and notation.in_language(text, language) for text in drawn.shown]
 
 
 async def _view(
-    view: View, session: TableSession, results: dict, sources: list, colors: dict, overview: bool
+    view: View,
+    session: TableSession,
+    results: dict,
+    sources: list,
+    colors: dict,
+    overview: bool,
+    language: str,
 ) -> dict:
     found = await _bind(view, session, results, sources)
     rows = [row for row in found["rows"] if not _meta(found, row).get("hidden")]
@@ -487,11 +435,15 @@ async def _view(
     )
     by = found["columns"][_at(found, view.series or view.x)]["label"] or view.x
     scope = f", {caption['scope']}" if caption["scope"] else ""
+    # Facts and changes are computed before the texts take the answer's notation.
+    stated = statements.in_language(statements.facts(frame), language)
+    change = _change(frame, language) if tile else {}
+    _in_language(frame, language)
     spec = rules.design(
         frame, caption, view.title or f"{caption['measure']} by {by.lower()}{scope}", colors
     )
     if tile:
-        spec |= {"form": "tile", "tile": _tile(frame, caption), "height": 0}
+        spec |= {"form": "tile", "tile": _tile(frame, caption) | change, "height": 0}
     offered = {alias: session.offered[alias] for alias in found["tables"]}
     state = {
         "question": view.question,
@@ -515,14 +467,19 @@ async def _view(
     return {
         "title": view.title,
         "spec": spec,
-        "facts": facts(frame),
+        "facts": stated,
         "found": found,
         "state": state,
     }
 
 
 async def visualize(
-    args: dict, session: TableSession, results: dict, sources: list[dict], colors: dict
+    args: dict,
+    session: TableSession,
+    results: dict,
+    sources: list[dict],
+    colors: dict,
+    language: str = "en",
 ) -> tuple[str, dict]:
     """The reply to the model and the activity content, or FigureRefused with its reason."""
     try:
@@ -531,7 +488,10 @@ async def visualize(
         first = error.errors()[0]
         raise FigureRefused(f"Invalid call at {first['loc']}: {first['msg']}") from None
     overview = len(call.views) > 1
-    views = [await _view(view, session, results, sources, colors, overview) for view in call.views]
+    views = [
+        await _view(view, session, results, sources, colors, overview, language)
+        for view in call.views
+    ]
     numbers = sorted({n for v in views for n in v["found"]["sources"] if n})
     titles = [v["title"] or v["spec"]["title"] for v in views]
     content = {
@@ -554,31 +514,3 @@ async def visualize(
 
 def activity(activity_id: str, content: dict) -> dict:
     return {"id": activity_id, "role": "activity", "activityType": VISUAL_TYPE, "content": content}
-
-
-def _readings(token: str) -> set[float]:
-    found = set()
-    for text in (token.replace(",", ""), token.replace(".", "").replace(",", ".")):
-        try:
-            found.add(float(text))
-        except ValueError:
-            continue
-    return found
-
-
-def untraceable(
-    prose: str, question: str, content: dict, results: dict, sources: list
-) -> list[str]:
-    """Prose numbers found in neither the results, the facts, the question nor a cited passage."""
-    texts = [question, json.dumps(content.get("views", []), ensure_ascii=False)]
-    texts += [s.get("text", "") for s in sources]
-    texts += [json.dumps(r.get("rows", []), default=str) for r in results.values()]
-    known = {
-        value for text in texts for token in NUMBER.findall(text) for value in _readings(token)
-    }
-    found = []
-    for token in (t.rstrip(".,") for t in NUMBER.findall(re.sub(r"\[\d+\]", "", prose))):
-        digits = len(re.split(r"[.,]", token)[-1]) if re.search(r"[.,]\d+$", token) else 0
-        if not any(abs(round(k, digits) - v) < 1e-9 for v in _readings(token) for k in known):
-            found.append(token)
-    return found

@@ -3,11 +3,10 @@
 import logging
 from itertools import zip_longest
 
-import httpx
 from bson import ObjectId
 
 from knowledge_assistant.clients.embedding import embed
-from knowledge_assistant.clients.llm import gather_calls, is_budget_error
+from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.decisions import chances
@@ -127,29 +126,20 @@ async def candidates(
 
 async def relevance(question: str, passages: list[dict]) -> list[float]:
     """The chance that each passage states something the answer needs."""
-    states = [
+    items = [
         {
-            "question": question,
-            "passage": {
-                "document": passage["filename"],
-                "section": passage["section"] or "",
-                "text": passage["text"],
-            },
+            "document": passage["filename"],
+            "section": passage["section"] or "",
+            "text": passage["text"],
         }
         for passage in passages
     ]
-    return await chances(RELEVANCE, states)
+    return await chances(RELEVANCE, "passage", items, question=question)
 
 
 async def relevant(question: str, passages: list[dict]) -> list[dict]:
-    """The passages an answer needs, most relevant first, or all in fused order without Jev."""
-    try:
-        scores = await relevance(question, passages)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
-        if is_budget_error(error):
-            raise
-        logger.warning("Passage relevance unavailable: %s", type(error).__name__)
-        return passages
+    """The passages an answer needs, most relevant first."""
+    scores = await relevance(question, passages)
     ranked = sorted(zip(scores, passages, strict=True), key=lambda pair: -pair[0])
     return [{**passage, "relevance": score} for score, passage in ranked if score >= RELEVANT]
 

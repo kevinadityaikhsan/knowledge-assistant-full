@@ -259,7 +259,7 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
 
     model = Model()
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: model)
-    monkeypatch.setattr(generation, "guidance", AsyncMock(return_value=""))
+    monkeypatch.setattr(generation.diagrams, "guidance", AsyncMock(return_value=""))
     other = {**PERSISTENT, "document_id": "d2", "filename": "Other.pdf"}
     state = {
         "question": "Compare persistent and severe absence support",

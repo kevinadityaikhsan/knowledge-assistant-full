@@ -1,14 +1,19 @@
 """Typed System One decisions from TypeSafe's Jev, through LiteLLM's /v1/systemone route."""
 
 import asyncio
+import logging
 import time
+from collections.abc import Iterator
 from typing import Annotated, Literal, Self, cast
 
+import httpx
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import chain
 from pydantic import BaseModel, Field, model_validator
+from redis.exceptions import RedisError
 
 from knowledge_assistant import tracing
+from knowledge_assistant.clients import decision_queue
 from knowledge_assistant.clients.llm import error_kind, gather_calls, http_client
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
@@ -16,8 +21,15 @@ from knowledge_assistant.usage.pricing import cost_usd
 
 # The LiteLLM aliases of the System One tasks, also their usage purposes.
 TASKS = ("decide", "merge")
-# Requests in flight when one question is judged for many items.
-JUDGED_AT_ONCE = 32
+# Items one request judges, each by a question of its own, within the model's context.
+JUDGED_TOGETHER = 4
+JUDGED_CHARS = 30_000
+# Seconds before a failed call asks again, after which its failure counts.
+RETRY_SECONDS = (0.5, 1, 2, 4)
+CALL_SECONDS = 5
+
+logger = logging.getLogger(__name__)
+
 Probability = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False, strict=True)]
 
 
@@ -76,22 +88,19 @@ class DecisionResult(BaseModel):
 
 
 async def _request(payload: dict) -> dict:
-    """A decision request, which LiteLLM retries and which falls back after 10 seconds."""
     response = await http_client(settings.llm_mode).post(
         f"{settings.litellm_url}/v1/systemone",
         json=payload,
         headers={"Authorization": f"Bearer {settings.litellm_api_key}"},
-        timeout=10,
+        timeout=CALL_SECONDS,
     )
     response.raise_for_status()
     return response.json()
 
 
-@chain
-async def decide(payload: dict) -> DecisionResult:
+async def _ask(payload: dict) -> DecisionResult:
+    """One call's checked answers, with its usage counted and traced."""
     purpose = payload["model"]
-    if purpose not in TASKS:
-        raise ValueError("Unknown System One task")
     started = time.perf_counter()
     with tracing.decision_trace(payload) as span:
         try:
@@ -109,6 +118,7 @@ async def decide(payload: dict) -> DecisionResult:
         # Invalid answers still consume provider credits and must count toward spending totals.
         await adispatch_custom_event("system_one_usage", {"purpose": purpose, **usage.model_dump()})
         if span is not None:
+            span.set_outputs(raw.get("answers"))
             cost = cost_usd(purpose, usage.input_tokens, usage.output_tokens)
             span.set_attributes(
                 {
@@ -133,15 +143,68 @@ async def decide(payload: dict) -> DecisionResult:
         return result
 
 
-async def chances(question: dict, states: list[dict]) -> list[float]:
-    """The chance that a yes-or-no question holds for each state, each judged on its own."""
-    semaphore = asyncio.Semaphore(JUDGED_AT_ONCE)
+def _temporary(error: Exception) -> bool:
+    """Whether asking again may succeed: no answer, a refusal for load or an unreadable answer."""
+    if isinstance(error, httpx.TransportError | RedisError | ValueError | KeyError | TypeError):
+        return True
+    return error_kind(error) in ("rate_limit", "timeout", "server")
 
-    async def judge(state: dict) -> float:
-        async with semaphore:
-            result = await decide.ainvoke(
-                {"model": "decide", "state": state, "questions": {"holds": question}}
-            )
-        return cast(NoulAnswer, result.answers["holds"]).noul
 
-    return await gather_calls(judge(state) for state in states)
+@chain
+async def decide(payload: dict) -> DecisionResult:
+    """Answers to typed questions, which a failed call asks again from its place in line."""
+    purpose = payload["model"]
+    if purpose not in TASKS:
+        raise ValueError("Unknown System One task")
+    queued = settings.llm_mode == "live"
+    place: decision_queue.Place | None = None
+
+    async def attempt() -> DecisionResult:
+        nonlocal place
+        if queued:
+            place = place or await decision_queue.join(purpose)
+            await decision_queue.turn(place, payload)
+        return await _ask(payload)
+
+    for delay in RETRY_SECONDS:
+        try:
+            return await attempt()
+        except Exception as error:
+            if not _temporary(error):
+                raise
+            logger.warning("Asking Jev again after %s", type(error).__name__)
+            if queued and error_kind(error) == "rate_limit":
+                await decision_queue.pause(delay)
+        await asyncio.sleep(delay)
+    return await attempt()
+
+
+def _together(items: list[dict]) -> Iterator[list[dict]]:
+    """The items in order, up to JUDGED_TOGETHER and JUDGED_CHARS to a group."""
+    group: list[dict] = []
+    for item in items:
+        size = len(str([*group, item]))
+        if group and (len(group) == JUDGED_TOGETHER or size > JUDGED_CHARS):
+            yield group
+            group = []
+        group.append(item)
+    if group:
+        yield group
+
+
+async def chances(question: dict, name: str, items: list[dict], /, **context: str) -> list[float]:
+    """The chance that a yes-or-no question about `name` holds for each item."""
+
+    async def judge(group: list[dict]) -> list[float]:
+        named = {f"{name}_{n}": item for n, item in enumerate(group, 1)}
+        text = question["instructions"]
+        questions = {
+            key: {**question, "instructions": text.replace(f"`{name}", f"`{key}")} for key in named
+        }
+        result = await decide.ainvoke(
+            {"model": "decide", "state": {**context, **named}, "questions": questions}
+        )
+        return [cast(NoulAnswer, result.answers[key]).noul for key in named]
+
+    judged = await gather_calls(judge(group) for group in _together(items))
+    return [chance for group in judged for chance in group]

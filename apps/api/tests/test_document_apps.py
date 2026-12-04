@@ -10,7 +10,7 @@ import pytest
 from langchain_core.messages import AIMessageChunk
 
 from knowledge_assistant.chat import generation
-from knowledge_assistant.visualizations import apps, matrix
+from knowledge_assistant.visualizations import diagrams, matrix
 from knowledge_assistant.visualizations.models import UI_TOOL, ControlState, UiCode
 
 
@@ -53,7 +53,7 @@ async def test_diagram_tool_builds_verified_snapshot_with_prose(
         return Model()
 
     monkeypatch.setattr(generation, "chat_model", create_model)
-    monkeypatch.setattr(generation, "guidance", AsyncMock(return_value="Design guidance"))
+    monkeypatch.setattr(generation.diagrams, "guidance", AsyncMock(return_value="Design guidance"))
     state = {
         "question": "Draw approval process",
         "analysis": SimpleNamespace(
@@ -104,9 +104,9 @@ async def test_unavailable_design_guidance_still_offers_the_clause_matrix(
     def unavailable(*args: object, **kwargs: object) -> None:
         raise RuntimeError("Unavailable")
 
-    monkeypatch.setattr(apps, "_guidance", None)
-    monkeypatch.setattr(apps, "_failed_at", -apps.RETRY_SECONDS)
-    monkeypatch.setattr(apps, "streamable_http_client", unavailable)
+    monkeypatch.setattr(diagrams, "_guidance", None)
+    monkeypatch.setattr(diagrams, "_failed_at", -diagrams.RETRY_SECONDS)
+    monkeypatch.setattr(diagrams, "streamable_http_client", unavailable)
     state = {
         "question": "Visualize revenue",
         "analysis": SimpleNamespace(intent="knowledge", question="Revenue"),
@@ -126,7 +126,7 @@ async def test_catalog_and_missing_evidence_never_bind_visual_tools(
     monkeypatch: pytest.MonkeyPatch, intent: str, sources: list[dict]
 ) -> None:
     guidance = AsyncMock()
-    monkeypatch.setattr(generation, "guidance", guidance)
+    monkeypatch.setattr(generation.diagrams, "guidance", guidance)
 
     class Model:
         def bind_tools(self, *args: object, **kwargs: object) -> Self:
@@ -199,10 +199,10 @@ async def test_failed_design_guidance_is_not_fetched_again_by_every_answer(
         attempts.append(1)
         raise RuntimeError("Unavailable")
 
-    monkeypatch.setattr(apps, "_guidance", None)
-    monkeypatch.setattr(apps, "_failed_at", -apps.RETRY_SECONDS)
-    monkeypatch.setattr(apps, "streamable_http_client", unavailable)
-    assert await apps.guidance() == "" and await apps.guidance() == ""
+    monkeypatch.setattr(diagrams, "_guidance", None)
+    monkeypatch.setattr(diagrams, "_failed_at", -diagrams.RETRY_SECONDS)
+    monkeypatch.setattr(diagrams, "streamable_http_client", unavailable)
+    assert await diagrams.guidance() == "" and await diagrams.guidance() == ""
     assert attempts == [1]
 
 
@@ -217,3 +217,15 @@ def test_the_interactive_answer_tool_is_the_validated_contract_in_streaming_orde
         "jsExpressions",
     ]
     assert schema["additionalProperties"] is False and schema["required"] == ["html"]
+
+
+def test_a_diagram_loads_the_libraries_its_code_uses() -> None:
+    def html(**code: str) -> str:
+        call = {"id": "c", "name": "generateSandboxedUi", "args": {"html": "<p>Steps</p>", **code}}
+        return diagrams.activity(call)["content"]["html"][0]
+
+    tag = '<script src="/visualization-assets/dagre.min.js"></script>'
+    assert html(jsFunctions="const g = new dagre.graphlib.Graph();") == tag + "<p>Steps</p>"
+    loaded = f"<head>{tag}</head>"
+    assert html(html=loaded, jsFunctions="dagre.layout(g)") == loaded
+    assert html(jsFunctions="const chart = 1;") == "<p>Steps</p>"

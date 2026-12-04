@@ -127,10 +127,11 @@ async def _embed_chunks(chunks: list[dict], filename: str, progress: Progress) -
 async def run_optional_stage(
     document: dict, name: str, work: Callable[[UsageTracker, Progress], Awaitable[None]]
 ) -> None:
+    """A stage whose failure leaves the document indexed and its work to the hourly maintenance."""
     try:
         await run_stage(document, name, None, work)
     except Exception:
-        logger.exception("Optional indexing stage %s failed for %s", name, document["_id"])
+        logger.exception("Indexing stage %s of %s failed and runs later", name, document["_id"])
 
 
 async def _finalize(document: dict, older: list[dict]) -> None:
@@ -289,7 +290,7 @@ async def _review_and_finalize(document: dict, chunks: list[dict]) -> None:
         await write_changes(document, older[0], chunks, tracker)
 
     if older:
-        await run_optional_stage(document, "compare", compare_stage)
+        await run_stage(document, "compare", None, compare_stage)
 
     async def conflicts_stage(tracker: UsageTracker, _: Progress) -> None:
         await check_new_document(document, older, tracker)

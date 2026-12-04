@@ -1,35 +1,10 @@
-"""Grounded source bundles and native generative-UI snapshots."""
+"""The sources a visual answer stands on, and its text as reviewers read it."""
 
 import json
-
-from knowledge_assistant.visualizations.models import UiCode
 
 
 def evidence(sources: list[dict]) -> list[dict]:
     return [{**source, "n": index + 1} for index, source in enumerate(sources)]
-
-
-def activity(call: dict) -> dict:
-    if call["name"] != "generateSandboxedUi":
-        raise ValueError("Unsupported frontend tool.")
-    code = UiCode.model_validate(call["args"])
-    return {
-        "id": f"{call['id']}-activity",
-        "role": "activity",
-        "activityType": "open-generative-ui",
-        "content": {
-            "initialHeight": code.initial_height,
-            "generating": False,
-            "css": code.css,
-            "cssComplete": True,
-            "html": [code.html],
-            "htmlComplete": True,
-            "jsFunctions": code.js_functions,
-            "jsFunctionsComplete": True,
-            "jsExpressions": code.js_expressions,
-            "jsExpressionsComplete": True,
-        },
-    }
 
 
 def visual_citations(sources: list[dict]) -> list[dict]:

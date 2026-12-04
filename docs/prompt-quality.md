@@ -20,9 +20,9 @@ Prompts define a task's purpose, available evidence, permitted operations and ou
 |---|---|
 | Scope, language, intent, reasoning effort, following the latest visual and searching as written | `apps/api/src/knowledge_assistant/chat/analysis.py`, `chat/prompts.py` |
 | Passage relevance | `apps/api/src/knowledge_assistant/retrieval/search.py` |
-| Query refinement | `apps/api/src/knowledge_assistant/chat/evidence.py` |
-| Table structure, column types and table queries | `apps/api/src/knowledge_assistant/tables/structure.py`, `tables/agent.py` |
-| Grounded answers, `Visualize`, `CompareClauses` and custom diagrams | `apps/api/src/knowledge_assistant/chat/generation.py`, `chat/prompts.py`, `visualizations/answer.py`, `visualizations/matrix.py`, `visualizations/apps.py` |
+| Query refinement | `apps/api/src/knowledge_assistant/chat/analysis.py` |
+| Table structure, column types and table queries | `apps/api/src/knowledge_assistant/tables/structure.py`, `tables/queries.py` |
+| Grounded answers, `Visualize`, `CompareClauses` and custom diagrams | `apps/api/src/knowledge_assistant/chat/generation.py`, `chat/prompts.py`, `visualizations/charts.py`, `visualizations/matrix.py`, `visualizations/diagrams.py` |
 | Accessible visual patterns | `infra/open-intelligent-ui/src/guidance.ts` |
 | Conversation compaction, titles and coverage | `apps/api/src/knowledge_assistant/chat/memory.py`, `chat/titles.py`, `chat/coverage.py` |
 | OCR, extraction, descriptions and suggestions | `apps/api/src/knowledge_assistant/indexing/` |

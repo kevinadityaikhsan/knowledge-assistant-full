@@ -11,8 +11,13 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from knowledge_assistant import tracing
-from knowledge_assistant.chat.analysis import Analysis, Effort, analyze_question, saved_memories
-from knowledge_assistant.chat.evidence import refine_search
+from knowledge_assistant.chat.analysis import (
+    Analysis,
+    Effort,
+    analyze_question,
+    refine_question,
+    saved_memories,
+)
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
 from knowledge_assistant.chat.prompts import (
@@ -29,7 +34,7 @@ from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.spaces.catalog import space_catalog
-from knowledge_assistant.tables.agent import carried_tables, discover, with_passages
+from knowledge_assistant.tables.discovery import carried_tables, discover, with_passages
 
 logger = logging.getLogger(__name__)
 
@@ -197,8 +202,8 @@ def route_retrieval(state: ChatState) -> str:
     return "refine_search" if state.get("retry_retrieval") else "generate"
 
 
-def route_refinement(state: ChatState) -> str:
-    return "retrieve" if state.get("retry_retrieval") else "generate"
+async def refine_search(state: ChatState) -> dict:
+    return {"analysis": await refine_question(state)}
 
 
 async def refuse(state: ChatState) -> dict:
@@ -224,8 +229,8 @@ def _merge_selected_sources(found: list[dict], previous: dict | None) -> list[di
 
 
 def answerable(found: list[dict]) -> bool:
-    """Whether a passage states part of an answer, which counts as true when Jev judged none."""
-    return any(source.get("relevance", 1) >= ANSWERS for source in found)
+    """Whether a passage states part of an answer."""
+    return any(source["relevance"] >= ANSWERS for source in found)
 
 
 async def retrieve(state: ChatState) -> dict:
@@ -287,7 +292,7 @@ async def generate(state: ChatState) -> dict:
     briefs, offered = ([], {}) if listing else with_passages(*tables, state["sources"], carried)
     context = {
         "enabled_spaces": _space_names(state["space_ids"], state.get("space_names", {})),
-        "numbered_sources": format_sources(state["sources"]),
+        "numbered_sources": format_sources(state["sources"], analysis.language),
         "active_document_counts": _counts(
             state.get("counts", {}), state["space_ids"], state.get("space_names", {})
         ),
@@ -297,8 +302,14 @@ async def generate(state: ChatState) -> dict:
         "history": state["history"],
         "saved_memories": [record["memory"] for record in saved_memories(state)],
     }
+    changed, asked = state.get("visualization_context"), state.get("visualization_requested")
+    draws = bool(state.get("ui_available") and (analysis.visual or changed or asked))
     answer = await respond(
-        {**state, "table_candidates": offered}, system, effort, get_stream_writer(), context
+        {**state, "table_candidates": offered, "draws": draws},
+        system,
+        effort,
+        get_stream_writer(),
+        context,
     )
     tracing.record_evidence(state["question"], answer["sources"])
     return answer
@@ -324,11 +335,7 @@ def build_graph() -> CompiledStateGraph:
         route_retrieval,
         ["refine_search", "generate"],
     )
-    builder.add_conditional_edges(
-        "refine_search",
-        route_refinement,
-        ["retrieve", "generate"],
-    )
+    builder.add_edge("refine_search", "retrieve")
     builder.add_edge("catalog", "generate")
     builder.add_edge("generate", END)
     builder.add_edge("refuse", END)

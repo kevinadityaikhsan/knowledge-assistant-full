@@ -67,21 +67,28 @@ async def test_search_keeps_relevant_passages_most_relevant_first(
     scores = {"unrelated": 0.02, "definition": 0.2, "answer": 0.9}
 
     async def judge(payload: dict) -> SimpleNamespace:
-        assert payload["state"]["question"] == "How much leave?"
-        score = scores[payload["state"]["passage"]["text"]]
-        return SimpleNamespace(answers={"holds": SimpleNamespace(noul=score)})
+        state = payload["state"]
+        assert state["question"] == "How much leave?"
+        # Each passage has a question of its own that names it.
+        for name, question in payload["questions"].items():
+            assert f"`{name}.text`" in question["instructions"]
+        return SimpleNamespace(
+            answers={
+                n: SimpleNamespace(noul=scores[state[n]["text"]]) for n in payload["questions"]
+            }
+        )
 
     _judged(monkeypatch, [_passage(name, name) for name in scores], judge)
     found = await search.search(["How much leave?"], ["hr"])
     assert [row["chunk_id"] for row in found] == ["answer", "definition"]
 
 
-async def test_search_keeps_the_fused_order_when_relevance_is_unavailable(
+async def test_a_search_fails_when_its_passages_cannot_be_judged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    passages = [_passage("first"), _passage("second")]
-    _judged(monkeypatch, passages, AsyncMock(side_effect=httpx.ConnectError("down")))
-    assert await search.search(["How much leave?"], ["hr"]) == passages
+    _judged(monkeypatch, [_passage("first")], AsyncMock(side_effect=httpx.ConnectError("down")))
+    with pytest.raises(httpx.ConnectError):
+        await search.search(["How much leave?"], ["hr"])
 
 
 async def test_a_spent_budget_stops_the_search(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,6 +105,25 @@ def test_evidence_fits_its_size_and_a_long_passage_leaves_room_for_a_short_one()
     assert [row["chunk_id"] for row in search.fitting(passages)] == ["a", "c"]
 
 
+async def test_many_passages_share_requests_in_order_and_a_long_one_fills_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sizes = []
+
+    async def judge(payload: dict) -> SimpleNamespace:
+        sizes.append(len(payload["questions"]))
+        texts = {n: payload["state"][n]["text"] for n in payload["questions"]}
+        return SimpleNamespace(
+            answers={n: SimpleNamespace(noul=float(t[:3])) for n, t in texts.items()}
+        )
+
+    long = decisions.JUDGED_CHARS
+    texts = [f"0.{n}" for n in range(1, 6)] + ["0.6" + "x" * long]
+    monkeypatch.setattr(decisions, "decide", SimpleNamespace(ainvoke=judge))
+    found = await search.relevance("How much leave?", [_passage(t, t) for t in texts])
+    assert found == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] and sizes == [4, 1, 1]
+
+
 async def test_mock_mode_finds_passages_relevant() -> None:
     assert min(await search.relevance("How much leave?", [_passage("first")])) >= search.RELEVANT
 
@@ -106,9 +132,13 @@ async def test_the_parts_of_a_question_take_turns_filling_the_evidence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def judge(payload: dict) -> SimpleNamespace:
-        wanted, name = payload["state"]["question"], payload["state"]["passage"]["text"]
-        score = 0.9 - 0.1 * int(name[-1]) if name.startswith(wanted) else 0.01
-        return SimpleNamespace(answers={"holds": SimpleNamespace(noul=score)})
+        state, answers = payload["state"], {}
+        for key in payload["questions"]:
+            name = state[key]["text"]
+            near = name.startswith(state["question"])
+            score = 0.9 - 0.1 * int(name[-1]) if near else 0.01
+            answers[key] = SimpleNamespace(noul=score)
+        return SimpleNamespace(answers=answers)
 
     names = ["leave1", "leave2", "leave3", "travel1"]
     _judged(monkeypatch, [_passage(name, name) for name in names], judge)

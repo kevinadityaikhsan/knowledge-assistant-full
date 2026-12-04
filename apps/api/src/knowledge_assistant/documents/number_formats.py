@@ -1,4 +1,4 @@
-"""Excel number formats rendered as a sheet displays them, or None beyond these rules."""
+"""Numbers as a sheet displays them, and readable ones where no format says how."""
 
 import re
 from dataclasses import dataclass, field
@@ -15,10 +15,29 @@ SEPARATORS = {
     0x0C0A: (".", ","),
 }
 INVARIANT = (",", ".")
+# People write up to four decimals, as in a rate of 1.0832, so a longer number is a calculation.
+WRITTEN_PLACES = 4
 TOKEN = re.compile(r'"[^"]*"|\\.|_.|\*.|\[[^\]]*\]|.', re.S)
 PLACEHOLDERS = set("0#?")
 LOCALE = re.compile(r"\[\$([^-\]]*)(?:-([0-9A-Fa-f]+))?\]")
 COLOR = re.compile(r"\[(?:black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)\]", re.I)
+
+
+def decimals(value: float | Decimal) -> int:
+    """The decimals a value is written with, without the noise of binary arithmetic."""
+    return max(0, -int(Decimal(f"{value:.12g}").normalize().as_tuple().exponent))
+
+
+def places(value: float | Decimal) -> int:
+    """The decimals of a number without a format: as written, or three digits of a calculation."""
+    written = decimals(value)
+    return written if written <= WRITTEN_PLACES else max(1, 2 - Decimal(str(value)).adjusted())
+
+
+def shown_places(code: str) -> int | None:
+    """The decimals a number format shows, or None when it leaves them to the value."""
+    section = _parse(_split(code)[0])
+    return len(section.digits.rstrip(",").partition(".")[2]) if section and section.digits else None
 
 
 @dataclass
@@ -106,10 +125,24 @@ def _number(amount: Decimal, digits: str) -> str:
     return integer + ("." + decimals if decimals else "")
 
 
+def scaled(value: int | float | Decimal, code: str) -> int | float | Decimal:
+    """The value on the scale its format shows, as 0.16 in percent is 16 and 1500000 is 1.5."""
+    section = _parse(_split(code)[0])
+    if section is None:
+        return value
+    # A letter after the number, as in 1.5M, states the scale that the value then keeps.
+    named = any(text.isalpha() for text in section.after)
+    thousands = 0 if named else len(section.digits) - len(section.digits.rstrip(","))
+    if not section.percent and not thousands:
+        return value
+    factor = Decimal(100) ** section.percent / Decimal(1000) ** thousands
+    return float(Decimal(str(value)) * factor)
+
+
 def render(value: int | float | Decimal, code: str) -> str | None:
     """The value as the format code displays it, or None for a code these rules don't cover."""
     if code.strip().lower() in {"general", "@", ""}:
-        return str(value)
+        return str(round(value, places(value)))
     sections = _split(code)
     if len(sections) > 4:
         return None

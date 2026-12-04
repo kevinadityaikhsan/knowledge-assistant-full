@@ -21,9 +21,9 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
         )
 
     model = SimpleNamespace(ainvoke=invoke)
-    monkeypatch.setattr(
-        analysis.decide, "ainvoke", AsyncMock(side_effect=ValueError("unavailable"))
-    )
+    monkeypatch.setattr(analysis.decide, "ainvoke", AsyncMock())
+    monkeypatch.setattr(analysis, "decision_analysis", lambda *_: None)
+    monkeypatch.setattr(analysis, "cast", lambda *_: SimpleNamespace(noul=0))
     monkeypatch.setattr(
         analysis,
         "chat_model",
@@ -69,7 +69,13 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
     await graph.generate(
         {
             "question": "untrusted-question",
-            "analysis": SimpleNamespace(intent=intent, reasoning_effort="low", language="en"),
+            "analysis": SimpleNamespace(
+                intent=intent,
+                reasoning_effort="low",
+                language="en",
+                visual=False,
+                follows_visual=False,
+            ),
             "space_ids": ["test"],
             "space_names": {"test": "untrusted-space"},
             "sources": [
@@ -488,7 +494,7 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
 ) -> None:
     requests = provider(monkeypatch)
     guidance = AsyncMock(return_value=design)
-    monkeypatch.setattr(generation, "guidance", guidance)
+    monkeypatch.setattr(generation.diagrams, "guidance", guidance)
     state: dict = {
         "question": "untrusted-question",
         "analysis": SimpleNamespace(

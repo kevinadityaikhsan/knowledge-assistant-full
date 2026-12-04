@@ -121,6 +121,7 @@ flowchart TB
     q5{{"Continues the<br>last visual?"}}:::jev
     q6{{"Safe?"}}:::jev
     q7{{"Clear on<br>its own?"}}:::jev
+    q8{{"Better as<br>a visual?"}}:::jev
   end
   class ask group
   ask -- not clear on its own --> rewrite["Complete it from the conversation,<br>split separate subjects"]:::llm
@@ -131,12 +132,12 @@ flowchart TB
   clear --> text["Full text<br>shared words and codes"]:::code
   clear --> fact["Facts<br>facts close in meaning"]:::vec
   clear --> table["Tables<br>closest worksheets"]:::vec
-  table --> fits{{"Each worksheet alone:<br>does it hold the answer?"}}:::jev
+  table --> fits{{"Each worksheet:<br>does it hold the answer?"}}:::jev
 
   vector --> fuse["Combine the 40 best<br>passages of each search"]:::code
   text --> fuse
   fact --> fuse
-  fuse --> relevant{{"Each passage alone:<br>does the answer need it?"}}:::jev
+  fuse --> relevant{{"Each passage:<br>does the answer need it?"}}:::jev
   relevant --> order["Most relevant first"]:::code
 
   order --> found{"Anything that<br>answers it?"}:::code
@@ -159,7 +160,7 @@ flowchart TB
 
   evidence[/"Numbered passages<br>and tables"/]:::data --> write
   context[/"Conversation and<br>saved memories"/]:::data --> write
-  write["Write the answer<br>from the evidence"]:::llm <--> tools
+  write["Write the answer<br>from the evidence,<br>with a stronger model for visuals"]:::llm <--> tools
   subgraph tools[Checked tools]
     direction TB
     sql["Calculate with SQL<br>on the original values"]:::code

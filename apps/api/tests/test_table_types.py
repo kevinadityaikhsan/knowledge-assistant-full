@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import agent, passages, structure
+from knowledge_assistant.tables import discovery, passages, queries, structure
 from knowledge_assistant.tables.layout import layout
 from knowledge_assistant.tables.store import card, workbook
 
@@ -141,9 +141,9 @@ def test_indonesian_separators_read_and_a_mixed_table_stays_text() -> None:
 
 async def test_a_query_over_a_passage_table_cites_the_passage_and_adds_no_source() -> None:
     sources = [{"text": UMC, "document_id": "d1", "filename": "UMC.pdf", "page_start": 1}]
-    briefs, offered = agent.with_passages([], {}, sources)
+    briefs, offered = discovery.with_passages([], {}, sources)
     assert briefs[0]["alias"] == "p1" and briefs[0]["source"] == 1 and briefs[0]["listed_rows"]
-    session = agent.TableSession(offered)
+    session = queries.TableSession(offered)
     results: dict = {}
     try:
         found = await session.query(
@@ -169,8 +169,8 @@ async def test_aggregates_keep_their_column_type_and_expressions_take_the_declar
     confirming(monkeypatch, table_1_1(MEASURES))
     table = await structure.confirm(layout(sheets["Table 1.1"]), None)
     offered = {"a1": ({"_id": "doc", "filename": "Absence.xlsx"}, card(0, table))}
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=workbook([table])))
-    session = agent.TableSession(offered)
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    session = queries.TableSession(offered)
     try:
         found = await session.query(
             "SELECT absence_type, max(value_2018_19) AS top, max(value_2018_19) - "

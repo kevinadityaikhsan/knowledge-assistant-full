@@ -10,11 +10,8 @@ from pydantic import ValidationError
 
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.tables.agent import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
-from knowledge_assistant.visualizations import answer, matrix
-from knowledge_assistant.visualizations import generate as diagram_gen
-from knowledge_assistant.visualizations.apps import SYSTEM as DIAGRAM_SYSTEM
-from knowledge_assistant.visualizations.apps import guidance
+from knowledge_assistant.tables.queries import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
+from knowledge_assistant.visualizations import charts, diagrams, matrix, statements
 from knowledge_assistant.visualizations.models import UI_TOOL, VISUAL_TYPE, FigureRefused
 
 logger = logging.getLogger(__name__)
@@ -28,9 +25,8 @@ Visualize draws the answer to a question about table data from one SQL query per
 runs itself. Call it, without RunSql first, when:
 - visualization_requested is true (the user turned on Visualize);
 - the question asks, in any words, for a chart, graph, table, visual, dashboard or overview;
-- the answer compares three or more values or follows three or more periods.
-Answer a single value, a definition, a rule or a yes-or-no question in prose, with the number in
-bold, unless the user asks for a chart or a table. When visualization_requested is true and
+- visual_expected is true and the tables hold the figures, even when a passage states some.
+Otherwise answer in prose, with a single value in bold. When visualization_requested is true and
 nothing in the tables can be charted, say why in one sentence.
 Set task to what the question asks; x names the items or the periods and y the value columns, and
 for a trend over period columns y lists those columns in order. When the y columns are periods,
@@ -79,6 +75,14 @@ def _current_visual(state: dict) -> dict | None:
     return found["content"].get("state") if found else None
 
 
+async def _with_diagrams(system: str, tools: list) -> str:
+    """The prompt with the diagram tool and its design reference, or saying it is unavailable."""
+    if design := await diagrams.guidance():
+        tools.append(UI_TOOL)
+        return diagrams.SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
+    return system + "\nDiagrams are unavailable now: say so if the user asks for one."
+
+
 async def authoring_context(state: dict, system: str) -> tuple[str, list]:
     """The system prompt and tools for what this answer has in scope."""
     if state["analysis"].intent == "catalog":
@@ -90,16 +94,15 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list]:
         system += "\n\n" + TABLE_GUIDANCE
     if state.get("ui_available"):
         if tables:
-            tools.append(answer.TOOL)
+            tools.append(charts.TOOL)
             system += "\n\n" + VISUAL_GUIDANCE
         elif state.get("visualization_requested") and not _passages(state):
             system += "\n" + UNDRAWABLE
         if _passages(state):
             tools.append(matrix.TOOL)
             system += "\n\n" + MATRIX_GUIDANCE
-        if (_passages(state) or _diagram(state)) and (design := await guidance()):
-            tools.append(UI_TOOL)
-            system = DIAGRAM_SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
+        if _passages(state) or _diagram(state):
+            system = await _with_diagrams(system, tools)
     elif state.get("visualization_requested"):
         system += (
             "\nThe user requested a visual answer, but interactive visuals are unavailable for "
@@ -114,6 +117,7 @@ def _answer_context(state: dict, context: dict | None) -> dict:
         "question": state["question"],
         "resolved_question": state["analysis"].question,
         "visualization_requested": bool(state.get("visualization_requested")),
+        "visual_expected": bool(state.get("draws")),
     }
     if current := _current_visual(state):
         task["current_visual"] = {key: value for key, value in current.items() if key != "colors"}
@@ -132,6 +136,8 @@ async def _stream_turn(
             write({"event": "token", "data": {"text": chunk.text}})
     if response is None:
         raise ValueError("The model returned no answer.")
+    if response.response_metadata.get("finish_reason") == "length":
+        raise ValueError("The answer was cut off at its length limit.")
     return response
 
 
@@ -144,6 +150,7 @@ class Loop:
         self.results = dict(state.get("query_results", {}))
         self.session = TableSession(state.get("table_candidates") or {})
         self.colors = (_current_visual(state) or {}).get("colors", {})
+        self.language = getattr(state["analysis"], "language", "en")
         self.built: dict | None = None
         self.refusals = 0
 
@@ -156,12 +163,12 @@ class Loop:
         if name == "DescribeTable":
             return self.session.describe(args)[0]
         if name == "RunSql":
-            return await self.session.run_sql(args, self.results, self.sources)
+            return await self.session.run_sql(args, self.results, self.sources, self.language)
         try:
             return await self._draw(name, args, call.get("id") or uuid4().hex)
         except FigureRefused as reason:
             logger.info("%s refused: %s", name, reason)
-            self.refusals += name == answer.TOOL_NAME
+            self.refusals += name == charts.TOOL_NAME
             if self.refusals >= MAX_REFUSALS:
                 return f"Nothing was drawn: {reason} Answer in prose with what the documents hold."
             return f"Nothing was drawn: {reason} Call {name} once more, following one option."
@@ -169,18 +176,18 @@ class Loop:
             return f"Nothing was drawn: {error} Call {name} once more with corrected arguments."
 
     async def _draw(self, name: str, args: dict, call_id: str) -> str:
-        if name == answer.TOOL_NAME:
-            reply, content = await answer.visualize(
-                args, self.session, self.results, self.sources, self.colors
+        if name == charts.TOOL_NAME:
+            reply, content = await charts.visualize(
+                args, self.session, self.results, self.sources, self.colors, self.language
             )
         elif name == matrix.TOOL_NAME:
             reply, content = matrix.compare(args, self.sources)
         elif name == UI_TOOL["name"]:
-            self.built = diagram_gen.activity({"id": call_id, "name": name, "args": args})
+            self.built = diagrams.activity({"id": call_id, "name": name, "args": args})
             return "Diagram ready. Write concise prose stating the takeaway and caveats."
         else:
             return f"Error: unknown tool '{name}'."
-        self.built = answer.activity(f"{call_id}-activity", content)
+        self.built = charts.activity(f"{call_id}-activity", content)
         return reply
 
 
@@ -200,7 +207,9 @@ async def respond(
     """Run the answer loop and stream the prose, which follows any visual it draws."""
     system, tools = await authoring_context(state, system)
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
-    base = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
+    # Terra draws reliably, while luna writes prose as well at a tenth of the price.
+    alias = "visualize" if state.get("draws") else "chat"
+    base = chat_model(alias, streaming=True, reasoning_effort=effort, timeout=180)
     bound = list(tools)
     model = base.bind_tools(bound, max_completion_tokens=16_000) if bound else base
     messages: list = [
@@ -230,7 +239,7 @@ async def respond(
                     )
                 )
             if loop.refusals >= MAX_REFUSALS:
-                bound = [tool for tool in bound if tool is not answer.TOOL]
+                bound = [tool for tool in bound if tool is not charts.TOOL]
             # The turn after a drawn visual writes the prose, with tools listed to reuse the cache.
             closed = loop.built is not None or calls >= MAX_TOOL_CALLS
             choice = "none" if closed else None
@@ -243,7 +252,7 @@ async def respond(
     if loop.built is not None:
         content = loop.built["content"]
         if content.get("views"):
-            content["state"]["untraceable"] = answer.untraceable(
+            content["state"]["untraceable"] = statements.untraceable(
                 prose, state["question"], content, loop.results, loop.sources
             )
         visualization = {

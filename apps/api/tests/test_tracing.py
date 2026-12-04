@@ -6,7 +6,7 @@ import pytest
 from mlflow.tracing.constant import SpanAttributeKey
 
 from knowledge_assistant import tracing
-from knowledge_assistant.tracing import price_span
+from knowledge_assistant.tracing import price_span, slim_span
 from knowledge_assistant.usage.pricing import cost_usd
 
 
@@ -36,7 +36,7 @@ def test_tracing_waits_for_a_tracking_server_that_starts_later(
     assert tracing.enabled and sleeps == [tracing.RETRY_SECONDS] * 3
     assert mlflow.set_experiment.call_count == 2
     mlflow.langchain.autolog.assert_called_once_with()
-    mlflow.tracing.configure.assert_called_once_with(span_processors=[price_span])
+    mlflow.tracing.configure.assert_called_once_with(span_processors=[price_span, slim_span])
 
 
 def test_an_alias_call_is_priced_with_its_cached_tokens() -> None:
@@ -46,7 +46,7 @@ def test_an_alias_call_is_priced_with_its_cached_tokens() -> None:
     cost = span.attributes[SpanAttributeKey.LLM_COST]
     assert cost["total_cost"] == cost["input_cost"] + cost["output_cost"]
     assert abs(cost["total_cost"] - cost_usd("chat", 6000, 400, cache_read=1000)) < 1e-12
-    assert abs(cost["output_cost"] - 400 * 5.00 / 1_000_000) < 1e-12
+    assert abs(cost["output_cost"] - 400 * 0.50 / 1_000_000) < 1e-12
 
 
 def test_spans_without_an_alias_or_usage_are_left_to_mlflow() -> None:

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from pymongo import UpdateOne
 
 from knowledge_assistant.clients.llm import chat_model, gather_calls
-from knowledge_assistant.clients.mongo import conflicts
+from knowledge_assistant.clients.mongo import conflicts, documents
 from knowledge_assistant.clients.neo4j import driver, rows
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.logging import setup_logging
@@ -255,6 +255,7 @@ async def check_new_document(document: dict, older: list[dict], tracker: UsageTr
     """Checks a new document against the space's other active documents."""
     older_ids = [str(version["_id"]) for version in older]
     await find_conflicts(document["space_id"], str(document["_id"]), tracker, older_ids)
+    await documents.update_one({"_id": document["_id"]}, {"$set": {"conflicts_checked_at": now()}})
 
 
 async def main(space: str | None) -> None:

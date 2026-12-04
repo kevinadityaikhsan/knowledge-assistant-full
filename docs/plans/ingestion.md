@@ -70,7 +70,7 @@ A file with the same name as an indexed document is a new edition of it. Today i
 
 ## 3. Workbook discovery
 
-The table agent works in three steps ([agent.py](../../apps/api/src/knowledge_assistant/tables/agent.py)). It reads short briefs of at most six candidate tables, describes the tables it chooses, and queries them with SQL.
+The table agent works in three steps ([agent.py](../../apps/api/src/knowledge_assistant/tables/queries.py)). It reads short briefs of at most six candidate tables, describes the tables it chooses, and queries them with SQL.
 
 To find the candidates, every question loads every table card in scope from the document records, embeddings included, and ranks them in Python. Past 100 workbooks, table questions answer from passages alone.
 

@@ -14,6 +14,7 @@ from knowledge_assistant.settings import settings
 # The aliases the API and worker call, each defined in infra/litellm/config.yaml.
 ALIASES = (
     "chat",
+    "visualize",
     "analyze",
     "ocr",
     "extract",
@@ -63,7 +64,7 @@ def error_kind(error: BaseException) -> str:
     status = getattr(getattr(error, "response", None), "status_code", None)
     if isinstance(error, openai.RateLimitError) or status == 429:
         return "rate_limit"
-    if isinstance(error, openai.APITimeoutError | httpx.TimeoutException):
+    if isinstance(error, openai.APITimeoutError | httpx.TimeoutException) or status == 408:
         return "timeout"
     if status is not None and status >= 500:
         return "server"

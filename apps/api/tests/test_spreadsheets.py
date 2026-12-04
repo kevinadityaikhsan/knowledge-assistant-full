@@ -116,6 +116,14 @@ ACCOUNTING = r'_("Rp"* #,##0.00_);_("Rp"* \(#,##0.00\);_("Rp"* "-"??_);_(@_)'
         (0.5, "#.00", ".50"),
         (5, "000,000", "000,005"),
         (1234, "0.00,", "1.23"),
+        (0.1607125, "0.00%", "16.07%"),
+        # Without a format, a number reads as written, and a calculation keeps three digits.
+        (0.1234, "General", "0.1234"),
+        (1.0832, "General", "1.0832"),
+        (16.07125, "General", "16.1"),
+        (0.1607125, "General", "0.161"),
+        (0.30000000000000004, "General", "0.3"),
+        (1234.56789, "General", "1234.6"),
         (1234.56, "[$Rp-2000421]#,##0.00", "Rp1.234,56"),
         # Excel keeps the sign of a negative value that rounds to zero.
         (-0.004, "0.0", "-0.0"),
@@ -326,3 +334,24 @@ def test_a_named_table_without_a_display_name_takes_its_name_or_its_number() -> 
         workbook.writestr("xl/tables/table2.xml", f'<table xmlns="{native.NS[1:-1]}" ref="D1:E2"/>')
     [tables] = native.table_definitions(archive.getvalue()).values()
     assert [table["name"] for table in tables] == ["Costs", "table 2"]
+
+
+def test_a_percent_cell_holds_the_percentage_its_sheet_shows() -> None:
+    book = openpyxl.Workbook()
+    sheet = book.active
+    for value, code in ((0.1607125, "0.0%"), (0.5, "0%"), (16.1, "0.0"), (True, "0%")):
+        sheet.append([value])
+        sheet.cell(sheet.max_row, 1).number_format = code
+    data = io.BytesIO()
+    book.save(data)
+    cells = [row[0] for row in native.read(data.getvalue(), "xlsx")[0].rows]
+    assert [cell.value for cell in cells] == [16.07125, 50, 16.1, True]
+    assert [cell.text for cell in cells[:3]] == ["16.1%", "50%", "16.1"]
+
+
+def test_a_csv_number_reads_as_written_unless_it_is_a_long_calculation() -> None:
+    cells = native.read(b"Area,Rate\nLeeds,11.492371\nYork,0.1234\n", "csv")[0].rows
+    assert [(row[1].value, row[1].text) for row in cells[1:]] == [
+        (11.492371, "11.5"),
+        (0.1234, "0.1234"),
+    ]

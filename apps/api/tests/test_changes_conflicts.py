@@ -78,7 +78,8 @@ async def test_passage_changes_are_kept_when_the_tables_cannot_be_compared(
     monkeypatch.setattr(changes.documents, "update_one", update)
     previous = {"_id": "p", "filename": "a.xlsx", "processing": {"finished_at": None}}
     await changes.write_changes({"_id": "d"}, previous, [], UsageTracker())
-    assert update.await_args.args[1]["$set"]["changes"]["items"] == [passage]
+    stored = update.await_args.args[1]["$set"]["changes"]
+    assert stored["items"] == [passage] and stored["tables_compared"] is False
 
 
 def test_a_conflict_is_the_same_whichever_side_comes_first() -> None:

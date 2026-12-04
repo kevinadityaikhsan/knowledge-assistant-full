@@ -76,6 +76,12 @@ def projection(tree: dict) -> dict | None:
     return {"table": table, "columns": columns, "limit": limit}
 
 
+def limited(tree: dict) -> bool:
+    """Whether the query keeps only its first rows."""
+    modifiers = tree["statements"][0]["node"].get("modifiers", [])
+    return any(modifier["type"].startswith("LIMIT") for modifier in modifiers)
+
+
 AGGREGATES = {"sum", "avg", "min", "max", "count", "count_star"}
 
 
@@ -220,6 +226,7 @@ class Workspace:
             "columns": columns,
             "rows": [[_value(value) for value in row] for row in rows[:MAX_RESULT_ROWS]],
             "truncated": len(rows) > MAX_RESULT_ROWS,
+            "limited": limited(parsed),
             "tables": sorted(tables & self.aliases),
             "projection": lineage,
             "origins": origins(parsed),

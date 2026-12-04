@@ -51,8 +51,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Visual answers
 
-- Choose five medium-to-high difficulty cases from `evaluation/visual_answers.json` across both spaces and run them live with `gpt-6.1-terra` as the answer model, then with `gpt-6-luna`, rating both from the review page `evaluate-visualizations.mjs` writes. Keep terra if luna's answers rate lower, then compare a lower-cost provider on the same five cases.
-- Run the chosen cases over repeated live runs to measure how stable each answer's task, form and items are.
+- Run five medium-to-high difficulty cases from `evaluation/visual_answers.json` over repeated live runs to measure how stable each answer's task, form and items are.
 - Add decision cases for the draw rule (Visualize on, a chart asked for in other words, three or more values or periods, and a single value, definition, rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
 - Rate `follows_visual` against held-out conversations, and the share of follow-ups whose carried tables keep their aliases.
 - Verify live that a refused `Visualize` call is followed by one corrected call, and that the structure step marks a block combining all groups as total rows.

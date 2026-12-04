@@ -3,6 +3,8 @@
 import os
 import tempfile
 
+import pytest
+
 os.environ.update(
     {
         "MONGODB_URI": "mongodb://localhost:1/?serverSelectionTimeoutMS=100",
@@ -16,3 +18,9 @@ os.environ.update(
         "MEM0_DIR": tempfile.gettempdir() + "/knowledge-memory-tests",
     }
 )
+
+
+@pytest.fixture(autouse=True)
+def no_retry_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed Jev call asks again at once, twice."""
+    monkeypatch.setattr("knowledge_assistant.decisions.RETRY_SECONDS", (0, 0))

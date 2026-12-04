@@ -227,6 +227,7 @@ export interface DocumentChange {
 export interface DocumentChanges {
   previous: { id: string; filename: string; indexed_at: string | null };
   items: DocumentChange[];
+  tables_compared: boolean;
   compared_at: string;
 }
 

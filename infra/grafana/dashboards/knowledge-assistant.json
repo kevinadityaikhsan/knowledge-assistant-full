@@ -1066,6 +1066,21 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "visualize"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0f766e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "analyze"
             },
             "properties": [
@@ -1230,6 +1245,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "visualize"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0f766e"
                 }
               }
             ]
@@ -1409,6 +1439,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "visualize"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0f766e"
                 }
               }
             ]
@@ -2113,6 +2158,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "visualize"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0f766e"
                 }
               }
             ]

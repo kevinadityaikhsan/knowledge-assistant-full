@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import json
 import threading
 import time
 from decimal import Decimal
@@ -21,7 +22,7 @@ from openpyxl.worksheet.table import Table as ExcelTable
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import agent, compare, sandbox, store, structure
+from knowledge_assistant.tables import compare, discovery, queries, sandbox, store, structure
 from knowledge_assistant.tables.layout import (
     CONTEXT_CHARS,
     context,
@@ -150,9 +151,9 @@ async def test_cancelling_a_table_session_mid_query_propagates_and_closes_duckdb
     table = regions(sheets)
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
     workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([table]), "t0")})
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b""))
-    monkeypatch.setattr(agent, "Workspace", lambda sources: workspace)
-    session = agent.TableSession(offered)
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=b""))
+    monkeypatch.setattr(queries, "Workspace", lambda sources: workspace)
+    session = queries.TableSession(offered)
     task = asyncio.create_task(
         session.run_sql({"sql": "SELECT count(*) FROM range(100000000000)"}, {}, 1)
     )
@@ -218,19 +219,19 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
     }
     pct = {c.letter: c.name for c in table.columns}["AE"]
     monkeypatch.setattr(
-        agent,
+        discovery,
         "documents",
         SimpleNamespace(
             find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[document]))
         ),
     )
-    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    briefs, offered, error = await agent.discover(state)
+    briefs, offered, error = await discovery.discover(state)
     assert error is None and len(briefs) == 1 and "a1" in offered
     assert "tables" not in offered["a1"][0] and "embedding" not in offered["a1"][1]
-    session = agent.TableSession(offered)
+    session = queries.TableSession(offered)
     results: dict = {}
     try:
         described, failed = session.describe({"alias": "a1"})
@@ -242,9 +243,16 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
             {"sql": f"SELECT max(\"{pct}\") AS top FROM a1 WHERE row_kind = 'data'"}, results, added
         )
         assert '"mode": "computed"' in reply and '"source": 1' in reply
+        top = {"sql": f'SELECT "{pct}" FROM a1 ORDER BY 1 DESC LIMIT 3'}
+        assert "LIMIT left rows out" in await session.run_sql(top, results, [])
+        assert "LIMIT left rows out" not in reply
+        # The model reads the value as the sheet shows it.
+        assert json.loads(reply)["rows"] == [["16.1"]]
+        spoken = await session.run_sql({"sql": f'SELECT max("{pct}") FROM a1'}, results, [], "id")
+        assert json.loads(spoken)["rows"] == [["16,1"]]
         assert [s.get("worksheet") for s in added] == ["Table 9"]
         assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
-        assert "16.07" in added[0]["text"]
+        assert "16.1" in added[0]["text"]
     finally:
         await session.close()
 
@@ -253,12 +261,12 @@ async def test_no_spreadsheet_in_scope_returns_empty_discovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        agent,
+        discovery,
         "documents",
         SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
     )
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Who approves?")}
-    assert await agent.discover(state) == ([], {}, None)
+    assert await discovery.discover(state) == ([], {}, None)
 
 
 async def test_an_unreadable_tables_file_becomes_a_tool_error(
@@ -266,8 +274,8 @@ async def test_an_unreadable_tables_file_becomes_a_tool_error(
 ) -> None:
     table = regions(sheets)
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=b"not a database"))
-    session = agent.TableSession(offered)
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=b"not a database"))
+    session = queries.TableSession(offered)
     try:
         sources: list[dict] = []
         reply = await session.run_sql({"sql": "SELECT count(*) FROM a1"}, {}, sources)
@@ -399,7 +407,7 @@ def test_group_headings_name_their_rows_and_a_total_belongs_to_no_group() -> Non
 def test_a_question_names_a_worksheet_only_as_a_whole(
     question: str, name: str, named: bool
 ) -> None:
-    assert agent.names(question, name) is named
+    assert discovery.names(question, name) is named
 
 
 def test_citations_follow_the_tables_duckdb_finds_in_the_query(sheets: dict) -> None:
@@ -452,8 +460,8 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
     table = regions(sheets)
     names = {c.letter: c.name for c in table.columns}
     offered = {"a1": ({"_id": ObjectId(), "filename": "Absence.xlsx"}, card(0, table))}
-    monkeypatch.setattr(agent.storage, "get_file", AsyncMock(return_value=workbook([table])))
-    session = agent.TableSession(offered)
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    session = queries.TableSession(offered)
     results: dict = {}
     try:
         bad_alias, alias_failed = session.describe({"alias": "a9"})
@@ -490,22 +498,6 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
     ]
 
 
-async def test_an_embedding_timeout_becomes_a_stated_error(
-    sheets: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    document = {"_id": ObjectId(), "filename": "Absence.xlsx", "tables": [card(0, regions(sheets))]}
-    monkeypatch.setattr(
-        agent,
-        "documents",
-        SimpleNamespace(
-            find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[document]))
-        ),
-    )
-    monkeypatch.setattr(agent, "embed_query", AsyncMock(side_effect=TimeoutError()))
-    state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    assert await agent.discover(state) == ([], {}, agent.UNAVAILABLE)
-
-
 def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:
     queried = ("Table 9", "Table 3.1")
     contexts = {(name, ""): searched(sheets[name]) for name in queried}
@@ -528,11 +520,11 @@ async def test_a_question_naming_a_row_offers_its_table_first(
     found = [
         {**document, "tables": [{**table1, "embedding": [1.0]}, {**table9, "embedding": [0.1]}]}
     ]
-    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
-    chosen = await agent.candidates("What are Darlington's persistent absentees?", found)
+    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
+    chosen = await discovery.candidates("What are Darlington's persistent absentees?", found)
     assert [c["worksheet"] for _, c in chosen] == ["Table 9", "Table 1.1"]
     assert "darlington" in table9["values"] and "north east" in table9["values"]
-    assert not agent.mentions("What about Darlingtonshire?", table9["values"])
+    assert not discovery.mentions("What about Darlingtonshire?", table9["values"])
 
 
 async def test_tables_without_the_answer_are_left_out_unless_the_question_names_them(
@@ -542,13 +534,14 @@ async def test_tables_without_the_answer_are_left_out_unless_the_question_names_
     close |= {"worksheet": "Table 1.1", "title": "Absence by school type", "values": []}
     document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
     found = [{**document, "tables": [{**close, "embedding": [1.0]}, {**named, "embedding": [0.1]}]}]
-    monkeypatch.setattr(agent, "embed_query", AsyncMock(return_value=[1.0]))
-    monkeypatch.setattr(agent, "chances", AsyncMock(return_value=[0.02, 0.02]))
-    chosen = await agent.candidates("What must schools in Darlington do?", found)
+    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
+    monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.02, 0.02]))
+    chosen = await discovery.candidates("What must schools in Darlington do?", found)
     assert [c["worksheet"] for _, c in chosen] == ["Table 9"]
-    assert await agent.candidates("What must schools do?", found) == []
-    monkeypatch.setattr(agent, "chances", AsyncMock(side_effect=httpx.ConnectError("down")))
-    assert len(await agent.candidates("What must schools do?", found)) == 2
+    assert await discovery.candidates("What must schools do?", found) == []
+    monkeypatch.setattr(discovery, "chances", AsyncMock(side_effect=httpx.ConnectError("down")))
+    with pytest.raises(httpx.ConnectError):
+        await discovery.candidates("What must schools do?", found)
 
 
 def test_a_new_version_reports_its_table_changes_value_by_value() -> None:
@@ -713,8 +706,8 @@ def test_label_values_skip_summaries_keep_sheet_order_and_match_at_any_length() 
     found = layout(grid(rows))
     values = card(0, Table(found, "", "", derived(found), set(), set(), set()))["values"]
     assert values == ["zeta 2019", long.lower(), "alpha"]
-    assert agent.mentions(f"What about {long.lower()} in 2019?", values)
-    assert not agent.mentions("What is the total?", values)
+    assert discovery.mentions(f"What about {long.lower()} in 2019?", values)
+    assert not discovery.mentions("What is the total?", values)
 
 
 def test_a_documents_cards_share_one_budget_of_label_values() -> None:
@@ -1036,3 +1029,19 @@ def test_cards_are_trimmed_to_fit_the_document_or_refused(monkeypatch: pytest.Mo
     monkeypatch.setattr(index, "MAX_CARDS_BYTES", 1000)
     with pytest.raises(ApiError, match="more or wider tables"):
         index._fitted([table], vectors)
+
+
+@pytest.mark.parametrize(
+    ("value", "places", "read"),
+    [
+        (16.07125, 1, 16.1),
+        (8.2481, 1, 8.2),
+        (0.0312, 1, 0.0312),
+        (3.4, 0, 3.4),
+        (0.1234, None, 0.1234),
+    ],
+)
+def test_a_result_reads_as_its_column_shows_without_losing_the_value(
+    value: float, places: int | None, read: float
+) -> None:
+    assert queries._readable(value, places) == read

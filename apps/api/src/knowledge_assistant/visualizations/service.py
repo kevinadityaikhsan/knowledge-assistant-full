@@ -7,7 +7,7 @@ from knowledge_assistant.clients.mongo import chatrooms, documents, messages
 from knowledge_assistant.documents.citations import citation_out, document_statuses
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
-from knowledge_assistant.visualizations.generate import visual_citations
+from knowledge_assistant.visualizations.evidence import visual_citations
 
 
 async def owned_message(

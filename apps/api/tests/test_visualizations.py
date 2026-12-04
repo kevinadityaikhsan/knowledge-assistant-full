@@ -15,7 +15,7 @@ from knowledge_assistant.chat import stream
 from knowledge_assistant.shared.errors import ApiError, install_error_handlers
 from knowledge_assistant.shared.time import iso, now
 from knowledge_assistant.visualizations import router, service
-from knowledge_assistant.visualizations.generate import activity
+from knowledge_assistant.visualizations.diagrams import activity
 from knowledge_assistant.visualizations.models import ControlState, UiCode
 
 SOURCE = {

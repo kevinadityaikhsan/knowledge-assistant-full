@@ -16,7 +16,7 @@ from knowledge_assistant.usage.pricing import PRICES, cost_usd
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
-@pytest.mark.parametrize("alias", ["chat", "extract", "suggest"])
+@pytest.mark.parametrize("alias", ["extract", "suggest"])
 def test_cost_uses_the_price_of_the_model_behind_the_alias(alias: str) -> None:
     assert cost_usd(alias, 1_000_000, 0) == 1.00
     assert cost_usd(alias, 0, 1_000_000) == 5.00
@@ -28,8 +28,8 @@ def test_cost_uses_the_price_of_the_model_behind_the_alias(alias: str) -> None:
 
 def test_cost_prices_cache_reads_and_writes() -> None:
     # Values reported for one long prompt sent twice: the first call writes the cache.
-    assert cost_usd("chat", 1806, 18, cache_write=1803) == pytest.approx(0.00234675)
-    assert cost_usd("chat", 1806, 18, cache_read=1803) == pytest.approx(0.00018315)
+    assert cost_usd("extract", 1806, 18, cache_write=1803) == pytest.approx(0.00234675)
+    assert cost_usd("extract", 1806, 18, cache_read=1803) == pytest.approx(0.00018315)
     assert cost_usd("decide", 1, 10) == pytest.approx(0.042 / 1_000_000)
 
 
