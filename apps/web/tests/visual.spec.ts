@@ -168,8 +168,10 @@ test("an overview sets its views two to a row from 700 px of card and stacks the
   await card.hover();
   await page.getByRole("button", { name: "Expand visual" }).click();
   const shown = page.getByRole("dialog").locator("section");
-  const [left, right] = [await shown.nth(0).boundingBox(), await shown.nth(1).boundingBox()];
-  expect(Math.abs(left!.y - right!.y)).toBeLessThan(2);
+  await expect(shown).toHaveCount(2);
+  // The dialog moves while it opens, so both tops are read at one instant.
+  const [left, right] = await shown.evaluateAll((views) => views.map((view) => view.getBoundingClientRect().top));
+  expect(Math.abs(left - right)).toBeLessThan(2);
 });
 
 test("a passage visual's caption names its page", async ({ page }) => {
