@@ -1,9 +1,11 @@
 """Read-only SQL over the offered tables, with each result typed, rounded and cited."""
 
 import asyncio
+import difflib
 import json
 import logging
 import math
+import re
 from uuid import uuid4
 
 import duckdb
@@ -21,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 UNAVAILABLE = "The spreadsheet tables could not be queried."
 META = {"row_kind", "row_hidden", "row_unit"}
+LABEL_TYPES = ("category", "ordinal", "period", "text")
+ROW_KINDS = {"data", "subtotal", "total"}
+TEXT_LITERAL = re.compile(r"'((?:[^']|'')*)'")
 LEFT_OUT = (
     "LIMIT left rows out: these are the first by this order alone. Rank by another column in a "
     "query of its own before naming its highest or lowest."
@@ -268,6 +273,22 @@ def _columns(card: dict) -> list[Column]:
     ]
 
 
+def _unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:
+    """Each text a query filters on that no label matches, with the labels written most like it."""
+    found = {}
+    for literal in {text.replace("''", "'") for text in TEXT_LITERAL.findall(sql)} - ROW_KINDS:
+        pattern = ".*".join(map(re.escape, literal.split("%")))
+        if any(re.fullmatch(pattern, label, re.I if "%" in literal else 0) for label in labels):
+            continue
+        plain = literal.strip("%").casefold()
+        near = [label for label in labels if plain and plain in label.casefold()]
+        folded = {label.casefold(): label for label in labels}
+        near = near or [folded[n] for n in difflib.get_close_matches(plain, folded, n=3)]
+        if near:
+            found[literal] = near[:3]
+    return found
+
+
 class TableSession:
     """Lazy read-only DuckDB session serving DescribeTable and RunSql for one answer turn."""
 
@@ -332,6 +353,18 @@ class TableSession:
         results[key] = found
         return found
 
+    async def other_spellings(self, found: dict) -> str:
+        """What the tables call the values a query filters on, where they write them differently."""
+        workspace, labels = await self._workspace_ready(), []
+        for alias in found["tables"]:
+            for column in self.offered[alias][1]["columns"]:
+                if column["type"] in LABEL_TYPES and column["name"] in found["sql"]:
+                    labels += await asyncio.to_thread(workspace.labels, alias, column["name"])
+        return "; ".join(
+            f"no row is labelled '{literal}', but {' and '.join(repr(n) for n in near)} exist"
+            for literal, near in _unmatched(found["sql"], labels).items()
+        )
+
     async def run_sql(
         self, args: dict, results: dict[str, dict], sources: list[dict], language: str = "en"
     ) -> str:
@@ -339,6 +372,7 @@ class TableSession:
         try:
             sql = RunSql.model_validate(args).sql
             found = await self.query(sql, results, sources, {})
+            spelled = await self.other_spellings(found)
         except ValidationError as error:
             return f"Error: invalid arguments: {error.errors()[0]['msg']}"
         except QueryError as error:
@@ -357,8 +391,8 @@ class TableSession:
             ],
             "truncated": found["truncated"],
         }
-        if found["limited"]:
-            reply["note"] = LEFT_OUT
+        if notes := [note for note in (LEFT_OUT if found["limited"] else "", spelled) if note]:
+            reply["note"] = " ".join(notes)
         return json.dumps(reply, ensure_ascii=False, default=str)
 
     async def close(self) -> None:

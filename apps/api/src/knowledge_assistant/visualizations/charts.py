@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from knowledge_assistant.documents import notation, number_formats
-from knowledge_assistant.tables.queries import TableSession
+from knowledge_assistant.tables.queries import LABEL_TYPES, TableSession
 from knowledge_assistant.tables.sandbox import QueryError
 from knowledge_assistant.tables.structure import ColumnType, plain
 from knowledge_assistant.visualizations import design as rules
@@ -19,7 +19,6 @@ TOOL_NAME = "Visualize"
 STATE_ITEMS = 30
 # Last displayed digits per part within which parts still add up to their whole.
 ROUNDING = 1.5
-LABEL_TYPES = ("category", "ordinal", "period", "text")
 FIELDS = ("values", "shown", "cells")
 
 
@@ -429,7 +428,8 @@ async def _view(
     found = await _bind(view, session, results, sources)
     rows = found["rows"]
     if not rows:
-        raise FigureRefused("The query returns no rows.")
+        spelled = await session.other_spellings(found)
+        raise FigureRefused(f"The query returns no rows: {spelled or 'its filters match none'}.")
     frame, kinds = _frame(view, found, rows)
     _references(frame, kinds)
     if view.task == "compare":

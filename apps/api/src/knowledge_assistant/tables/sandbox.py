@@ -245,6 +245,17 @@ class Workspace:
             ).fetchall()
         return {str(row): {"kind": kind, "unit": unit} for row, kind, unit in found}
 
+    def labels(self, alias: str, column: str) -> list[str]:
+        """Every distinct text of a table's label column."""
+        with self.lock:
+            if self.closed:
+                raise QueryError("The tables are closed.")
+            name = column.replace('"', '""')
+            found = self.connection.execute(
+                f'SELECT DISTINCT trim("{name}") FROM "{alias}" WHERE "{name}" IS NOT NULL'
+            ).fetchall()
+        return [text for (text,) in found]
+
     def row_shown(
         self, alias: str, rows: list[int], columns: list[str]
     ) -> tuple[list[str], dict[int, list]]:
