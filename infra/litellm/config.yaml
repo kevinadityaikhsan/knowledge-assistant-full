@@ -17,10 +17,10 @@ x-luna: &luna
   model: openai/gpt-6-luna
   api_key: os.environ/OPENAI_API_KEY
 
-# Flex costs half but is slower and capacity-bound, so each Flex alias falls back to -standard.
+# Flex costs half but can leave a call unanswered, so each Flex alias falls back to -standard.
 x-flex: &flex
   service_tier: flex
-  timeout: 900
+  timeout: 180
 
 # Indexing runs at temperature 0, which these models accept only without reasoning.
 x-steady: &steady
