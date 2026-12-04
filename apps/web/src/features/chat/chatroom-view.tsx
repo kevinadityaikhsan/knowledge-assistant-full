@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useAgent, useCopilotKit } from "@copilotkit/react-core/v2";
-import { LoaderCircle, RefreshCw, X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 
 import { ChatRuntime, useViewState } from "@/features/chat/chat-runtime";
 import { Composer, VisualizationToggle } from "@/features/chat/composer";
@@ -26,11 +26,11 @@ import { takeFirstQuestion, ANSWER_WINDOW_MS, ANSWER_POLL_MS, runError, stopAnsw
 import { PendingAnswer, statusText, PendingMessage } from "@/features/chat/pending-message";
 import { ChatSpaces } from "@/features/chat/chat-spaces";
 
-export function ChatroomView({ chatroom, navigation }: { chatroom: Chatroom; navigation?: React.ReactNode }) {
-  return <ChatRuntime key={chatroom.id}><Conversation chatroom={chatroom} navigation={navigation} /></ChatRuntime>;
+export function ChatroomView({ chatroom }: { chatroom: Chatroom }) {
+  return <ChatRuntime key={chatroom.id}><Conversation chatroom={chatroom} /></ChatRuntime>;
 }
 
-function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation?: React.ReactNode }) {
+function Conversation({ chatroom }: { chatroom: Chatroom }) {
   const spaceNames = useSpaceNames();
   const queryClient = useQueryClient();
   const requestedView = useSearchParams().get("view");
@@ -285,12 +285,6 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
 
   return (
     <div ref={container} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2 max-md:pr-14">
-        {navigation}
-        <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{chatroom.title}</h1>
-        <Button variant="ghost" size="icon-xs" aria-label="Refresh conversation" title="Refresh conversation" disabled={messages.isFetching} onClick={() => void messages.refetch()}><RefreshCw /></Button>
-      </div>
-
       <div ref={scroller} data-conversation-scroll role="region" aria-label="Conversation" tabIndex={0} className="relative flex-1 overflow-y-auto [overflow-anchor:none]"
         onWheel={readPosition}
         onTouchMove={readPosition}
@@ -307,7 +301,7 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
           lastScroll.current = view.scrollTop;
           if (view.scrollHeight === layout.current.height && view.clientHeight === layout.current.viewport) rememberPosition();
         }}>
-        <div ref={content} className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
+        <div ref={content} className="mx-auto flex max-w-3xl flex-col gap-7 px-4 pt-2 pb-6 sm:px-6">
           {messages.isLoading && <Skeleton className="h-24 w-full" />}
           {messages.error && <QueryError error={messages.error} retry={() => void messages.refetch()} />}
           {messages.hasNextPage && (
@@ -354,22 +348,20 @@ function Conversation({ chatroom, navigation }: { chatroom: Chatroom; navigation
         </div>
       </div>
 
-      <div className="px-3 pt-2 pb-3 sm:px-6 sm:pb-5">
-        {focus && <div className="mx-auto mb-2 flex max-w-4xl items-center gap-2 text-xs text-muted-foreground"><span>Adjusting the selected view</span><button type="button" aria-label="Clear view focus" onClick={() => setFocus(null)} className="rounded p-1 hover:bg-accent"><X className="size-3.5" /></button></div>}
+      <div className="px-3 pb-3 sm:px-6 sm:pb-5">
+        {focus && <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-xs text-muted-foreground"><span>Adjusting the selected view</span><button type="button" aria-label="Clear view focus" onClick={() => setFocus(null)} className="rounded p-1 hover:bg-accent"><X className="size-3.5" /></button></div>}
         <Composer
-          className="mx-auto max-w-4xl"
+          className="mx-auto max-w-3xl"
           value={draft}
           onChange={setDraft}
           onSend={() => send(draft)}
           disabled={visiblePending !== null || awaiting || !messages.data || !isReady}
           onStop={visiblePending && !visiblePending.finished ? stop : awaiting ? stopAwaited : undefined}
           placeholder="Ask a follow-up question…"
-          footer={
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <ChatSpaces chatroom={chatroom}><VisualizationToggle value={visualize} onChange={setVisualize} disabled={visiblePending !== null || awaiting || !messages.data || !isReady} /></ChatSpaces>
-              <span className="hidden text-xs text-muted-foreground xl:pointer-fine:inline">Enter to send · Shift+Enter for a new line</span>
-            </div>
-          }
+          footer={<>
+            <ChatSpaces chatroom={chatroom} />
+            <VisualizationToggle value={visualize} onChange={setVisualize} disabled={visiblePending !== null || awaiting || !messages.data || !isReady} />
+          </>}
         />
       </div>
 

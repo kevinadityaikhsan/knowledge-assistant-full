@@ -12,6 +12,7 @@ export const queryKeys = {
     all: ["chatrooms"],
     lists: ["chatrooms", "section"],
     section: (sectionId: string) => ["chatrooms", "section", sectionId],
+    search: (words: string) => ["chatrooms", "section", "search", words],
     detail: (id: string) => ["chatrooms", "detail", id],
   },
   messages: { all: ["messages"], room: (roomId: string) => ["messages", roomId] },

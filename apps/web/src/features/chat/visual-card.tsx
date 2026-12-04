@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { EChartsCanvas } from "@/features/chat/echarts-canvas";
-import { FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
+import { FIGURE_WIDTH, FrameControls, useSnapshotDownload } from "@/features/chat/frame-controls";
 import { MatrixBlockView } from "@/features/chat/matrix-figure";
 import { chartOptions, legendItems } from "@/lib/chart-options";
 import { type ChartPalette, useChartPalette, useReducedMotion } from "@/lib/echarts-theme";
@@ -122,7 +122,7 @@ export function VisualCard({ activity, expanded = false, onFocus, onExpand }: {
   }
   const facts = views.flatMap((view) => factsText(view.facts)).join(" ");
   const query = typeof content.state?.sql === "string" ? content.state.sql : "";
-  return <div className="group/frame min-w-0">
+  return <div className={cn("group/frame min-w-0", FIGURE_WIDTH)}>
     <figure ref={captured} aria-label={content.title} aria-describedby={describedBy} data-figure={activity.id} data-figure-view={table ? "table" : "chart"}
       className="@container grid gap-3 rounded-xl border bg-card p-4">
       <p className="hidden text-sm font-semibold in-data-[exporting=true]:block">{content.title}</p>

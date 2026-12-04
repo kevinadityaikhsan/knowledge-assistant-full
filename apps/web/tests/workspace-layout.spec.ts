@@ -188,7 +188,7 @@ for (const width of [320, 360, 768]) {
     await mockApi(page);
     await page.goto("/chat");
     const question = page.getByRole("textbox", { name: "Your question", exact: true });
-    const picker = page.getByRole("button", { name: "Docs: choose documents", exact: true });
+    const picker = page.getByRole("button", { name: /^Look in/ });
     await expect(picker).toBeVisible();
     const bounds = await picker.evaluate((element) => {
       const box = element.getBoundingClientRect();
@@ -197,13 +197,14 @@ for (const width of [320, 360, 768]) {
     });
     expect(bounds).toEqual({ left: true, right: true });
     const send = page.getByRole("button", { name: "Send question", exact: true });
-    expect((await send.boundingBox())!.y).toBeLessThan((await picker.boundingBox())!.y);
+    const [left, right] = await Promise.all([picker, send].map((element) => element.boundingBox()));
+    expect(left!.x + left!.width).toBeLessThan(right!.x);
     await question.fill("Find the policy");
     await expect(send).toBeEnabled();
     await picker.click();
-    await expect(page.getByRole("heading", { name: "Answer only from these documents", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Only from these documents/ })).toBeVisible();
     await page.getByRole("checkbox", { name: "Policy.pdf", exact: true }).check();
-    await expect(page.getByRole("button", { name: "1 document selected", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Look in: Policy.pdf", exact: true })).toBeVisible();
   });
 }
 
@@ -223,13 +224,13 @@ test.describe("existing chat sources", () => {
       await mockRooms(page, [chatroom]);
       await page.route("**/api/v1/chatrooms/room/messages?**", (route) => route.fulfill({ json: { items: [], has_more: false } }));
       await page.goto("/chat/room");
-      const picker = page.getByRole("button", { name: "Docs: choose documents", exact: true });
+      const picker = page.getByRole("button", { name: /^Look in/ });
       await expect(picker).toBeVisible();
       await expect(picker).toHaveCount(1);
       expect(await picker.evaluate((element) => Boolean(element.closest("form")))).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await picker.click();
-      await expect(page.getByRole("heading", { name: "Answer only from these documents", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^Only from these documents/ })).toBeVisible();
     });
   }
 });

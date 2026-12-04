@@ -1,12 +1,13 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChartNoAxesCombined, ChevronRight, PanelRight } from "lucide-react";
+import { ChartNoAxesCombined, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
 import type { Chatroom } from "@/lib/types";
@@ -41,9 +42,9 @@ function RoomViews({ roomId, active, current }: { roomId: string; active: boolea
 }
 
 export function VisualizationChat({ room, selected, active }: { room: Chatroom; selected: boolean; active: boolean }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(selected);
   return <li className="min-w-0">
-    <button type="button" title={room.title} aria-expanded={expanded} aria-controls={`room-views-${room.id}`} onClick={() => setExpanded(!expanded)} className={cn("flex min-w-0 w-full items-center gap-2 rounded-lg px-2.5 py-3 text-left text-sm transition-colors hover:bg-card focus-visible:outline-2 focus-visible:outline-ring", selected && "bg-card font-medium shadow-xs ring-1 ring-border")}>
+    <button type="button" title={room.title} aria-expanded={expanded} aria-controls={`room-views-${room.id}`} onClick={() => setExpanded(!expanded)} className={cn("flex min-w-0 w-full items-center gap-2 rounded-lg px-2.5 py-3 text-left text-sm transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring", selected && "font-medium")}>
       <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")} />
       <span className="min-w-0 flex-1 truncate">{room.title}</span>
     </button>
@@ -53,22 +54,16 @@ export function VisualizationChat({ room, selected, active }: { room: Chatroom; 
   </li>;
 }
 
+/** Every visual in the reader's chats, opened from the page's header. */
 export function VisualizationLibrary({ children }: { children: (open: boolean) => ReactNode }) {
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  return <div className="relative w-12 shrink-0 border-l bg-sidebar max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:w-0 max-md:border-0"
-    onPointerEnter={(event) => { if (event.pointerType === "mouse") setOpen(true); }}
-    onPointerLeave={(event) => { if (event.pointerType === "mouse") setOpen(false); }}
-    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
-    onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } }}>
-    <Button ref={trigger} variant="ghost" size="icon" className="absolute top-1 right-1 z-40" aria-label="Visualizations" title="Visualizations" aria-expanded={open} aria-controls="visualization-sidebar" onClick={() => setOpen((current) => !current)}><PanelRight /></Button>
-    <aside id="visualization-sidebar" aria-label="Visualizations" hidden={!open} className={cn("absolute inset-y-0 right-0 z-30 w-64 max-w-[85vw] flex-col border-l bg-sidebar shadow-lg", open ? "flex" : "hidden")}>
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b pl-3 pr-14">
-        <h2 className="text-sm font-semibold">Visualizations</h2>
-      </div>
-      <nav aria-label="Visualizations by chat" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
-        {children(open)}
-      </nav>
-    </aside>
-  </div>;
+  return <Sheet open={open} onOpenChange={setOpen}>
+    <Button variant="ghost" aria-expanded={open} className="text-muted-foreground" onClick={() => setOpen(true)}><ChartNoAxesCombined /> Visuals</Button>
+    <SheetContent side="right" className="w-80 max-w-[85vw] gap-0 bg-sidebar"
+      onClick={(event) => { if (event.target instanceof Element && event.target.closest("a")) setOpen(false); }}>
+      <div className="flex h-12 shrink-0 items-center px-4"><SheetTitle className="text-sm">Visuals in your chats</SheetTitle></div>
+      <SheetDescription className="sr-only">Open a chart, table or diagram from one of your chats.</SheetDescription>
+      <nav aria-label="Visuals by chat" className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">{children(open)}</nav>
+    </SheetContent>
+  </Sheet>;
 }

@@ -162,7 +162,7 @@ export function UsersPage() {
             <col /><col className="w-[16%]" /><col className="w-[12%]" />
             <col className="w-[14%]" /><col className="w-[17%]" /><col className="w-28" />
           </colgroup>
-          <TableHeader className="sticky top-12 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)] [&_th]:font-semibold">
+          <TableHeader className="sticky top-0 z-10 bg-muted shadow-[inset_0_-1px_0_var(--color-border)] [&_th]:font-semibold">
             <TableRow>
               <TableHead>User</TableHead>
               <TableHead>Group</TableHead>

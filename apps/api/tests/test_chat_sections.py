@@ -135,6 +135,8 @@ async def test_recent_page_uses_owned_cursor_and_deterministic_order(
     assert find_one.await_args.args[0]["user_id"] == owner["_id"]
     assert captured["section_id"] == {"$nin": service.section_ids(owner)}
     assert captured["$or"][1] == {"updated_at": stamp, "_id": {"$lt": anchor["_id"]}}
+    await router.list_chatrooms(owner, 2, q=" 50% (net) ")
+    assert captured["title"] == {"$regex": r"50%\ \(net\)", "$options": "i"}
     find_one.return_value = None
     with pytest.raises(ApiError):
         await router.list_chatrooms(owner, 2, "recent", str(ObjectId()))

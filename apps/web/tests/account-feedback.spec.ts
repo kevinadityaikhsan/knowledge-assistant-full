@@ -11,6 +11,7 @@ for (const width of [360, 1440]) {
     await expect(page.getByRole("heading", { name: "Appearance", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Personal memory", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Log out", exact: true })).toHaveCount(0);
+    if (width < 1024) await page.getByRole("button", { name: "Open the menu", exact: true }).click();
     const trigger = page.getByRole("button", { name: "Account menu for Admin", exact: true });
     await trigger.click();
     const menu = page.getByRole("menu");
@@ -25,6 +26,7 @@ for (const width of [360, 1440]) {
     await trigger.click();
     await menu.getByRole("menuitem", { name: "Saved memories", exact: true }).click();
     await expect(page).toHaveURL(/\/memories$/);
+    await expect(page.getByRole("dialog", { name: "Menu", exact: true })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Saved memories", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Change password", exact: true })).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Use and learn saved memories" })).toBeVisible();

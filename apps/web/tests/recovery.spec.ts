@@ -172,11 +172,30 @@ test("an empty document link asks for no document and leaves the scope open", as
   expect(asked).toEqual([]);
 });
 
+test("the start page says when the spaces can't be read, and asks once they can", async ({ page }) => {
+  await mockApi(page);
+  let down = true;
+  await page.route("**/api/v1/spaces", (route) => down ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
+  await page.goto("/chat");
+  await page.getByRole("textbox", { name: "Your question" }).fill("What is the allowance?");
+  await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeDisabled();
+  down = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeEnabled();
+});
+
+test("a chat opened from a document names it as the place answers look", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/chat?document=document");
+  await expect(page.getByRole("button", { name: "Look in: Policy.pdf" })).toBeVisible();
+});
+
 test("the chat document picker can retry a failed lookup", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "documents";
   await page.goto("/chat");
-  await page.getByRole("button", { name: "Docs: choose documents" }).click();
+  await page.getByRole("button", { name: /^Look in/ }).click();
   await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toContainText("temporarily unavailable");
   state.failure = "";
   await page.getByRole("button", { name: "Try again" }).click();
@@ -234,7 +253,7 @@ test("a cached room-list error preserves a new-chat draft and document selection
   await page.route(/\/api\/v1\/chatrooms(?:\?.*)?$/, (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
   await page.goto("/chat");
   await page.getByRole("textbox", { name: "Your question" }).fill("Keep this draft");
-  await page.getByRole("button", { name: "Docs: choose documents" }).click();
+  await page.getByRole("button", { name: /^Look in/ }).click();
   await page.getByRole("checkbox", { name: "Policy.pdf" }).check();
   await page.keyboard.press("Escape");
   failed = true;
@@ -243,11 +262,11 @@ test("a cached room-list error preserves a new-chat draft and document selection
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Your question" })).toHaveValue("Keep this draft");
-  await expect(page.getByRole("button", { name: "1 document selected" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Look in: Policy.pdf" })).toBeVisible();
   failed = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("textbox", { name: "Your question" })).toHaveValue("Keep this draft");
-  await expect(page.getByRole("button", { name: "1 document selected" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Look in: Policy.pdf" })).toBeVisible();
 });
 
 test("partial stream text waits for a new saved answer when done is absent", async ({ page }) => {

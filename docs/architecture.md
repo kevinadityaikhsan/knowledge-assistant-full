@@ -10,7 +10,7 @@ Admins manage accounts, user groups, knowledge spaces and document availability.
 
 Chat supports document questions, catalog questions and personal-memory controls in English and Indonesian. Answers link to evidence and the knowledge graph. Admin insights collect coverage gaps, positive and negative feedback, and possible policy conflicts.
 
-Knowledge graph navigation opens the first space with indexed documents, falling back to Default. The space selector shows active document counts; empty maps link to populated spaces. Direct graph links retain their selected scope.
+One sidebar holds the pages, the search of chat titles, the chats and the account menu. It narrows to icons between 1024 and 1280 px and opens from a menu button below that. Knowledge graph navigation opens the first space with indexed documents, falling back to Default. The space selector shows active document counts; empty maps link to populated spaces. Direct graph links retain their selected scope.
 
 ## 2. System
 
@@ -149,7 +149,7 @@ Next.js App Router, TanStack Query, shadcn/ui components and shared formatting h
 
 Authentication restores the session before protected reads, and an account with a temporary password reads nothing until it is changed. Requests renew an access token about to expire before sending. Query keys come from `src/lib/query-keys.ts` and start with their resource, so a document change refreshes document lists, the knowledge graph, insights, citations and account data together. Completed answers reconcile recent messages into loaded history. Full conversation refreshes revalidate the loaded range and citation status. Failed initial reads provide retry actions, and failed refreshes retain cached content. A list page past the end moves to the last page. Admin pages show to admins only.
 
-Account contains profile, quotas, usage and password changes. `/memories` manages saved personal memory. The shared desktop/phone account menu provides page navigation, theme selection and logout. Admin Insights filters positive and negative answer feedback by rating time and knowledge space without exposing account identity.
+Account contains profile, quotas, usage and password changes. `/memories` manages saved personal memory. The account menu at the foot of the sidebar provides page navigation, theme selection and logout. Admin Insights filters positive and negative answer feedback by rating time and knowledge space without exposing account identity.
 
 Chat SSE and upload progress remain separate transports with consistent session-error handling. A chat sends one question at a time; refused runs show their reason, and an answer still running after its page closed shows as in progress until it is saved. Closing the upload dialog cancels the upload in progress and the files after it. The graph canvas uses one sigma.js instance per page, with view changes applied as settings, while document/insight views use shared containers and controls. Components support keyboard interaction, narrow layouts and light/dark themes.
 

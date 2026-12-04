@@ -1,9 +1,10 @@
 "use client";
 
 import { FileText } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { useDocumentViewer } from "@/components/document-viewer";
+import { SourceContext } from "@/features/chat/source-panel";
 import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -26,12 +27,14 @@ export function CitationCard({ citation, additional = [], previewOnClick = false
   children: React.ReactNode;
 }) {
   const view = useDocumentViewer();
+  const showBeside = useContext(SourceContext);
   const [open, setOpen] = useState(false);
   const sources = [citation, ...additional];
   function openPage(source: Citation) {
     if (source.document_status === "deleted") return;
     setOpen(false);
-    view({ documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end });
+    if (showBeside) showBeside(source);
+    else view({ documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end });
   }
   return (
     <Popover open={open}

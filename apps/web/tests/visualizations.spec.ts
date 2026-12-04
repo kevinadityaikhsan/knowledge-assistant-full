@@ -194,9 +194,8 @@ test("visual index opens saved views without loading older transcript pages", as
   } }));
   await page.goto(`/chat/${roomId}`);
   await expect(page.locator("iframe")).toHaveCount(0);
-  await page.getByRole("button", { name: "Visualizations", exact: true }).focus();
+  await page.getByRole("button", { name: "Visuals", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("complementary", { name: "Visualizations", exact: true }).getByRole("button", { name: room.title, exact: true }).click();
   const entry = page.getByRole("link", { name: /Saved revenue view/ });
   await entry.focus();
   await page.keyboard.press("Enter");
@@ -231,14 +230,10 @@ for (const width of [390, 1440]) {
     await page.goto(`/chat/${roomId}`);
     await expect(page.getByRole("button", { name: "Earlier visualization", exact: true })).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(1);
-    const position = await page.getByRole("textbox", { name: "Your question" }).boundingBox();
-    const trigger = page.getByRole("button", { name: "Visualizations", exact: true });
     await expect(page.getByText("Earlier revenue view", { exact: true })).toHaveCount(0);
-    if (width > 768) await trigger.hover(); else { await trigger.focus(); await trigger.press("Enter"); }
-    await page.getByRole("complementary", { name: "Visualizations", exact: true }).getByRole("button", { name: room.title, exact: true }).click();
+    await page.getByRole("button", { name: "Visuals", exact: true }).click();
     await expect(page.getByText("Earlier revenue view", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Separate operating costs view/ })).toBeVisible();
-    expect(await page.getByRole("textbox", { name: "Your question" }).boundingBox()).toEqual(position);
     await page.getByRole("link", { name: /Updated revenue comparison/ }).click();
     const viewer = page.getByRole("dialog", { name: "Earlier revenue view" });
     await expect(viewer.getByRole("combobox", { name: "Visualization version" })).toHaveValue(currentId);
@@ -248,15 +243,15 @@ for (const width of [390, 1440]) {
     await expect(viewer.getByRole("button", { name: "Adjust" })).toHaveCount(0);
     await viewer.getByRole("button", { name: "Close expanded view" }).click();
     await expect(page.locator("iframe")).toHaveCount(1);
-    if (width > 768) {
-      await expect(page.getByRole("complementary", { name: "Chat list" })).toBeVisible();
-      await page.getByRole("button", { name: "Hide chats", exact: true }).click();
-      await expect(page.getByRole("complementary", { name: "Chat list" })).toBeHidden();
-      await page.getByRole("button", { name: "Show chats", exact: true }).click();
-      await expect(page.getByRole("complementary", { name: "Chat list" })).toBeVisible();
+    const chats = page.getByRole("navigation", { name: "Chats", exact: true });
+    if (width > 1024) {
+      await page.getByRole("button", { name: "Narrow the sidebar", exact: true }).click();
+      await expect(chats).toBeHidden();
+      await page.getByRole("button", { name: "Widen the sidebar", exact: true }).click();
+      await expect(chats).toBeVisible();
     } else {
-      await page.getByRole("button", { name: "Chats" }).click();
-      await expect(page.getByRole("dialog", { name: "Chats" })).toBeVisible();
+      await page.getByRole("button", { name: "Open the menu", exact: true }).click();
+      await expect(chats).toBeVisible();
       await page.getByRole("button", { name: "Close", exact: true }).click();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

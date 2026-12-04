@@ -1,19 +1,18 @@
 "use client";
 
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { Logo } from "@/components/brand";
 import { Composer, VisualizationToggle } from "@/features/chat/composer";
-import { DocumentScope, type ScopeDocument } from "@/features/chat/document-scope";
-import { SpaceChips } from "@/features/chat/space-chips";
+import { type ScopeDocument, SearchScope } from "@/features/chat/search-scope";
 import { StartPoints } from "@/features/chat/start-points";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { DEFAULT_SPACE_ID } from "@/lib/catalogs";
+import { useSpaces } from "@/lib/catalogs";
 import { queryKeys } from "@/lib/query-keys";
 import type { KnowledgeDocument, SpaceId } from "@/lib/types";
 
@@ -53,60 +52,55 @@ export function NewChat({ onCreate }: {
     combine: loadedDocuments,
   });
   const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
-  const [spaces, setSpaces] = useState<SpaceId[]>(() => [searchParams.get("space") ?? DEFAULT_SPACE_ID]);
+  const catalog = useSpaces();
+  const [chosen, setChosen] = useState<SpaceId[] | null>(() => { const space = searchParams.get("space"); return space ? [space] : null; });
+  // A question looks everywhere until the reader narrows it.
+  const filled = (catalog.data ?? []).filter((space) => space.indexed_documents > 0);
+  const spaces = chosen ?? (filled.length ? filled : (catalog.data ?? []).slice(0, 1)).map((space) => space.id);
+  const total = filled.reduce((sum, space) => sum + space.indexed_documents, 0);
+  const blocked = scopeBlocked || (!spaces.length && !documents.length);
   const [sending, setSending] = useState(false);
   const [visualize, setVisualize] = useState(false);
-  const chips = useRef<HTMLDivElement>(null);
   const firstName = me.data?.user.name.split(" ")[0] ?? "";
 
   function ask(text: string) {
-    if (!text.trim() || sending || scopeBlocked) return;
+    if (!text.trim() || sending || blocked) return;
     setSending(true);
     onCreate(spaces, text.trim(), documents.map((doc) => doc.id), visualize).catch(() => setSending(false));
   }
 
-  // The ways in fill the space above the question box until the first question replaces them.
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="relative flex flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto my-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:gap-6 sm:px-6">
-          <div className="flex flex-col items-center gap-2 text-center sm:gap-3">
-            <Logo className="size-10 rounded-xl [&_svg]:size-5 [@media(max-height:760px)]:hidden" />
-            <div className="grid gap-1">
-              <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{greeting()}, {firstName}</h1>
-              <p className="text-sm text-balance text-muted-foreground [@media(max-height:760px)]:hidden">
-                Ask about policies, procedures or forms. Answers grounded in documents cite their source and page.
-              </p>
-            </div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="mx-auto my-auto grid w-full max-w-2xl grid-cols-[minmax(0,1fr)] gap-6 px-4 pt-4 pb-16">
+        <h1 className="text-center text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{greeting()}, {firstName}</h1>
+        {catalog.error && !catalog.data && <QueryError error={catalog.error} retry={() => void catalog.refetch()} />}
+        {needsLinked && scopeError && <QueryError error={scopeError} retry={() => void linked.refetch()} />}
+        {scopeBlocked && (
+          <div className="grid justify-items-center gap-2 text-sm text-muted-foreground">
+            {!scopeError && <p role="status">Loading the selected document…</p>}
+            <Button variant="outline" size="sm" onClick={() => setPicked([])}>Search the selected spaces instead</Button>
           </div>
-          {needsLinked && scopeError && <QueryError error={scopeError} retry={() => void linked.refetch()} />}
-          {scopeBlocked && (
-            <div className="grid justify-items-center gap-2 text-sm text-muted-foreground">
-              {!scopeError && <p role="status">Loading the selected document…</p>}
-              <Button variant="outline" size="sm" onClick={() => setPicked([])}>Search the selected spaces instead</Button>
-            </div>
+        )}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          <Composer
+            value={question}
+            onChange={setQuestion}
+            autoFocus
+            disabled={sending || blocked}
+            placeholder="What do you need to know?"
+            onSend={() => ask(question)}
+            footer={<>
+              {(!needsLinked || documents.length > 0) && <SearchScope spaces={spaces} documents={documents} onSpaces={setChosen} onDocuments={setPicked} disabled={sending} />}
+              <VisualizationToggle value={visualize} onChange={setVisualize} disabled={sending || blocked} />
+            </>}
+          />
+          {total > 0 && (
+            <p className="text-center text-sm text-muted-foreground">
+              Answers come from your company’s <Link href="/documents" className="font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-current">{total} {total === 1 ? "document" : "documents"}</Link> and show the page they come from.
+            </p>
           )}
-          {!scopeBlocked && <StartPoints spaces={spaces} scope={documents.length ? scope : null} onAsk={ask} />}
         </div>
-      </div>
-      <div className="px-3 pt-2 pb-3 sm:px-6 sm:pb-5">
-        <Composer
-          className="mx-auto max-w-3xl"
-          value={question}
-          onChange={setQuestion}
-          autoFocus
-          disabled={sending || scopeBlocked}
-          placeholder="Ask a question?"
-          onSend={() => ask(question)}
-          footer={
-            <div ref={chips} className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground max-sm:hidden">Search in</span>
-              {documents.length === 0 && !needsLinked && <SpaceChips value={spaces} onChange={setSpaces} />}
-              <DocumentScope value={documents} onChange={setPicked} anchor={chips} />
-              <VisualizationToggle value={visualize} onChange={setVisualize} disabled={sending || scopeBlocked} />
-            </div>
-          }
-        />
+        {!blocked && <StartPoints spaces={spaces} scope={documents.length ? scope : null} onAsk={ask} />}
       </div>
     </div>
   );

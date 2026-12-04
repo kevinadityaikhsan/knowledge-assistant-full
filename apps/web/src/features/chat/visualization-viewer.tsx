@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useViewState } from "@/features/chat/chat-runtime";
+import { SourceContext } from "@/features/chat/source-panel";
 import { NativeVisualization } from "@/features/chat/native-visualization";
 import { VisualCard } from "@/features/chat/visual-card";
 import { isFigure } from "@/lib/figures";
@@ -57,7 +58,8 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   const current = family?.[0]?.id === id;
   // The opened version, when older than the listed ones, stays selectable under its own name.
   const unlisted = !!family?.length && !family.some((item) => item.id === initialId);
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+  // The panel beside the chat is out of reach behind this view, so its sources open over it.
+  return <SourceContext.Provider value={null}><Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent showCloseButton={false} className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
       <header className="shrink-0 border-b bg-background">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
@@ -93,5 +95,5 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
         </div>
       </div>
     </DialogContent>
-  </Dialog>;
+  </Dialog></SourceContext.Provider>;
 }

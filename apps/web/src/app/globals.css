@@ -38,6 +38,8 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-mark: var(--mark);
+  --color-mark-foreground: var(--mark-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,84 +50,94 @@
 }
 
 :root {
-  --background: oklch(0.984 0.003 247.858);
-  --foreground: oklch(0.208 0.042 265.755);
+  --background: oklch(0.985 0.003 250);
+  --foreground: oklch(0.24 0.018 255);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.042 265.755);
+  --card-foreground: oklch(0.24 0.018 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.208 0.042 265.755);
-  --primary: oklch(0.511 0.262 276.966);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.279 0.041 260.031);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.962 0.018 272.314);
-  --accent-foreground: oklch(0.398 0.195 277.366);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.869 0.022 252.894);
-  --ring: oklch(0.585 0.233 277.117);
-  --chart-1: oklch(0.585 0.233 277.117);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.645 0.246 16.439);
-  --chart-5: oklch(0.685 0.169 237.323);
+  --popover-foreground: oklch(0.24 0.018 255);
+  --primary: oklch(0.47 0.125 252);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.96 0.006 250);
+  --secondary-foreground: oklch(0.3 0.02 255);
+  --muted: oklch(0.96 0.006 250);
+  --muted-foreground: oklch(0.5 0.018 255);
+  --accent: oklch(0.95 0.018 250);
+  --accent-foreground: oklch(0.36 0.1 252);
+  /* Highlighter yellow marks what comes from a document. */
+  --mark: oklch(0.93 0.13 98);
+  --mark-foreground: oklch(0.28 0.05 90);
+  --destructive: oklch(0.55 0.21 27);
+  --border: oklch(0.915 0.007 250);
+  --input: oklch(0.85 0.012 250);
+  --ring: oklch(0.55 0.13 252);
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
   --radius: 0.625rem;
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-primary: oklch(0.511 0.262 276.966);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.962 0.018 272.314);
-  --sidebar-accent-foreground: oklch(0.398 0.195 277.366);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.585 0.233 277.117);
+  --sidebar: oklch(0.972 0.005 250);
+  --sidebar-foreground: oklch(0.3 0.018 255);
+  --sidebar-primary: oklch(0.47 0.125 252);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.93 0.012 250);
+  --sidebar-accent-foreground: oklch(0.24 0.018 255);
+  --sidebar-border: oklch(0.915 0.007 250);
+  --sidebar-ring: oklch(0.55 0.13 252);
 }
 
 .dark {
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
+  --background: oklch(0.19 0.008 255);
+  --foreground: oklch(0.94 0.005 250);
+  --card: oklch(0.215 0.009 255);
+  --card-foreground: oklch(0.94 0.005 250);
   /* A step lighter than cards, so menus and popovers stand out from the surface they open over. */
-  --popover: oklch(0.25 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.673 0.182 276.935);
-  --primary-foreground: oklch(0.129 0.042 264.695);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.359 0.144 278.697);
-  --accent-foreground: oklch(0.93 0.034 272.788);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.585 0.233 277.117);
-  --chart-1: oklch(0.673 0.182 276.935);
-  --chart-2: oklch(0.765 0.177 163.223);
-  --chart-3: oklch(0.828 0.189 84.429);
-  --chart-4: oklch(0.712 0.194 13.428);
-  --chart-5: oklch(0.746 0.16 232.661);
-  --sidebar: oklch(0.129 0.042 264.695);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.673 0.182 276.935);
-  --sidebar-primary-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-accent: oklch(0.359 0.144 278.697);
-  --sidebar-accent-foreground: oklch(0.93 0.034 272.788);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.585 0.233 277.117);
+  --popover: oklch(0.265 0.011 255);
+  --popover-foreground: oklch(0.94 0.005 250);
+  --primary: oklch(0.77 0.1 250);
+  --primary-foreground: oklch(0.2 0.03 255);
+  --secondary: oklch(0.285 0.01 255);
+  --secondary-foreground: oklch(0.94 0.005 250);
+  --muted: oklch(0.285 0.01 255);
+  --muted-foreground: oklch(0.73 0.014 250);
+  --accent: oklch(0.32 0.035 252);
+  --accent-foreground: oklch(0.93 0.02 250);
+  --mark: oklch(0.5 0.09 95);
+  --mark-foreground: oklch(0.99 0.03 98);
+  --destructive: oklch(0.72 0.17 22);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 17%);
+  --ring: oklch(0.66 0.12 250);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --sidebar: oklch(0.175 0.008 255);
+  --sidebar-foreground: oklch(0.88 0.006 250);
+  --sidebar-primary: oklch(0.77 0.1 250);
+  --sidebar-primary-foreground: oklch(0.2 0.03 255);
+  --sidebar-accent: oklch(0.265 0.011 255);
+  --sidebar-accent-foreground: oklch(0.96 0.005 250);
+  --sidebar-border: oklch(1 0 0 / 11%);
+  --sidebar-ring: oklch(0.66 0.12 250);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 28%, transparent) transparent;
   }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    @apply bg-mark text-mark-foreground;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {

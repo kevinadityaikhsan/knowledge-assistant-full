@@ -3579,10 +3579,15 @@
                   "key": "before",
                   "value": "{{chatroom_id}}",
                   "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "policy",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Owned active chats sorted by updated_at and ID, newest first. limit defaults to 30 (maximum 100); before is an owned chat ID in the selected section. Omit section_id for all chats; recent selects chats without a currently owned section. A custom section ID must belong to the caller. Returns items and has_more; saved chat count is unrestricted."
+            "description": "Owned active chats sorted by updated_at and ID, newest first. limit defaults to 30 (maximum 100); before is an owned chat ID in the selected section. Omit section_id for all chats; recent selects chats without a currently owned section. A custom section ID must belong to the caller. q keeps the chats whose title contains it. Returns items and has_more; saved chat count is unrestricted."
           },
           "response": [
             {

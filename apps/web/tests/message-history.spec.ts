@@ -181,7 +181,9 @@ test("full refresh updates old citations and catches up across multiple recent w
   await expect(page.getByText("Answer 149", { exact: true })).toBeVisible();
   await loadAll(page);
   oldest.citations[0].document_status = "inactive";
-  await page.getByRole("button", { name: "Refresh conversation" }).click();
+  await page.clock.install();
+  await page.clock.fastForward(11_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect(page.locator(`#message-${oldest.id}`).getByRole("group", { name: "Sources", exact: true }).getByRole("button", { name: /Source 1:.*switched off/ })).toHaveCount(1);
   const reads = state.reads.length;
   for (let index = 150; index < 215; index++) state.records.push({ ...state.records[0], id: `external-${index}`, content: `External question ${index}` });
@@ -218,7 +220,7 @@ test("leaving a room aborts a slow history read", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Conversation", exact: true })).toHaveCount(0);
   state.beforeRead = async () => {};
   state.records.push({ id: "external-answer", chatroom_id: roomId, role: "assistant", content: "Saved while away.", status: "completed", created_at: room.created_at });
-  await page.getByRole("link", { name: "Chat", exact: true }).click();
+  await page.getByRole("link", { name: "New chat", exact: true }).click();
   await page.getByRole("link", { name: /^Revenue explorer/ }).click();
   const returned = page.getByRole("region", { name: "Conversation", exact: true });
   await expect(returned.getByText("Saved while away.", { exact: true })).toBeVisible();

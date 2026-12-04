@@ -39,7 +39,7 @@ function fileLink(documentId: string, page: number) {
 }
 
 /** Opens the PDF in a tab opened at once on click, so popup blockers allow it. */
-async function openInNewTab(documentId: string, page: number) {
+export async function openInNewTab(documentId: string, page: number) {
   const tab = window.open("about:blank", "_blank");
   try {
     const { url } = await fileLink(documentId, page);
@@ -51,21 +51,39 @@ async function openInNewTab(documentId: string, page: number) {
   }
 }
 
-/** Touch devices use a native PDF viewer to avoid inconsistent iframe support. */
-function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean }) {
-  const page = target.page ?? 1;
-  const pages = target.page ? formatPages(page, target.pageEnd ?? page) : null;
+/** A document's PDF at a page, filling the column it is in. */
+export function PdfPage({ documentId, filename, page, view = "" }: {
+  documentId: string; filename: string; page: number;
+  /** Viewer settings added to the link's `#page`. */
+  view?: string;
+}) {
   // File links expire after five minutes, so every opening fetches a fresh one.
   const link = useQuery({
-    queryKey: queryKeys.fileLink(target.documentId, page),
-    queryFn: () => fileLink(target.documentId, page),
-    enabled: !touch,
+    queryKey: queryKeys.fileLink(documentId, page),
+    queryFn: () => fileLink(documentId, page),
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
   });
+  if (link.error) return (
+    <Alert variant="destructive">
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+        {link.error.message}
+        <Button size="sm" variant="outline" disabled={link.isFetching} onClick={() => void link.refetch()}>Try again</Button>
+      </AlertDescription>
+    </Alert>
+  );
+  return link.data
+    ? <iframe src={`${link.data.url}${view}`} title={filename} className="min-h-0 w-full flex-1 rounded-md border bg-muted" />
+    : <Skeleton className="w-full flex-1" />;
+}
+
+/** Touch devices use a native PDF viewer to avoid inconsistent iframe support. */
+function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean }) {
+  const page = target.page ?? 1;
+  const pages = target.page ? formatPages(page, target.pageEnd ?? page) : null;
 
   return (
     <>
@@ -91,18 +109,7 @@ function ViewerBody({ target, touch }: { target: ViewerTarget; touch: boolean })
             <ExternalLink /> Open PDF
           </Button>
         </div>
-      ) : link.error ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            {link.error.message}
-            <Button size="sm" variant="outline" disabled={link.isFetching} onClick={() => void link.refetch()}>Try again</Button>
-          </AlertDescription>
-        </Alert>
-      ) : link.data ? (
-        <iframe src={link.data.url} title={target.filename} className="min-h-0 w-full flex-1 rounded-md border bg-muted" />
-      ) : (
-        <Skeleton className="w-full flex-1" />
-      )}
+      ) : <PdfPage documentId={target.documentId} filename={target.filename} page={page} />}
     </>
   );
 }

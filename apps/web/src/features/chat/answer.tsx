@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, MoreHorizontal } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -17,10 +17,10 @@ const CITE = "#cite-";
 const NO_IMAGES = ["img"];
 
 const MARKDOWN = cn(
-  "text-[15px] leading-relaxed [&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2",
+  "text-base leading-7 text-pretty [&_p]:my-3 [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:my-1 [&_li]:marker:text-muted-foreground [&_ol]:my-3",
   "[&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold",
-  "[&_table]:my-2 [&_table]:w-full [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border",
-  "[&_th]:bg-muted [&_th]:px-2 [&_th]:py-1 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1",
+  "[&_table]:my-3 [&_table]:w-full [&_table]:text-sm [&_table]:leading-normal [&_td]:border-b [&_td]:py-2 [&_td]:pr-4 [&_td]:align-top",
+  "[&_th]:border-b-2 [&_th]:py-2 [&_th]:pr-4 [&_th]:text-left [&_th]:font-semibold [&_code]:rounded [&_code]:bg-muted [&_code]:px-1",
 );
 
 /** Answer Markdown whose [n] markers become citations and whose entities link to the graph. */
@@ -54,7 +54,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, citations,
             if (!citation) return <span className="text-muted-foreground">[{children}]</span>;
             return (
               <CitationCard citation={citation}
-                className="mx-0.5 rounded bg-primary/10 px-1 align-super text-[0.7rem] font-medium text-primary hover:bg-primary/20 dark:text-indigo-300">
+                className="mx-0.5 rounded-sm bg-mark px-1 align-[0.15em] text-xs font-medium text-mark-foreground tabular-nums transition-[filter] hover:brightness-95 dark:hover:brightness-125">
                 {citation.n}
               </CitationCard>
             );
@@ -85,29 +85,27 @@ export function CitationList({ citations, content, drawn = [], reserveSpace = fa
   const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(drawn, Object.values(previews).flat()));
   const visible = citations.filter((citation) => used.has(citation.n));
   const additional = visible.slice(3);
-  const card = "flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-left text-xs transition-colors hover:border-primary/40 hover:bg-accent active:bg-accent";
+  const card = "flex min-h-8 max-w-full min-w-0 items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 text-left text-sm transition-colors hover:bg-muted active:bg-muted sm:max-w-80 pointer-coarse:min-h-11";
   return (
     <div ref={root} data-read-anchor={visible.length > 0 || undefined} role="group" aria-label="Sources" aria-hidden={!visible.length || undefined}
-      className={visible.length > 0 || (reserveSpace && citations.length > 0) ? "mt-3 grid min-h-11 grid-cols-2 gap-2" : "hidden"}>
+      className={visible.length > 0 || (reserveSpace && citations.length > 0) ? "mt-4 flex min-h-8 flex-wrap gap-2 pointer-coarse:min-h-11" : "hidden"}>
       {visible.slice(0, 3).map((citation) => {
         const gone = citation.document_status === "deleted";
         return (
           <CitationCard key={citation.n} citation={citation} className={cn(card, gone && "border-dashed")}>
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/10 font-semibold text-primary">
+            <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-mark px-1 text-xs font-medium text-mark-foreground tabular-nums">
               {citation.n}
             </span>
             <span className="min-w-0 flex-1 truncate">{citation.filename}</span>
             {(gone || citation.document_status === "replaced" || citation.document_status === "inactive") &&
               <CircleAlert aria-hidden className="size-3 shrink-0 text-amber-700 dark:text-amber-300" />}
-            <span className="max-w-[45%] min-w-0 truncate whitespace-nowrap text-muted-foreground" title={citationLocation(citation)}>{citationLocation(citation)}</span>
+            <span className="max-w-[45%] min-w-0 truncate whitespace-nowrap text-muted-foreground" title={citationLocation(citation)}>{citation.worksheet ?? citationLocation(citation)}</span>
           </CitationCard>
         );
       })}
       {additional.length > 0 && <CitationCard citation={additional[0]} additional={additional.slice(1)} previewOnClick
         label={`${additional.length} more cited sources`} className={card}>
-        <MoreHorizontal aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-medium">More sources</span>
-        <span className="shrink-0 text-muted-foreground">+{additional.length}</span>
+        <span className="pl-1.5 text-muted-foreground">{additional.length} more</span>
       </CitationCard>}
     </div>
   );

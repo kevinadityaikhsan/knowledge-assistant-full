@@ -64,13 +64,20 @@ test("admins create independent spaces and groups and edit names without changin
   expect(entries.spaces[1].name).toBe("School operations");
 });
 
-test("a new chat starts in Default independently of its account group", async ({ page }) => {
+test("a new chat looks in every space that has documents", async ({ page }) => {
   const state = await mockApi(page);
   state.me = { ...state.me, user: { ...state.me.user, group_id: "operations" } };
   await page.goto("/chat");
+  let asked: unknown;
+  await page.route("**/api/v1/chatrooms", (route) => { asked = route.request().postDataJSON(); return route.abort(); });
+  await page.getByRole("button", { name: /^Look in/ }).click();
   const spaces = page.getByRole("group", { name: "Spaces to search", exact: true });
-  await expect(spaces.getByRole("button", { name: "Default", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(spaces.getByRole("button", { name: "Finance", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(spaces.getByRole("checkbox")).toHaveCount(1);
+  await expect(spaces.getByRole("checkbox", { name: /^Finance/ })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Your question" }).fill("What is the allowance?");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect.poll(() => asked).toEqual({ space_ids: ["finance"] });
 });
 
 test("custom space names stay within the phone layout", async ({ page }) => {
@@ -83,7 +90,7 @@ test("custom space names stay within the phone layout", async ({ page }) => {
   ] }));
   for (const path of ["/documents", "/chat", "/admin/insights", "/graph/default"]) {
     await page.goto(path);
-    await expect(page.getByRole("navigation", { name: "Main" }).last()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open the menu" })).toBeVisible();
     if (path.startsWith("/graph")) {
       await page.getByRole("combobox", { name: "Knowledge space" }).click();
       await expect(page.getByRole("option", { name: longName })).toBeVisible();

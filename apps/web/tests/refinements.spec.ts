@@ -146,54 +146,35 @@ async function mockConversation(page: Parameters<typeof mockApi>[0], overrides: 
 }
 
 for (const width of [360, 1024]) {
-  for (const metrics of [true, false]) {
-    test(`an out-of-scope answer groups its message and footer at ${width}px with metrics ${metrics}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      const answer = await mockConversation(page, {
-        ...(!metrics && { reasoning_effort: undefined, latency: undefined, usage: undefined }),
-      });
-      await page.goto("/chat/room");
-      const toolbar = page.getByRole("group", { name: "Answer controls and details", exact: true });
-      await expect(toolbar).toBeVisible();
-      answer.status = "refused";
-      answer.content = "I can help with the policies in Finance, HR and Marketing. Please ask about those documents.";
-      await page.reload();
-      const status = toolbar.getByText("Outside the knowledge spaces", { exact: true });
-      await expect(status).toBeVisible();
-      await expect(toolbar.getByRole("group", { name: "Answer actions", exact: true })).toHaveCount(0);
-      const card = toolbar.locator("..");
-      await expect(card).toContainText("Please ask about those documents.");
-      const geometry = await card.evaluate((element) => ({
-        border: getComputedStyle(element).borderTopWidth,
-        overflow: element.scrollWidth > element.clientWidth + 1,
-        left: element.getBoundingClientRect().left,
-      }));
-      expect(geometry.border).toBe("0px");
-      expect(geometry.overflow).toBe(false);
-      expect((await status.boundingBox())!.x - geometry.left).toBeLessThan(20);
-      if (metrics) await expect(toolbar.getByLabel("Reasoning: medium", { exact: true })).toBeVisible();
-    });
-  }
+  test(`an answer outside the documents says what they cover at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockConversation(page, { status: "refused", content: "I can help with the policies in Finance, HR and Marketing.", suggestions: [] });
+    await page.goto("/chat/room");
+    const answer = page.locator("#message-answer");
+    await expect(answer).toContainText("Not covered by your documents.");
+    await expect(answer.getByRole("link", { name: "See what is covered" })).toHaveAttribute("href", "/documents");
+    await expect(answer.getByRole("group", { name: "Answer actions", exact: true })).toHaveCount(0);
+    expect(await answer.evaluate((element) => element.scrollWidth > element.clientWidth + 1)).toBe(false);
+  });
 }
 
 for (const width of [360, 1024, 1440]) {
-  test(`the compact answer toolbar retains all controls at ${width}px`, async ({ page }) => {
+  test(`an answer keeps its details one press away and offers the next questions at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockConversation(page);
     await page.goto("/chat/room");
-    const toolbar = page.getByRole("group", { name: "Answer controls and details", exact: true });
-    await expect(toolbar).toBeVisible();
-    for (const name of ["Copy the answer", "Think harder", "Helpful", "Not helpful", "Ask next"]) {
-      await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+    const actions = page.getByRole("group", { name: "Answer actions", exact: true });
+    for (const name of ["Copy the answer", "Helpful", "Not helpful", "More about this answer"]) {
+      await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();
     }
-    const metrics = toolbar.getByRole("group", { name: "Answer details", exact: true });
-    await expect(metrics.getByLabel("Reasoning: medium", { exact: true })).toBeVisible();
-    await expect(metrics).toContainText("21.5 s");
-    await expect(metrics).toContainText("$0.01");
-    await toolbar.getByRole("button", { name: "Not helpful", exact: true }).click();
+    await expect(page.getByText("21.5 s", { exact: true })).toHaveCount(0);
+    await actions.getByRole("button", { name: "More about this answer", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Think harder and answer again", exact: true })).toBeVisible();
+    for (const value of ["21.5 s", "medium", "$0.01"]) await expect(page.getByText(value, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await actions.getByRole("button", { name: "Not helpful", exact: true }).click();
     await expect(page.getByRole("heading", { name: "What was wrong with this answer?", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await toolbar.getByRole("button", { name: "Ask next", exact: true }).click();
     await expect(page.getByRole("button", { name: "Who approves the request?", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });

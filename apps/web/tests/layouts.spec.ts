@@ -149,12 +149,12 @@ for (const width of [360, 768, 1024, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (width >= 1024) {
       const heading = page.getByRole("columnheader", { name: "User", exact: true });
-      await expect.poll(async () => (await heading.boundingBox())!.y).toBeCloseTo(48, 0);
+      await expect.poll(async () => (await heading.boundingBox())!.y).toBeCloseTo(0, 0);
       await expect(page.getByRole("cell", { name: "User 0 user-0@example.com" })).not.toBeInViewport();
     }
-    const nav = page.getByRole("navigation", { name: "Main", exact: true }).filter({ visible: true });
-    await expect(nav).toBeInViewport();
-    await nav.getByRole("link", { name: "Chat", exact: true }).click();
+    if (width < 1024) await page.getByRole("button", { name: "Open the menu", exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeInViewport();
+    await page.getByRole("link", { name: "New chat", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Your question", exact: true })).toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });

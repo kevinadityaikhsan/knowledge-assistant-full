@@ -11,7 +11,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <AuthProvider>
         <TooltipProvider>{children}</TooltipProvider>
-        {/* On phones, toasts rise above the tab bar. */}
+        {/* On phones, toasts rise above the question box. */}
         <Toaster richColors mobileOffset={{ bottom: 76 }} />
       </AuthProvider>
     </ThemeProvider>

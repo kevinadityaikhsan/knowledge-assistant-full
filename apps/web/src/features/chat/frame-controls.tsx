@@ -15,6 +15,9 @@ const FORMATS: { format: DownloadFormat; label: string; icon: ReactNode }[] = [
   { format: "docx", label: "Word", icon: <FileText aria-hidden /> },
 ];
 
+/** Figures reach past the text column while the chat has the page to itself. */
+export const FIGURE_WIDTH = "xl:group-data-alone/chat:-mx-14";
+
 /** A host element captured as an image for the PDF, PNG and Word encoders, one download at a time. */
 export function useSnapshotDownload<T extends HTMLElement>(title: string) {
   const captured = useRef<T>(null);

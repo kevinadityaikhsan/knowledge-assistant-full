@@ -2,24 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mockApi, mockRooms } from "./fixtures";
 import { answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
-test("starting a new chat closes the visualization library", async ({ page }) => {
-  await mockApi(page);
-  await mockRooms(page, [room]);
-  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
-  await page.goto(`/chat/${roomId}`);
-  const trigger = page.getByRole("button", { name: "Visualizations", exact: true });
-  const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
-  await trigger.focus();
-  await trigger.press("Enter");
-  await expect(sidebar).toBeVisible();
-  await page.getByRole("button", { name: "New chat", exact: true }).last().dispatchEvent("click");
-  await expect(page).toHaveURL("/chat");
-  await expect(sidebar).toBeHidden();
-  await page.getByRole("button", { name: "Visualizations", exact: true }).hover();
-  await expect(sidebar).toBeVisible();
-});
-
-test("full-height visualization sidebar mirrors chat order and loads expanded rooms", async ({ page }) => {
+test("the visuals follow the order of the chats and load when a chat is opened", async ({ page }) => {
   await mockApi(page);
   const other = { ...room, id: "555555555555555555555555", title: "Policy questions and financial comparisons across several reporting periods" };
   let reads = 0;
@@ -32,33 +15,24 @@ test("full-height visualization sidebar mirrors chat order and loads expanded ro
     return route.fulfill({ json: { items, has_more: false } });
   });
   await page.goto(`/chat/${roomId}`);
-  const left = page.getByRole("complementary", { name: "Chat list", exact: true });
-  const right = page.getByRole("complementary", { name: "Visualizations", exact: true });
-  const toggle = page.getByRole("button", { name: "Visualizations", exact: true });
-  await expect(left).toBeVisible();
-  await expect(right).toBeHidden();
+  const chats = page.getByRole("navigation", { name: "Chats", exact: true });
+  const visuals = page.getByRole("dialog", { name: "Visuals in your chats", exact: true });
+  await expect(chats.getByRole("link")).toHaveText([other.title, room.title]);
   expect(reads).toBe(0);
-  const before = await page.getByRole("textbox", { name: "Your question" }).boundingBox();
-  await toggle.hover();
-  await expect(right).toBeVisible();
-  expect(await right.getByRole("button").allTextContents()).toEqual(["Recent", other.title, room.title]);
-  expect((await left.getByRole("link").allTextContents()).map((title) => title.startsWith(other.title) ? other.title : room.title)).toEqual([other.title, room.title]);
-  expect((await right.boundingBox())?.height).toBe((await left.boundingBox())?.height);
-  expect(await page.getByRole("textbox", { name: "Your question" }).boundingBox()).toEqual(before);
-  expect(reads).toBe(0);
-  const group = right.getByRole("button", { name: other.title, exact: true });
-  await group.click();
-  await expect(group).toHaveAttribute("aria-expanded", "true");
-  await expect(right.getByText("No visualizations in this chat.")).toBeVisible();
+  await page.getByRole("button", { name: "Visuals", exact: true }).click();
+  // The open chat starts expanded, and every other chat loads its visuals once opened.
+  await expect(visuals.getByRole("link", { name: /A detailed comparison/ })).toBeVisible();
   expect(reads).toBe(1);
+  const group = visuals.getByRole("button", { name: other.title, exact: true });
+  await group.click();
+  await expect(visuals.getByText("No visualizations in this chat.")).toBeVisible();
+  expect(reads).toBe(2);
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "false");
-  await right.getByRole("button", { name: room.title, exact: true }).click();
-  await expect(right.getByRole("link", { name: /A detailed comparison/ })).toBeVisible();
-  expect(await right.getByRole("navigation").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await page.getByRole("textbox", { name: "Your question" }).hover();
-  await expect(right).toBeHidden();
-  await expect(left).toBeVisible();
+  expect(await visuals.getByRole("navigation").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(visuals).toBeHidden();
+  await expect(chats).toBeVisible();
 });
 
 test("a view in another chat opens its conversation without exposing other room history", async ({ page }) => {
@@ -71,8 +45,8 @@ test("a view in another chat opens its conversation without exposing other room 
   await page.route(`**/api/v1/chatrooms/${other.id}/visualizations?**`, (route) => route.fulfill({ json: { items: [{ id: answerId, root_id: answerId, title: "Revenue comparison", created_at: room.created_at, versions: 1 }], has_more: false } }));
   await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: { items: [{ id: answerId, title: "Revenue comparison", parent_id: null, created_at: room.created_at }], has_more: false, chatroom_id: other.id } }));
   await page.goto(`/chat/${roomId}`);
-  await page.getByRole("button", { name: "Visualizations", exact: true }).hover();
-  const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
+  await page.getByRole("button", { name: "Visuals", exact: true }).click();
+  const sidebar = page.getByRole("dialog", { name: "Visuals in your chats", exact: true });
   await sidebar.getByRole("button", { name: other.title, exact: true }).click();
   await sidebar.getByRole("link", { name: /Revenue comparison/ }).click();
   await expect(page).toHaveURL(`/chat/${other.id}?view=${answerId}`);
@@ -84,21 +58,18 @@ test("a view in another chat opens its conversation without exposing other room 
   await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
 });
 
-test.describe("touch sidebar", () => {
+test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 1000 } });
-  test("tap opens and closes the grouped sidebar without horizontal overflow", async ({ page }) => {
+  test("the visuals open and close without horizontal overflow", async ({ page }) => {
     await mockApi(page);
     await mockRooms(page, [room]);
     await page.goto("/chat");
-    const trigger = page.getByRole("button", { name: "Visualizations", exact: true });
-    const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
-    await expect(sidebar).toBeHidden();
-    await trigger.tap();
-    await expect(sidebar).toBeVisible();
-    await expect(sidebar.getByRole("button", { name: room.title, exact: true })).toBeVisible();
+    const visuals = page.getByRole("dialog", { name: "Visuals in your chats", exact: true });
+    await page.getByRole("button", { name: "Visuals", exact: true }).tap();
+    await expect(visuals.getByRole("button", { name: room.title, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await trigger.tap();
-    await expect(sidebar).toBeHidden();
+    await visuals.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(visuals).toBeHidden();
   });
 });
 
@@ -111,9 +82,8 @@ test("a view of the shown chat opened from the sidebar adds no history entry", a
   await page.route(`**/api/v1/messages/${answerId}/visualization/versions`, (route) => route.fulfill({ json: { items: [{ id: answerId, title: "Revenue comparison", parent_id: null, created_at: room.created_at }], has_more: false, chatroom_id: roomId } }));
   await page.goto(`/chat/${roomId}`);
   const entries = await page.evaluate(() => history.length);
-  await page.getByRole("button", { name: "Visualizations", exact: true }).hover();
-  const sidebar = page.getByRole("complementary", { name: "Visualizations", exact: true });
-  await sidebar.getByRole("button", { name: room.title, exact: true }).click();
+  await page.getByRole("button", { name: "Visuals", exact: true }).click();
+  const sidebar = page.getByRole("dialog", { name: "Visuals in your chats", exact: true });
   await sidebar.getByRole("link", { name: /Revenue comparison/ }).click();
   const viewer = page.getByRole("dialog", { name: "Revenue comparison" });
   await expect(viewer).toBeVisible();

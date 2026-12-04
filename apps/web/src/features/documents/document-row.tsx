@@ -164,7 +164,7 @@ export function DocumentRow({ document, onOpen, showStatus = false, showSpace = 
               {document.filename}
             </button>
             <dl aria-label="File details" className="flex items-center gap-3 text-xs">
-              {showSpace && <div className="flex w-20 shrink-0 justify-center">
+              {showSpace && <div className="flex max-w-48 min-w-0">
                 <dt className="sr-only">Space</dt>
                 <dd className="min-w-0"><Tag className="max-w-full"><SpaceName id={document.space_id} /></Tag></dd>
               </div>}

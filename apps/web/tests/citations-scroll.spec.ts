@@ -20,6 +20,9 @@ for (const width of [390, 1440]) {
       };
       const message = { ...answer(), content: "Summary [2].", parts: [{ type: "text", id: "summary", text: "Summary [2]." }, { type: "activity", id: visual.activities[0].id }], citations: visual.citations };
       const opened: number[] = [];
+      // A wide screen shows the page beside the chat, and a phone offers it in a dialog.
+      const opening = (name: string) => width > 768
+        ? page.getByRole("complementary", { name: `Source: ${name}`, exact: true }) : page.getByRole("dialog", { name, exact: true });
       await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
       await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [message], has_more: false } }));
       await page.route(`**/api/v1/messages/${answerId}/visualization`, route => route.fulfill({ json: visual }));
@@ -34,16 +37,12 @@ for (const width of [390, 1440]) {
       await expect(sources.getByRole("button")).toHaveCount(4);
       await expect(sources.getByRole("button", { name: "3 more cited sources" })).toBeVisible();
       await expect(sources.getByRole("button", { name: /^Source 4:/ })).toHaveCount(0);
-      const boxes = await sources.getByRole("button").evaluateAll(nodes => nodes.map(node => ({ x: node.getBoundingClientRect().x, y: node.getBoundingClientRect().y })));
-      expect(boxes[0].y).toBe(boxes[1].y);
-      expect(boxes[2].y).toBe(boxes[3].y);
-      expect(boxes[0].x).toBe(boxes[2].x);
       for (const number of [1, 2, 3]) {
         const card = sources.getByRole("button", { name: new RegExp(`^Source ${number}:`) });
         const filename = await card.getByText(`Policy ${number}.pdf`, { exact: true }).boundingBox();
         const pages = await card.getByText(`p. ${number}`, { exact: true }).boundingBox();
         expect(Math.abs(filename!.y - pages!.y)).toBeLessThan(2);
-        expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(width === 390 ? 44 : 32);
       }
       await sources.screenshot({ path: testInfo.outputPath("source-grid.png") });
       const first = sources.getByRole("button", { name: /^Source 1:/ });
@@ -52,14 +51,14 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole("button", { name: "Open the page", exact: true })).toBeVisible();
         await first.click();
       } else await first.tap();
-      await expect(page.getByRole("dialog", { name: "Policy 1.pdf", exact: true })).toBeVisible();
+      await expect(opening("Policy 1.pdf")).toBeVisible();
       if (width > 768) await expect.poll(() => opened).toContain(1);
       else await expect(page.getByRole("button", { name: "Open PDF", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       const second = sources.getByRole("button", { name: /^Source 2:/ });
       await second.focus();
       await second.press(width === 390 ? "Space" : "Enter");
-      await expect(page.getByRole("dialog", { name: "Policy 2.pdf", exact: true })).toBeVisible();
+      await expect(opening("Policy 2.pdf")).toBeVisible();
       await page.keyboard.press("Escape");
       await response.frameLocator("iframe").getByRole("button", { name: "Show exception" }).click();
       await expect(sources.getByRole("button", { name: "4 more cited sources" })).toBeVisible();
@@ -75,7 +74,7 @@ for (const width of [390, 1440]) {
       await expect.poll(() => panel.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
       await expect(panel).toBeVisible();
       await page.getByRole("button", { name: "Open source 5, p. 5" }).click();
-      await expect(page.getByRole("dialog", { name: "Policy 5.pdf", exact: true })).toBeVisible();
+      await expect(opening("Policy 5.pdf")).toBeVisible();
       if (width > 768) await expect.poll(() => opened).toContain(5);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
@@ -138,13 +137,13 @@ test("source previews retain full filenames and document status", async ({ page 
     await source.hover();
     await expect(preview.getByText(number === 2 ? "This document is switched off for answers." : "A newer version replaced this document.", { exact: true })).toBeVisible();
     await source.click();
-    await expect(page.getByRole("dialog", { name: `${number === 2 ? "inactive" : "replaced"}.pdf`, exact: true })).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("The file is temporarily unavailable.");
+    await expect(page.getByRole("complementary", { name: `Source: ${number === 2 ? "inactive" : "replaced"}.pdf`, exact: true })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: /^Source/ }).getByRole("alert")).toContainText("The file is temporarily unavailable.");
     expect(opened.at(-1)).toBe(9 + number);
     await page.keyboard.press("Escape");
   }
   await response.locator("[data-read-anchor]").first().getByRole("button", { name: /^Source 2:/ }).press("Enter");
-  await expect(page.getByRole("dialog", { name: "inactive.pdf", exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Source: inactive.pdf", exact: true })).toBeVisible();
 });
 
 for (const count of [1, 4]) {

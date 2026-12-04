@@ -1,5 +1,6 @@
 """Chatrooms, their messages, and answer feedback."""
 
+import re
 from typing import Annotated, Literal
 
 from bson import ObjectId
@@ -86,8 +87,11 @@ async def list_chatrooms(
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     section_id: str | None = None,
     before: str | None = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> dict:
     query: dict = {"user_id": user["_id"], "deleted_at": None}
+    if q and q.strip():
+        query["title"] = {"$regex": re.escape(q.strip()), "$options": "i"}
     if section_id == "recent":
         query["section_id"] = {"$nin": section_ids(user)}
     elif section_id is not None:
