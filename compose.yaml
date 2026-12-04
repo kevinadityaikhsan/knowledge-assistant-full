@@ -11,6 +11,8 @@ x-app-env: &app-env
   S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
   S3_SECRET_KEY: ${RUSTFS_SECRET_KEY}
   MLFLOW_TRACKING_URI: http://mlflow:5000
+  # Streamed tokens would each add an event to their span, and the newest events hold the errors.
+  OTEL_SPAN_EVENT_COUNT_LIMIT: "8"
   # mock answers every model call with canned responses and needs no provider key.
   LLM_MODE: ${LLM_MODE:-live}
   USER_DAILY_COST_LIMIT_USD: ${USER_DAILY_COST_LIMIT_USD:-1.00}
@@ -356,6 +358,8 @@ services:
 
   redis:
     image: redis:8.10.2-alpine
+    ports:
+      - "127.0.0.1:6380:6379"
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "redis-cli", "ping"]
@@ -374,6 +378,8 @@ services:
       - --artifacts-destination=s3://knowledge-assistant/mlflow
       # Server jobs call the server back at its bind address, 0.0.0.0:5000.
       - --allowed-hosts=mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,0.0.0.0:5000
+    # The server's jobs load many answer traces at once, which must not exhaust the host.
+    mem_limit: 2500m
     environment:
       # The executor runs on one server instance with non-overlapping restarts.
       MLFLOW_SERVER_JOB_EXECUTION_ENGINE: executor
