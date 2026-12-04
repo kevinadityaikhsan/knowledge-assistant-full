@@ -304,6 +304,9 @@ async def generate(state: ChatState) -> dict:
     }
     changed, asked = state.get("visualization_context"), state.get("visualization_requested")
     draws = bool(state.get("ui_available") and (analysis.visual or changed or asked))
+    # The server checks what is drawn, so deeper thinking there only delays the answer.
+    if draws and effort == "high" and not state.get("effort_override"):
+        effort = "medium"
     answer = await respond(
         {**state, "table_candidates": offered, "draws": draws},
         system,

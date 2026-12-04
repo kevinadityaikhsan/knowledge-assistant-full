@@ -1,4 +1,5 @@
 from knowledge_assistant.chat.citations import build_citations, cited_numbers, drop_invalid_markers
+from knowledge_assistant.chat.prompts import format_sources
 
 SOURCES = [
     {
@@ -41,4 +42,19 @@ def test_citations_point_to_the_numbered_sources() -> None:
             "chunk_id": "c2",
             "snippet": "Second source with spacing.",
         }
+    ]
+
+
+def test_passages_stand_under_their_document_in_page_order_with_their_own_numbers() -> None:
+    def passage(document: str, page: int) -> dict:
+        page_of = {"page_start": page, "page_end": page, "text": f"text {document}{page}"}
+        return {"document_id": document, "filename": "Assessment.pdf", **page_of}
+
+    given = format_sources([passage("a", 7), passage("b", 1), passage("a", 2)], "en")
+    assert given.split("\n\n") == [
+        "# Document: Assessment.pdf",
+        "[3] p. 2\ntext a2",
+        "[1] p. 7\ntext a7",
+        "# Document: Assessment.pdf",
+        "[2] p. 1\ntext b1",
     ]

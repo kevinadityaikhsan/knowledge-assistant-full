@@ -90,19 +90,25 @@ GUARD_REFUSALS = {
 
 
 def format_sources(sources: list[dict], language: str) -> str:
+    """The numbered passages under their document's name, in the order a reader meets them."""
     if not sources:
         return NO_SOURCES
-    blocks = []
+    documents: dict[str, list[tuple[int, int, str]]] = {}
+    names = {source["document_id"]: source["filename"] for source in sources}
     for n, source in enumerate(sources, start=1):
         pages = f"p. {source['page_start']}"
         if source["page_end"] != source["page_start"]:
             pages = f"pp. {source['page_start']}-{source['page_end']}"
-        heading = f"[{n}] {source['filename']}, {pages}"
+        heading = f"[{n}] {pages}"
         if source.get("section"):
             heading += f", {source['section']}"
         if source.get("worksheet"):
             heading += f", cells {source.get('cell_range', '')}"
         if notation.other_notation(source["text"], language):
             heading += f". {OTHER_NOTATION[language]}"
-        blocks.append(f"{heading}\n{source['text']}")
-    return "\n\n".join(blocks)
+        passage = (source["page_start"], n, f"{heading}\n{source['text']}")
+        documents.setdefault(source["document_id"], []).append(passage)
+    return "\n\n".join(
+        f"# Document: {names[key]}\n\n" + "\n\n".join(text for *_, text in sorted(passages))
+        for key, passages in documents.items()
+    )

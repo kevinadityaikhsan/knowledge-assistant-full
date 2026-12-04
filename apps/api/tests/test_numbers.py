@@ -153,6 +153,6 @@ def test_the_facts_of_a_visual_keep_names_and_change_numbers() -> None:
 def test_a_source_in_the_other_notation_says_so_beside_its_text(
     text: str, english: bool, indonesian: bool
 ) -> None:
-    source = {"filename": "a.pdf", "page_start": 1, "page_end": 1, "text": text}
+    source = {"document_id": "d", "filename": "a.pdf", "page_start": 1, "page_end": 1, "text": text}
     assert (OTHER_NOTATION["en"] in format_sources([source], "en")) is english
     assert (OTHER_NOTATION["id"] in format_sources([source], "id")) is indonesian

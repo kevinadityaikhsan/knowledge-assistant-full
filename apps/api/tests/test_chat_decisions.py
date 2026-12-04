@@ -37,6 +37,7 @@ VISUAL = {
 }
 
 SOURCE = {
+    "document_id": "d1",
     "filename": "Travel Policy.pdf",
     "page_start": 1,
     "page_end": 1,
@@ -256,6 +257,29 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
     assert set(requests[1]["response_format"]["json_schema"]["schema"]["properties"]) == set(
         PreparedQuestion.model_fields
     )
+
+
+@pytest.mark.parametrize(("override", "used"), [(None, "medium"), ("high", "high")])
+async def test_a_drawn_answer_thinks_at_most_at_medium_unless_the_user_asks_for_more(
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, override: str | None, used: str
+) -> None:
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        if task(request, payload) == "decide":
+            raw = decision_response(payload).json()
+            if "reasoning_effort" in raw["answers"]:
+                change_choice(raw, "reasoning_effort", "high")
+            return httpx.Response(200, json=raw)
+        return respond(request)
+
+    written = AsyncMock(return_value={"answer": "Drawn.", "sources": []})
+    monkeypatch.setattr(chat_graph, "respond", written)
+    state = {"ui_available": True, "visualization_requested": True, "effort_override": override}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
+        await chat_graph.graph.ainvoke({**STATE, **state})
+    assert written.await_args.args[2] == used
 
 
 async def test_a_complete_question_is_searched_as_written_without_a_rewrite(

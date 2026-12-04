@@ -80,6 +80,7 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
             "space_names": {"test": "untrusted-space"},
             "sources": [
                 {
+                    "document_id": "d1",
                     "filename": "untrusted-file",
                     "text": "untrusted-passage",
                     "page_start": 1,
@@ -390,6 +391,7 @@ async def test_a_text_answer_sends_instructions_apart_from_every_context_field(
         "space_names": {"test": "untrusted-space"},
         "sources": [
             {
+                "document_id": "d1",
                 "filename": "untrusted-file",
                 "worksheet": "Sheet1",
                 "cell_range": "A1:B2",
@@ -446,8 +448,15 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     return requests
 
 
-PASSAGE = {"filename": "Guide.pdf", "text": "untrusted-clause", "page_start": 1, "page_end": 1}
+PASSAGE = {
+    "document_id": "d2",
+    "filename": "Guide.pdf",
+    "text": "untrusted-clause",
+    "page_start": 1,
+    "page_end": 1,
+}
 SHEET_SOURCE = {
+    "document_id": "d1",
     "filename": "Absence.xlsx",
     "worksheet": "Table 1.1",
     "text": "untrusted-rows",
