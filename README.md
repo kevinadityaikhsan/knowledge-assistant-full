@@ -21,6 +21,31 @@ A document knowledge assistant. Users chat with shared knowledge spaces, and ans
 | Personal memory | Mem0 OSS service and dashboard, Qdrant, shared EmbeddingGemma 2, SQLite history |
 | Operations | Docker Compose, NGINX, MLflow, Prometheus, Grafana, cAdvisor, Trino, Superset |
 
+## Where things are
+| Folder | What it holds |
+|---|---|
+| `apps/web` | The website |
+| `apps/api` | The server that answers questions, and the worker that reads documents |
+| `apps/embedding` | The service that turns text into searchable meaning |
+| `infra` | One folder of settings per service in `compose.yaml` |
+| `evaluation` | Public test documents and the checks of answer quality |
+| `docs` | [Architecture](docs/architecture.md), [the path from a document to an answer](docs/document-to-answer.md), [numbers](docs/numbers.md) and the engineering guide |
+
+Inside `apps/api/src/knowledge_assistant`, a change goes where its subject lives:
+
+| Subject | Folder |
+|---|---|
+| Understanding a question and writing its answer | `chat/` |
+| Finding passages, and querying worksheets | `retrieval/`, `tables/` |
+| Charts, comparisons and diagrams | `visualizations/` |
+| Uploaded files, their formats, versions and review | `documents/` |
+| Reading a document into passages, facts and entities | `indexing/`, `knowledge/` |
+| Accounts, sign-in and admin views | `auth/`, `users/`, `insights/` |
+| Chats, knowledge spaces and saved memories | `chatrooms/`, `spaces/`, `personal_memory/` |
+| Models, databases and other services | `clients/`, `decisions.py` |
+| Costs and limits | `usage/` |
+| Small helpers every folder may use | `shared/` |
+
 ## Quick start
 Requirements: Docker, Python 3.13, Node.js 24, and [uv](https://docs.astral.sh/uv/) for the tests and the evaluation.
 

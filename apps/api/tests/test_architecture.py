@@ -52,6 +52,25 @@ def resolve(module: str, name: str, known: dict[str, ast.Module]) -> str:
 
 
 ENTRYPOINTS = {"main", "worker"}
+MAX_LINES = 600
+README = Path(__file__).resolve().parents[3] / "README.md"
+
+
+def test_every_module_states_its_one_job_and_stays_readable() -> None:
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if path.name != "__init__.py"
+        for text in [path.read_text(encoding="utf-8")]
+        if len(text.splitlines()) > MAX_LINES or not ast.get_docstring(ast.parse(text))
+    ]
+    assert offenders == []
+
+
+def test_the_readme_maps_every_package() -> None:
+    text = README.read_text(encoding="utf-8")
+    packages = [path.parent.name for path in PACKAGE.glob("*/__init__.py")]
+    assert packages and [name for name in packages if f"`{name}/`" not in text] == []
 
 
 def test_only_entrypoints_import_routers() -> None:
