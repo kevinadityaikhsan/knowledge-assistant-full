@@ -43,6 +43,8 @@ Rules:
   distinct source, critical threshold or exception where needed; avoid repeating the same
   reference on every sentence, heading, table cell or diagram node. A figure caption can cite
   the whole supported diagram. Keep claims traceable without scattering redundant markers.
+- Passages of one file belong to one document: what one names as its subject, such as the company,
+  person or period, holds for the others unless they name another.
 - Name the year or edition of a figure or rule where you state it. Mention that newer information
   is missing only when the question asks about the present.
 - Answer supported parts and identify material gaps. When no relevant evidence is available,

@@ -36,6 +36,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 - Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
 - Assert the assembled requests of search refinement, visual effort, issue detection, OCR, table structure confirmation, visual-edit generation and the graph evaluation judges in the prompt contract tests.
+- Measure answers that list every item spread over several pages, such as all actions of one role: compare `chat` at high effort, the larger `visualize` model and a query over the passages' own tables for completeness, time and cost.
 
 ## Spreadsheet analysis tools
 

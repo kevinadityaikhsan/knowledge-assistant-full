@@ -13,13 +13,18 @@ from knowledge_assistant.retrieval.catalog import catalog_sources
 
 Effort = Literal["low", "medium", "high"]
 TEXT_EFFORT_CRITERIA = {
-    "low": "Retrieve or explain one explicit fact, definition or single lookup without inference.",
+    "low": (
+        "The answer is one value, name, date, definition or short statement that one sentence of "
+        "a document gives, without inference."
+    ),
     "medium": (
-        "Apply a rule to a case, query or compare structured data, build a chart, table or "
-        "compact overview, or summarize a straightforward procedure."
+        "Apply a rule to a case, compare two or more things side by side, query structured data, "
+        "build a chart, table or compact overview, or summarize a straightforward procedure."
     ),
     "high": (
-        "Resolve dependent rules, exceptions, conflicting evidence, multi-document inference, "
+        "The answer lists items or has several parts, so that leaving one out makes it "
+        "incomplete, such as the duties, requirements, cases or steps of something. Or the request "
+        "needs dependent rules, exceptions, conflicting evidence, multi-document inference, "
         "branching workflows or complex custom diagrams where one conclusion changes the next."
     ),
 }
