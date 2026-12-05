@@ -5,7 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { AboutDocument, AboutToggle } from "@/components/about-document";
+import { AboutDocument } from "@/components/about-document";
 import { PdfView } from "@/components/pdf-view";
 import { SheetView } from "@/components/sheet-view";
 import { Button } from "@/components/ui/button";
@@ -91,10 +91,8 @@ export function SourceView({ target }: { target: ViewerTarget }) {
 export function DocumentViewerProvider({ children }: { children: React.ReactNode }) {
   const [target, setTarget] = useState<ViewerTarget | null>(null);
   const [open, setOpen] = useState(false);
-  const [about, setAbout] = useState(false);
   const show = useCallback((next: ViewerTarget) => {
     setTarget(next);
-    setAbout(false);
     setOpen(true);
   }, []);
 
@@ -108,16 +106,15 @@ export function DocumentViewerProvider({ children }: { children: React.ReactNode
               <div className="grid min-w-0 gap-1">
                 <DialogTitle className="wrap-anywhere">{target.filename}</DialogTitle>
                 <DialogDescription className="flex flex-wrap items-baseline gap-x-4">
-                  <span>{target.excerpts?.length ? target.worksheet : target.page ? `Opened at ${formatPages(target.page, target.pageEnd ?? target.page)}` : "PDF"}</span>
-                  <AboutToggle open={about} onToggle={() => setAbout(!about)} />
+                  <span>{target.excerpts?.length ? target.worksheet : target.page ? formatPages(target.page, target.pageEnd ?? target.page) : "PDF"}</span>
+                  <AboutDocument documentId={target.documentId} onLeave={() => setOpen(false)}
+                    onAsk={target.ask && ((question) => { setOpen(false); target.ask?.(question); })} />
                 </DialogDescription>
               </div>
               <Button size="sm" variant="outline" aria-label="Open in new tab" onClick={() => openInNewTab(target.documentId, target.page ?? 1)}>
                 <ExternalLink /> <span className="max-sm:sr-only">Open in new tab</span>
               </Button>
             </DialogHeader>
-            {about && <AboutDocument documentId={target.documentId} className="max-h-[60%] shrink-0" onLeave={() => setOpen(false)}
-              onAsk={target.ask && ((question) => { setOpen(false); target.ask?.(question); })} />}
             <SourceView target={target} />
           </>}
         </DialogContent>

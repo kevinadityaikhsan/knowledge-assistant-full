@@ -3,7 +3,7 @@
 import { ExternalLink, X } from "lucide-react";
 import { createContext, useEffect, useRef, useState } from "react";
 
-import { AboutDocument, AboutToggle } from "@/components/about-document";
+import { AboutDocument } from "@/components/about-document";
 import { useReading } from "@/components/app-shell";
 import { openInNewTab, SourceView, type ViewerTarget } from "@/components/document-viewer";
 import { OriginalFile } from "@/features/documents/original-file";
@@ -22,8 +22,6 @@ export function SourceBeside({ children }: { children: React.ReactNode }) {
   const close = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
   const shown = beside ? source?.citation : undefined;
-  const [aboutFor, setAboutFor] = useState<string | null>(null);
-  const about = !!shown && aboutFor === shown.document_id;
 
   useReading(!!shown);
 
@@ -49,14 +47,12 @@ export function SourceBeside({ children }: { children: React.ReactNode }) {
               <h2 className="truncate text-sm font-semibold" title={shown.filename}>{shown.filename}</h2>
               <p className="flex flex-wrap items-baseline gap-x-4 text-xs text-muted-foreground">
                 <span>{citationLocation(shown)}</span>
-                <AboutToggle open={about} onToggle={() => setAboutFor(about ? null : shown.document_id)} />
+                <AboutDocument documentId={shown.document_id} onAsk={source.target.ask} />
               </p>
             </div>
             <Button variant="ghost" size="icon" aria-label="Open in new tab" onClick={() => openInNewTab(shown.document_id, shown.page_start)}><ExternalLink /></Button>
             <Button ref={close} variant="ghost" size="icon" aria-label="Close the source" onClick={leave}><X /></Button>
           </header>
-          {about && <AboutDocument documentId={shown.document_id} className="max-h-[60%] shrink-0"
-            onAsk={source.target.ask && ((question) => { setAboutFor(null); source.target.ask?.(question); })} />}
           {shown.worksheet && shown.document_status !== "replaced" && <div className="px-1"><OriginalFile documentId={shown.document_id} filename={shown.filename} /></div>}
           <SourceView key={`${shown.document_id}-${shown.page_start}`} target={source.target} />
         </aside>

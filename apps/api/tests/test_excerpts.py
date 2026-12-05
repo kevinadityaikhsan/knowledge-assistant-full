@@ -68,6 +68,7 @@ def test_a_query_shows_the_sheet_text_of_its_cells_and_a_computed_one_its_result
     }
     worked = {
         "mode": "computed",
+        "worked": True,
         "columns": [column("total", "value", None)],
         "rows": [[227]],
         "truncated": True,
@@ -86,3 +87,40 @@ def test_only_a_worksheet_citation_carries_sheet_fields() -> None:
     kept = {"worksheet": "T", "cell_range": "A1:C9", "chunk_id": None, "text": "x", "excerpts": []}
     assert excerpts.sheet_fields(kept) == {"worksheet": "T", "cell_range": "A1:C9"}
     assert excerpts.sheet_fields({"chunk_id": "c", "text": PASSAGE}) == {}
+
+
+def rows(*years: str, number: bool = True) -> dict:
+    return {
+        "computed": False,
+        "columns": [{"letter": "A", "header": "Year"}, {"letter": "E", "header": "Deaths"}],
+        "rows": [
+            {"row": 10 + int(year[-2:]) if number else None, "cells": [year, year[-2:]]}
+            for year in years
+        ],
+        "more": False,
+    }
+
+
+def test_queries_on_one_sheet_join_their_rows_into_one_table_once_each() -> None:
+    first = excerpts.joined([], rows("2022/23", "2023/24", "2025/26"))
+    both = excerpts.joined(first, rows("2022/23", "2023/24", "2024/25", "2025/26"))
+    assert both == [rows("2022/23", "2023/24", "2024/25", "2025/26")]
+    unnumbered = excerpts.joined(
+        excerpts.joined([], rows("2025/26", number=False)), rows("2022/23", "2025/26", number=False)
+    )
+    assert unnumbered == [rows("2022/23", "2025/26", number=False)]
+    apart = excerpts.joined(
+        excerpts.joined([], rows("2025/26", number=False)), rows("2022/23", number=False)
+    )
+    assert apart == [rows("2025/26", "2022/23", number=False)]
+    assert excerpts.joined(first, {**rows(), "rows": []}) == first
+
+
+def test_worked_out_results_of_different_queries_stay_apart() -> None:
+    total = {"computed": True, "columns": [{"letter": None, "header": "Total"}], "more": False}
+    one, other = (
+        {**total, "rows": [{"row": None, "cells": ["227"]}]},
+        {**total, "rows": [{"row": None, "cells": ["35"]}]},
+    )
+    assert excerpts.joined(excerpts.joined([], one), other) == [one, other]
+    assert excerpts.joined([one], one) == [one]

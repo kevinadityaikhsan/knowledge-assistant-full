@@ -5,16 +5,16 @@ import { mockApi } from "./fixtures";
 test("Explore stays marked in the sidebar on a space's map, and an empty map links to spaces with documents", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/v1/spaces/default/graph*", (route) => route.fulfill({ json: { nodes: [], edges: [], documents: [], related_documents: [] } }));
-  await page.goto("/graph/default?view=map");
+  await page.goto("/explore/map?space=default");
   const navigation = page.getByRole("navigation", { name: "Main", exact: true }).first();
   await expect(navigation.getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByLabel("Spaces with documents").getByRole("link", { name: "Finance (1)" })).toHaveAttribute("href", "/graph/finance?view=map");
+  await expect(page.getByLabel("Spaces with documents").getByRole("link", { name: "Finance (1)" })).toHaveAttribute("href", "/explore/map?space=finance");
   await page.getByRole("combobox", { name: "Knowledge space" }).click();
   await expect(page.getByRole("option", { name: "Finance 1 active documents" })).toBeVisible();
   // A space without documents leads nowhere, so only the one already open shows it.
   await expect(page.getByRole("option")).toHaveText(["Default0", "Finance1"]);
   await page.getByRole("option", { name: "Finance 1 active documents" }).click();
-  await expect(page).toHaveURL(/\/graph\/finance\?view=map$/);
+  await expect(page).toHaveURL(/\/explore\/map\?space=finance$/);
 });
 
 test("admins create independent spaces and groups and edit names without changing IDs", async ({ page }) => {
@@ -81,10 +81,10 @@ test("custom space names stay within the phone layout", async ({ page }) => {
     { id: "default", name: "Default", description: "Documents", indexed_documents: 0 },
     { id: "finance", name: longName, description: "Custom space", indexed_documents: 1 },
   ] }));
-  for (const path of ["/documents", "/chat", "/admin/insights", "/graph/default"]) {
+  for (const path of ["/documents", "/chat", "/admin/insights", "/explore/map?space=default"]) {
     await page.goto(path);
     await expect(page.getByRole("button", { name: "Open the menu" })).toBeVisible();
-    if (path.startsWith("/graph")) {
+    if (path.startsWith("/explore")) {
       await page.getByRole("combobox", { name: "Knowledge space" }).click();
       await expect(page.getByRole("option", { name: longName })).toBeVisible();
     }

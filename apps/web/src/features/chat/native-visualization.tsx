@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useRetainedView, useViewState } from "@/features/chat/chat-runtime";
 import { FIGURE_WIDTH, FrameControls } from "@/features/chat/frame-controls";
+import { useNumberingJson } from "@/lib/citation-numbers";
 import { cn } from "@/lib/utils";
 
 export function hasVisualContent(content: ActivityMessage["content"]): boolean {
@@ -24,6 +25,7 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
   const [error, setError] = useState(false);
   const [version, setVersion] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const numbering = useNumberingJson();
   const [downloading, setDownloading] = useState(false);
   // Set before the first await, so a second activation can't start a second capture.
   const capturing = useRef(false);
@@ -89,7 +91,7 @@ export function NativeVisualization({ activity, onFocus, onExpand, title, active
       setDownloading(false);
     }
   }
-  return <div style={expanded ? { height: flowHeight } : undefined}><div ref={root} data-activity-id={activity.id} role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label={expanded ? "Interactive document explanation" : undefined} className={cn("group/view min-w-0", !expanded && FIGURE_WIDTH, expanded && "fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8")}>
+  return <div style={expanded ? { height: flowHeight } : undefined}><div ref={root} data-activity-id={activity.id} data-citation-numbers={numbering} role={expanded ? "dialog" : undefined} aria-modal={expanded || undefined} aria-label={expanded ? "Interactive document explanation" : undefined} className={cn("group/view min-w-0", !expanded && FIGURE_WIDTH, expanded && "fixed inset-0 z-50 overflow-y-auto bg-background p-4 sm:p-8")}>
     <div className={cn(expanded && "mx-auto max-w-6xl")}>
       <div className="document-ui min-w-0">
         {hasMarkup ? retained ? <OpenGenerativeUIActivityRenderer key={version} activityType={activity.activityType} content={content} message={activity} agent={null} /> : <div style={{ height }} /> : <p role="status" className="text-sm text-muted-foreground">Preparing the interactive explanation…</p>}

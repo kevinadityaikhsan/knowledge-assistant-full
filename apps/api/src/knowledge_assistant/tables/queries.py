@@ -82,8 +82,7 @@ def _source(document: dict, card: dict, sql: str, result: dict, excerpt: dict) -
         "worksheet": card["worksheet"],
         "cell_range": card["source_range"],
         "section": card["worksheet"],
-        # A query that found no rows proves nothing, so the citation leaves it out.
-        "excerpts": [excerpt] if excerpt["rows"] else [],
+        "excerpts": excerpts.joined([], excerpt),
         "text": f"{card['title']} ({card['worksheet']}, {card['cell_range']}). "
         f"{card['description']}\nNotes: {notes}\nVerified SQL over the native workbook:\n{sql}\n"
         "Result:\n" + "\n".join(lines),
@@ -99,7 +98,7 @@ def _cite(
     for number, source in enumerate(sources, 1):
         if source.get("queried") and (source["document_id"], source["worksheet"]) == place:
             source["text"] += "\n\n" + found["text"]
-            source["excerpts"] += found["excerpts"]
+            source["excerpts"] = excerpts.joined(source["excerpts"], excerpt)
             return number
     sources.append({**found, "queried": True})
     return len(sources)
@@ -209,13 +208,19 @@ def computed(
         declared = types.get(name)
         kind = declared or column.get("type") or ("measure" if numeric else "category")
         role = "value" if numeric and kind in VALUE_TYPES else "label"
+        # A column read as stored keeps its worksheet letter, which a calculated one has none of.
+        letter = column.get("letter") if origin and not aggregate else None
         described.append(
-            _described(name, None, role, {**column, "type": kind, "letter": None, "hidden": False})
+            _described(
+                name, None, role, {**column, "type": kind, "letter": letter, "hidden": False}
+            )
         )
     filenames = list(dict.fromkeys(doc["filename"] for doc, _ in pairs.values()))
     worksheets = list(dict.fromkeys(card["worksheet"] for _, card in pairs.values()))
     return {
         "mode": "computed",
+        # Whether an output is calculated, rather than every one read as stored without its row.
+        "worked": not origins or any(o is None or o.get("aggregate") for o in origins),
         "sql": sql,
         "filename": filenames[0] if len(filenames) == 1 else ", ".join(filenames),
         "worksheet": worksheets[0] if len(worksheets) == 1 else ", ".join(worksheets),

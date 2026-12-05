@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import { useState } from "react";
 
+import { useShownNumber } from "@/lib/citation-numbers";
 import type { MatrixBlock, MatrixCell, MatrixPoint } from "@/lib/figures";
 import { cn } from "@/lib/utils";
 
@@ -15,10 +16,11 @@ const fullPlace = (point: MatrixPoint) => path([point.section, point.heading]);
 
 /** Where a point sits, leaving out a section the matrix already names, and its source apart from that. */
 function Place({ point, labels }: { point: MatrixPoint; labels: string[] }) {
+  const shown = useShownNumber();
   const same = point.section && labels.some((label) => label.trim().toLowerCase() === point.section!.trim().toLowerCase());
   return <span title={fullPlace(point)} className="flex min-w-0 items-baseline justify-between gap-3 text-xs text-muted-foreground">
     <span className="min-w-0">{path([same ? null : point.section, point.heading])}</span>
-    <span className="shrink-0 tabular-nums">[{point.source}]{point.page ? ` p. ${point.page}` : ""}</span>
+    <span className="shrink-0 tabular-nums">[{shown(point.source)}]{point.page ? ` p. ${point.page}` : ""}</span>
   </span>;
 }
 

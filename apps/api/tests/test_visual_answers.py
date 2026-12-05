@@ -12,6 +12,7 @@ import pytest
 from test_table_types import MEASURES, UMC, WORKBOOK, table_1_1
 
 from knowledge_assistant.chat import generation
+from knowledge_assistant.chat.stream import shown_sources
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.tables import discovery, queries, structure
 from knowledge_assistant.tables.layout import layout
@@ -700,3 +701,10 @@ async def test_rows_the_sheet_hides_are_drawn_when_the_query_returns_them(
     monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
     _, content = await draw(session, view(sql=OVERALL_2018, x="school_type", y=["value_2018_19"]))
     assert len(content["views"][0]["spec"]["axis"]) > 1
+
+
+def test_a_view_keeps_the_sources_the_prose_cites_in_its_order_then_those_it_draws() -> None:
+    sources = [{"n": n} for n in range(1, 7)]
+    figure = {"activities": [{"activityType": "knowledge-figure", "content": {"sources": [3, 5]}}]}
+    kept = shown_sources(figure, "Most [5]. Least [2].", sources)
+    assert [source["n"] for source in kept] == [5, 2, 3]

@@ -1,3 +1,4 @@
+import type { Shown } from "@/lib/citation-numbers";
 import type { MatrixBlock, Spec } from "@/lib/figures";
 
 /** A visual as rows of text, shared by clipboard copy and CSV export. */
@@ -24,9 +25,9 @@ export function specGrid(spec: Spec, cells = false): FigureGrid {
   };
 }
 
-export function matrixGrid(block: MatrixBlock): FigureGrid {
+export function matrixGrid(block: MatrixBlock, shown: Shown): FigureGrid {
   const rows = block.rows.map((row, at) => [row, ...block.cells[at].map((cell) =>
-    cell.points.map((point) => `${point.text} [${point.source}]`).join("\n") || UNVERIFIED)]);
+    cell.points.map((point) => `${point.text} [${shown(point.source)}]`).join("\n") || UNVERIFIED)]);
   return { title: block.title, header: ["", ...block.columns], rows, numeric: [false, ...block.columns.map(() => false)] };
 }
 

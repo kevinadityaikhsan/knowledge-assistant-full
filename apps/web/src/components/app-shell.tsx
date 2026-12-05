@@ -42,7 +42,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { href: "/documents", label: "Documents", icon: FileText, match: ["/document"] },
-  { href: "/explore", label: "Explore", icon: Compass, match: ["/explore", "/graph"] },
+  { href: "/explore", label: "Explore", icon: Compass, match: ["/explore"] },
 ];
 const ADMIN: NavItem[] = [
   { href: "/admin/users", label: "Users", icon: Users },

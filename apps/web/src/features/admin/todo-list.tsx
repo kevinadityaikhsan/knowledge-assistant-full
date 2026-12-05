@@ -6,6 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 import { AnswerMarkdown, CitationList } from "@/features/chat/answer";
+import { CitationNumbers, useNumbering } from "@/lib/citation-numbers";
 import { SourceChip } from "@/features/graph/chips";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -99,14 +100,15 @@ export function GapItem({ gap, done }: { gap: KnowledgeGap; done: boolean }) {
 }
 
 export function RatedItem({ item, done }: { item: RatedAnswer; done?: boolean }) {
+  const numbers = useNumbering(item.citations.map((citation) => citation.n), [item.answer]);
   return (
     <Item title={item.question} at={item.at} done={done} onTick={done === undefined ? undefined : review([item.message_id], done)}
       detail={item.reason && <Tag>{REASONS[item.reason]}</Tag>}>
       {item.comment && <blockquote className="border-l-2 pl-3">“{item.comment}”</blockquote>}
-      <div className="rounded-lg bg-muted/50 px-3 py-2">
+      <CitationNumbers value={numbers}><div className="rounded-lg bg-muted/50 px-3 py-2">
         <AnswerMarkdown content={item.answer} citations={item.citations} />
         <CitationList citations={item.citations} content={item.answer} />
-      </div>
+      </div></CitationNumbers>
     </Item>
   );
 }

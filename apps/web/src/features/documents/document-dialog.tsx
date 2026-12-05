@@ -21,6 +21,7 @@ import { STATUS_LABELS, formatDate } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { KnowledgeField, UsageField, DocumentActivity } from "@/features/documents/document-fields";
 import { useDocumentAction, ReviewActions, DeleteAction } from "@/features/documents/document-actions";
+import { exploreHref } from "@/features/graph/routes";
 
 const WITH_PDF: DocumentStatus[] = ["pending_review", "queued", "processing", "indexed", "inactive", "failed"];
 
@@ -71,7 +72,7 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
             </>
           )}
           {document.status === "indexed" && (
-            <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>
+            <Link href={exploreHref("map", { space: document.space_id, document: document.id })} className={buttonVariants({ variant: "outline" })}>
               <Network /> Explore in graph
             </Link>
           )}

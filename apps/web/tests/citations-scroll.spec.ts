@@ -399,13 +399,18 @@ for (const width of [1280, 390]) {
     await page.goto(`/chat/${roomId}`);
     await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
     const opened = width > 900 ? page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true }) : page.getByRole("dialog");
+    const pdf = opened.getByRole("document", { name: "Policy.pdf", exact: true });
+    // The page is measured once the panel or pop-up has finished opening.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    const before = await pdf.boundingBox();
     await opened.getByRole("button", { name: "About this document", exact: true }).click();
-    const about = opened.getByRole("region", { name: "About this document", exact: true });
+    const about = page.getByRole("dialog", { name: "About this document", exact: true });
+    // The card opens over the page, which stays where it was.
+    expect(await pdf.boundingBox()).toEqual(before);
     await expect(about.getByText("How leave is earned and approved.", { exact: true })).toBeVisible();
     // A few questions keep the page in view, and the link to the document's page stays reachable.
     await expect(about.getByRole("button", { name: /^Question/ })).toHaveCount(3);
     await expect(about.getByRole("link", { name: /Open the document's page/ })).toHaveAttribute("href", "/document/document");
-    await expect(opened.locator('[data-page="2"]')).toBeAttached();
     await about.getByRole("button", { name: "Question b?", exact: true }).click();
     await expect.poll(() => runs.some((body) => body.includes("Question b?"))).toBe(true);
     await expect(about).toHaveCount(0);
@@ -421,8 +426,8 @@ for (const width of [1280, 390]) {
     await page.route("**/api/v1/documents/document/file-link?**", (route) => { pdfAsked = true; return route.fulfill({ status: 404 }); });
     const excerpt = {
       computed: false, more: true,
-      columns: [{ letter: "A", header: "Industry" }, { letter: "C", header: "Deaths" }],
-      rows: Array.from({ length: 30 }, (_, index) => ({ row: 7 + index, cells: [index === 24 ? "Construction" : `Industry ${index}`, String(index)] })),
+      columns: [{ letter: "A", header: "Industry" }, { letter: "B", header: "Accident kind" }, { letter: "C", header: "Deaths" }],
+      rows: Array.from({ length: 30 }, (_, index) => ({ row: 7 + index, cells: [index === 24 ? "Construction" : `Industry ${index}`, "All kinds", String(index)] })),
     };
     const content = "18 construction workers died [1].";
     const citation = { ...visualization().citations[0], n: 1, filename: "Deaths.xlsx", worksheet: "Table 1", cell_range: "A7:C36",
@@ -436,6 +441,9 @@ for (const width of [1280, 390]) {
     await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
     const sheet = page.getByRole("document", { name: "Deaths.xlsx", exact: true });
     await expect(sheet.getByRole("columnheader", { name: "C Deaths" })).toBeVisible();
+    // A value every row shares is stated once above the rows rather than repeated in a column.
+    await expect(sheet.getByRole("columnheader", { name: /Accident kind/ })).toHaveCount(0);
+    await expect(sheet.getByLabel("Every row has").first()).toHaveText("Accident kindAll kinds");
     const proving = sheet.locator("tr[data-proving]");
     await expect(proving).toHaveCount(1);
     await expect(proving.getByRole("rowheader")).toHaveText("31");
@@ -449,3 +457,29 @@ for (const width of [1280, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
+
+test("an answer numbers its sources 1, 2 in the order it cites them, wherever they show", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockApi(page);
+  const content = "Deaths fell to 25 [27]. Figures are provisional [6].";
+  const source = visualization().citations[0];
+  const citations = [
+    { ...source, n: 27, filename: "Deaths.xlsx", worksheet: "Table 1", cell_range: "A7:G3079" },
+    { ...source, n: 6, filename: "Deaths.xlsx", worksheet: "Notes", cell_range: "A12:B24" },
+  ];
+  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+    { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations, proofs: [] },
+  ], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  const message = page.locator(`#message-${answerId}`);
+  await expect(message.getByRole("button", { name: /^Source 1: Deaths\.xlsx, Table 1$/ })).toHaveCount(2);
+  await expect(message.getByRole("button", { name: /^Source 2: Deaths\.xlsx, Notes$/ })).toHaveCount(2);
+  await expect(message.getByRole("group", { name: "Sources" })).toHaveText(/^1Deaths\.xlsxTable 12Deaths\.xlsxNotes$/);
+  await expect(message.getByText(/27|\b6\b/)).toHaveCount(0);
+  await message.getByRole("button", { name: "Copy the answer", exact: true }).click();
+  // The system clipboard may end lines as Windows does.
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, "")).toBe(
+    "Deaths fell to 25 [1]. Figures are provisional [2].\n\nSources:\n[1] Deaths.xlsx, Table 1\n[2] Deaths.xlsx, Notes",
+  );
+});

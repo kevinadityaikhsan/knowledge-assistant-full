@@ -15,19 +15,34 @@ const results = {
 test("Explore lists each space's documents and opens on a search box", async ({ page }) => {
   await mockApi(page);
   await page.goto("/explore");
+  await expect(page).toHaveURL(/\/explore\/search$/);
   await expect(page.getByRole("searchbox", { name: "Search your documents" })).toBeFocused();
-  // Only spaces with documents are shown, each with its documents and a way to its map.
+  // Only spaces with documents are shown, each with its documents.
   const finance = page.getByRole("region", { name: "Finance", exact: true });
   await expect(page.getByRole("region", { name: "Default", exact: true })).toHaveCount(0);
   await expect(finance.getByRole("link", { name: /Policy\.pdf/ })).toHaveAttribute("href", "/document/document");
-  await expect(finance.getByRole("link", { name: /See how its documents connect/ })).toHaveAttribute("href", "/graph/finance?view=map");
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
-  // The map and the facts are one press away, on the first space with documents.
-  const tabs = page.getByRole("navigation", { name: "Explore", exact: true });
-  await expect(tabs.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(tabs.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/graph/finance?view=map");
-  await expect(tabs.getByRole("link", { name: "Facts", exact: true })).toHaveAttribute("href", "/graph/finance?view=facts");
 });
+
+for (const width of [390, 1280]) {
+  test(`Explore's views keep their tabs in one place and open the first space with documents at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 560 });
+    await mockApi(page);
+    await page.goto("/explore/search");
+    const tabs = page.getByRole("navigation", { name: "Explore", exact: true });
+    await expect(tabs.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("aria-current", "page");
+    const place = await tabs.boundingBox();
+    for (const view of ["Map", "Facts", "Search"]) {
+      await tabs.getByRole("link", { name: view, exact: true }).click();
+      await expect(tabs.getByRole("link", { name: view, exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page).toHaveURL(new RegExp(`/explore/${view.toLowerCase()}`));
+      expect(await tabs.boundingBox()).toEqual(place);
+    }
+    await page.goto("/explore/map");
+    await expect(page.getByRole("combobox", { name: "Knowledge space" })).toHaveText(/Finance/);
+    await expect(tabs.getByRole("link", { name: "Facts", exact: true })).toHaveAttribute("href", "/explore/facts?space=finance");
+  });
+}
 
 for (const width of [390, 1280]) {
   test(`a search shows what the documents say, where, and about what at ${width}px`, async ({ page }) => {
@@ -38,12 +53,12 @@ for (const width of [390, 1280]) {
       asked.push(new URL(route.request().url()).searchParams.get("q")!);
       return route.fulfill({ json: results });
     });
-    await page.goto("/explore");
+    await page.goto("/explore/search");
     await page.getByRole("searchbox", { name: "Search your documents" }).fill("claim limit");
-    await expect(page).toHaveURL(/\/explore\?q=claim\+limit$/);
+    await expect(page).toHaveURL(/\/explore\/search\?q=claim\+limit$/);
     const said = page.getByRole("region", { name: "What the documents say" });
     await expect(said.getByText("A claim may be up to USD 100 a day.")).toBeVisible();
-    await expect(said.getByRole("link", { name: "Expense claim" })).toHaveAttribute("href", "/graph/finance?entity=claim&view=map");
+    await expect(said.getByRole("link", { name: "Expense claim" })).toHaveAttribute("href", "/explore/map?space=finance&entity=claim");
     await expect(page.getByRole("region", { name: "Topics" }).getByRole("link", { name: /Expense claim/ })).toBeVisible();
     await expect(page.getByRole("region", { name: "Documents" }).getByRole("link", { name: /Travel and expense rules/ })).toBeVisible();
     expect(asked).toEqual(["claim limit"]);
@@ -54,7 +69,7 @@ for (const width of [390, 1280]) {
 test("a search that finds nothing offers to ask in chat", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/v1/search?**", (route) => route.fulfill({ json: { documents: [], topics: [], facts: [] } }));
-  await page.goto("/explore?q=parking");
+  await page.goto("/explore/search?q=parking");
   await expect(page.getByText(/Nothing in your documents matches “parking”/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Ask in chat" })).toHaveAttribute("href", "/chat?q=parking");
 });

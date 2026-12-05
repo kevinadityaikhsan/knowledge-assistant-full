@@ -1,31 +1,27 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileText, MessageSquare, Search } from "lucide-react";
+import { FileText, MessageSquare, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { EntityChip, SourceChip } from "@/features/graph/chips";
 import { chatAbout } from "@/features/graph/entity-search";
-import { ExploreTabs } from "@/features/graph/explore-tabs";
+import { ExploreBar } from "@/features/graph/explore-tabs";
+import { exploreHref, topicHref } from "@/features/graph/routes";
 import { TypeDot } from "@/features/graph/type-dot";
 import { QueryError } from "@/components/query-error";
 import { Tag } from "@/components/tag";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { DEFAULT_SPACE_ID, useSpaces, withDocuments } from "@/lib/catalogs";
+import { useSpaces, withDocuments } from "@/lib/catalogs";
 import type { EntityMatch, Fact, SearchResults, Space, SpaceId, SpaceOverview } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
 const WAIT_MS = 250;
 const SHOWN_QUESTIONS = 3;
-
-/** Where a topic is explored: its neighbours on the map and what each document says about it. */
-export function topicHref(spaceId: SpaceId, entityId: string): string {
-  return `/graph/${spaceId}?${new URLSearchParams({ entity: entityId, view: "map" })}`;
-}
 
 function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   return (
@@ -116,12 +112,7 @@ function Results({ words, names }: { words: string; names: Record<string, string
 function SpaceShelf({ space, overview }: { space: Space; overview: SpaceOverview | undefined }) {
   return (
     <section aria-label={space.name} className="grid min-w-0 gap-4 border-t pt-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg font-semibold">{space.name}</h2>
-        <Link href={`/graph/${space.id}?view=map`} className="flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-          See how its documents connect <ArrowRight aria-hidden className="size-3.5" />
-        </Link>
-      </div>
+      <h2 className="text-lg font-semibold">{space.name}</h2>
       {!overview ? <Skeleton className="h-32" /> : <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <ul className="grid min-w-0 gap-3 sm:grid-cols-2">
           {overview.documents.map((document) => (
@@ -161,20 +152,18 @@ function SpaceShelf({ space, overview }: { space: Space; overview: SpaceOverview
 }
 
 /** Finding what the documents say and where: a search first, and each space's documents below it. */
-export function ExplorePage() {
+export function SearchPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const spaces = useSpaces();
   const shown = withDocuments(spaces.data);
   const names = Object.fromEntries(shown.map(({ id, name }) => [id, name]));
-  // The map and facts open on the first space with documents.
-  const first = shown[0]?.id ?? DEFAULT_SPACE_ID;
   const [text, setText] = useState(() => searchParams.get("q") ?? "");
   const words = (searchParams.get("q") ?? "").trim();
   useEffect(() => {
     const timer = setTimeout(() => {
       const next = text.trim();
-      if (next !== words) router.replace(next ? `/explore?${new URLSearchParams({ q: next })}` : "/explore", { scroll: false });
+      if (next !== words) router.replace(exploreHref("search", { q: next }), { scroll: false });
     }, WAIT_MS);
     return () => clearTimeout(timer);
   }, [text, words, router]);
@@ -187,26 +176,21 @@ export function ExplorePage() {
   });
 
   return (
-    <main className="relative min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6">
-        <header className="grid gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div className="grid gap-1">
-              <h1 className="text-xl font-semibold tracking-tight">Explore</h1>
-              <p className="text-sm text-muted-foreground">Find what your documents say, and where they say it.</p>
-            </div>
-            <ExploreTabs current="search" hrefs={{ search: "/explore", map: `/graph/${first}?view=map`, facts: `/graph/${first}?view=facts` }} />
-          </div>
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <h1 className="sr-only">Explore</h1>
+      <ExploreBar current="search" hrefs={{ search: exploreHref("search"), map: exploreHref("map"), facts: exploreHref("facts") }} label="Explore controls" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6">
           <div className="relative max-w-2xl">
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" autoFocus aria-label="Search your documents" placeholder="Search your documents" value={text} maxLength={100}
+            <Input type="search" autoFocus aria-label="Search your documents" placeholder="Search what your documents say" value={text} maxLength={100}
               onChange={(event) => setText(event.target.value)} className="h-12 rounded-xl pl-11 text-base md:text-base" />
           </div>
-        </header>
-        {spaces.error && <QueryError error={spaces.error} retry={() => void spaces.refetch()} />}
-        {words.length >= 2 ? <Results words={words} names={names} />
-          : spaces.isSuccess && !shown.length ? <p className="text-muted-foreground">No documents yet. They show here once an admin approves them.</p>
-            : shown.map((space, index) => <SpaceShelf key={space.id} space={space} overview={overviews[index]?.data} />)}
+          {spaces.error && <QueryError error={spaces.error} retry={() => void spaces.refetch()} />}
+          {words.length >= 2 ? <Results words={words} names={names} />
+            : spaces.isSuccess && !shown.length ? <p className="text-muted-foreground">No documents yet. They show here once an admin approves them.</p>
+              : shown.map((space, index) => <SpaceShelf key={space.id} space={space} overview={overviews[index]?.data} />)}
+        </div>
       </div>
     </main>
   );

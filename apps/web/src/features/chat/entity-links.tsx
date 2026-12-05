@@ -6,6 +6,7 @@ import { Compass } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { topicHref } from "@/features/graph/routes";
 import { TypeDot } from "@/features/graph/type-dot";
 import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -119,7 +120,7 @@ export function isEntityHref(href: string | undefined): boolean {
 /** An entity named in an answer, which a click opens in the graph. */
 export function EntityLink({ target, children }: { target: EntityTarget; children: React.ReactNode }) {
   const router = useRouter();
-  const href = `/graph/${target.space}?${new URLSearchParams({ entity: target.id, view: "map" })}`;
+  const href = topicHref(target.space, target.id);
   return (
     <Popover
       onOpenChange={(_, details) => {

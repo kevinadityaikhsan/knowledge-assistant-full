@@ -14,6 +14,7 @@ import { useDocument } from "@/lib/documents";
 import { DocumentFacts, FileIcon } from "@/features/documents/status-badge";
 import { Tag } from "@/components/tag";
 import { EntityChip, PageChip } from "@/features/graph/chips";
+import { exploreHref, topicHref } from "@/features/graph/routes";
 import { QueryError } from "@/components/query-error";
 import { RELATIONS, relation } from "@/features/graph/relations";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -177,7 +178,7 @@ export function DocumentPage() {
                 </>
               )}
               {active && (
-                <Link href={`/graph/${document.space_id}?document=${document.id}&view=map`} className={buttonVariants({ variant: "outline" })}>
+                <Link href={exploreHref("map", { space: document.space_id, document: document.id })} className={buttonVariants({ variant: "outline" })}>
                   <Network /> Explore in graph
                 </Link>
               )}
@@ -231,7 +232,7 @@ export function DocumentPage() {
               <Section title="People, forms and topics">
                 <div className="flex flex-wrap gap-1.5">
                   {entities.slice(0, ENTITIES_SHOWN).map((entity) => (
-                    <EntityChip key={entity.id} entity={entity} href={`/graph/${document.space_id}?entity=${entity.id}&view=map`} />
+                    <EntityChip key={entity.id} entity={entity} href={topicHref(document.space_id, entity.id)} />
                   ))}
                 </div>
               </Section>

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
+import { CitationNumbers, type Shown, shownBy, useNumbering, withShownNumbers } from "@/lib/citation-numbers";
 import { figureSources, figureText, isFigure, type FigureContent } from "@/lib/figures";
 import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
@@ -189,14 +190,14 @@ function Details({ message }: { message: Message }) {
 }
 
 /** The answer as plain text with its sources, for pasting elsewhere. */
-function plainText(message: Message, visual?: Visualization): string {
-  let content = message.visualization_error || message.content;
+function plainText(message: Message, shown: Shown, visual?: Visualization): string {
+  let content = withShownNumbers(message.visualization_error || message.content, shown);
   if (!content && visual) content = visual.title;
   // A figure's rows go with the answer, so a copied figure-only answer keeps its values.
-  const drawn = (visual?.activities ?? []).filter(isFigure).map((item) => figureText(item.content as FigureContent)).filter(Boolean);
+  const drawn = (visual?.activities ?? []).filter(isFigure).map((item) => figureText(item.content as FigureContent, shown)).filter(Boolean);
   if (drawn.length) content = [content, ...drawn].join("\n\n");
-  const sources = (visual?.citations ?? message.citations ?? []).map(
-    (citation) => `[${citation.n}] ${citation.filename}, ${citationLocation(citation)}`,
+  const sources = [...(visual?.citations ?? message.citations ?? [])].sort((a, b) => shown(a.n) - shown(b.n)).map(
+    (citation) => `[${shown(citation.n)}] ${citation.filename}, ${citationLocation(citation)}`,
   );
   return sources.length ? `${content}\n\nSources:\n${sources.join("\n")}` : content;
 }
@@ -232,7 +233,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
         queryKey: queryKeys.visualizations.detail(message.visualization_id ?? ""),
         queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
       }) : undefined;
-      await navigator.clipboard.writeText(plainText(message, data));
+      await navigator.clipboard.writeText(plainText(message, shownBy(numbers), data));
       toast.success("The answer is copied.");
     } catch {
       toast.error("The answer couldn't be copied.");
@@ -240,11 +241,12 @@ export function AssistantMessage({ message, question, latest = false, entities =
   }
 
   const row = useRef<HTMLDivElement>(null);
+  const numbers = useNumbering(citations.map((citation) => citation.n), [message.content]);
   const cited = useMemo(() => ({ messageId: message.id, proofs: message.proofs ?? null, ask: onAsk && ((text: string) => onAsk(text)) }),
     [message.id, message.proofs, onAsk]);
 
   return (
-    <AnswerContext.Provider value={cited}><div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+    <AnswerContext.Provider value={cited}><CitationNumbers value={numbers}><div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} />
         : <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />}
       {!earlierVersion && <CitationList citations={citations} content={message.content} drawn={drawn} reserveSpace={!!message.visualization_id} />}
@@ -258,6 +260,6 @@ export function AssistantMessage({ message, question, latest = false, entities =
         </div>
       )}
       {message.status === "failed" && <p data-read-anchor className="mt-2 text-sm font-medium text-destructive">This answer failed.</p>}
-    </div></AnswerContext.Provider>
+    </div></CitationNumbers></AnswerContext.Provider>
   );
 }

@@ -13,6 +13,7 @@ import { NativeVisualization } from "@/features/chat/native-visualization";
 import { VisualCard } from "@/features/chat/visual-card";
 import { isFigure } from "@/lib/figures";
 import { api } from "@/lib/api";
+import { CitationNumbers, useNumbering } from "@/lib/citation-numbers";
 import { formatDate } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import type { Visualization, VisualizationVersionPage } from "@/lib/visualizations";
@@ -57,6 +58,7 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   }, [onClose]);
   const current = family?.[0]?.id === id;
   // The opened version, when older than the listed ones, stays selectable under its own name.
+  const numbers = useNumbering((visual?.citations ?? []).map((citation) => citation.n));
   const unlisted = !!family?.length && !family.some((item) => item.id === initialId);
   // The panel beside the chat is out of reach behind this view, so its sources open over it.
   return <SourceContext.Provider value={null}><Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -88,10 +90,10 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           {here && !!family?.length && detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
-          {active && (isFigure(active)
+          {active && <CitationNumbers value={numbers}>{isFigure(active)
             ? <VisualCard key={`${id}:${active.id}`} activity={active} expanded onFocus={current ? () => onAdjust(id, active.id) : undefined} />
             : <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
-              onFocus={current ? () => onAdjust(id, active.id) : undefined} />)}
+              onFocus={current ? () => onAdjust(id, active.id) : undefined} />}</CitationNumbers>}
         </div>
       </div>
     </DialogContent>

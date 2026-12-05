@@ -78,6 +78,17 @@ export async function capturePanel(panel: HTMLElement, format: "png" | "jpeg"): 
   });
 }
 
+/** The answer's numbering of its sources, kept only as whole positive numbers before it enters the frame's script. */
+function readNumbering(json: string | undefined): Record<string, number> {
+  try {
+    const parsed: unknown = json ? JSON.parse(json) : {};
+    if (typeof parsed !== "object" || parsed === null) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([n, shown]) => /^\d{1,4}$/.test(n) && Number.isSafeInteger(shown) && shown > 0));
+  } catch {
+    return {};
+  }
+}
+
 function sweep() {
   for (const sandbox of live) if (!sandbox.iframe.isConnected) sandbox.destroy();
   if (!live.size) {
@@ -91,6 +102,7 @@ export default class DocumentSandbox {
     const container = typeof options.frameContainer === "string" ? document.querySelector(options.frameContainer) : options.frameContainer;
     if (!(container instanceof HTMLElement)) throw new Error("The UI container is unavailable.");
     const activityId = container.closest<HTMLElement>("[data-activity-id]")?.dataset.activityId;
+    const numbering = readNumbering(container.closest<HTMLElement>("[data-citation-numbers]")?.dataset.citationNumbers);
     const api = { ...localApi };
     for (const name of ["getViewState", "saveViewState"]) {
       const handler = localApi[name];
@@ -153,12 +165,26 @@ export default class DocumentSandbox {
         let pending = 0;
         let fallback = 0;
         let citations = '';
+        // Source markers read as the answer numbers its sources, and are reported by their own numbers.
+        const shown = ${JSON.stringify(numbering)};
+        const own = Object.fromEntries(Object.entries(shown).map(([n, reader]) => [reader, Number(n)]));
+        const relabelled = new WeakMap();
+        const relabel = () => {
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (relabelled.get(node) === node.data || node.parentElement?.closest('script,style')) continue;
+            const next = node.data.replace(/\\[(\\d+)\\]/g, (marker, n) => shown[n] ? '[' + shown[n] + ']' : marker);
+            if (next !== node.data) node.data = next;
+            relabelled.set(node, node.data);
+          }
+        };
         const measure = () => {
           cancelAnimationFrame(pending);
           clearTimeout(fallback);
           pending = 0;
+          if (Object.keys(shown).length) relabel();
           remote.__reportSize(document.body.scrollHeight + 2);
-          const numbers = [...new Set([...document.body.innerText.matchAll(/\\[(\\d+)\\]/g)].map(match => Number(match[1])))].filter(number => Number.isSafeInteger(number) && number > 0).slice(0, 100);
+          const numbers = [...new Set([...document.body.innerText.matchAll(/\\[(\\d+)\\]/g)].map(match => own[match[1]] ?? Number(match[1])))].filter(number => Number.isSafeInteger(number) && number > 0).slice(0, 100);
           const next = JSON.stringify(numbers);
           if (next !== citations) { citations = next; remote.__reportCitations(numbers); }
         };

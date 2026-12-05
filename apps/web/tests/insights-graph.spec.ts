@@ -56,7 +56,7 @@ test("a document scope excludes another document's spotlight and restores it on 
       subject: { id: "entity", name: "Travel policy", type: "concept" }, object: null,
       predicate: "has_limit", statement: "The allowance is USD 100.", quote: "USD 100" },
   } }));
-  await page.goto("/graph/finance?view=map&document=document");
+  await page.goto("/explore/map?space=finance&document=document");
   await expect(page.getByRole("button", { name: "Show every document instead of Policy.pdf", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Did you know?", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Show every document instead of Policy.pdf", exact: true }).click();
@@ -67,7 +67,7 @@ test("graph overview can retry independently of the working map", async ({ page 
   await mockApi(page);
   let failed = true;
   await page.route("**/api/v1/spaces/finance/overview", (route) => failed ? route.fulfill({ status: 503, json: unavailable }) : route.fallback());
-  await page.goto("/graph/finance?view=map");
+  await page.goto("/explore/map?space=finance");
   await expect(page.getByRole("button", { name: "Zoom in", exact: true })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "This information couldn't be loaded." })).toContainText("Temporarily unavailable");
   failed = false;

@@ -32,7 +32,7 @@ for (const width of [390, 1440]) {
       id: "fact", predicate: "has_value", value: "USD 100", condition: null, statement: "The limit is USD 100.", quote: "a limit of **USD 100**",
       document_id: "document", filename: "Policy.pdf", page: 2, subject: { id: "claim", name: "Claim", type: "concept" }, object: null,
     }] }));
-    await page.goto("/graph/finance?view=facts");
+    await page.goto("/explore/facts?space=finance");
     await page.getByRole("button", { name: "Policy.pdf, page 2" }).click();
     const reader = page.getByRole("document", { name: "Policy.pdf", exact: true });
     const sheet = reader.locator('[data-page="2"]');
@@ -73,7 +73,7 @@ test("a failed list refresh keeps the previous documents visible", async ({ page
 test("a failed facts request is distinct from an empty result", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "facts";
-  await page.goto("/graph/finance?view=facts");
+  await page.goto("/explore/facts?space=finance");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("temporarily unavailable");
   await expect(page.getByText("No facts yet. They appear once documents in this space are indexed.", { exact: true })).toHaveCount(0);
   state.failure = "";
@@ -92,7 +92,7 @@ test("facts are narrowed by the kinds the documents hold, and by words", async (
       document_id: "document", filename: "Policy.pdf", page: 1, subject: { id: "employer", name: "Employer", type: "role" }, object: null,
     })) });
   });
-  await page.goto("/graph/finance?view=facts");
+  await page.goto("/explore/facts?space=finance");
   const kinds = page.getByRole("group", { name: "Kinds of fact" });
   await expect(kinds.getByRole("button")).toHaveText(["All 3", "Who does what 2", "Figures 1"]);
   await expect(page.getByRole("region", { name: "Employer", exact: true }).getByRole("listitem")).toHaveCount(2);
@@ -114,7 +114,7 @@ test("related documents render without expanding the filtered graph", async ({ p
 test("a failed map request is not reported as missing knowledge", async ({ page }) => {
   const state = await mockApi(page);
   state.failure = "graph";
-  await page.goto("/graph/finance?view=map");
+  await page.goto("/explore/map?space=finance");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("temporarily unavailable");
   await expect(page.getByText("No entities yet.", { exact: false })).toHaveCount(0);
 });
@@ -163,7 +163,7 @@ test("fact quotes show the passage's words without its Markdown marks", async ({
     document_id: "document", filename: "Policy.pdf", page: 4, subject, object: null };
   await page.route("**/api/v1/spaces/finance/entities/entity-0", (route) => route.fulfill({ json: {
     ...subject, space_id: "finance", aliases: [], facts: [fact], documents: [], questions: [] } }));
-  await page.goto("/graph/finance?entity=entity-0");
+  await page.goto("/explore/map?space=finance&entity=entity-0");
   await expect(page.locator("main aside blockquote")).toHaveText(
     "“Balance AKTIVA Aktiva Lancar see LAPORAN_KEUANGAN p. 4 note”");
 });
@@ -184,12 +184,12 @@ for (const width of [390, 768, 1024, 1440]) {
         original.call(this, text, x, y, maxWidth);
       };
     });
-    await page.goto("/graph/finance");
+    await page.goto("/explore/facts?space=finance");
     const explore = page.getByRole("navigation", { name: "Explore", exact: true });
-    if (width < 1024) await expect(explore.getByRole("link", { name: "Facts", exact: true })).toHaveAttribute("aria-current", "page");
     await explore.getByRole("link", { name: "Map", exact: true }).click();
+    await expect(page).toHaveURL(/\/explore\/map\?space=finance$/);
     await expect(explore.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(explore.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("href", "/explore");
+    await expect(explore.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("href", "/explore/search");
     await expect(page.getByRole("application", { name: /Knowledge graph/ })).toBeVisible();
     await expect.poll(() => page.evaluate(() =>
       (window as unknown as { graphLabels: unknown[] }).graphLabels.length)).toBeGreaterThan(0);
@@ -229,7 +229,7 @@ test("the graph keyboard cursor survives its entity leaving a refreshed graph", 
     ? route.fulfill({ json: { nodes: Array.from({ length: 5 }, (_, index) => ({ id: `other-${index}`, name: `Other entity ${index}`,
       type: "concept", degree: 1, document_ids: ["document"] })), edges: [], documents: [{ id: "document", filename: "Policy.pdf" }] } })
     : route.fallback());
-  await page.goto("/graph/finance?view=map");
+  await page.goto("/explore/map?space=finance");
   const canvas = page.getByRole("application", { name: /Knowledge graph/ });
   await canvas.focus();
   await canvas.press("ArrowDown");

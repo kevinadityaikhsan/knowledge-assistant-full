@@ -108,10 +108,8 @@ export function formatPages(start: number, end: number): string {
   return start === end ? `p. ${start}` : `pp. ${start}–${end}`;
 }
 
-export function citationLocation(citation: Pick<Citation, "worksheet" | "cell_range" | "page_start" | "page_end">): string {
-  return citation.worksheet
-    ? `${citation.worksheet}!${citation.cell_range ?? ""}`
-    : formatPages(citation.page_start, citation.page_end);
+export function citationLocation(citation: Pick<Citation, "worksheet" | "page_start" | "page_end">): string {
+  return citation.worksheet ?? formatPages(citation.page_start, citation.page_end);
 }
 
 // Markdown marks, leaving underscores inside words.

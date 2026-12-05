@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 
 import { CitationCard } from "@/features/chat/citation-card";
 import { type EntityMatcher, EntityLink, isEntityHref, linkEntities } from "@/features/chat/entity-links";
+import { useShownNumber } from "@/lib/citation-numbers";
 import { citationLocation } from "@/lib/format";
 import type { Citation } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0,
   entities?: EntityMatcher | null;
 }) {
   const byNumber = new Map(citations.map((c) => [c.n, c]));
+  const shown = useShownNumber();
   let marker = 0;
   const linked = content.replace(MARKER, (_, number: string) => `[${number}](${CITE}${number}-${marker++})`);
   const rehypePlugins = useMemo(() => [linkEntities(entities)], [entities]);
@@ -60,11 +62,11 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0,
             }
             const [number, at] = href.slice(CITE.length).split("-").map(Number);
             const citation = byNumber.get(number);
-            if (!citation) return <span className="text-muted-foreground">[{children}]</span>;
+            if (!citation) return <span className="text-muted-foreground">[{shown(number)}]</span>;
             return (
               <CitationCard citation={citation} marker={first + at}
                 className="mx-0.5 rounded-sm bg-mark px-1 align-[0.15em] text-xs font-medium text-mark-foreground tabular-nums transition-[filter] hover:brightness-95 dark:hover:brightness-125">
-                {citation.n}
+                {shown(citation.n)}
               </CitationCard>
             );
           },
@@ -78,6 +80,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0,
 
 export function CitationList({ citations, content, drawn = [], reserveSpace = false }: { citations: Citation[]; content: string; drawn?: number[]; reserveSpace?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
+  const shown = useShownNumber();
   const [previews, setPreviews] = useState<Record<string, number[]>>({});
   useEffect(() => {
     const answer = root.current?.closest("[data-answer]");
@@ -103,12 +106,12 @@ export function CitationList({ citations, content, drawn = [], reserveSpace = fa
         return (
           <CitationCard key={citation.n} citation={citation} className={cn(card, gone && "border-dashed")}>
             <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-mark px-1 text-xs font-medium text-mark-foreground tabular-nums">
-              {citation.n}
+              {shown(citation.n)}
             </span>
             <span className="min-w-0 flex-1 truncate">{citation.filename}</span>
             {(gone || citation.document_status === "replaced" || citation.document_status === "inactive") &&
               <CircleAlert aria-hidden className="size-3 shrink-0 text-amber-700 dark:text-amber-300" />}
-            <span className="max-w-[45%] min-w-0 truncate whitespace-nowrap text-muted-foreground" title={citationLocation(citation)}>{citation.worksheet ?? citationLocation(citation)}</span>
+            <span className="max-w-[45%] min-w-0 truncate whitespace-nowrap text-muted-foreground" title={citationLocation(citation)}>{citationLocation(citation)}</span>
           </CitationCard>
         );
       })}

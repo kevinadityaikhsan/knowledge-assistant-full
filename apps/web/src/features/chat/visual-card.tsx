@@ -11,6 +11,7 @@ import { FIGURE_WIDTH, FrameControls, useSnapshotDownload } from "@/features/cha
 import { MatrixBlockView } from "@/features/chat/matrix-figure";
 import { chartOptions, legendItems } from "@/lib/chart-options";
 import { type ChartPalette, useChartPalette, useReducedMotion } from "@/lib/echarts-theme";
+import { useShownNumber } from "@/lib/citation-numbers";
 import { copyGrid, downloadCsv, matrixGrid, specGrid } from "@/lib/figure-grid";
 import { captionLines, type Spec, type VisualContent, type VisualView } from "@/lib/figures";
 import { cn } from "@/lib/utils";
@@ -80,6 +81,7 @@ function ViewBody({ view, content, palette, reduced, table, expanded, overview }
   view: VisualView; content: VisualContent; palette: ChartPalette | null; reduced: boolean; table: boolean; expanded: boolean; overview: boolean;
 }) {
   const { spec } = view;
+  const shown = useShownNumber();
   const drawn = spec.form === "tile" ? <TileView spec={spec} />
     : table || spec.form === "table" ? <TableView spec={spec} cells={expanded} all={expanded} />
     : <ChartView spec={spec} palette={palette} reduced={reduced} />;
@@ -87,8 +89,8 @@ function ViewBody({ view, content, palette, reduced, table, expanded, overview }
     {overview && <h3 className="text-sm font-medium">{view.title ?? spec.title}</h3>}
     {drawn}
     <p className="text-xs text-muted-foreground">
-      {captionLines(spec.caption, content.documents, expanded).map((line) => <span key={line} className="block in-data-[exporting=true]:hidden">{line}</span>)}
-      {captionLines(spec.caption, content.documents, true).map((line) => <span key={line} className="hidden in-data-[exporting=true]:block">{line}</span>)}
+      {captionLines(spec.caption, content.documents, expanded, shown).map((line) => <span key={line} className="block in-data-[exporting=true]:hidden">{line}</span>)}
+      {captionLines(spec.caption, content.documents, true, shown).map((line) => <span key={line} className="hidden in-data-[exporting=true]:block">{line}</span>)}
     </p>
   </section>;
 }
@@ -101,6 +103,7 @@ export function VisualCard({ activity, expanded = false, onFocus, onExpand }: {
   onExpand?: () => void;
 }) {
   const content = activity.content as VisualContent;
+  const shown = useShownNumber();
   const describedBy = useId();
   const reduced = useReducedMotion();
   const { captured, busy, run } = useSnapshotDownload<HTMLElement>(content.title || "Visual");
@@ -111,7 +114,7 @@ export function VisualCard({ activity, expanded = false, onFocus, onExpand }: {
   }
   const views = content.views ?? [];
   const charts = views.some((view) => !["table", "tile"].includes(view.spec.form));
-  const grid = () => content.matrix ? matrixGrid(content.matrix) : specGrid((views.find((v) => v.spec.form !== "tile") ?? views[0]).spec, true);
+  const grid = () => content.matrix ? matrixGrid(content.matrix, shown) : specGrid((views.find((v) => v.spec.form !== "tile") ?? views[0]).spec, true);
   async function copy() {
     try {
       await copyGrid(grid());
@@ -131,7 +134,7 @@ export function VisualCard({ activity, expanded = false, onFocus, onExpand }: {
         ? <section className="grid gap-2">
           <MatrixBlockView block={content.matrix} />
           <div className="grid gap-0.5 text-xs text-muted-foreground">
-            <p>Source: {content.sources.map((n) => `[${n}]`).join(" ")} {[...new Set(Object.values(content.documents))].join(", ")}</p>
+            <p>Source: {[...content.sources].sort((a, b) => shown(a) - shown(b)).map((n) => `[${shown(n)}]`).join(" ")} {[...new Set(Object.values(content.documents))].join(", ")}</p>
             {content.matrix.caveats.map((caveat) => <p key={caveat}>{caveat}</p>)}
           </div>
         </section>

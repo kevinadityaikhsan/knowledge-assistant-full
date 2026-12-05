@@ -12,7 +12,12 @@ from bson import ObjectId
 
 from knowledge_assistant import tracing
 from knowledge_assistant.chat import guard
-from knowledge_assistant.chat.citations import MARKER, build_citations, drop_invalid_markers
+from knowledge_assistant.chat.citations import (
+    MARKER,
+    build_citations,
+    cited_numbers,
+    drop_invalid_markers,
+)
 from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
 from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
@@ -53,7 +58,7 @@ _background: set[asyncio.Task] = set()
 
 
 def shown_sources(visualization: dict, prose: str, sources: list[dict]) -> list[dict]:
-    """The sources a view keeps: those the prose cites and the view draws or marks."""
+    """The sources a view keeps, those the prose cites in its order and then those it draws."""
     used = {int(n) for n in MARKER.findall(prose)}
     activities = visualization.get("activities", [])
     figure = next((item for item in activities if item["activityType"] == VISUAL_TYPE), None)
@@ -64,7 +69,9 @@ def shown_sources(visualization: dict, prose: str, sources: list[dict]) -> list[
         marked = {int(n) for n in MARKER.findall(html)}
         # An interface that marks no source drew on all of them.
         used = used | marked if marked else {source["n"] for source in sources}
-    return [source for source in sources if source["n"] in used]
+    first = {n: at for at, n in enumerate(cited_numbers(prose))}
+    kept = [source for source in sources if source["n"] in used]
+    return sorted(kept, key=lambda source: first.get(source["n"], len(first)))
 
 
 def _finished(task: asyncio.Task) -> None:

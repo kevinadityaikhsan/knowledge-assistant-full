@@ -60,7 +60,7 @@ def from_result(found: dict, spell: Callable[[object, dict], object]) -> dict:
         return "" if value is None else str(value)
 
     return {
-        "computed": found["mode"] == "computed",
+        "computed": bool(found.get("worked")),
         "columns": [
             {
                 "letter": described[i]["letter"],
@@ -77,6 +77,38 @@ def from_result(found: dict, spell: Callable[[object, dict], object]) -> dict:
         ],
         "more": len(found["rows"]) > ROWS or found["truncated"],
     }
+
+
+def joined(excerpts: list[dict], excerpt: dict) -> list[dict]:
+    """The excerpts with one more query's, whose rows join those of an excerpt with its columns."""
+    if not excerpt["rows"]:
+        return excerpts
+    same = next(
+        (
+            e
+            for e in excerpts
+            if e["columns"] == excerpt["columns"] and e["computed"] == excerpt["computed"]
+        ),
+        None,
+    )
+    if same is None:
+        return [*excerpts, excerpt]
+    # Worked-out results of other queries share columns without being rows of one table.
+    if same["computed"] and same["rows"] != excerpt["rows"]:
+        return [*excerpts, excerpt]
+    if all(row in excerpt["rows"] for row in same["rows"]):
+        # A later query holding every earlier row keeps its own order, which may be the sheet's.
+        rows = list(excerpt["rows"])
+    else:
+        rows = [*same["rows"], *(row for row in excerpt["rows"] if row not in same["rows"])]
+    if all(row["row"] is not None for row in rows):
+        rows.sort(key=lambda row: row["row"])
+    merged = {
+        **same,
+        "rows": rows[:ROWS],
+        "more": same["more"] or excerpt["more"] or len(rows) > ROWS,
+    }
+    return [merged if e is same else e for e in excerpts]
 
 
 def statement(excerpt: dict, row: dict) -> str:

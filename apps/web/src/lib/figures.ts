@@ -1,5 +1,7 @@
 import type { ActivityMessage } from "@ag-ui/core";
 
+import type { Shown } from "@/lib/citation-numbers";
+
 export const FIGURE_TYPE = "knowledge-figure";
 
 /** What the caption line says: the measure, its unit, the scope, and the numbered source. */
@@ -111,28 +113,28 @@ export function figureSources(activities: Pick<ActivityMessage, "activityType" |
 }
 
 /** The caption's lines: what is measured and over what, where it comes from, and any note. */
-export function captionLines(caption: Caption, documents: Record<string, string>, withDocument: boolean): string[] {
+export function captionLines(caption: Caption, documents: Record<string, string>, withDocument: boolean, shown: Shown): string[] {
   const measure = caption.unit ? `${caption.measure} (${caption.unit})` : caption.measure;
   const place = [withDocument ? documents[String(caption.source)] : "", caption.locator].filter(Boolean).join(", ");
-  const source = caption.source ? `[${caption.source}]${place ? ` ${place}` : ""}` : place;
+  const source = caption.source ? `[${shown(caption.source)}]${place ? ` ${place}` : ""}` : place;
   return [caption.scope ? `${measure}, ${caption.scope}` : measure, source && `Source: ${source}`, caption.note].filter(Boolean);
 }
 
 const clean = (text: string | null | undefined) => (text ?? "").replace(/[\t\r\n]+/g, " ").trim();
 
 /** A ready visual as plain text: each view's title, rows and caption, or the matrix's cells. */
-export function figureText(content: VisualContent): string {
+export function figureText(content: VisualContent, shown: Shown): string {
   if (content.status !== "ready") return "";
   if (content.matrix) {
     const block = content.matrix;
     return block.rows.flatMap((row, at) => block.columns.map((column, index) => {
-      const points = block.cells[at][index].points.map((point) => `${clean(point.text)} [${point.source}]`).join("; ");
+      const points = block.cells[at][index].points.map((point) => `${clean(point.text)} [${shown(point.source)}]`).join("; ");
       return `${row} · ${column}: ${points || "Not verified from the selected passages"}`;
     })).join("\n");
   }
   return content.views.map(({ spec }) => [
     spec.title,
     ...spec.table.rows.map((row) => row.map(clean).filter(Boolean).join(": ")),
-    ...captionLines(spec.caption, content.documents, true),
+    ...captionLines(spec.caption, content.documents, true, shown),
   ].join("\n")).join("\n\n");
 }

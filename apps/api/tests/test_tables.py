@@ -263,6 +263,16 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         listed: list[dict] = []
         top_row = f'SELECT _row, "{label.name}", "{pct}" FROM a1 ORDER BY "{pct}" DESC LIMIT 1'
         await session.run_sql({"sql": top_row}, results, listed)
+        # Stored columns read without their rows are the table's rows, not a calculation.
+        plain = f'SELECT "{label.name}", "{pct}" FROM a1 ORDER BY "{pct}" DESC LIMIT 2'
+        unrowed: list[dict] = []
+        await session.run_sql({"sql": plain}, results, unrowed)
+        (read,) = unrowed[0]["excerpts"]
+        assert not read["computed"] and [c["letter"] for c in read["columns"]] == [
+            label.letter,
+            "AE",
+        ]
+        assert [row["row"] for row in read["rows"]] == [None, None]
         none = f'SELECT _row, "{pct}" FROM a1 WHERE "{label.name}" = \'no such row\''
         await session.run_sql({"sql": none}, results, listed)
         (shown,) = listed[0]["excerpts"]

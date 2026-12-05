@@ -12,14 +12,14 @@ test("the facts use one toolbar and stay open when changing spaces", async ({ pa
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.endsWith("/graph")) mapRequests.push(request.url());
   });
-  await page.goto("/graph/finance?view=facts");
+  await page.goto("/explore/facts?space=finance");
   const controls = page.getByRole("group", { name: "Knowledge graph controls", exact: true });
   await expect(controls.getByRole("searchbox", { name: "Search facts" })).toBeVisible();
   expect((await controls.boundingBox())!.height).toBeLessThanOrEqual(56);
   await expect(controls.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
   await controls.getByRole("combobox", { name: "Knowledge space" }).click();
   await page.getByRole("option", { name: "HR 2 active documents", exact: true }).click();
-  await expect(page).toHaveURL(/\/graph\/hr\?view=facts/);
+  await expect(page).toHaveURL(/\/explore\/facts\?space=hr/);
   expect(mapRequests).toEqual([]);
 });
 
@@ -28,13 +28,13 @@ test("document scope remains visible and applies to the selected graph view", as
   const state = await mockApi(page);
   const filename = "Long policy document filename ".repeat(8) + ".pdf";
   state.document = { ...documentFixture, filename };
-  await page.goto("/graph/finance?view=facts");
+  await page.goto("/explore/facts?space=finance");
   await page.getByRole("combobox", { name: "Document scope: All documents", exact: true }).click();
   const option = page.getByRole("option", { name: filename, exact: true });
   await expect(option).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await option.click();
-  await expect(page).toHaveURL(/view=facts&document=document/);
+  await expect(page).toHaveURL(/\/explore\/facts\?space=finance&document=document$/);
   await expect(page.getByRole("combobox", { name: `Document scope: ${filename}`, exact: true })).toBeVisible();
 });
 
@@ -44,7 +44,7 @@ test("an unavailable document scope list retries when reopened", async ({ page }
   await page.route("**/api/v1/documents?**", (route) => route.fulfill(unavailable ? {
     status: 503, json: { error: { code: "UNAVAILABLE", message: "Try again.", details: null } },
   } : { json: { items: [documentFixture], total: 1, page: 1, page_size: 100 } }));
-  await page.goto("/graph/finance?view=facts");
+  await page.goto("/explore/facts?space=finance");
   const picker = page.getByRole("combobox", { name: "Document scope: All documents", exact: true });
   await picker.click();
   await expect(page.getByRole("option", { name: "List unavailable. Reopen to retry.", exact: true })).toBeVisible();
@@ -58,14 +58,14 @@ for (const width of [360, 768, 1440]) {
   test(`a selected document is removed with its own cross at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);
-    await page.goto("/graph/finance?view=map&document=document&depth=2");
+    await page.goto("/explore/map?space=finance&document=document&depth=2");
     const cross = page.getByRole("button", { name: "Show every document instead of Policy.pdf", exact: true });
     const scope = page.getByRole("combobox", { name: "Document scope: Policy.pdf", exact: true });
     const [inner, outer] = await Promise.all([cross, scope].map((element) => element.boundingBox()));
     expect(inner!.x).toBeGreaterThan(outer!.x);
     expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
     await cross.click();
-    await expect(page).toHaveURL(/\/graph\/finance\?view=map&depth=2$/);
+    await expect(page).toHaveURL(/\/explore\/map\?space=finance&depth=2$/);
     await expect(cross).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Document scope: All documents", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

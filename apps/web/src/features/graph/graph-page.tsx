@@ -4,23 +4,24 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Route } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { familyOf, useGraphPalette } from "@/features/graph/colors";
 import { EntityPanel } from "@/features/graph/entity-panel";
 import { EntitySearch } from "@/features/graph/entity-search";
-import { ExploreTabs } from "@/features/graph/explore-tabs";
+import { ExploreBar } from "@/features/graph/explore-tabs";
 import { FactList, FactSearch } from "@/features/graph/fact-list";
 import { useNodeIcons } from "@/features/graph/icons";
 import type { GraphMode, HubInfo } from "@/features/graph/scene";
 import { ConnectButton, PathPanel, usePaths } from "@/features/graph/path-finder";
+import { exploreHref } from "@/features/graph/routes";
 import { StartHere } from "@/features/graph/start-here";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import { useSpaces, withDocuments } from "@/lib/catalogs";
+import { DEFAULT_SPACE_ID, useSpaces, withDocuments } from "@/lib/catalogs";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { EntityRef, FactPath, GraphResponse, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -51,18 +52,22 @@ type Pane = "map" | "details";
 
 const TRAIL = 4;
 
-/** One space's graph at a time: its trail, legend and filters start afresh in another space. */
-export function GraphPage() {
-  const { spaceId } = useParams<{ spaceId: SpaceId }>();
-  return <SpaceGraph key={spaceId} spaceId={spaceId} />;
+/** One space's map or facts at a time, the first space with documents unless one is chosen. */
+export function GraphPage({ view }: { view: View }) {
+  const searchParams = useSearchParams();
+  const spaces = useSpaces();
+  const spaceId = searchParams.get("space") ?? withDocuments(spaces.data)[0]?.id ?? (spaces.isFetched ? DEFAULT_SPACE_ID : null);
+  const tabs = { search: exploreHref("search"), map: exploreHref("map"), facts: exploreHref("facts") };
+  if (!spaceId) return <main className="flex min-w-0 flex-1 flex-col"><ExploreBar current={view} hrefs={tabs} label="Knowledge graph controls" /></main>;
+  // A space's trail, legend and filters start afresh in another space.
+  return <SpaceGraph key={spaceId} spaceId={spaceId} view={view} />;
 }
 
-function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
+function SpaceGraph({ spaceId, view }: { spaceId: SpaceId; view: View }) {
   const spaces = useSpaces();
   const names = Object.fromEntries((spaces.data ?? []).map(({ id, name }) => [id, name]));
   const router = useRouter();
   const searchParams = useSearchParams();
-  // Narrow screens open on the facts.
   const compact = useMediaQuery(COMPACT);
   const focus = searchParams.get("entity");
   const selected = searchParams.get("with");
@@ -73,8 +78,6 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
   const depth = searchParams.get("depth") ?? "1";
   const expanded = useMemo(() => (searchParams.get("expand") ?? "").split(",").filter(Boolean), [searchParams]);
   const mode: GraphMode = from && to ? "path" : focus ? "focus" : "overview";
-  // An entity or connection link opens the map even on a narrow screen.
-  const view = (searchParams.get("view") as View | null) ?? (compact && mode === "overview" ? "facts" : "map");
   const [picked, setPicked] = useState<string[]>([]);
   const [words, setWords] = useState("");
   const [trail, setTrail] = useState<EntityRef[]>([]);
@@ -85,16 +88,22 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
   const palette = useGraphPalette();
   const icons = useNodeIcons();
 
-  const navigate = useCallback(
-    (changes: Record<string, string | null>) => {
+  /** This space with these changes, in this view or another, keeping what is open. */
+  const href = useCallback(
+    (changes: Record<string, string | null>, next: View = view) => {
       const params = new URLSearchParams(searchParams);
+      params.set("space", spaceId);
       for (const [key, value] of Object.entries(changes)) {
         if (value) params.set(key, value);
         else params.delete(key);
       }
-      router.push(`/graph/${spaceId}${params.size ? `?${params}` : ""}`);
+      return exploreHref(next, params);
     },
-    [router, searchParams, spaceId],
+    [searchParams, spaceId, view],
+  );
+  const navigate = useCallback(
+    (changes: Record<string, string | null>, next: View = view) => router.push(href(changes, next)),
+    [router, href, view],
   );
 
   const overview = useQuery({
@@ -154,13 +163,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     else if (centre && centre.id !== id) {
       setTrail((current) => [...current.filter((entity) => entity.id !== centre.id && entity.id !== id), centre].slice(-TRAIL));
     }
-    navigate({ entity: id, with: null, fact: null, expand: null, from: null, to: null, view: "map" });
-  }
-  /** This space and document in another of Explore's views, keeping what the map had open. */
-  function viewHref(next: View): string {
-    const params = new URLSearchParams(searchParams);
-    params.set("view", next);
-    return `/graph/${spaceId}?${params}`;
+    navigate({ entity: id, with: null, fact: null, expand: null, from: null, to: null }, "map");
   }
   const select = (id: string | null) => navigate({ with: id });
   const expand = (id: string) => navigate({ expand: [...new Set([...expanded, id])].join(","), with: null });
@@ -168,7 +171,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     navigate({ document: id, entity: null, with: null, fact: null, expand: null, from: null, to: null });
   function find(source: string, target: string) {
     setConnecting(false);
-    navigate({ from: source, to: target, entity: null, with: null, expand: null, view: "map" });
+    navigate({ from: source, to: target, entity: null, with: null, expand: null }, "map");
   }
 
   function pick(family: string) {
@@ -183,11 +186,9 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
   return (
     <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <h1 className="sr-only">{names[spaceId]} knowledge graph</h1>
-      <div role="group" aria-label="Knowledge graph controls"
-        className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-6">
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
-          <ExploreTabs current={view} hrefs={{ search: "/explore", map: viewHref("map"), facts: viewHref("facts") }} />
-          <Select value={spaceId} items={names} onValueChange={(value) => value && router.push(`/graph/${value}?view=${view}`)}>
+      <ExploreBar current={view} hrefs={{ search: exploreHref("search"), map: href({}, "map"), facts: href({}, "facts") }}
+        label="Knowledge graph controls" lead={
+          <Select value={spaceId} items={names} onValueChange={(value) => value && router.push(exploreHref(view, { space: value }))}>
             <SelectTrigger aria-label="Knowledge space" title={names[spaceId]} className="w-36 min-w-0 flex-1 sm:w-60 sm:flex-none"><SelectValue /></SelectTrigger>
             <SelectContent>
               {withDocuments(spaces.data, spaceId).map(({ id, name, indexed_documents }) => (
@@ -197,12 +198,11 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
                 </SelectItem>
               ))}
             </SelectContent>
-          </Select>
-        </div>
+          </Select>}>
         <div className="flex min-w-0 flex-1 items-center gap-2 max-lg:basis-full sm:gap-3">
           {view === "map" ? (
             <EntitySearch spaceId={spaceId} onSelect={(entity) => open(entity.id)}
-              onFact={(fact) => navigate({ entity: fact.subject.id, fact: fact.id, with: null, expand: null, from: null, to: null, view: "map" })}
+              onFact={(fact) => navigate({ entity: fact.subject.id, fact: fact.id, with: null, expand: null, from: null, to: null }, "map")}
               className="min-w-0 flex-1 sm:max-w-sm" />
           ) : (
             <FactSearch value={words} onChange={setWords} className="min-w-0 flex-1 sm:max-w-sm" />
@@ -214,7 +214,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
           {view === "map" && <ConnectButton spaceId={spaceId} from={centre ?? null} open={connecting}
             onOpenChange={setConnecting} onFind={find} className="shrink-0" />}
         </div>
-      </div>
+      </ExploreBar>
 
       {view === "map" && mode !== "overview" && (
         <nav aria-label="Graph position" className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-2 text-sm sm:px-6">
@@ -292,7 +292,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
               {!loading && mode === "overview" && !documentId && (spaces.data ?? []).some((space) => space.indexed_documents > 0) && (
                 <div className="flex flex-wrap justify-center gap-2" aria-label="Spaces with documents">
                   {(spaces.data ?? []).filter((space) => space.indexed_documents > 0).map((space) => (
-                    <Link key={space.id} href={`/graph/${space.id}?view=map`} className="rounded-md border px-3 py-2 font-medium text-foreground hover:bg-accent">
+                    <Link key={space.id} href={exploreHref("map", { space: space.id })} className="rounded-md border px-3 py-2 font-medium text-foreground hover:bg-accent">
                       {space.name} <span className="text-muted-foreground tabular-nums">({space.indexed_documents})</span>
                     </Link>
                   ))}

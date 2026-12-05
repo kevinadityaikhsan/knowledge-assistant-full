@@ -8,6 +8,7 @@ import { SourceContext } from "@/features/chat/source-panel";
 import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useShownNumber } from "@/lib/citation-numbers";
 import { citationLocation, plainWords } from "@/lib/format";
 import type { Citation, Proof } from "@/lib/types";
 
@@ -34,6 +35,7 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
   const view = useDocumentViewer();
   const showBeside = useContext(SourceContext);
   const answer = useContext(AnswerContext);
+  const shown = useShownNumber();
   const [open, setOpen] = useState(false);
   const sources = [citation, ...additional];
   function openPage(source: Citation) {
@@ -58,7 +60,7 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
         } else setOpen(next);
       }}>
       <PopoverTrigger openOnHover delay={200} closeDelay={100}
-        aria-label={label ?? `Source ${citation.n}: ${citation.filename}, ${citationLocation(citation)}${STATUS_NOTES[citation.document_status] ? `. ${STATUS_NOTES[citation.document_status]}` : ""}`}
+        aria-label={label ?? `Source ${shown(citation.n)}: ${citation.filename}, ${citationLocation(citation)}${STATUS_NOTES[citation.document_status] ? `. ${STATUS_NOTES[citation.document_status]}` : ""}`}
         render={<button type="button" className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`} />}>
         {children}
       </PopoverTrigger>
@@ -66,7 +68,7 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
         {sources.map((source) => <div key={source.n} className="grid gap-2 border-b pb-3 last:border-0 last:pb-0">
           <p className="flex items-start gap-1.5 font-medium">
             <FileText aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-            <span className="shrink-0 text-primary">[{source.n}]</span>
+            <span className="shrink-0 text-primary">[{shown(source.n)}]</span>
             <span className="min-w-0 flex-1 wrap-anywhere">{source.filename}</span>
             {!source.worksheet && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{citationLocation(source)}</span>}
           </p>
@@ -77,7 +79,7 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
           )}
           {source.document_status !== "deleted" && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${source.n}, ${citationLocation(source)}` : undefined} onClick={() => openPage(source)}>{source.worksheet ? "PDF preview" : "Open the page"}</Button>
+              <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${shown(source.n)}, ${citationLocation(source)}` : undefined} onClick={() => openPage(source)}>{source.excerpts?.length ? "Show the rows" : source.worksheet ? "PDF preview" : "Open the page"}</Button>
               {source.worksheet && source.document_status !== "replaced" && <OriginalFile documentId={source.document_id} filename={source.filename} />}
             </div>
           )}
