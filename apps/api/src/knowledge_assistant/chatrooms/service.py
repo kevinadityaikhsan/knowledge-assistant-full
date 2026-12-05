@@ -78,9 +78,9 @@ async def delete_chatroom(chatroom: dict) -> None:
 
 
 async def chat_language(user: dict) -> str:
-    """The language of the user's answers and suggestions, set or else their latest answer's."""
-    if user["answer_language"] != "auto":
-        return user["answer_language"]
+    """The language of the user's suggested questions, set or else that of their latest answer."""
+    if user["suggestion_language"] != "auto":
+        return user["suggestion_language"]
     latest = await messages.find_one(
         {"user_id": user["_id"], "role": "assistant"},
         {"language": 1},

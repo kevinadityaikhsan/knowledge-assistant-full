@@ -15,31 +15,31 @@ import { useMe } from "@/lib/auth";
 import { Tag } from "@/components/tag";
 import { formatDate, formatDay, formatUsd } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
-import type { AnswerLanguage, Me } from "@/lib/types";
+import type { Me, SuggestionLanguage } from "@/lib/types";
 
-const LANGUAGES: { value: AnswerLanguage; label: string }[] = [
+const LANGUAGES: { value: SuggestionLanguage; label: string }[] = [
   { value: "auto", label: "Automatic" },
   { value: "en", label: "English" },
   { value: "id", label: "Bahasa Indonesia" },
 ];
-const EXPLAINED: Record<AnswerLanguage, string> = {
-  auto: "Answers come in the language you write each question in.",
-  en: "Answers come in English, even when you write in Indonesian or paste Indonesian text.",
-  id: "Answers come in Indonesian, even when you write in English or paste English text from a document.",
+const EXPLAINED: Record<SuggestionLanguage, string> = {
+  auto: "Suggested questions come in the language of your latest answer.",
+  en: "Suggested questions come in English.",
+  id: "Suggested questions come in Indonesian.",
 };
 
-/** The language answers and suggested questions come in, saved as soon as it is chosen. */
-function AnswerLanguageSetting({ value }: { value: AnswerLanguage }) {
+/** The language suggested questions come in, saved as soon as it is chosen. */
+function SuggestionLanguageSetting({ value }: { value: SuggestionLanguage }) {
   const client = useQueryClient();
   const save = useMutation({
     // Choices saved one after another reach the server in the order they were made.
-    scope: { id: "answer-language" },
-    mutationFn: (answer_language: AnswerLanguage) => patch<Me>("/me", { answer_language }),
+    scope: { id: "suggestion-language" },
+    mutationFn: (suggestion_language: SuggestionLanguage) => patch<Me>("/me", { suggestion_language }),
     // The choice shows at once and goes back if it isn't saved.
     onMutate: async (next) => {
       await client.cancelQueries({ queryKey: queryKeys.me });
       const before = client.getQueryData<Me>(queryKeys.me);
-      client.setQueryData<Me>(queryKeys.me, (me) => me && { ...me, user: { ...me.user, answer_language: next } });
+      client.setQueryData<Me>(queryKeys.me, (me) => me && { ...me, user: { ...me.user, suggestion_language: next } });
       return { before };
     },
     onError: (error, _next, context) => {
@@ -50,18 +50,18 @@ function AnswerLanguageSetting({ value }: { value: AnswerLanguage }) {
       client.setQueryData(queryKeys.me, me);
       // Suggested questions the server picks come again in the new language.
       void client.invalidateQueries({ queryKey: queryKeys.knowledge.all });
-      toast.success("Language for answers saved.");
+      toast.success("Language for suggested questions saved.");
     },
   });
   return (
-    <section className="grid gap-3 rounded-xl border bg-card p-5 shadow-xs" aria-labelledby="answer-language">
+    <section className="grid gap-3 rounded-xl border bg-card p-5 shadow-xs" aria-labelledby="suggestion-language">
       <div className="grid gap-1">
-        <h2 id="answer-language" className="font-semibold">Language for answers</h2>
+        <h2 id="suggestion-language" className="font-semibold">Language for suggested questions</h2>
         <p className="text-sm text-muted-foreground">{EXPLAINED[value]}</p>
       </div>
-      <SegmentedControl label="Language for answers" options={LANGUAGES} value={value}
+      <SegmentedControl label="Language for suggested questions" options={LANGUAGES} value={value}
         onChange={(next) => next !== value && save.mutate(next)} className="w-full sm:w-fit" />
-      <p className="text-xs text-muted-foreground">Suggested questions follow it too. To have one answer in another language, ask for it in your message.</p>
+      <p className="text-xs text-muted-foreground">Answers come in the language you write in, or in the one you ask for.</p>
     </section>
   );
 }
@@ -116,7 +116,7 @@ export function AccountPage() {
           </div>
         </section>
 
-        <AnswerLanguageSetting value={user.answer_language} />
+        <SuggestionLanguageSetting value={user.suggestion_language} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           {today.limit_usd === null

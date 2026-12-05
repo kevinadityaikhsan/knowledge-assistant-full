@@ -12,7 +12,7 @@ from bson import ObjectId
 
 from knowledge_assistant.chat import analysis, stream
 from knowledge_assistant.chat import graph as chat_graph
-from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion, in_set_language
+from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.tables import discovery as table_agent
@@ -146,7 +146,7 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
         return httpx.Response(200, json=raw)
 
     room = {"_id": ObjectId(), "space_ids": ["finance"], "memory": STATE["context_memory"]}
-    run = stream.AnswerRun(room, {"_id": ObjectId(), "answer_language": "auto"}, "A request", None)
+    run = stream.AnswerRun(room, {"_id": ObjectId()}, "A request", None)
     run.visualization_requested = True
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
@@ -179,10 +179,7 @@ async def test_an_answer_fails_when_its_decisions_do(
 
 
 @pytest.mark.parametrize(
-    "ambiguous",
-    sorted(
-        set(QUESTIONS) - {"in_scope", "language", "asked_language", "reasoning_effort", "visual"}
-    ),
+    "ambiguous", sorted(set(QUESTIONS) - {"in_scope", "language", "reasoning_effort", "visual"})
 )
 async def test_uncertain_decisions_use_full_luna_analysis(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, ambiguous: str
@@ -405,32 +402,3 @@ async def test_a_catalog_answer_clears_selected_view_focus(
     state = {**STATE, "visualization_target": str(ObjectId()), "visualization_context": {"id": "x"}}
     result = await chat_graph.analyze(state)
     assert result["visualization_target"] is None and result["visualization_context"] is None
-
-
-@pytest.mark.parametrize(
-    ("setting", "judged", "asked", "answered"),
-    [
-        # A reader set to Indonesian who pastes an English sentence is answered in Indonesian.
-        ("id", "en", "none", "id"),
-        ("en", "id", "none", "en"),
-        # Asking for a language in the message wins over the setting for that answer.
-        ("id", "id", "en", "en"),
-        # Automatic answers in the language judged from the question.
-        ("auto", "id", "none", "id"),
-        ("auto", "en", "id", "id"),
-    ],
-)
-def test_the_answer_language_is_the_one_asked_for_then_the_set_one_then_the_judged_one(
-    setting: str, judged: str, asked: str, answered: str
-) -> None:
-    decided = chat_graph.Analysis(
-        in_scope=True,
-        language=judged,
-        asked_language=asked,
-        intent="knowledge",
-        reasoning_effort="low",
-        unsafe=False,
-        catalog_topic="",
-        question="Q",
-    )
-    assert in_set_language(decided, {"language_setting": setting}).language == answered

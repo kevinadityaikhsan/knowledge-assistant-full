@@ -122,7 +122,7 @@ async def test_suggestions_follow_the_set_language_and_else_the_latest_answer(
 ) -> None:
     found = AsyncMock(return_value={"language": latest} if latest else None)
     monkeypatch.setattr(chatrooms_service, "messages", SimpleNamespace(find_one=found))
-    user = {"_id": ObjectId(), "answer_language": setting}
+    user = {"_id": ObjectId(), "suggestion_language": setting}
     assert await chatrooms_service.chat_language(user) == shown
     # A set language needs no look at earlier answers.
     assert found.await_count == (setting == "auto")
@@ -132,11 +132,11 @@ async def test_saving_a_language_returns_the_account_in_it(monkeypatch: pytest.M
     saved = AsyncMock()
     monkeypatch.setattr(users_router, "users", SimpleNamespace(update_one=saved))
     monkeypatch.setattr(users_router, "me", AsyncMock(side_effect=lambda user: user))
-    user = {"_id": ObjectId(), "answer_language": "auto"}
-    shown = await users_router.update_me(users_router.Preferences(answer_language="id"), user)
-    assert shown["answer_language"] == "id"
-    assert saved.await_args.args[1]["$set"]["answer_language"] == "id"
-    for wrong in ({"answer_language": "fr"}, {"answer_language": "id", "role": "admin"}):
+    user = {"_id": ObjectId(), "suggestion_language": "auto"}
+    shown = await users_router.update_me(users_router.Preferences(suggestion_language="id"), user)
+    assert shown["suggestion_language"] == "id"
+    assert saved.await_args.args[1]["$set"]["suggestion_language"] == "id"
+    for wrong in ({"suggestion_language": "fr"}, {"suggestion_language": "id", "role": "admin"}):
         with pytest.raises(ValidationError):
             users_router.Preferences.model_validate(wrong)
 

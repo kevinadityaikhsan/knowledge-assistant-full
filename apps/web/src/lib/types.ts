@@ -1,8 +1,8 @@
 export type SpaceId = string;
 /** The language of a user's latest chat, which suggestions follow. */
 export type Language = "en" | "id";
-/** The language a reader chose for answers, where automatic follows the language of each question. */
-export type AnswerLanguage = Language | "auto";
+/** The language a reader chose for suggested questions, where automatic follows their latest answer. */
+export type SuggestionLanguage = Language | "auto";
 export type ReasoningEffort = "low" | "medium" | "high";
 export type Role = "user" | "admin";
 
@@ -19,7 +19,7 @@ export interface User {
   group_id: string;
   role: Role;
   must_change_password: boolean;
-  answer_language: AnswerLanguage;
+  suggestion_language: SuggestionLanguage;
   created_at: string;
 }
 

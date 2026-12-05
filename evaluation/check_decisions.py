@@ -7,12 +7,7 @@ import time
 from pathlib import Path
 
 from corpus import MANIFEST
-from knowledge_assistant.chat.analysis import (
-    QUESTIONS,
-    decision_analysis,
-    decision_context,
-    in_set_language,
-)
+from knowledge_assistant.chat.analysis import QUESTIONS, decision_analysis, decision_context
 from knowledge_assistant.decisions import decide
 from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.settings import settings
@@ -36,9 +31,7 @@ async def check() -> dict:
             {"model": "decide", "state": context, "questions": QUESTIONS},
             config={"callbacks": [tracker]},
         )
-        # The reader's language setting applies after Jev's decisions, as in a chat.
-        decided = decision_analysis(result, state)
-        analysis = in_set_language(decided, state) if decided is not None else None
+        analysis = decision_analysis(result, state)
         actual = analysis.model_dump() if analysis is not None else None
         errors = {
             key: {"expected": value, "actual": actual[key]}

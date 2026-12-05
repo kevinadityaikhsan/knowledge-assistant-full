@@ -35,8 +35,8 @@ What each feature promises its reader, what checks that promise, and what is not
 
 | Feature | Promise | Checks | Status | Open |
 |---|---|---|---|---|
-| Routing decisions | Jev keeps an answer in scope, at the right effort and intent, and refuses unsafe requests | `test_chat_decisions.py`, `test_decisions.py`, `test_guard.py`, `evaluation/decision_cases.json` (28 cases) with `check_decisions.py` (paid) | Measured | See [Routing decisions](#routing-decisions) |
-| Answer language | An answer comes in the language its message asks for, else the reader's setting, else the message's own, and suggested questions follow the setting | `test_chat_decisions.py`, `test_questions.py`, `account-feedback.spec.ts`, six language cases in `decision_cases.json` | Measured | See [Routing decisions](#routing-decisions) |
+| Routing decisions | Jev keeps an answer in scope, in the language its message asks for or is written in, at the right effort and intent, and refuses unsafe requests | `test_chat_decisions.py`, `test_decisions.py`, `test_guard.py`, `evaluation/decision_cases.json` (28 cases) with `check_decisions.py` (paid) | Measured | See [Routing decisions](#routing-decisions) |
+| Suggestion language | Suggested questions come in the language the reader sets, or under Automatic that of their latest answer | `test_questions.py`, `account-feedback.spec.ts` | Tested | Under Automatic, one English question switches every suggestion to English |
 | Answers and citations | An answer states only what its sources say and cites the page or cells | `test_citations.py`, `test_retrieval_fusion.py`, `test_numbers.py`, `evaluation/golden.jsonl` (21 cases) with `run.py` (paid) | Tested | The golden set is small, and its latest result is not recorded here |
 | Proof highlighting | A cited page opens with the sentences that state the claim marked | `test_proof.py`, `citations-scroll.spec.ts` | Tested | The 22 labelled sentence cases used to choose Jev at 0.5 are not in this repository |
 | Worksheet citations | A worksheet citation shows the rows it rests on, the proving rows tinted and the repeated cells marked | `test_excerpts.py`, `test_tables.py`, `test_proof.py`, `citations-scroll.spec.ts` | Tested | Row judgement is unmeasured, and cells are marked only where the claim repeats their whole words |
@@ -69,7 +69,7 @@ Latest result, 2026-12-05, two runs over the 13 public documents with questions 
 Pairs judged alike: 25 and 26 of 26. Knowledge gaps: none. Answers in the wrong language: none.
 
 Open:
-- A question is the reader's own message, so under the Automatic language an English question tapped in a chat answered in Indonesian is answered in English (4 of 4 cases), and a reader who sets a language for answers keeps it.
+- A question is the reader's own message, and an answer follows the language of its message, so an English question tapped in a chat answered in Indonesian is answered in English (4 of 4 cases); a reader who sets the language of suggested questions taps questions in that language.
 - "When must a work-related accident be reported under RIDDOR?" asks both when an accident counts and the deadline, and is answered partially in both languages in both runs.
 - A question that doesn't name its document can be answered from another document in the space, as "When will risk assessments be reviewed?" was from the example risk assessments.
 - Questions are written from a document's facts, and a workbook's data rows are left to its tables, so a workbook's questions ask about its notes and definitions rather than its figures.
@@ -77,11 +77,11 @@ Open:
 
 ### Routing decisions
 
-`evaluation/check_decisions.py` asks Jev the 28 labelled chat cases and 6 entity merges, and applies the reader's language setting as a chat does. Six cases cover the answer language: an English message and a pasted English sentence with the setting on Indonesian, an Indonesian message with English set, an explicit request for the other language under each setting, and an Indonesian question quoting an English term under Automatic.
+`evaluation/check_decisions.py` asks Jev the 25 labelled chat cases and 6 entity merges. Three cases cover the answer language: an explicit request for English in Indonesian, an explicit request for Indonesian in English, and an Indonesian question quoting an English term.
 
-Latest result, 2026-12-05, three runs with the same decisions in each, USD 0.002 a run: all six language cases right, with every explicit request recognised at 1.00 and every other message at least 0.92 sure it asks for none. Merges: no errors. Of the 22 other cases, 21 are accepted with their labels.
+Latest result, 2026-12-05, two runs with the same decisions in each, USD 0.0015 a run: the three language cases right, merges without errors, and 21 of the 22 other cases accepted with their labels.
 
 Open:
-- "What should parents do when a child is unexpectedly absent?" is labelled `low` effort and judged `high` (0.64 to 0.68), with or without the language question.
+- "What should parents do when a child is unexpectedly absent?" is labelled `low` effort and judged `high` (0.64 to 0.68).
 - "Dokumen apa saja yang tersedia tentang kehadiran sekolah?" has an intent below 0.80 sure and goes to the Luna fallback.
-
+- The Indonesian question quoting an English term is judged Indonesian only 0.54 to 0.58 sure, against 0.70 and more for an explicit request.

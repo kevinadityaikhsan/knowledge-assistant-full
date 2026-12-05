@@ -121,14 +121,14 @@ async def me(user: CurrentUser) -> dict:
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # Automatic answers in the language each question is written in.
-    answer_language: Literal["auto", "en", "id"]
+    # Automatic follows the language of the user's latest answer.
+    suggestion_language: Literal["auto", "en", "id"]
 
 
 @router.patch("/me")
 async def update_me(body: Preferences, user: CurrentUser) -> dict:
     """Saves the signed-in user's preferences and returns their account as `GET /me` does."""
-    changes = {"answer_language": body.answer_language, "updated_at": now()}
+    changes = {"suggestion_language": body.suggestion_language, "updated_at": now()}
     await users.update_one({"_id": user["_id"]}, {"$set": changes})
     return await me({**user, **changes})
 

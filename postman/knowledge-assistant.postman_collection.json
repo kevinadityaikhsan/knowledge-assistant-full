@@ -724,7 +724,7 @@
                 "me"
               ]
             },
-            "description": "Current user; active chat count and upload slots (`max_pending_uploads` is null for admins); own LLM usage today against `usage_today.limit_usd`, the account's daily cost limit (null for admins, who have none; resets 00:00 Asia/Jakarta), and in total; `user.answer_language` (`auto` | `en` | `id`), the language the user chose for answers; `chat_language` (`en` | `id`), the language of the user's answers and suggested questions: the chosen one, or under `auto` that of the user's latest answer."
+            "description": "Current user; active chat count and upload slots (`max_pending_uploads` is null for admins); own LLM usage today against `usage_today.limit_usd`, the account's daily cost limit (null for admins, who have none; resets 00:00 Asia/Jakarta), and in total; `user.suggestion_language` (`auto` | `en` | `id`), the language the user chose for suggested questions; `chat_language` (`en` | `id`), the language suggested questions use: the chosen one, or under `auto` that of the user's latest answer."
           },
           "response": [
             {
@@ -741,7 +741,7 @@
                     "me"
                   ]
                 },
-                "description": "Current user; active chat count and upload slots (`max_pending_uploads` is null for admins); own LLM usage today (against the daily cap, resets 00:00 Asia/Jakarta) and in total; `user.answer_language` (`auto` | `en` | `id`), the language the user chose for answers; `chat_language` (`en` | `id`), the language of the user's answers and suggested questions: the chosen one, or under `auto` that of the user's latest answer."
+                "description": "Current user; active chat count and upload slots (`max_pending_uploads` is null for admins); own LLM usage today (against the daily cap, resets 00:00 Asia/Jakarta) and in total; `user.suggestion_language` (`auto` | `en` | `id`), the language the user chose for suggested questions; `chat_language` (`en` | `id`), the language suggested questions use: the chosen one, or under `auto` that of the user's latest answer."
               },
               "status": "OK",
               "code": 200,
@@ -757,7 +757,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"answer_language\": \"auto\",\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  },\n  \"quota\": {\n    \"active_chatrooms\": 3,\n    \"pending_uploads\": 1,\n    \"max_pending_uploads\": 5\n  },\n  \"usage_today\": {\n    \"cost_usd\": 0.0412,\n    \"limit_usd\": 1.0,\n    \"resets_at\": \"2026-10-09T17:00:00Z\"\n  },\n  \"usage_total\": {\n    \"input_tokens\": 182340,\n    \"output_tokens\": 40211,\n    \"cost_usd\": 0.76679\n  },\n  \"chat_language\": \"en\"\n}"
+              "body": "{\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"suggestion_language\": \"auto\",\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  },\n  \"quota\": {\n    \"active_chatrooms\": 3,\n    \"pending_uploads\": 1,\n    \"max_pending_uploads\": 5\n  },\n  \"usage_today\": {\n    \"cost_usd\": 0.0412,\n    \"limit_usd\": 1.0,\n    \"resets_at\": \"2026-10-09T17:00:00Z\"\n  },\n  \"usage_total\": {\n    \"input_tokens\": 182340,\n    \"output_tokens\": 40211,\n    \"cost_usd\": 0.76679\n  },\n  \"chat_language\": \"en\"\n}"
             },
             {
               "name": "Token expired",
@@ -773,7 +773,7 @@
                     "me"
                   ]
                 },
-                "description": "Current user; active chat count and upload slots (`max_pending_uploads` is null for admins); own LLM usage today (against the daily cap, resets 00:00 Asia/Jakarta) and in total; `user.answer_language` (`auto` | `en` | `id`), the language the user chose for answers; `chat_language` (`en` | `id`), the language of the user's answers and suggested questions: the chosen one, or under `auto` that of the user's latest answer."
+                "description": "Current user; active chat count and upload slots (`max_pending_uploads` is null for admins); own LLM usage today (against the daily cap, resets 00:00 Asia/Jakarta) and in total; `user.suggestion_language` (`auto` | `en` | `id`), the language the user chose for suggested questions; `chat_language` (`en` | `id`), the language suggested questions use: the chosen one, or under `auto` that of the user's latest answer."
               },
               "status": "Unauthorized",
               "code": 401,
@@ -814,14 +814,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"answer_language\": \"id\"\n}",
+              "raw": "{\n  \"suggestion_language\": \"id\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Saves the signed-in user's preferences and returns the account as **Me** does. `answer_language` is `auto`, which answers in the language each question is written in, `en` or `id`. A set language is used for every answer unless a message itself asks for another, and for the suggested questions shown everywhere. Unknown fields or values return 422 `VALIDATION_ERROR`."
+            "description": "Saves the signed-in user's preferences and returns the account as **Me** does. `suggestion_language` is `auto`, which follows the language of the user's latest answer, `en` or `id`, and sets the language of the suggested questions shown everywhere. Answers follow the language of each message. Unknown fields or values return 422 `VALIDATION_ERROR`."
           },
           "response": [
             {
@@ -845,14 +845,14 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"answer_language\": \"id\"\n}",
+                  "raw": "{\n  \"suggestion_language\": \"id\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
                     }
                   }
                 },
-                "description": "Saves the signed-in user's preferences and returns the account as **Me** does. `answer_language` is `auto`, which answers in the language each question is written in, `en` or `id`. A set language is used for every answer unless a message itself asks for another, and for the suggested questions shown everywhere. Unknown fields or values return 422 `VALIDATION_ERROR`."
+                "description": "Saves the signed-in user's preferences and returns the account as **Me** does. `suggestion_language` is `auto`, which follows the language of the user's latest answer, `en` or `id`, and sets the language of the suggested questions shown everywhere. Answers follow the language of each message. Unknown fields or values return 422 `VALIDATION_ERROR`."
               },
               "status": "OK",
               "code": 200,
@@ -868,7 +868,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"answer_language\": \"auto\",\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  },\n  \"quota\": {\n    \"active_chatrooms\": 3,\n    \"pending_uploads\": 1,\n    \"max_pending_uploads\": 5\n  },\n  \"usage_today\": {\n    \"cost_usd\": 0.0412,\n    \"limit_usd\": 1.0,\n    \"resets_at\": \"2026-10-09T17:00:00Z\"\n  },\n  \"usage_total\": {\n    \"input_tokens\": 182340,\n    \"output_tokens\": 40211,\n    \"cost_usd\": 0.76679\n  },\n  \"chat_language\": \"id\"\n}"
+              "body": "{\n  \"user\": {\n    \"id\": \"6706a1f0c2b1a4d3e5f60718\",\n    \"email\": \"dina@example.com\",\n    \"name\": \"Dina\",\n    \"group_id\": \"default\",\n    \"role\": \"user\",\n    \"must_change_password\": false,\n    \"suggestion_language\": \"auto\",\n    \"created_at\": \"2026-10-09T08:15:00Z\"\n  },\n  \"quota\": {\n    \"active_chatrooms\": 3,\n    \"pending_uploads\": 1,\n    \"max_pending_uploads\": 5\n  },\n  \"usage_today\": {\n    \"cost_usd\": 0.0412,\n    \"limit_usd\": 1.0,\n    \"resets_at\": \"2026-10-09T17:00:00Z\"\n  },\n  \"usage_total\": {\n    \"input_tokens\": 182340,\n    \"output_tokens\": 40211,\n    \"cost_usd\": 0.76679\n  },\n  \"chat_language\": \"id\"\n}"
             }
           ]
         },

@@ -55,7 +55,7 @@ for (const width of [360, 1440]) {
 }
 
 for (const width of [360, 1280]) {
-  test(`the language for answers saves when chosen and suggested questions follow it at ${width}px`, async ({ page }) => {
+  test(`the language for suggested questions saves when chosen and the questions follow it at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const state = await mockApi(page);
     state.document = { ...state.document, questions: [{ en: "Who approves leave?", id: "Siapa yang menyetujui cuti?", entities: [] }] };
@@ -64,13 +64,13 @@ for (const width of [360, 1280]) {
       if (request.method() === "PATCH" && request.url().endsWith("/api/v1/me")) sent.push(request.postDataJSON());
     });
     await page.goto("/account");
-    const choice = page.getByRole("group", { name: "Language for answers", exact: true });
+    const choice = page.getByRole("group", { name: "Language for suggested questions", exact: true });
     await expect(choice.getByRole("button", { name: "Automatic", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText("Answers come in the language you write each question in.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Suggested questions come in the language of your latest answer.", { exact: true })).toBeVisible();
     await choice.getByRole("button", { name: "Bahasa Indonesia", exact: true }).click();
     await expect(choice.getByRole("button", { name: "Bahasa Indonesia", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText(/^Answers come in Indonesian, even when you write in English/)).toBeVisible();
-    expect(sent).toEqual([{ answer_language: "id" }]);
+    await expect(page.getByText("Suggested questions come in Indonesian.", { exact: true })).toBeVisible();
+    expect(sent).toEqual([{ suggestion_language: "id" }]);
     // The three choices fit the narrowest phone without a sideways scroll.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.goto("/document/document");
@@ -85,7 +85,7 @@ test("a language that couldn't be saved goes back to the one saved, and says why
     ? route.fulfill({ status: 503, json: { error: { code: "UNAVAILABLE", message: "Temporarily unavailable.", details: null } } })
     : route.fallback());
   await page.goto("/account");
-  const choice = page.getByRole("group", { name: "Language for answers", exact: true });
+  const choice = page.getByRole("group", { name: "Language for suggested questions", exact: true });
   await choice.getByRole("button", { name: "English", exact: true }).click();
   await expect(page.getByText("Temporarily unavailable.")).toBeVisible();
   await expect(choice.getByRole("button", { name: "Automatic", exact: true })).toHaveAttribute("aria-pressed", "true");
