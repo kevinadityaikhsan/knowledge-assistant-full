@@ -17,7 +17,11 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
     async def invoke(prompt: list) -> SimpleNamespace:
         captured.extend(prompt)
         return SimpleNamespace(
-            in_scope=False, unsafe=False, follows_visual=False, question="Current user question"
+            in_scope=False,
+            unsafe=False,
+            follows_visual=False,
+            question="Current user question",
+            asked_language="none",
         )
 
     model = SimpleNamespace(ainvoke=invoke)

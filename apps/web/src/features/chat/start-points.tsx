@@ -5,7 +5,7 @@ import { ArrowUpRight, FileText } from "lucide-react";
 import Link from "next/link";
 
 import { api } from "@/lib/api";
-import { useMe } from "@/lib/auth";
+import { inLanguage, useReaderLanguage } from "@/lib/language";
 import type { KnowledgeDocument, SpaceId, SpaceOverview } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -27,7 +27,7 @@ export function StartPoints({ spaces, scope, onAsk }: {
   scope: KnowledgeDocument[] | null;
   onAsk: (question: string) => void;
 }) {
-  const language = useMe().data?.chat_language ?? "en";
+  const language = useReaderLanguage();
   const overviews = useQueries({
     queries: spaces.slice(0, SHOWN).map((space) => ({
       queryKey: queryKeys.knowledge.overview(space),
@@ -36,7 +36,7 @@ export function StartPoints({ spaces, scope, onAsk }: {
     })),
   });
   const questions = interleave(scope
-    ? scope.map((doc) => (doc.questions ?? []).map((question) => (language === "id" ? question.id : question.en)))
+    ? scope.map((doc) => (doc.questions ?? []).map((question) => inLanguage(question, language)))
     : overviews.map((overview) => overview.data?.questions ?? []));
   const single = scope?.length === 1 ? scope[0] : null;
 

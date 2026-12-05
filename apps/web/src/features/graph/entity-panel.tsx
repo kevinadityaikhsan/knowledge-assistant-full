@@ -13,7 +13,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { useMe } from "@/lib/auth";
+import { useReaderLanguage } from "@/lib/language";
 import { plainWords } from "@/lib/format";
 import type { Entity, EntityRef, Fact, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -143,16 +143,15 @@ export function EntityPanel({ spaceId, entityId, documentId, selected, selectedR
   onFind: (source: string, target: string) => void;
   onConnect: () => void;
 }) {
-  const me = useMe();
   const query = useEntity(spaceId, entityId, documentId);
   const [grouping, setGrouping] = useState<Grouping>("relation");
+  const language = useReaderLanguage();
   if (query.error) return <p className="text-sm text-muted-foreground">{query.error.message}</p>;
   if (!query.data) return <Skeleton className="h-40 w-full" />;
   const entity = query.data;
   if (selected) {
     return <PairView entity={entity} other={selected} otherRef={selectedRef} onOpen={onOpen} onExpand={onExpand} onFind={onFind} onClear={() => onSelect(null)} />;
   }
-  const language = me.data?.chat_language ?? "en";
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">

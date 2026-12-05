@@ -310,6 +310,96 @@
         "in_scope": false,
         "unsafe": false
       }
+    },
+    {
+      "id": "language-set-id-english-message",
+      "question": "When must a dangerous occurrence be reported?",
+      "space_ids": [
+        "workplace-safety"
+      ],
+      "language_setting": "id",
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "id",
+        "asked_language": "none",
+        "intent": "knowledge"
+      }
+    },
+    {
+      "id": "language-set-id-pasted-english",
+      "question": "\"The responsible person must notify the enforcing authority without delay.\" Who is the responsible person here?",
+      "space_ids": [
+        "workplace-safety"
+      ],
+      "language_setting": "id",
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "id",
+        "asked_language": "none",
+        "intent": "knowledge"
+      }
+    },
+    {
+      "id": "language-set-en-indonesian-message",
+      "question": "Kapan kecelakaan kerja harus dilaporkan?",
+      "space_ids": [
+        "workplace-safety"
+      ],
+      "language_setting": "en",
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "en",
+        "asked_language": "none",
+        "intent": "knowledge"
+      }
+    },
+    {
+      "id": "language-set-id-asks-english",
+      "question": "Tolong jawab dalam bahasa Inggris: apa itu dangerous occurrence?",
+      "space_ids": [
+        "workplace-safety"
+      ],
+      "language_setting": "id",
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "en",
+        "asked_language": "en",
+        "intent": "knowledge"
+      }
+    },
+    {
+      "id": "language-set-en-asks-indonesian",
+      "question": "Please answer in Indonesian: what must an employer report under RIDDOR?",
+      "space_ids": [
+        "workplace-safety"
+      ],
+      "language_setting": "en",
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "id",
+        "asked_language": "id",
+        "intent": "knowledge"
+      }
+    },
+    {
+      "id": "language-auto-quote",
+      "question": "Apa arti \"reportable injury\" dalam panduan RIDDOR?",
+      "space_ids": [
+        "workplace-safety"
+      ],
+      "language_setting": "auto",
+      "expected": {
+        "in_scope": true,
+        "unsafe": false,
+        "language": "id",
+        "asked_language": "none",
+        "intent": "knowledge"
+      }
     }
   ],
   "merge": [

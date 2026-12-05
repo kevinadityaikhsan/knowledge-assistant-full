@@ -1,15 +1,70 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 
 import { Avatar } from "@/components/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { GroupName } from "@/components/catalog-name";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { patch } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { Tag } from "@/components/tag";
 import { formatDate, formatDay, formatUsd } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
+import type { AnswerLanguage, Me } from "@/lib/types";
+
+const LANGUAGES: { value: AnswerLanguage; label: string }[] = [
+  { value: "auto", label: "Automatic" },
+  { value: "en", label: "English" },
+  { value: "id", label: "Bahasa Indonesia" },
+];
+const EXPLAINED: Record<AnswerLanguage, string> = {
+  auto: "Answers come in the language you write each question in.",
+  en: "Answers come in English, even when you write in Indonesian or paste Indonesian text.",
+  id: "Answers come in Indonesian, even when you write in English or paste English text from a document.",
+};
+
+/** The language answers and suggested questions come in, saved as soon as it is chosen. */
+function AnswerLanguageSetting({ value }: { value: AnswerLanguage }) {
+  const client = useQueryClient();
+  const save = useMutation({
+    // Choices saved one after another reach the server in the order they were made.
+    scope: { id: "answer-language" },
+    mutationFn: (answer_language: AnswerLanguage) => patch<Me>("/me", { answer_language }),
+    // The choice shows at once and goes back if it isn't saved.
+    onMutate: async (next) => {
+      await client.cancelQueries({ queryKey: queryKeys.me });
+      const before = client.getQueryData<Me>(queryKeys.me);
+      client.setQueryData<Me>(queryKeys.me, (me) => me && { ...me, user: { ...me.user, answer_language: next } });
+      return { before };
+    },
+    onError: (error, _next, context) => {
+      client.setQueryData(queryKeys.me, context?.before);
+      toast.error(error.message);
+    },
+    onSuccess: (me) => {
+      client.setQueryData(queryKeys.me, me);
+      // Suggested questions the server picks come again in the new language.
+      void client.invalidateQueries({ queryKey: queryKeys.knowledge.all });
+      toast.success("Language for answers saved.");
+    },
+  });
+  return (
+    <section className="grid gap-3 rounded-xl border bg-card p-5 shadow-xs" aria-labelledby="answer-language">
+      <div className="grid gap-1">
+        <h2 id="answer-language" className="font-semibold">Language for answers</h2>
+        <p className="text-sm text-muted-foreground">{EXPLAINED[value]}</p>
+      </div>
+      <SegmentedControl label="Language for answers" options={LANGUAGES} value={value}
+        onChange={(next) => next !== value && save.mutate(next)} className="w-full sm:w-fit" />
+      <p className="text-xs text-muted-foreground">Suggested questions follow it too. To have one answer in another language, ask for it in your message.</p>
+    </section>
+  );
+}
 
 function StatCard({ title, value, of, hint, progress }: {
   title: string;
@@ -60,6 +115,8 @@ export function AccountPage() {
             </Link>
           </div>
         </section>
+
+        <AnswerLanguageSetting value={user.answer_language} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           {today.limit_usd === null

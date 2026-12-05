@@ -11,5 +11,6 @@ def user_out(user: dict) -> dict:
         "group_id": user["group_id"],
         "role": user["role"],
         "must_change_password": user["must_change_password"],
+        "answer_language": user["answer_language"],
         "created_at": iso(user["created_at"]),
     }

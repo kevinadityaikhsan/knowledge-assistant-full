@@ -21,6 +21,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { inLanguage, useReaderLanguage } from "@/lib/language";
 import { STATUS_LABELS, formatDate } from "@/lib/format";
 import type { DocumentChange, DocumentChanges, Fact, GraphResponse, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -115,7 +116,7 @@ export function DocumentPage() {
   const me = useMe();
   const view = useDocumentViewer();
   const admin = me.data?.user.role === "admin";
-  const language = me.data?.chat_language ?? "en";
+  const language = useReaderLanguage();
   const query = useDocument(id);
   const document = query.data;
   const active = document?.status === "indexed";
@@ -150,7 +151,7 @@ export function DocumentPage() {
 
   const entities = active ? [...(graph.data?.nodes ?? [])].sort((a, b) => b.degree - a.degree) : [];
   const related = active ? graph.data?.related_documents ?? [] : [];
-  const questions = (document.questions ?? []).map((question) => (language === "id" ? question.id : question.en));
+  const questions = (document.questions ?? []).map((question) => inLanguage(question, language));
 
   return (
     <main className="relative min-w-0 flex-1 overflow-y-auto">

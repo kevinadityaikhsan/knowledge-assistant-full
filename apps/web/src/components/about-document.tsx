@@ -7,7 +7,7 @@ import { useState } from "react";
 import { QueryError } from "@/components/query-error";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMe } from "@/lib/auth";
+import { inLanguage, useReaderLanguage } from "@/lib/language";
 import { useDocument } from "@/lib/documents";
 
 // A few questions keep the card short, and the document's own page lists them all.
@@ -40,14 +40,13 @@ export function AboutDocument({ documentId, onAsk, onLeave }: {
 }
 
 function About({ documentId, onAsk, onLeave }: { documentId: string; onAsk?: (question: string) => void; onLeave?: () => void }) {
-  const me = useMe();
+  const language = useReaderLanguage();
   const query = useDocument(documentId);
   const document = query.data;
   if (query.error) return <QueryError error={query.error} retry={() => void query.refetch()} />;
   if (!document) return <Skeleton className="h-24" />;
-  const language = me.data?.chat_language ?? "en";
   const questions = document.status === "indexed"
-    ? (document.questions ?? []).slice(0, SHOWN_QUESTIONS).map((question) => (language === "id" ? question.id : question.en)) : [];
+    ? (document.questions ?? []).slice(0, SHOWN_QUESTIONS).map((question) => inLanguage(question, language)) : [];
   const look = "flex w-full items-start gap-2 rounded-lg border bg-card px-3 py-2 text-left leading-snug transition-colors hover:border-primary/40 hover:bg-accent pointer-coarse:py-2.5";
   return (
     <>

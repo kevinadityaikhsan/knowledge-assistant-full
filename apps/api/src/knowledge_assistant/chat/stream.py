@@ -189,6 +189,7 @@ class AnswerRun:
             "effort_override": self.effort_override,
             "visualization_requested": self.visualization_requested,
             "user": {"_id": self.user["_id"]},
+            "language_setting": self.user["answer_language"],
             "chatroom_id": str(self.chatroom["_id"]),
             "saved_memories": saved,
             "ui_available": self.ui_available,

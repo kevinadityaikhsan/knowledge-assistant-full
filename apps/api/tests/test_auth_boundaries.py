@@ -38,6 +38,7 @@ async def test_access_token_requires_the_current_password(
         "password_changed_at": now(),
         "is_active": True,
         "must_change_password": False,
+        "answer_language": "auto",
     }
     credentials = HTTPAuthorizationCredentials(
         scheme="Bearer", credentials=tokens.access_token(user)

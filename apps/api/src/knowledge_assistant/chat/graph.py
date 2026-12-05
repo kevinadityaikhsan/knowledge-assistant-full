@@ -67,6 +67,8 @@ class ChatState(TypedDict, total=False):
     status: str
     guarded: bool
     user: dict
+    # The reader's answer language: "en" or "id", or "auto" to follow each question.
+    language_setting: str
     chatroom_id: str
     saved_memories: list[dict]
     memory_result: str

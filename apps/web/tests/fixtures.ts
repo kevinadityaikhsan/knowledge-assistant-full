@@ -18,7 +18,7 @@ export const document: KnowledgeDocument = {
 };
 const me: Me = {
   user: { id: "admin", name: "Admin", email: "admin@example.com", group_id: "default",
-    role: "admin", must_change_password: false, created_at: date },
+    role: "admin", must_change_password: false, answer_language: "auto", created_at: date },
   quota: { active_chatrooms: 0, pending_uploads: 0, max_pending_uploads: null },
   usage_today: { cost_usd: 0, limit_usd: null, resets_at: date },
   usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, chat_language: "en",
@@ -61,7 +61,12 @@ export async function mockApi(page: Page) {
     }
     let result: unknown;
     if (path === "/auth/refresh") result = { access_token: "fixture", expires_in: 900, token_type: "bearer" };
-    else if (path === "/me") result = state.me;
+    else if (path === "/me" && route.request().method() === "PATCH") {
+      const { answer_language } = route.request().postDataJSON();
+      state.me = { ...state.me, user: { ...state.me.user, answer_language },
+        chat_language: answer_language === "auto" ? state.me.chat_language : answer_language };
+      result = state.me;
+    } else if (path === "/me") result = state.me;
     else if (path === "/me/memories") result = { items: [], total: 0, page: 1, page_size: 10, enabled: true, limit: 100 };
     else if (path === "/chat-sections") result = { items: [] };
     else if (path === "/chatrooms") result = { items: [], has_more: false };

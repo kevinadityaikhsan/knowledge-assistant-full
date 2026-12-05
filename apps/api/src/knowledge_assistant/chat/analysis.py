@@ -64,6 +64,19 @@ QUESTIONS = {
             "en": "The response language is English.",
         },
     },
+    "asked_language": {
+        "type": "choice",
+        "instructions": (
+            "Does latest_message itself ask for the answer in a particular language? Only an "
+            "explicit request counts, and the language latest_message or a quote in it is "
+            "written in does not."
+        ),
+        "criteria": {
+            "none": "It asks for no particular language.",
+            "en": "It asks for the answer in English.",
+            "id": "It asks for the answer in Indonesian.",
+        },
+    },
     "intent": {
         "type": "choice",
         "instructions": (
@@ -234,6 +247,9 @@ def described(question: dict) -> str:
 class Analysis(PreparedQuestion):
     in_scope: bool = Field(description=described(QUESTIONS["in_scope"]))
     language: Literal["id", "en"] = Field(description=described(QUESTIONS["language"]))
+    asked_language: Literal["en", "id", "none"] = Field(
+        default="none", description=described(QUESTIONS["asked_language"])
+    )
     intent: Literal["knowledge", "catalog", "memory"] = Field(
         description=described(QUESTIONS["intent"])
     )
@@ -243,11 +259,18 @@ class Analysis(PreparedQuestion):
     unsafe: bool = Field(description=described(QUESTIONS["unsafe"]))
 
 
+def in_set_language(analysis: Analysis, state: dict) -> Analysis:
+    """The analysis in the language asked for, else the reader's set one, else as judged."""
+    setting = state.get("language_setting", "auto")
+    chosen = analysis.asked_language if analysis.asked_language != "none" else setting
+    return analysis if chosen == "auto" else analysis.model_copy(update={"language": chosen})
+
+
 def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     """Return conclusive decisions, or None when full analysis is required."""
     choices = {
         name: cast(ChoiceAnswer, result.answers[name])
-        for name in ("language", "intent", "reasoning_effort")
+        for name in ("language", "asked_language", "intent", "reasoning_effort")
     }
     scope = cast(NoulAnswer, result.answers["in_scope"]).noul
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
@@ -261,6 +284,10 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         visual=cast(NoulAnswer, result.answers["visual"]).noul >= 0.40,
         unsafe=unsafe >= 0.95,
         language=choices["language"].choice,
+        # Only a clear request for a language overrides the reader's setting.
+        asked_language=choices["asked_language"].choice
+        if choices["asked_language"].confidence >= 0.80
+        else "none",
         intent=choices["intent"].choice,
         reasoning_effort=choices["reasoning_effort"].choice,
         catalog_topic="",
@@ -343,6 +370,7 @@ async def analyze_question(state: dict) -> Analysis:
         model = chat_model("analyze").with_structured_output(PreparedQuestion, method="json_schema")
         prepared = await model.ainvoke(prompt)
         analysis = analysis.model_copy(update=prepared.model_dump())
+    analysis = in_set_language(analysis, state)
     if not analysis.question.strip():
         analysis = analysis.model_copy(update={"question": state["question"]})
     if analysis.follows_visual and not state.get("visualization_context"):

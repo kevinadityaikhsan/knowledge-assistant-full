@@ -4,10 +4,16 @@ from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
+from pydantic import ValidationError
 
+from knowledge_assistant.chatrooms import service as chatrooms_service
+from knowledge_assistant.decisions import NoulAnswer
+from knowledge_assistant.indexing import suggest
 from knowledge_assistant.indexing.suggest import Suggestion, Suggestions, checked, pick_facts
 from knowledge_assistant.spaces import questions
 from knowledge_assistant.spaces.questions import rank_next, round_robin
+from knowledge_assistant.usage.tracker import UsageTracker
+from knowledge_assistant.users import router as users_router
 
 
 def _fact(predicate: str, subject: str = "ent_a", object_: str | None = None) -> dict:
@@ -105,3 +111,58 @@ async def test_next_questions_stream_history_and_stop_after_all_candidates_match
         )
         == []
     )
+
+
+@pytest.mark.parametrize(
+    ("setting", "latest", "shown"),
+    [("id", "en", "id"), ("en", "id", "en"), ("auto", "id", "id"), ("auto", None, "en")],
+)
+async def test_suggestions_follow_the_set_language_and_else_the_latest_answer(
+    monkeypatch: pytest.MonkeyPatch, setting: str, latest: str | None, shown: str
+) -> None:
+    found = AsyncMock(return_value={"language": latest} if latest else None)
+    monkeypatch.setattr(chatrooms_service, "messages", SimpleNamespace(find_one=found))
+    user = {"_id": ObjectId(), "answer_language": setting}
+    assert await chatrooms_service.chat_language(user) == shown
+    # A set language needs no look at earlier answers.
+    assert found.await_count == (setting == "auto")
+
+
+async def test_saving_a_language_returns_the_account_in_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    saved = AsyncMock()
+    monkeypatch.setattr(users_router, "users", SimpleNamespace(update_one=saved))
+    monkeypatch.setattr(users_router, "me", AsyncMock(side_effect=lambda user: user))
+    user = {"_id": ObjectId(), "answer_language": "auto"}
+    shown = await users_router.update_me(users_router.Preferences(answer_language="id"), user)
+    assert shown["answer_language"] == "id"
+    assert saved.await_args.args[1]["$set"]["answer_language"] == "id"
+    for wrong in ({"answer_language": "fr"}, {"answer_language": "id", "role": "admin"}):
+        with pytest.raises(ValidationError):
+            users_router.Preferences.model_validate(wrong)
+
+
+async def test_a_question_whose_languages_differ_or_that_yes_or_no_answers_is_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+
+    asked: list[dict] = []
+    # Pair 1 is alike and open, pair 2 asks two different things, and pair 3 is yes or no.
+    chances = {"alike_1": 0.84, "closed_1": 0.07, "alike_2": 0.66, "closed_2": 0.07}
+    chances |= {"alike_3": 0.96, "closed_3": 0.44}
+
+    async def decide(payload: dict, config: dict) -> SimpleNamespace:
+        asked.append(payload)
+        answers = {
+            name: NoulAnswer(type="noul", noul=chances[name]) for name in payload["questions"]
+        }
+        return SimpleNamespace(answers=answers)
+
+    monkeypatch.setattr(suggest, "decide", SimpleNamespace(ainvoke=decide))
+    questions = [
+        {"en": "Who approves leave?", "id": "Siapa yang menyetujui cuti?", "entities": []},
+        {"en": "Can schools adapt it?", "id": "Bagaimana sekolah menyesuaikannya?", "entities": []},
+        {"en": "Is leave paid?", "id": "Apakah cuti dibayar?", "entities": []},
+    ]
+    assert await suggest.well_asked(questions, UsageTracker()) == questions[:1]
+    assert asked[0]["state"]["indonesian_2"] == "Bagaimana sekolah menyesuaikannya?"
+    assert await suggest.well_asked([], UsageTracker()) == [] and len(asked) == 1

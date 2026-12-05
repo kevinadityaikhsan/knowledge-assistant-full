@@ -190,7 +190,7 @@ async def _notable_fact(
 @router.get("/spaces/{space_id}/overview", dependencies=[Depends(require_space)])
 async def space_overview(space_id: SpaceId, user: CurrentUser) -> dict:
     """A space's documents, shared entities, a notable fact and questions to start with."""
-    language = await chat_language(user["_id"])
+    language = await chat_language(user)
     active = (
         await documents.find(
             {"space_id": space_id, "status": "indexed"},
@@ -330,7 +330,7 @@ async def space_entity(
         raise not_found()
     entity = {**entities[entity_id], "space_id": space_id}
     params = {"entity_id": entity_id, "published_ids": published}
-    language = await chat_language(user["_id"])
+    language = await chat_language(user)
     return {
         **entity,
         "aliases": entity["aliases"] or [],

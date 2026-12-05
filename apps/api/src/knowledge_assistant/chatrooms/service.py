@@ -77,10 +77,12 @@ async def delete_chatroom(chatroom: dict) -> None:
     )
 
 
-async def chat_language(user_id: ObjectId) -> str:
-    """The language of the user's latest answer, or English before their first question."""
+async def chat_language(user: dict) -> str:
+    """The language of the user's answers and suggestions, set or else their latest answer's."""
+    if user["answer_language"] != "auto":
+        return user["answer_language"]
     latest = await messages.find_one(
-        {"user_id": user_id, "role": "assistant"},
+        {"user_id": user["_id"], "role": "assistant"},
         {"language": 1},
         sort=[("created_at", -1)],
     )

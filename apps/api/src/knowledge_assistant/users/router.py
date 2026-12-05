@@ -115,8 +115,22 @@ async def me(user: CurrentUser) -> dict:
             "resets_at": iso(jakarta_next_midnight()),
         },
         "usage_total": total,
-        "chat_language": await chat_language(user["_id"]),
+        "chat_language": await chat_language(user),
     }
+
+
+class Preferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Automatic answers in the language each question is written in.
+    answer_language: Literal["auto", "en", "id"]
+
+
+@router.patch("/me")
+async def update_me(body: Preferences, user: CurrentUser) -> dict:
+    """Saves the signed-in user's preferences and returns their account as `GET /me` does."""
+    changes = {"answer_language": body.answer_language, "updated_at": now()}
+    await users.update_one({"_id": user["_id"]}, {"$set": changes})
+    return await me({**user, **changes})
 
 
 def _signed_in_with_temporary_password(user: dict, request: Request) -> bool:

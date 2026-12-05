@@ -1,4 +1,4 @@
-"""The questions a document answers, in English and Indonesian, written once from its facts."""
+"""The questions a document answers, in English and Indonesian alike, written from its facts."""
 
 import json
 from typing import Literal
@@ -9,11 +9,16 @@ from pydantic import BaseModel, Field
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import rows
+from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.usage.tracker import UsageTracker
 
 MAX_FACTS = 60
 MAX_QUESTIONS = 8
 MAX_CHARS = 200
+# The chance from which Jev judges a pair to ask the same thing in both languages.
+ALIKE = 0.75
+# The chance from which Jev judges a question to be answered in full by yes or no alone.
+CLOSED = 0.3
 # Facts that state a rule come first, and table values and loose links fill what is left.
 RULES = [
     "approves",
@@ -87,6 +92,59 @@ def checked(suggestions: Suggestions, facts: list[dict]) -> list[dict]:
     return kept[:MAX_QUESTIONS]
 
 
+def _pair_questions(number: int) -> dict:
+    english, indonesian = f"english_{number}", f"indonesian_{number}"
+    return {
+        f"alike_{number}": {
+            "type": "noul",
+            "instructions": f"Do `{english}` and `{indonesian}` ask the same question?",
+            "criteria": {
+                "true": "Both ask for the same information, in other words or another language.",
+                "false": "One asks for something the other does not, or asks it another way.",
+            },
+        },
+        f"closed_{number}": {
+            "type": "noul",
+            "instructions": f"Can `{english}` be answered in full with yes or no alone?",
+            "criteria": {
+                "true": "A yes or a no answers it in full.",
+                "false": "Answering it needs a fact, a name, a figure or an explanation.",
+            },
+        },
+    }
+
+
+async def well_asked(questions: list[dict], tracker: UsageTracker) -> list[dict]:
+    """The questions whose two languages ask the same open question, as Jev judges each pair."""
+    if not questions:
+        return []
+    state = {
+        key: value
+        for number, question in enumerate(questions, 1)
+        for key, value in (
+            (f"english_{number}", question["en"]),
+            (f"indonesian_{number}", question["id"]),
+        )
+    }
+    asked = {
+        name: question
+        for number in range(1, len(questions) + 1)
+        for name, question in _pair_questions(number).items()
+    }
+    payload = {"model": "decide", "state": state, "questions": asked}
+    result = await decide.ainvoke(payload, config={"callbacks": [tracker]})
+
+    def chance(name: str) -> float:
+        answer = result.answers[name]
+        return answer.noul if isinstance(answer, NoulAnswer) else 0.0
+
+    return [
+        question
+        for number, question in enumerate(questions, 1)
+        if chance(f"alike_{number}") >= ALIKE and chance(f"closed_{number}") < CLOSED
+    ]
+
+
 async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
     """The document's language and questions, with none for a document without facts."""
     chosen = pick_facts(facts)
@@ -107,7 +165,10 @@ async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
         [("system", SUGGEST_SYSTEM.format(count=count)), ("human", listing)],
         config={"callbacks": [tracker]},
     )
-    return {"language": result.language, "questions": checked(result, chosen)}
+    return {
+        "language": result.language,
+        "questions": await well_asked(checked(result, chosen), tracker),
+    }
 
 
 async def write_questions(
