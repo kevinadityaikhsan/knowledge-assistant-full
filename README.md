@@ -168,6 +168,12 @@ The browser evaluation uses `evaluation/visualization_cases.json` to check groun
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live
 ```
 
+`check_suggestions.py` asks the first and the middle suggested question of every active document, in English and in Indonesian, through the running API as its own evaluation account. It reports how many are answered in full, cite their own document, are judged alike in both languages, record no knowledge gap and are answered in their own language, and the answer language an English question gets after an Indonesian answer. It deletes its chats and switches its account off afterwards. A run over 13 documents asks 54 questions for about USD 0.15:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_suggestions.py --live
+```
+
 ## Repository
 
 | Path | Content |
@@ -182,6 +188,7 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `docs/document-to-answer.md` | The path from an uploaded document to a cited answer, in diagrams |
 | `docs/architecture.md` | System boundaries, data ownership and operational constraints |
 | `docs/prompt-quality.md` | The standard every prompt change is reviewed against |
+| `docs/validation.md` | What each feature promises, the checks that hold it and what is still unmeasured |
 | `docs/future-work.md` | Deployment, capacity and coordination plans |
 | `docs/plans/` | Feature plans too large for `future-work.md` |
 | `docs/technical-documentation/` | Engineering guide to the execution paths: chapters, diagrams and styles assembled into `main.html` with `python docs/technical-documentation/build.py` |
