@@ -10,7 +10,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { useSpaces } from "@/lib/catalogs";
+import { useSpaces, withDocuments } from "@/lib/catalogs";
 import { documentsPath } from "@/lib/documents";
 import type { Conflict, DocumentStatus, KnowledgeDocument, KnowledgeGap, Page, RatedAnswer, UsageReport } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
@@ -106,7 +106,7 @@ export function InsightsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const spaces = useSpaces();
-  const names = { all: "All spaces", ...Object.fromEntries((spaces.data ?? []).map(({ id, name }) => [id, name])) };
+  const names = { all: "All spaces", ...Object.fromEntries(withDocuments(spaces.data, searchParams.get("space")).map(({ id, name }) => [id, name])) };
   const days = PERIODS.find(({ value }) => value === searchParams.get("days"))?.value ?? "30";
   // A space in the address waits for the space list, so its views show that space alone.
   const requested = searchParams.get("space");

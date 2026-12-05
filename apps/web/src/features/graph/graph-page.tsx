@@ -19,7 +19,7 @@ import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import { useSpaces } from "@/lib/catalogs";
+import { useSpaces, withDocuments } from "@/lib/catalogs";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { EntityRef, FactPath, GraphResponse, SpaceId, SpaceOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -188,7 +188,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
           <Select value={spaceId} items={names} onValueChange={(value) => value && router.push(`/graph/${value}?view=${view}`)}>
             <SelectTrigger aria-label="Knowledge space" title={names[spaceId]} className="w-36 shrink-0 sm:w-48"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {(spaces.data ?? []).map(({ id, name, indexed_documents }) => (
+              {withDocuments(spaces.data, spaceId).map(({ id, name, indexed_documents }) => (
                 <SelectItem key={id} value={id}>
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                   <span className="text-xs text-muted-foreground tabular-nums" aria-label={`${indexed_documents} active documents`}>{indexed_documents}</span>

@@ -28,7 +28,7 @@ export function FactSearch({ value, onChange, className }: { value: string; onCh
   return (
     <div className={cn("relative", className)}>
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" aria-label="Search facts" placeholder="Search what the documents say…" value={value} maxLength={100}
+      <Input type="search" aria-label="Search facts" placeholder="Search facts…" value={value} maxLength={100}
         onChange={(event) => onChange(event.target.value)} className="pl-8" />
     </div>
   );

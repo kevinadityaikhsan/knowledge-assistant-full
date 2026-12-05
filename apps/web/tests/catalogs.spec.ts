@@ -11,6 +11,8 @@ test("graph navigation opens a populated space and empty spaces link to availabl
   await expect(page.getByLabel("Spaces with documents").getByRole("link", { name: "Finance (1)" })).toHaveAttribute("href", "/graph/finance?view=map");
   await page.getByRole("combobox", { name: "Knowledge space" }).click();
   await expect(page.getByRole("option", { name: "Finance 1 active documents" })).toBeVisible();
+  // A space without documents leads nowhere, so only the one already open shows it.
+  await expect(page.getByRole("option")).toHaveText(["Default0", "Finance1"]);
   await page.getByRole("option", { name: "Finance 1 active documents" }).click();
   await expect(page).toHaveURL(/\/graph\/finance\?view=map$/);
 });
@@ -97,4 +99,18 @@ test("custom space names stay within the phone layout", async ({ page }) => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   }
+});
+
+test("empty spaces are left out of the space choices on documents and insights", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/documents");
+  const spaces = page.getByRole("region", { name: "Knowledge spaces", exact: true });
+  await expect(spaces.getByRole("button")).toHaveText(["All spaces1", "Finance1"]);
+  await page.goto("/documents/active");
+  await page.getByRole("combobox", { name: "Space", exact: true }).click();
+  await expect(page.getByRole("option")).toHaveText(["All spaces", "Finance"]);
+  await page.keyboard.press("Escape");
+  await page.goto("/admin/insights");
+  await page.getByRole("combobox", { name: "Space", exact: true }).click();
+  await expect(page.getByRole("option")).toHaveText(["All spaces", "Finance"]);
 });

@@ -4,6 +4,10 @@ import { document as documentFixture, mockApi, mockRooms } from "./fixtures";
 
 test("the facts use one toolbar and stay open when changing spaces", async ({ page }) => {
   await mockApi(page);
+  await page.route("**/api/v1/spaces", (route) => route.fulfill({ json: [
+    { id: "finance", name: "Finance", description: "Finance", indexed_documents: 1 },
+    { id: "hr", name: "HR", description: "HR", indexed_documents: 2 },
+  ] }));
   const mapRequests: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.endsWith("/graph")) mapRequests.push(request.url());
@@ -14,7 +18,7 @@ test("the facts use one toolbar and stay open when changing spaces", async ({ pa
   expect((await controls.boundingBox())!.height).toBeLessThanOrEqual(56);
   await expect(controls.getByRole("button", { name: "Connect", exact: true })).toHaveCount(0);
   await controls.getByRole("combobox", { name: "Knowledge space" }).click();
-  await page.getByRole("option", { name: "HR 0 active documents", exact: true }).click();
+  await page.getByRole("option", { name: "HR 2 active documents", exact: true }).click();
   await expect(page).toHaveURL(/\/graph\/hr\?view=facts/);
   expect(mapRequests).toEqual([]);
 });

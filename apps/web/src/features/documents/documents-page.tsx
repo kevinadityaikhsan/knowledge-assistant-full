@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { useSpaces } from "@/lib/catalogs";
+import { useSpaces, withDocuments } from "@/lib/catalogs";
 import type { DocumentStatus, KnowledgeDocument, Page, SpaceId } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -70,7 +70,7 @@ function DocumentSection(props: SectionProps) {
         {total > 0 && (
           <Link href={viewHref(view, space)}
             className="flex items-center gap-1 rounded-md text-sm font-medium text-primary hover:underline focus-visible:underline focus-visible:outline-none">
-            See all <ArrowRight aria-hidden className="size-3.5" />
+            Show all {total} <ArrowRight aria-hidden className="size-3.5" />
           </Link>
         )}
       </header>
@@ -98,7 +98,7 @@ function DocumentSection(props: SectionProps) {
 function SpacesCard({ space, onSpace }: { space: SpaceId | null; onSpace: (space: SpaceId | null) => void }) {
   const spaces = useSpaces();
   const counts = spaces.data ? Object.fromEntries(spaces.data.map((item) => [item.id, item.indexed_documents])) : null;
-  const options = [{ id: null, name: "All spaces" }, ...(spaces.data ?? [])];
+  const options = [{ id: null, name: "All spaces" }, ...withDocuments(spaces.data, space)];
   return (
     <section className="grid gap-2 rounded-xl border bg-card p-4 shadow-xs" aria-label="Knowledge spaces">
       <div className="flex items-baseline justify-between gap-2">

@@ -14,9 +14,9 @@ import { documentsPath } from "@/lib/documents";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSpaces } from "@/lib/catalogs";
+import { useSpaces, withDocuments } from "@/lib/catalogs";
 import { api } from "@/lib/api";
 import type { KnowledgeDocument, Page, SpaceId } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
@@ -25,7 +25,8 @@ const PAGE_SIZE = 20;
 
 export function DocumentListPage() {
   const spaces = useSpaces();
-  const options = [{ value: "all", label: "All spaces" }, ...(spaces.data ?? []).map(({ id, name }) => ({ value: id, label: name }))];
+  const chosen = useSearchParams().get("space");
+  const options = [{ value: "all", label: "All spaces" }, ...withDocuments(spaces.data, chosen).map(({ id, name }) => ({ value: id, label: name }))];
   const { view } = useParams<{ view: string }>();
   const definition = VIEWS[view];
   const router = useRouter();
@@ -91,7 +92,7 @@ export function DocumentListPage() {
 
   return (
     <main className="relative flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-5xl gap-5 p-4 sm:p-6">
+      <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
         <div className="grid gap-1">
           <Link href="/documents" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft aria-hidden className="size-3.5" /> Documents
@@ -104,8 +105,13 @@ export function DocumentListPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <SegmentedControl className="max-w-full flex-wrap [&_button]:min-w-0 [&_button]:max-w-full [&_button]:truncate" label="Space" options={options} value={space ?? "all"}
-            onChange={(value) => navigate({ space: value === "all" ? null : value })} />
+          <Select value={space ?? "all"} items={Object.fromEntries(options.map(({ value, label }) => [value, label]))}
+            onValueChange={(value) => navigate({ space: !value || value === "all" ? null : String(value) })}>
+            <SelectTrigger aria-label="Space" className="w-48"><SelectValue /></SelectTrigger>
+            <SelectContent align="start" alignItemWithTrigger={false}>
+              {options.map(({ value, label }) => <SelectItem key={value} value={value}><span className="min-w-0 truncate">{label}</span></SelectItem>)}
+            </SelectContent>
+          </Select>
           {!definition.mine && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={onlyMine} onCheckedChange={(checked) => navigate({ mine: checked === true ? "true" : null })} />
