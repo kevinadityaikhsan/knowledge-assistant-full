@@ -1,9 +1,9 @@
 import { useMe } from "@/lib/auth";
 import type { Language } from "@/lib/types";
 
-/** The reader's language for suggested questions, as their account sets it or else their latest answer was in. */
+/** The language the reader chose for every suggested question they are shown. */
 export function useReaderLanguage(): Language {
-  return useMe().data?.chat_language ?? "en";
+  return useMe().data?.user.suggestion_language ?? "en";
 }
 
 /** A document's question in the reader's language. */

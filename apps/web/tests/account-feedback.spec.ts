@@ -65,11 +65,10 @@ for (const width of [360, 1280]) {
     });
     await page.goto("/account");
     const choice = page.getByRole("group", { name: "Language for suggested questions", exact: true });
-    await expect(choice.getByRole("button", { name: "Automatic", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText("Suggested questions come in the language of your latest answer.", { exact: true })).toBeVisible();
+    await expect(choice.getByRole("button", { name: "English", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(choice.getByRole("button")).toHaveCount(2);
     await choice.getByRole("button", { name: "Bahasa Indonesia", exact: true }).click();
     await expect(choice.getByRole("button", { name: "Bahasa Indonesia", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText("Suggested questions come in Indonesian.", { exact: true })).toBeVisible();
     expect(sent).toEqual([{ suggestion_language: "id" }]);
     // The three choices fit the narrowest phone without a sideways scroll.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -86,7 +85,7 @@ test("a language that couldn't be saved goes back to the one saved, and says why
     : route.fallback());
   await page.goto("/account");
   const choice = page.getByRole("group", { name: "Language for suggested questions", exact: true });
-  await choice.getByRole("button", { name: "English", exact: true }).click();
+  await choice.getByRole("button", { name: "Bahasa Indonesia", exact: true }).click();
   await expect(page.getByText("Temporarily unavailable.")).toBeVisible();
-  await expect(choice.getByRole("button", { name: "Automatic", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(choice.getByRole("button", { name: "English", exact: true })).toHaveAttribute("aria-pressed", "true");
 });

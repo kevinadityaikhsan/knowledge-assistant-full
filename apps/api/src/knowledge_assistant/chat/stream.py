@@ -249,7 +249,9 @@ class AnswerRun:
             )
             try:
                 return await next_questions(
-                    citations, (message["content"] async for message in found), self.language
+                    citations,
+                    (message["content"] async for message in found),
+                    self.user["suggestion_language"],
                 )
             finally:
                 await found.close()

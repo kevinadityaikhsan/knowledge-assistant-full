@@ -77,18 +77,6 @@ async def delete_chatroom(chatroom: dict) -> None:
     )
 
 
-async def chat_language(user: dict) -> str:
-    """The language of the user's suggested questions, set or else that of their latest answer."""
-    if user["suggestion_language"] != "auto":
-        return user["suggestion_language"]
-    latest = await messages.find_one(
-        {"user_id": user["_id"], "role": "assistant"},
-        {"language": 1},
-        sort=[("created_at", -1)],
-    )
-    return latest["language"] if latest else "en"
-
-
 SectionId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 
 

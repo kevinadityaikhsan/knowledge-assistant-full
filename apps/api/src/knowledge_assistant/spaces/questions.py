@@ -1,4 +1,4 @@
-"""Picks from the questions the documents answer, in the language of the user's chat."""
+"""Picks from the questions the documents answer, in the language the reader chose for them."""
 
 import random
 import re

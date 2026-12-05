@@ -18,10 +18,10 @@ export const document: KnowledgeDocument = {
 };
 const me: Me = {
   user: { id: "admin", name: "Admin", email: "admin@example.com", group_id: "default",
-    role: "admin", must_change_password: false, suggestion_language: "auto", created_at: date },
+    role: "admin", must_change_password: false, suggestion_language: "en", created_at: date },
   quota: { active_chatrooms: 0, pending_uploads: 0, max_pending_uploads: null },
   usage_today: { cost_usd: 0, limit_usd: null, resets_at: date },
-  usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 }, chat_language: "en",
+  usage_total: { cost_usd: 0, input_tokens: 0, output_tokens: 0 },
 };
 const graph: GraphResponse = {
   nodes: Array.from({ length: 40 }, (_, i) => ({ id: `entity-${i}`, name: `Long entity name number ${i}`,
@@ -63,8 +63,7 @@ export async function mockApi(page: Page) {
     if (path === "/auth/refresh") result = { access_token: "fixture", expires_in: 900, token_type: "bearer" };
     else if (path === "/me" && route.request().method() === "PATCH") {
       const { suggestion_language } = route.request().postDataJSON();
-      state.me = { ...state.me, user: { ...state.me.user, suggestion_language },
-        chat_language: suggestion_language === "auto" ? state.me.chat_language : suggestion_language };
+      state.me = { ...state.me, user: { ...state.me.user, suggestion_language } };
       result = state.me;
     } else if (path === "/me") result = state.me;
     else if (path === "/me/memories") result = { items: [], total: 0, page: 1, page_size: 10, enabled: true, limit: 100 };

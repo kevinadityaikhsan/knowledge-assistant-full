@@ -36,7 +36,7 @@ async def create_user(
         "role": role,
         "is_active": True,
         "daily_cost_limit_usd": daily_cost_limit_usd,
-        "suggestion_language": "auto",
+        "suggestion_language": "en",
         "chat_sections": [],
         "created_by": created_by,
         "created_at": created,

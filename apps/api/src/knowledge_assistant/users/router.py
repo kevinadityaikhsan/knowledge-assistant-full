@@ -22,7 +22,6 @@ from knowledge_assistant.auth.passwords import hash_password, temporary_password
 from knowledge_assistant.auth.sessions import revoke_sessions, start_session
 from knowledge_assistant.auth.tokens import password_stamp
 from knowledge_assistant.auth.views import user_out
-from knowledge_assistant.chatrooms.service import chat_language
 from knowledge_assistant.clients.mongo import chatrooms, groups, users
 from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.documents.service import pending_uploads
@@ -115,14 +114,13 @@ async def me(user: CurrentUser) -> dict:
             "resets_at": iso(jakarta_next_midnight()),
         },
         "usage_total": total,
-        "chat_language": await chat_language(user),
     }
 
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    # Automatic follows the language of the user's latest answer.
-    suggestion_language: Literal["auto", "en", "id"]
+    # The language of every suggested question the user is shown.
+    suggestion_language: Literal["en", "id"]
 
 
 @router.patch("/me")

@@ -6,7 +6,7 @@ import pytest
 from bson import ObjectId
 from pydantic import ValidationError
 
-from knowledge_assistant.chatrooms import service as chatrooms_service
+from knowledge_assistant.chat import stream
 from knowledge_assistant.decisions import NoulAnswer
 from knowledge_assistant.indexing import suggest
 from knowledge_assistant.indexing.suggest import Suggestion, Suggestions, checked, pick_facts
@@ -113,30 +113,15 @@ async def test_next_questions_stream_history_and_stop_after_all_candidates_match
     )
 
 
-@pytest.mark.parametrize(
-    ("setting", "latest", "shown"),
-    [("id", "en", "id"), ("en", "id", "en"), ("auto", "id", "id"), ("auto", None, "en")],
-)
-async def test_suggestions_follow_the_set_language_and_else_the_latest_answer(
-    monkeypatch: pytest.MonkeyPatch, setting: str, latest: str | None, shown: str
-) -> None:
-    found = AsyncMock(return_value={"language": latest} if latest else None)
-    monkeypatch.setattr(chatrooms_service, "messages", SimpleNamespace(find_one=found))
-    user = {"_id": ObjectId(), "suggestion_language": setting}
-    assert await chatrooms_service.chat_language(user) == shown
-    # A set language needs no look at earlier answers.
-    assert found.await_count == (setting == "auto")
-
-
 async def test_saving_a_language_returns_the_account_in_it(monkeypatch: pytest.MonkeyPatch) -> None:
     saved = AsyncMock()
     monkeypatch.setattr(users_router, "users", SimpleNamespace(update_one=saved))
     monkeypatch.setattr(users_router, "me", AsyncMock(side_effect=lambda user: user))
-    user = {"_id": ObjectId(), "suggestion_language": "auto"}
+    user = {"_id": ObjectId(), "suggestion_language": "en"}
     shown = await users_router.update_me(users_router.Preferences(suggestion_language="id"), user)
     assert shown["suggestion_language"] == "id"
     assert saved.await_args.args[1]["$set"]["suggestion_language"] == "id"
-    for wrong in ({"suggestion_language": "fr"}, {"suggestion_language": "id", "role": "admin"}):
+    for wrong in ({"suggestion_language": "auto"}, {"suggestion_language": "id", "role": "admin"}):
         with pytest.raises(ValidationError):
             users_router.Preferences.model_validate(wrong)
 
@@ -166,3 +151,26 @@ async def test_a_question_whose_languages_differ_or_that_yes_or_no_answers_is_le
     assert await suggest.well_asked(questions, UsageTracker()) == questions[:1]
     assert asked[0]["state"]["indonesian_2"] == "Bagaimana sekolah menyesuaikannya?"
     assert await suggest.well_asked([], UsageTracker()) == [] and len(asked) == 1
+
+
+async def test_questions_to_ask_next_follow_the_readers_setting_not_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    picked = AsyncMock(return_value=["Siapa yang menyetujui cuti?"])
+    monkeypatch.setattr(stream, "next_questions", picked)
+
+    class Asked:
+        def __aiter__(self) -> AsyncIterator[dict]:
+            return self
+
+        async def __anext__(self) -> dict:
+            raise StopAsyncIteration
+
+        close = AsyncMock()
+
+    monkeypatch.setattr(stream, "messages", SimpleNamespace(find=lambda *a, **k: Asked()))
+    room = {"_id": ObjectId()}
+    run = stream.AnswerRun(room, {"_id": ObjectId(), "suggestion_language": "id"}, "Q", None)
+    run.status, run.language = "completed", "en"
+    assert await run.next_questions([{"document_id": "d"}]) == ["Siapa yang menyetujui cuti?"]
+    assert picked.await_args.args[2] == "id"

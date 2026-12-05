@@ -15,26 +15,20 @@ import { useMe } from "@/lib/auth";
 import { Tag } from "@/components/tag";
 import { formatDate, formatDay, formatUsd } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
-import type { Me, SuggestionLanguage } from "@/lib/types";
+import type { Language, Me } from "@/lib/types";
 
-const LANGUAGES: { value: SuggestionLanguage; label: string }[] = [
-  { value: "auto", label: "Automatic" },
+const LANGUAGES: { value: Language; label: string }[] = [
   { value: "en", label: "English" },
   { value: "id", label: "Bahasa Indonesia" },
 ];
-const EXPLAINED: Record<SuggestionLanguage, string> = {
-  auto: "Suggested questions come in the language of your latest answer.",
-  en: "Suggested questions come in English.",
-  id: "Suggested questions come in Indonesian.",
-};
 
 /** The language suggested questions come in, saved as soon as it is chosen. */
-function SuggestionLanguageSetting({ value }: { value: SuggestionLanguage }) {
+function SuggestionLanguageSetting({ value }: { value: Language }) {
   const client = useQueryClient();
   const save = useMutation({
     // Choices saved one after another reach the server in the order they were made.
     scope: { id: "suggestion-language" },
-    mutationFn: (suggestion_language: SuggestionLanguage) => patch<Me>("/me", { suggestion_language }),
+    mutationFn: (suggestion_language: Language) => patch<Me>("/me", { suggestion_language }),
     // The choice shows at once and goes back if it isn't saved.
     onMutate: async (next) => {
       await client.cancelQueries({ queryKey: queryKeys.me });
@@ -57,7 +51,7 @@ function SuggestionLanguageSetting({ value }: { value: SuggestionLanguage }) {
     <section className="grid gap-3 rounded-xl border bg-card p-5 shadow-xs" aria-labelledby="suggestion-language">
       <div className="grid gap-1">
         <h2 id="suggestion-language" className="font-semibold">Language for suggested questions</h2>
-        <p className="text-sm text-muted-foreground">{EXPLAINED[value]}</p>
+        <p className="text-sm text-muted-foreground">The questions offered to start a chat, after an answer and beside documents and topics.</p>
       </div>
       <SegmentedControl label="Language for suggested questions" options={LANGUAGES} value={value}
         onChange={(next) => next !== value && save.mutate(next)} className="w-full sm:w-fit" />
