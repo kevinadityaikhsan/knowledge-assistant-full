@@ -367,9 +367,11 @@ def _caption(view: View, found: dict, frame: Frame, shared: str, note: str) -> d
     }
 
 
-async def _bind(view: View, session: TableSession, results: dict, sources: list[dict]) -> dict:
+async def _bind(
+    view: View, session: TableSession, results: dict, sources: list[dict], language: str
+) -> dict:
     try:
-        found = await session.query(view.sql, results, sources, view.types)
+        found = await session.query(view.sql, results, sources, view.types, language)
     except QueryError as error:
         tables = "; ".join(
             f"{alias}: {', '.join(c['name'] for c in card['columns'])}"
@@ -425,7 +427,7 @@ async def _view(
     overview: bool,
     language: str,
 ) -> dict:
-    found = await _bind(view, session, results, sources)
+    found = await _bind(view, session, results, sources, language)
     rows = found["rows"]
     if not rows:
         spelled = await session.other_spellings(found)

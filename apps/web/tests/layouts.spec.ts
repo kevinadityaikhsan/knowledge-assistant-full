@@ -122,3 +122,36 @@ for (const width of [360, 768, 1024, 1440]) {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 }
+
+test("a short window keeps a document popup whole and scrolls it", async ({ page }) => {
+  // A full HD laptop at 150% scaling.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await mockApi(page);
+  await page.goto("/documents");
+  await page.getByRole("region", { name: "Active", exact: true }).getByRole("button", { name: "Policy.pdf", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const heading = dialog.getByRole("heading", { name: "Policy.pdf", exact: true });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  // Every block keeps its own height, so the popup scrolls instead of squeezing the first one.
+  const squeezed = await dialog.locator('[data-slot="document-dialog-body"]').evaluate((body) =>
+    [...body.querySelectorAll(":scope > * > *")].filter((block) => block.scrollHeight > block.clientHeight + 1 && getComputedStyle(block).overflow === "hidden").length);
+  expect(squeezed).toBe(0);
+  const box = (await dialog.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(560);
+});
+
+test("an upload of many files keeps its buttons within a short window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await mockApi(page);
+  await page.goto("/documents");
+  await page.locator('input[type="file"]').first().setInputFiles(
+    Array.from({ length: 12 }, (_, index) => ({ name: `File ${index + 1}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("%PDF fixture") })),
+  );
+  const dialog = page.getByRole("dialog", { name: "Upload documents" });
+  const box = (await dialog.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(560);
+  const upload = dialog.getByRole("button", { name: "Upload 12 files" });
+  await upload.scrollIntoViewIfNeeded();
+  await expect(upload).toBeInViewport();
+});

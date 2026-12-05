@@ -240,7 +240,8 @@ export function AssistantMessage({ message, question, latest = false, entities =
   }
 
   const row = useRef<HTMLDivElement>(null);
-  const cited = useMemo(() => ({ messageId: message.id, proofs: message.proofs ?? null }), [message.id, message.proofs]);
+  const cited = useMemo(() => ({ messageId: message.id, proofs: message.proofs ?? null, ask: onAsk && ((text: string) => onAsk(text)) }),
+    [message.id, message.proofs, onAsk]);
 
   return (
     <AnswerContext.Provider value={cited}><div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">

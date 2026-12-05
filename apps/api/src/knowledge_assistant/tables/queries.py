@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from knowledge_assistant.clients import storage
 from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
+from knowledge_assistant.tables import excerpts
 from knowledge_assistant.tables.sandbox import QueryError, Source, Workspace
 from knowledge_assistant.tables.store import database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
@@ -63,7 +64,7 @@ class RunSql(BaseModel):
     sql: str = Field(max_length=4000)
 
 
-def _source(document: dict, card: dict, sql: str, result: dict) -> dict:
+def _source(document: dict, card: dict, sql: str, result: dict, excerpt: dict) -> dict:
     lines = [" | ".join(result["columns"])]
     lines += [
         " | ".join("" if value is None else str(_readable(value)) for value in row)
@@ -81,19 +82,24 @@ def _source(document: dict, card: dict, sql: str, result: dict) -> dict:
         "worksheet": card["worksheet"],
         "cell_range": card["source_range"],
         "section": card["worksheet"],
+        # A query that found no rows proves nothing, so the citation leaves it out.
+        "excerpts": [excerpt] if excerpt["rows"] else [],
         "text": f"{card['title']} ({card['worksheet']}, {card['cell_range']}). "
         f"{card['description']}\nNotes: {notes}\nVerified SQL over the native workbook:\n{sql}\n"
         "Result:\n" + "\n".join(lines),
     }
 
 
-def _cite(document: dict, card: dict, sql: str, result: dict, sources: list[dict]) -> int:
+def _cite(
+    document: dict, card: dict, sql: str, result: dict, excerpt: dict, sources: list[dict]
+) -> int:
     """The number of a worksheet's query source, which every query on it in one answer shares."""
-    found = _source(document, card, sql, result)
+    found = _source(document, card, sql, result, excerpt)
     place = (found["document_id"], found["worksheet"])
     for number, source in enumerate(sources, 1):
         if source.get("queried") and (source["document_id"], source["worksheet"]) == place:
             source["text"] += "\n\n" + found["text"]
+            source["excerpts"] += found["excerpts"]
             return number
     sources.append({**found, "queried": True})
     return len(sources)
@@ -330,7 +336,12 @@ class TableSession:
         return self._workspace
 
     async def query(
-        self, sql: str, results: dict[str, dict], sources: list[dict], types: dict[str, str]
+        self,
+        sql: str,
+        results: dict[str, dict],
+        sources: list[dict],
+        types: dict[str, str],
+        language: str = "en",
     ) -> dict:
         """One SELECT's typed result, registered under a new source or the passages it reads."""
         workspace = await self._workspace_ready()
@@ -338,10 +349,11 @@ class TableSession:
         aliases = result["tables"]
         books = [alias for alias in aliases if "passage" not in self.offered[alias][1]]
         passages = sorted({self.offered[a][1]["passage"] for a in aliases if a not in books})
-        numbers = [_cite(*self.offered[alias], sql, result, sources) for alias in books]
         found = await _typed(result, self.offered, workspace) if len(aliases) == 1 else None
         if found is None:
             found = computed({alias: self.offered[alias] for alias in aliases}, sql, result, types)
+        excerpt = excerpts.from_result(found, lambda value, kind: _spelled(value, kind, language))
+        numbers = [_cite(*self.offered[a], sql, result, excerpt, sources) for a in books]
         key = f"q{uuid4().hex[:12]}"
         found |= {
             "key": key,
@@ -371,7 +383,7 @@ class TableSession:
         """Execute one read-only DuckDB SELECT for the model and reply with its rows and source."""
         try:
             sql = RunSql.model_validate(args).sql
-            found = await self.query(sql, results, sources, {})
+            found = await self.query(sql, results, sources, {}, language)
             spelled = await self.other_spellings(found)
         except ValidationError as error:
             return f"Error: invalid arguments: {error.errors()[0]['msg']}"

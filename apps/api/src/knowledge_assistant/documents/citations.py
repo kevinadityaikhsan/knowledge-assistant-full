@@ -4,6 +4,9 @@ from bson import ObjectId
 
 from knowledge_assistant.clients.mongo import documents
 
+# What a worksheet citation adds: the sheet, its cell range and the rows it shows.
+SHEET_KEYS = ("worksheet", "cell_range", "excerpts")
+
 
 def citation_out(citation: dict, document_status: str = "indexed") -> dict:
     return {
@@ -14,7 +17,7 @@ def citation_out(citation: dict, document_status: str = "indexed") -> dict:
         "page_end": citation["page_end"],
         "snippet": citation["snippet"],
         "document_status": document_status,
-        **{key: citation[key] for key in ("worksheet", "cell_range") if citation.get(key)},
+        **{key: citation[key] for key in SHEET_KEYS if citation.get(key)},
     }
 
 

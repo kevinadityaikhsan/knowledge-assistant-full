@@ -185,9 +185,11 @@ for (const width of [390, 768, 1024, 1440]) {
       };
     });
     await page.goto("/graph/finance");
-    const views = page.getByRole("group", { name: "View", exact: true });
-    if (width < 1024) await expect(views.getByRole("button", { name: "Facts", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await views.getByRole("button", { name: "Map", exact: true }).click();
+    const explore = page.getByRole("navigation", { name: "Explore", exact: true });
+    if (width < 1024) await expect(explore.getByRole("link", { name: "Facts", exact: true })).toHaveAttribute("aria-current", "page");
+    await explore.getByRole("link", { name: "Map", exact: true }).click();
+    await expect(explore.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(explore.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("href", "/explore");
     await expect(page.getByRole("application", { name: /Knowledge graph/ })).toBeVisible();
     await expect.poll(() => page.evaluate(() =>
       (window as unknown as { graphLabels: unknown[] }).graphLabels.length)).toBeGreaterThan(0);
@@ -198,7 +200,7 @@ for (const width of [390, 768, 1024, 1440]) {
     expect(result).toEqual({ clipped: [], overflow: false });
     if (width < 1024) {
       await expect(page.locator("main aside")).toHaveCount(0);
-      await views.getByRole("button", { name: "Details", exact: true }).click();
+      await page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Details", exact: true }).click();
       await expect(page.locator("main aside")).toBeVisible();
     }
   });

@@ -1,4 +1,8 @@
-import type { DocumentStatus, SpaceId } from "@/lib/types";
+import { useQuery } from "@tanstack/react-query";
+
+import { api } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
+import type { DocumentStatus, KnowledgeDocument, SpaceId } from "@/lib/types";
 
 /** The filters of a documents list request. */
 interface DocumentFilters {
@@ -18,4 +22,16 @@ export function documentsPath({ statuses = [], space, mine, q, page = 1, pageSiz
   if (mine) params.set("mine", "true");
   if (q) params.set("q", q);
   return `/documents?${params}`;
+}
+
+const MOVING = ["queued", "processing"];
+
+/** A document, read again every two seconds while it is queued or processing. */
+export function useDocument(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.documents.detail(id ?? ""),
+    queryFn: () => api<KnowledgeDocument>(`/documents/${id}`),
+    enabled: id !== null,
+    refetchInterval: (query) => (MOVING.includes(query.state.data?.status ?? "") ? 2000 : false),
+  });
 }

@@ -101,6 +101,19 @@ export type DocumentStatus =
 export interface Proof {
   source: number;
   quotes: string[];
+  /** On a worksheet, the rows that state it as [excerpt, row], and the cells the answer repeats as [excerpt, row, column]. */
+  rows?: [number, number][];
+  cells?: [number, number, number][];
+}
+
+/** Rows of a worksheet a citation shows: as the sheet holds them, or as a query worked them out. */
+export interface SheetExcerpt {
+  computed: boolean;
+  /** A column's sheet letter, which a worked-out column lacks, and its heading. */
+  columns: { letter: string | null; header: string }[];
+  rows: { row: number | null; cells: string[] }[];
+  /** More rows or columns exist than are shown. */
+  more: boolean;
 }
 
 export interface Citation {
@@ -113,6 +126,7 @@ export interface Citation {
   document_status: DocumentStatus;
   worksheet?: string;
   cell_range?: string;
+  excerpts?: SheetExcerpt[];
 }
 
 export interface MessagePage {

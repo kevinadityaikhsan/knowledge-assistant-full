@@ -3,7 +3,7 @@
 import { FileText } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 
-import { proofQuotes, useDocumentViewer } from "@/components/document-viewer";
+import { useDocumentViewer } from "@/components/document-viewer";
 import { SourceContext } from "@/features/chat/source-panel";
 import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
 };
 
 /** The answer whose sources are shown, with the proof of each marker once it is found. */
-export const AnswerContext = createContext<{ messageId: string; proofs: Proof[] | null } | null>(null);
+export const AnswerContext = createContext<{ messageId: string; proofs: Proof[] | null; ask?: (question: string) => void } | null>(null);
 
 /** A source card opening its page, or a preview for grouped and deleted sources. */
 export function CitationCard({ citation, marker, additional = [], previewOnClick = false, label, className, children }: {
@@ -41,8 +41,10 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
     setOpen(false);
     const target = {
       documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end,
-      quotes: answer?.proofs ? proofQuotes(answer.proofs, source.n, marker) : undefined,
-      proof: answer ? { messageId: answer.messageId, source: source.n, marker } : undefined,
+      proof: answer ? { messageId: answer.messageId, source: source.n, marker, proofs: answer.proofs } : undefined,
+      worksheet: source.worksheet,
+      excerpts: source.excerpts,
+      ask: answer?.ask,
     };
     if (showBeside) showBeside(source, target);
     else view(target);

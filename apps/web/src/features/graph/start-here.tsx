@@ -33,7 +33,7 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
   const totals = [
     { label: shown.length === 1 ? "Document" : "Documents", value: shown.length },
     { label: "Facts", value: count("facts") },
-    { label: "Entities", value: count("entities") },
+    { label: "Topics", value: count("entities") },
   ];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -46,7 +46,7 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
             </div>
           ))}
         </dl>
-        <p className="text-xs text-muted-foreground">Pick an entity on the map or below to see what the documents say about it.</p>
+        <p className="text-xs text-muted-foreground">Pick a topic on the map or below to see what the documents say about it.</p>
       </div>
 
       <section className="grid grid-cols-[minmax(0,1fr)] gap-1.5" aria-label="Documents">

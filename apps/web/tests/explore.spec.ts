@@ -22,6 +22,11 @@ test("Explore lists each space's documents and opens on a search box", async ({ 
   await expect(finance.getByRole("link", { name: /Policy\.pdf/ })).toHaveAttribute("href", "/document/document");
   await expect(finance.getByRole("link", { name: /See how its documents connect/ })).toHaveAttribute("href", "/graph/finance?view=map");
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+  // The map and the facts are one press away, on the first space with documents.
+  const tabs = page.getByRole("navigation", { name: "Explore", exact: true });
+  await expect(tabs.getByRole("link", { name: "Search", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Map", exact: true })).toHaveAttribute("href", "/graph/finance?view=map");
+  await expect(tabs.getByRole("link", { name: "Facts", exact: true })).toHaveAttribute("href", "/graph/finance?view=facts");
 });
 
 for (const width of [390, 1280]) {

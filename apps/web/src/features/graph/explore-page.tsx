@@ -8,13 +8,14 @@ import { useEffect, useState } from "react";
 
 import { EntityChip, SourceChip } from "@/features/graph/chips";
 import { chatAbout } from "@/features/graph/entity-search";
+import { ExploreTabs } from "@/features/graph/explore-tabs";
 import { TypeDot } from "@/features/graph/type-dot";
 import { QueryError } from "@/components/query-error";
 import { Tag } from "@/components/tag";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import { useSpaces, withDocuments } from "@/lib/catalogs";
+import { DEFAULT_SPACE_ID, useSpaces, withDocuments } from "@/lib/catalogs";
 import type { EntityMatch, Fact, SearchResults, Space, SpaceId, SpaceOverview } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -166,6 +167,8 @@ export function ExplorePage() {
   const spaces = useSpaces();
   const shown = withDocuments(spaces.data);
   const names = Object.fromEntries(shown.map(({ id, name }) => [id, name]));
+  // The map and facts open on the first space with documents.
+  const first = shown[0]?.id ?? DEFAULT_SPACE_ID;
   const [text, setText] = useState(() => searchParams.get("q") ?? "");
   const words = (searchParams.get("q") ?? "").trim();
   useEffect(() => {
@@ -187,9 +190,12 @@ export function ExplorePage() {
     <main className="relative min-w-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6">
         <header className="grid gap-4">
-          <div className="grid gap-1">
-            <h1 className="text-xl font-semibold tracking-tight">Explore</h1>
-            <p className="text-sm text-muted-foreground">Find what your documents say, and where they say it.</p>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div className="grid gap-1">
+              <h1 className="text-xl font-semibold tracking-tight">Explore</h1>
+              <p className="text-sm text-muted-foreground">Find what your documents say, and where they say it.</p>
+            </div>
+            <ExploreTabs current="search" hrefs={{ search: "/explore", map: `/graph/${first}?view=map`, facts: `/graph/${first}?view=facts` }} />
           </div>
           <div className="relative max-w-2xl">
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />

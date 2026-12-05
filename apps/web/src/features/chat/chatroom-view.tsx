@@ -182,7 +182,11 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
 
   async function send(text: string, effort?: ReasoningEffort, visualizationId?: string | null, visualizationRequested = visualize) {
     const question = text.trim();
-    if (!question || sending.current || visiblePending || awaiting || !messages.data || !isReady) return;
+    if (!question || !messages.data || !isReady) return;
+    if (sending.current || visiblePending || awaiting) {
+      toast("The answer in progress has to finish first.");
+      return;
+    }
     sending.current = true;
     try {
       await ask(question, effort, visualizationId, visualizationRequested);

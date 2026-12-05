@@ -248,11 +248,27 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         assert "LIMIT left rows out" not in reply
         # The model reads the value as the sheet shows it.
         assert json.loads(reply)["rows"] == [["16.1"]]
-        spoken = await session.run_sql({"sql": f'SELECT max("{pct}") FROM a1'}, results, [], "id")
+        said: list[dict] = []
+        spoken = await session.run_sql({"sql": f'SELECT max("{pct}") FROM a1'}, results, said, "id")
         assert json.loads(spoken)["rows"] == [["16,1"]]
+        # The citation shows a worked-out value in the answer's notation too.
+        assert said[0]["excerpts"][0]["rows"] == [{"row": None, "cells": ["16,1"]}]
         assert [s.get("worksheet") for s in added] == ["Table 9"]
         assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
         assert "16.1" in added[0]["text"]
+        # A computed result shows what it worked out, and listed rows show their sheet cells.
+        assert added[0]["excerpts"][0]["computed"]
+        assert added[0]["excerpts"][0]["rows"] == [{"row": None, "cells": ["16.1"]}]
+        label = next(c for c in table.columns if c.type in queries.LABEL_TYPES)
+        listed: list[dict] = []
+        top_row = f'SELECT _row, "{label.name}", "{pct}" FROM a1 ORDER BY "{pct}" DESC LIMIT 1'
+        await session.run_sql({"sql": top_row}, results, listed)
+        none = f'SELECT _row, "{pct}" FROM a1 WHERE "{label.name}" = \'no such row\''
+        await session.run_sql({"sql": none}, results, listed)
+        (shown,) = listed[0]["excerpts"]
+        assert [c["letter"] for c in shown["columns"]] == [label.letter, "AE"]
+        assert shown["rows"][0]["row"] in table.layout.rows
+        assert shown["rows"][0]["cells"][1] == "16.1" and not shown["computed"]
     finally:
         await session.close()
 

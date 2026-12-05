@@ -10,7 +10,7 @@ import { DocumentActivity, KnowledgeField, UsageField } from "@/features/documen
 import { ActiveSwitch } from "@/features/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/features/documents/indexing-record";
 import { OriginalFile } from "@/features/documents/original-file";
-import { useDocument } from "@/features/documents/queries";
+import { useDocument } from "@/lib/documents";
 import { DocumentFacts, FileIcon } from "@/features/documents/status-badge";
 import { Tag } from "@/components/tag";
 import { EntityChip, PageChip } from "@/features/graph/chips";

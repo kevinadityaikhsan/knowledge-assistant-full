@@ -5031,7 +5031,7 @@
                 "proof"
               ]
             },
-            "description": "For each [n] marker of a completed answer in order: its source number and the sentences of that source that state what the answer says before the marker. Found once, usually in the background right after the answer, and then kept with the answer, which history returns as proofs. Worksheet sources have no quotes. 60 requests per minute."
+            "description": "For each [n] marker of a completed answer in order: its source number and the sentences of that source that state what the answer says before the marker. Found once, usually in the background right after the answer, and then kept with the answer, which history returns as proofs. A worksheet source has no quotes: its proof lists the excerpt rows that state the claim as rows [[excerpt, row]] and the cells of those rows whose words the claim repeats as cells [[excerpt, row, column]], counted in the citation's excerpts. 60 requests per minute."
           }
         },
         {
@@ -6503,7 +6503,7 @@
                 "source"
               ]
             },
-            "description": "Authenticated original CSV/XLS/XLSX download. Uses the document read boundary: uploader/admin for private proposals, signed-in users for shared eligible documents. Requires original_available and an available file status. Returns attachment bytes, application/octet-stream and private,no-store caching. Replaced/deleted or absent originals return 410 SOURCE_UNAVAILABLE; hidden/private documents retain the normal 404 access boundary. Citations from native row evidence include optional worksheet and cell_range strings, for example {\"n\":1,\"document_id\":\"507f1f77bcf86cd799439011\",\"filename\":\"Absence.xlsx\",\"page_start\":18,\"page_end\":18,\"worksheet\":\"Table 9\",\"cell_range\":\"D14:AE14\",\"chunk_id\":null,\"snippet\":\"Darlington: 1,596 persistent absentees\",\"document_status\":\"indexed\"}. PDF previews use physical pages; source downloads retain the original cells."
+            "description": "Authenticated original CSV/XLS/XLSX download. Uses the document read boundary: uploader/admin for private proposals, signed-in users for shared eligible documents. Requires original_available and an available file status. Returns attachment bytes, application/octet-stream and private,no-store caching. Replaced/deleted or absent originals return 410 SOURCE_UNAVAILABLE; hidden/private documents retain the normal 404 access boundary. Citations from native row evidence include optional worksheet and cell_range strings, and excerpts: the rows the citation shows, up to 40 rows and 16 columns each, one per query or passage, for example {\"n\":1,\"document_id\":\"507f1f77bcf86cd799439011\",\"filename\":\"Absence.xlsx\",\"page_start\":18,\"page_end\":18,\"worksheet\":\"Table 9\",\"cell_range\":\"D14:AE14\",\"excerpts\":[{\"computed\":false,\"columns\":[{\"letter\":\"D\",\"header\":\"Local authority\"},{\"letter\":\"AE\",\"header\":\"Persistent absentees\"}],\"rows\":[{\"row\":14,\"cells\":[\"Darlington\",\"1,596\"]}],\"more\":false}],\"chunk_id\":null,\"snippet\":\"Darlington: 1,596 persistent absentees\",\"document_status\":\"indexed\"}. A computed excerpt holds a query's worked-out result, whose rows and columns have no sheet row or letter. PDF previews use physical pages; source downloads retain the original cells."
           },
           "response": [
             {

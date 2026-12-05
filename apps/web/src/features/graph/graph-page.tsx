@@ -10,6 +10,7 @@ import { useCallback, useMemo, useState } from "react";
 import { familyOf, useGraphPalette } from "@/features/graph/colors";
 import { EntityPanel } from "@/features/graph/entity-panel";
 import { EntitySearch } from "@/features/graph/entity-search";
+import { ExploreTabs } from "@/features/graph/explore-tabs";
 import { FactList, FactSearch } from "@/features/graph/fact-list";
 import { useNodeIcons } from "@/features/graph/icons";
 import type { GraphMode, HubInfo } from "@/features/graph/scene";
@@ -31,11 +32,6 @@ const KnowledgeGraph = dynamic(() => import("@/features/graph/knowledge-graph"),
 
 const NO_PATHS: FactPath[] = [];
 
-const VIEWS = [
-  { value: "map", label: "Map" },
-  { value: "facts", label: "Facts" },
-] as const;
-
 type View = "map" | "facts";
 
 const DEPTHS = [
@@ -46,10 +42,9 @@ const DEPTHS = [
 const COMPACT = "(max-width: 1023px)";
 
 // Narrow screens show the map and details one at a time.
-const COMPACT_VIEWS = [
+const PANES = [
   { value: "map", label: "Map" },
   { value: "details", label: "Details" },
-  { value: "facts", label: "Facts" },
 ] as const;
 
 type Pane = "map" | "details";
@@ -161,6 +156,12 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
     }
     navigate({ entity: id, with: null, fact: null, expand: null, from: null, to: null, view: "map" });
   }
+  /** This space and document in another of Explore's views, keeping what the map had open. */
+  function viewHref(next: View): string {
+    const params = new URLSearchParams(searchParams);
+    params.set("view", next);
+    return `/graph/${spaceId}?${params}`;
+  }
   const select = (id: string | null) => navigate({ with: id });
   const expand = (id: string) => navigate({ expand: [...new Set([...expanded, id])].join(","), with: null });
   const showDocument = (id: string | null) =>
@@ -185,8 +186,9 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
       <div role="group" aria-label="Knowledge graph controls"
         className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-6">
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
+          <ExploreTabs current={view} hrefs={{ search: "/explore", map: viewHref("map"), facts: viewHref("facts") }} />
           <Select value={spaceId} items={names} onValueChange={(value) => value && router.push(`/graph/${value}?view=${view}`)}>
-            <SelectTrigger aria-label="Knowledge space" title={names[spaceId]} className="w-36 shrink-0 sm:w-48"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Knowledge space" title={names[spaceId]} className="w-36 min-w-0 flex-1 sm:w-60 sm:flex-none"><SelectValue /></SelectTrigger>
             <SelectContent>
               {withDocuments(spaces.data, spaceId).map(({ id, name, indexed_documents }) => (
                 <SelectItem key={id} value={id}>
@@ -196,16 +198,6 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
               ))}
             </SelectContent>
           </Select>
-          {compact ? (
-            <SegmentedControl label="View" options={[...COMPACT_VIEWS]} value={view === "map" ? pane : view}
-              className="max-sm:[&_button]:px-2"
-              onChange={(value) => {
-                if (value === "map" || value === "details") setChosenPane({ key: paneKey, pane: value });
-                navigate({ view: value === "details" ? "map" : value });
-              }} />
-          ) : (
-            <SegmentedControl label="View" options={[...VIEWS]} value={view} onChange={(value) => navigate({ view: value })} />
-          )}
         </div>
         <div className="flex min-w-0 flex-1 items-center gap-2 max-lg:basis-full sm:gap-3">
           {view === "map" ? (
@@ -229,7 +221,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 max-lg:order-last max-lg:basis-full">
             <button type="button" onClick={() => navigate({ entity: null, with: null, fact: null, expand: null, from: null, to: null })}
               className="flex items-center gap-1 rounded-md text-muted-foreground hover:text-foreground pointer-coarse:py-1.5">
-              <ArrowLeft aria-hidden className="size-3.5" /> Overview
+              <ArrowLeft aria-hidden className="size-3.5" /> Whole map
             </button>
             {mode === "focus" && origin && (
               <span className="flex min-w-0 items-center gap-1.5">
@@ -262,7 +254,12 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
       )}
 
       {/* Wide screens put the map and the details side by side. */}
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+        {compact && view === "map" && (
+          <SegmentedControl label="View" options={[...PANES]} value={pane}
+            className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 shadow-lg ring-1 ring-border"
+            onChange={(value) => setChosenPane({ key: paneKey, pane: value })} />
+        )}
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col bg-card", view === "map" && !showMap && "hidden")}>
           {view === "map" && failed && <div className="shrink-0 p-4"><QueryError error={failed}
             retry={() => void (mode === "path" ? paths.refetch() : graph.refetch())} /></div>}
@@ -306,7 +303,7 @@ function SpaceGraph({ spaceId }: { spaceId: SpaceId }) {
         </div>
         {view === "map" && showDetails && (
           // Relative positioning keeps screen-reader text within the panel's scroll area.
-          <aside className="relative min-h-0 flex-1 overflow-y-auto bg-sidebar p-4 lg:w-96 lg:flex-none lg:border-l">
+          <aside className="relative min-h-0 flex-1 overflow-y-auto bg-sidebar p-4 max-lg:pb-20 lg:w-96 lg:flex-none lg:border-l">
             {mode === "path" && from && to ? (
               <PathPanel spaceId={spaceId} from={from} to={to} documentId={documentId} onOpen={open} onClear={() => navigate({ from: null, to: null })} />
             ) : focus ? (

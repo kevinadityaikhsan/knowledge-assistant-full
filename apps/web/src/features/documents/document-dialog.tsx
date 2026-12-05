@@ -7,7 +7,7 @@ import { useDocumentViewer } from "@/components/document-viewer";
 import { ActiveSwitch } from "@/features/documents/document-row";
 import { IndexingStages, StatusTimeline } from "@/features/documents/indexing-record";
 import { OriginalFile } from "@/features/documents/original-file";
-import { useDocument } from "@/features/documents/queries";
+import { useDocument } from "@/lib/documents";
 import { DocumentFacts, FileIcon } from "@/features/documents/status-badge";
 import { QueryError } from "@/components/query-error";
 import { Tag } from "@/components/tag";
@@ -157,7 +157,7 @@ export function DocumentDialog({ documentId, onClose }: { documentId: string | n
   return (
     <Dialog open={documentId !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl [&>[data-slot=dialog-close]]:right-5">
-        <div data-slot="document-dialog-body" className="grid min-h-0 gap-4 overflow-y-auto p-4">
+        <div data-slot="document-dialog-body" className="grid min-h-0 auto-rows-max gap-4 overflow-y-auto p-4">
           {query.data ? (
             <DocumentBody document={query.data} onClose={onClose} />
           ) : query.error ? (

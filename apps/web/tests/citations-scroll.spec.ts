@@ -376,3 +376,76 @@ for (const stored of [true, false]) {
     expect(asked).toBe(stored ? 0 : 1);
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`about a cited document asks one of its questions in the same chat at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width > 900 ? 560 : 844 });
+    const state = await mockApi(page);
+    state.document = { ...state.document, summary: "How leave is earned and approved.",
+      questions: ["a", "b", "c", "d"].map((letter) => ({ en: `Question ${letter}?`, id: `Pertanyaan ${letter}?`, entities: [] })) };
+    await mockPdf(page, ["Contents", "Staff get 25 days of leave."]);
+    const content = "Leave is 25 days [1].";
+    const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
+    await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+    await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+      { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation], proofs: [] },
+    ], has_more: false } }));
+    const runs: string[] = [];
+    await page.route("**/api/copilotkit", route => {
+      if (route.request().postDataJSON()?.method === "info") return route.fallback();
+      runs.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 503, json: { error: "No chat run fixture" } });
+    });
+    await page.goto(`/chat/${roomId}`);
+    await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
+    const opened = width > 900 ? page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true }) : page.getByRole("dialog");
+    await opened.getByRole("button", { name: "About this document", exact: true }).click();
+    const about = opened.getByRole("region", { name: "About this document", exact: true });
+    await expect(about.getByText("How leave is earned and approved.", { exact: true })).toBeVisible();
+    // A few questions keep the page in view, and the link to the document's page stays reachable.
+    await expect(about.getByRole("button", { name: /^Question/ })).toHaveCount(3);
+    await expect(about.getByRole("link", { name: /Open the document's page/ })).toHaveAttribute("href", "/document/document");
+    await expect(opened.locator('[data-page="2"]')).toBeAttached();
+    await about.getByRole("button", { name: "Question b?", exact: true }).click();
+    await expect.poll(() => runs.some((body) => body.includes("Question b?"))).toBe(true);
+    await expect(about).toHaveCount(0);
+    expect(page.url()).toContain(`/chat/${roomId}`);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`a worksheet citation opens its rows with the proving row and repeated cells marked at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width > 900 ? 560 : 844 });
+    await mockApi(page);
+    let pdfAsked = false;
+    await page.route("**/api/v1/documents/document/file-link?**", (route) => { pdfAsked = true; return route.fulfill({ status: 404 }); });
+    const excerpt = {
+      computed: false, more: true,
+      columns: [{ letter: "A", header: "Industry" }, { letter: "C", header: "Deaths" }],
+      rows: Array.from({ length: 30 }, (_, index) => ({ row: 7 + index, cells: [index === 24 ? "Construction" : `Industry ${index}`, String(index)] })),
+    };
+    const content = "18 construction workers died [1].";
+    const citation = { ...visualization().citations[0], n: 1, filename: "Deaths.xlsx", worksheet: "Table 1", cell_range: "A7:C36",
+      excerpts: [excerpt, { computed: true, more: false, columns: [{ letter: null, header: "Total" }], rows: [{ row: null, cells: ["227"] }] }] };
+    const proofs = [{ source: 1, quotes: [], rows: [[0, 24]], cells: [[0, 24, 0]] }];
+    await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+    await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+      { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation], proofs },
+    ], has_more: false } }));
+    await page.goto(`/chat/${roomId}`);
+    await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
+    const sheet = page.getByRole("document", { name: "Deaths.xlsx", exact: true });
+    await expect(sheet.getByRole("columnheader", { name: "C Deaths" })).toBeVisible();
+    const proving = sheet.locator("tr[data-proving]");
+    await expect(proving).toHaveCount(1);
+    await expect(proving.getByRole("rowheader")).toHaveText("31");
+    // The proving row is scrolled into view, with only the cell the answer repeats marked.
+    await expect(proving.locator("mark")).toHaveText("Construction");
+    await expect(proving).toBeInViewport();
+    await expect(sheet.getByText("Only the first rows are shown.", { exact: false })).toBeVisible();
+    await expect(sheet.getByText("Worked out from the rows of Table 1", { exact: true })).toBeVisible();
+    if (width < 900) await expect(page.getByRole("dialog").getByText("Table 1", { exact: true })).toBeVisible();
+    expect(pdfAsked).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+}

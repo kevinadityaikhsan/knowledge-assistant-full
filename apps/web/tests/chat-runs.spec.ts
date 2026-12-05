@@ -128,3 +128,18 @@ test("pressing Enter twice starts one answer", async ({ page }) => {
   await expect(page.getByText("The finance lead approves travel.").first()).toBeVisible();
   expect(runs).toBe(1);
 });
+
+test("a question sent while an answer is being written says it has to wait", async ({ page }) => {
+  let runs = 0;
+  // The first answer never finishes, so the chat stays busy.
+  await conversation(page, () => { runs += 1; return new Promise<void>(() => undefined); });
+  await page.goto("/chat/room");
+  await ask(page, "Who approves travel?");
+  await expect.poll(() => runs).toBe(1);
+  const question = page.getByRole("textbox", { name: "Your question" });
+  await question.fill("And who pays for it?");
+  await question.press("Enter");
+  await expect(page.getByText("The answer in progress has to finish first.", { exact: true })).toBeVisible();
+  await expect(question).toHaveValue("And who pays for it?");
+  expect(runs).toBe(1);
+});

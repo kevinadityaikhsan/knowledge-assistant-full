@@ -2,6 +2,8 @@
 
 import re
 
+from knowledge_assistant.tables.excerpts import sheet_fields
+
 MARKER = re.compile(r"\[(\d+)\]")
 SNIPPET_CHARS = 200
 
@@ -29,7 +31,7 @@ def build_citations(answer: str, sources: list[dict]) -> list[dict]:
                     "page_end": source["page_end"],
                     "chunk_id": source["chunk_id"],
                     "snippet": " ".join(source["text"].split())[:SNIPPET_CHARS],
-                    **{key: source[key] for key in ("worksheet", "cell_range") if source.get(key)},
+                    **sheet_fields(source),
                 }
             )
     return citations
