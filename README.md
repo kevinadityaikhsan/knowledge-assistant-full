@@ -191,4 +191,5 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entryp
 | `docs/validation.md` | What each feature promises, the checks that hold it and what is still unmeasured |
 | `docs/future-work.md` | Deployment, capacity and coordination plans |
 | `docs/plans/` | Feature plans too large for `future-work.md` |
+| `docs/plans/simplification.md` | Parts that could do the same with fewer services, code or dependencies, each waiting for a decision |
 | `docs/technical-documentation/` | Engineering guide to the execution paths: chapters, diagrams and styles assembled into `main.html` with `python docs/technical-documentation/build.py` |
