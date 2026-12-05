@@ -73,3 +73,29 @@ test("a search that finds nothing offers to ask in chat", async ({ page }) => {
   await expect(page.getByText(/Nothing in your documents matches “parking”/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Ask in chat" })).toHaveAttribute("href", "/chat?q=parking");
 });
+
+test("the map opens again after the facts without an error", async ({ page }) => {
+  await mockApi(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/explore/search");
+  const tabs = page.getByRole("navigation", { name: "Explore", exact: true });
+  // A page left behind stays mounted while hidden, so the map comes back rather than starting afresh.
+  for (const view of ["Map", "Facts", "Map", "Search", "Map"]) {
+    await tabs.getByRole("link", { name: view, exact: true }).click();
+    await expect(tabs.getByRole("link", { name: view, exact: true })).toHaveAttribute("aria-current", "page");
+    if (view === "Map") await expect(page.getByRole("application", { name: /Knowledge graph/ })).toBeVisible();
+    await page.waitForTimeout(500);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a page that fails while showing offers to try again and keeps the sidebar", async ({ page }) => {
+  await mockApi(page);
+  // A list the page can't read makes it fail as it shows.
+  await page.route("**/api/v1/spaces", (route) => route.fulfill({ json: { unexpected: true } }));
+  await page.goto("/explore/search");
+  await expect(page.getByRole("heading", { name: "This page ran into a problem." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+});

@@ -4,7 +4,7 @@ import "@react-sigma/core/lib/style.css";
 import { SigmaContainer, useLoadGraph, useRegisterEvents, useSetSettings, useSigma } from "@react-sigma/core";
 import { createNodeImageProgram } from "@sigma/node-image";
 import Graph from "graphology";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { NodeCircleProgram, type NodeLabelDrawingFunction, createNodeCompoundProgram } from "sigma/rendering";
 
 import { type GraphPalette } from "@/features/graph/colors";
@@ -152,6 +152,9 @@ export default function KnowledgeGraph(props: GraphProps) {
     setHovered(null);
   }
   const small = data.nodes.length <= SMALL_GRAPH;
+  // Next keeps a page it leaves mounted but hidden, which ends sigma's instance, so each hiding readies a new map for its return.
+  const [opening, setOpening] = useState(0);
+  useLayoutEffect(() => () => setOpening((count) => count + 1), []);
   // The container's settings stay fixed, since changing them starts a new WebGL context.
   const [settings] = useState(() => ({
     // Labels are drawn by LabelLayer, which leaves out the ones that would overlap.
@@ -188,7 +191,7 @@ export default function KnowledgeGraph(props: GraphProps) {
     <div tabIndex={0} role="application" onKeyDown={onKeyDown} onBlur={() => setCursor(null)}
       aria-label="Knowledge graph. Use the arrow keys to move between entities and Enter to open one."
       className="absolute inset-0 overflow-hidden outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
-      <SigmaContainer style={{ position: "absolute", inset: 0, background: "transparent" }} settings={settings}>
+      <SigmaContainer key={opening} style={{ position: "absolute", inset: 0, background: "transparent" }} settings={settings}>
         <LoadGraph scene={scene} />
         <ViewSettings mode={mode} palette={palette} small={small} compact={compact} />
         <LabelLayer palette={palette} font={font} avoidNodes={mode === "path"} />
