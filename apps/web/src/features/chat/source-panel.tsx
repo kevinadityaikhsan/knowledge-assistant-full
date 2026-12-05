@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink, X } from "lucide-react";
+import Link from "next/link";
 import { createContext, useEffect, useRef, useState } from "react";
 
 import { useReading } from "@/components/app-shell";
@@ -44,7 +45,10 @@ export function SourceBeside({ children }: { children: React.ReactNode }) {
           <header className="flex items-start gap-1">
             <div className="grid min-w-0 flex-1 gap-0.5 pl-1">
               <h2 className="truncate text-sm font-semibold" title={shown.filename}>{shown.filename}</h2>
-              <p className="text-xs text-muted-foreground">{citationLocation(shown)}</p>
+              <p className="flex flex-wrap items-baseline gap-x-4 text-xs text-muted-foreground">
+                <span>{citationLocation(shown)}</span>
+                <Link href={`/document/${shown.document_id}`} className="font-medium text-foreground underline-offset-4 hover:underline">About this document</Link>
+              </p>
             </div>
             <Button variant="ghost" size="icon" aria-label="Open in new tab" onClick={() => openInNewTab(shown.document_id, shown.page_start)}><ExternalLink /></Button>
             <Button ref={close} variant="ghost" size="icon" aria-label="Close the source" onClick={leave}><X /></Button>

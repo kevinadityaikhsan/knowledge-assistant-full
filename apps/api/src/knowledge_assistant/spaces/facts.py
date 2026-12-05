@@ -5,8 +5,7 @@ from typing import Annotated, get_args
 from fastapi import APIRouter, Depends, Query
 
 from knowledge_assistant.auth.deps import CurrentUser, current_user
-from knowledge_assistant.clients.embedding import embed_query
-from knowledge_assistant.clients.neo4j import lucene_words, rows
+from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.knowledge.vocabulary import Predicate
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.spaces.catalog import SpaceId, require_space
@@ -17,13 +16,10 @@ from knowledge_assistant.spaces.evidence import (
     public_facts,
     published_ids,
 )
+from knowledge_assistant.spaces.search import search_facts
 
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
-# Matches the indexes return before the space, document and relation filters apply.
-SEARCH_CANDIDATES = 200
-# Facts close in meaning join the ones holding the words until a search has this many.
-ENOUGH = 20
 MAX_PATHS = 5
 # Six facts: a chain longer than that rarely says anything about how two things relate.
 MAX_HOPS = 12
@@ -44,30 +40,6 @@ COUNTS_QUERY = """MATCH (c:Chunk {space_id: $space_id})-[:STATES]->(f:Fact)
 WHERE c.document_id IN $published_ids
 RETURN f.predicate AS predicate, count(*) AS facts"""
 
-TEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('fact_text', $query, {{limit: $candidates}})
-YIELD node AS f, score
-MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f)
-WHERE c.document_id IN $published_ids
-  AND (size($predicates) = 0 OR f.predicate IN $predicates)
-{ENDS}
-RETURN {FACT_FIELDS}
-ORDER BY score DESC
-LIMIT $limit"""
-
-NEAR_QUERY = f"""CYPHER 25
-MATCH (f:Fact)
-SEARCH f IN (
-  VECTOR INDEX fact_embedding FOR $vector WHERE f.space_id = $space_id LIMIT $candidates
-)
-SCORE AS score
-MATCH (c:Chunk)-[:STATES]->(f)
-WHERE c.document_id IN $published_ids
-  AND (size($predicates) = 0 OR f.predicate IN $predicates)
-{ENDS}
-RETURN {FACT_FIELDS}
-ORDER BY score DESC
-LIMIT $limit"""
-
 # A path alternates entity and fact, through Fact-labelled facts of active documents only.
 PATHS_QUERY = f"""CYPHER 25
 MATCH (a:Entity {{id: $source, space_id: $space_id}})
@@ -82,28 +54,6 @@ BY_ID_QUERY = f"""MATCH (c:Chunk)-[:STATES]->(f:Fact)
 WHERE f.id IN $ids AND c.document_id IN $published_ids
 {ENDS}
 RETURN {FACT_FIELDS}"""
-
-
-async def search_facts(
-    space_id: str, text: str, limit: int, published: list[str], predicates: list[str]
-) -> list[dict]:
-    """Facts holding the words of `text`, then those closest in meaning."""
-    found: dict[str, dict] = {}
-    params = {"space_id": space_id, "published_ids": published, "predicates": predicates}
-    if query := lucene_words(text):
-        hits = await rows(
-            TEXT_QUERY, query=query, candidates=SEARCH_CANDIDATES, limit=limit, **params
-        )
-        found = {fact["id"]: fact for fact in hits}
-    enough = min(limit, ENOUGH)
-    if len(found) < enough:
-        vector = await embed_query(text)
-        near = await rows(
-            NEAR_QUERY, vector=vector, candidates=SEARCH_CANDIDATES, limit=enough, **params
-        )
-        new = [fact for fact in near if fact["id"] not in found]
-        found |= {fact["id"]: fact for fact in new[: enough - len(found)]}
-    return await public_facts(list(found.values()), published)
 
 
 @router.get("/spaces/{space_id}/facts", dependencies=[Depends(require_space)])

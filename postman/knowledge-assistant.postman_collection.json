@@ -2668,6 +2668,34 @@
           ]
         },
         {
+          "name": "Search every space",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/search?q=leave",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "leave"
+                },
+                {
+                  "key": "space_id",
+                  "value": "{{space_id}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Documents whose name or summary hold q (2 to 100 characters), and the topics and facts that match it by words or meaning, from every space or the one given. Each result names its space_id; topics and facts take each space's best in turn. Documents follow the reader's visibility."
+          }
+        },
+        {
           "name": "Search entities",
           "request": {
             "method": "GET",
@@ -2938,7 +2966,7 @@
                 }
               ]
             },
-            "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search. Without q, facts come by subject, the one with the most facts first, and skip pages through them."
+            "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search, where each fact's match says whether it holds the words or comes close in meaning. Without q, facts come by subject, the one with the most facts first, and skip pages through them."
           },
           "response": [
             {
@@ -2969,7 +2997,7 @@
                     }
                   ]
                 },
-                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search."
+                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search, where each fact's match says whether it holds the words or comes close in meaning."
               },
               "status": "OK",
               "code": 200,
@@ -3010,7 +3038,7 @@
                     }
                   ]
                 },
-                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search."
+                "description": "Facts of the active documents, each with its subject and object, value, condition, verbatim quote and page: by relation for the Facts view, by document for the document page, or by text for search, where each fact's match says whether it holds the words or comes close in meaning."
               },
               "status": "OK",
               "code": 200,

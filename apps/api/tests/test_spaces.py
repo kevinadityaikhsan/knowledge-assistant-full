@@ -1,9 +1,10 @@
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from knowledge_assistant.clients.neo4j import lucene_words
-from knowledge_assistant.spaces import facts
+from knowledge_assistant.spaces import search
 from knowledge_assistant.spaces.facts import assemble
 
 
@@ -49,10 +50,52 @@ async def test_fact_search_asks_the_indexes_for_more_matches_than_it_shows(
         asked.append(params["candidates"])
         return [{"id": f"{len(asked)}-{n}"} for n in range(5)]
 
-    monkeypatch.setattr(facts, "rows", rows)
-    monkeypatch.setattr(facts, "embed_query", AsyncMock(return_value=[0.1]))
-    monkeypatch.setattr(facts, "public_facts", AsyncMock(side_effect=lambda found, _: found))
+    monkeypatch.setattr(search, "rows", rows)
+    monkeypatch.setattr(search, "embed_query", AsyncMock(return_value=[0.1]))
+    monkeypatch.setattr(search, "public_facts", AsyncMock(side_effect=lambda found, _: found))
     # Document and relation filters apply after the indexes, so both searches oversample.
-    found = await facts.search_facts("finance", "claim deadline", 8, ["document"], ["deadline"])
-    assert asked == [facts.SEARCH_CANDIDATES] * 2
+    found = await search.search_facts("finance", "claim deadline", 8, ["document"], ["deadline"])
+    assert asked == [search.SEARCH_CANDIDATES] * 2
     assert len(found) == 8
+
+
+async def test_a_search_across_spaces_takes_the_best_of_each_in_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def published(space_id: str) -> list[str]:
+        return [] if space_id == "empty" else [f"{space_id}-doc"]
+
+    async def entities(space_id: str, *_: object) -> list[dict]:
+        found = [{"id": f"{space_id}-{n}", "match": "name"} for n in range(2)]
+        return found + [{"id": f"{space_id}-near-{n}", "match": "meaning"} for n in range(4)]
+
+    async def facts(space_id: str, *_: object) -> list[dict]:
+        return [{"id": f"{space_id}-fact", "match": "words"}]
+
+    found = AsyncMock(return_value=[{"_id": "d1", "filename": "A.pdf", "space_id": "hr"}])
+    cursor = SimpleNamespace(limit=lambda _: SimpleNamespace(to_list=found))
+    finds = []
+    monkeypatch.setattr(search, "published_ids", published)
+    monkeypatch.setattr(search, "find_entities", entities)
+    monkeypatch.setattr(search, "search_facts", facts)
+    monkeypatch.setattr(
+        search, "documents", SimpleNamespace(find=lambda *args: finds.append(args) or cursor)
+    )
+    result = await search.search(
+        "leave (paid)", ["hr", "finance", "empty"], {"_id": 1, "role": "user"}
+    )
+    assert [topic["id"] for topic in result["topics"][:4]] == [
+        "hr-0",
+        "finance-0",
+        "hr-1",
+        "finance-1",
+    ]
+    assert len(result["topics"]) == search.SHOWN["topics"]
+    assert {fact["space_id"] for fact in result["facts"]} == {"hr", "finance"}
+    assert result["documents"] == [
+        {"id": "d1", "filename": "A.pdf", "summary": None, "space_id": "hr"}
+    ]
+    query = finds[0][0]
+    assert query["$and"][0]["$or"][0]["filename"]["$regex"] == r"leave\ \(paid\)"
+    # A regular user sees shared documents and their own, never another person's upload.
+    assert "$or" in query["$and"][1]

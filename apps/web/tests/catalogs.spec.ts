@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { mockApi } from "./fixtures";
 
-test("graph navigation opens a populated space and empty spaces link to available graphs", async ({ page }) => {
+test("Explore stays marked in the sidebar on a space's map, and an empty map links to spaces with documents", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/v1/spaces/default/graph*", (route) => route.fulfill({ json: { nodes: [], edges: [], documents: [], related_documents: [] } }));
   await page.goto("/graph/default?view=map");
   const navigation = page.getByRole("navigation", { name: "Main", exact: true }).first();
-  await expect(navigation.getByRole("link", { name: "Knowledge graph" })).toHaveAttribute("href", "/graph/finance");
+  await expect(navigation.getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Spaces with documents").getByRole("link", { name: "Finance (1)" })).toHaveAttribute("href", "/graph/finance?view=map");
   await page.getByRole("combobox", { name: "Knowledge space" }).click();
   await expect(page.getByRole("option", { name: "Finance 1 active documents" })).toBeVisible();
@@ -15,15 +15,6 @@ test("graph navigation opens a populated space and empty spaces link to availabl
   await expect(page.getByRole("option")).toHaveText(["Default0", "Finance1"]);
   await page.getByRole("option", { name: "Finance 1 active documents" }).click();
   await expect(page).toHaveURL(/\/graph\/finance\?view=map$/);
-});
-
-test("graph navigation keeps Default available when no space has indexed documents", async ({ page }) => {
-  await mockApi(page);
-  await page.route("**/api/v1/spaces", (route) => route.fulfill({ json: [
-    { id: "default", name: "Default", description: "Documents", indexed_documents: 0 },
-  ] }));
-  await page.goto("/documents");
-  await expect(page.getByRole("navigation", { name: "Main", exact: true }).first().getByRole("link", { name: "Knowledge graph" })).toHaveAttribute("href", "/graph/default");
 });
 
 test("admins create independent spaces and groups and edit names without changing IDs", async ({ page }) => {

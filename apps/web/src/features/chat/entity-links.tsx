@@ -2,7 +2,7 @@
 
 import { type UseQueryResult, useQueries } from "@tanstack/react-query";
 import type { Element, ElementContent, Root } from "hast";
-import { Network } from "lucide-react";
+import { Compass } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -142,7 +142,7 @@ export function EntityLink({ target, children }: { target: EntityTarget; childre
           {target.degree === 1 ? "1 fact" : `${target.degree} facts`} about it in the knowledge graph.
         </p>
         <Link href={href} className={buttonVariants({ variant: "soft", size: "sm", className: "w-fit" })}>
-          <Network /> Open in the graph
+          <Compass /> Explore this topic
         </Link>
       </PopoverContent>
     </Popover>

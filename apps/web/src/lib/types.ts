@@ -348,6 +348,13 @@ export interface EntityMatch extends EntityRef {
   match?: "name" | "meaning";
 }
 
+/** What a search across the spaces found, each result naming its space. */
+export interface SearchResults {
+  documents: { id: string; filename: string; summary: string | null; space_id: SpaceId }[];
+  topics: (EntityMatch & { space_id: SpaceId })[];
+  facts: (Fact & { space_id: SpaceId })[];
+}
+
 export interface EntityListItem extends EntityMatch {
   degree: number;
 }

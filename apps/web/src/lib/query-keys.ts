@@ -41,6 +41,7 @@ export const queryKeys = {
     entity: (spaceId: string, entityId: string, documentId: string | null) => ["knowledge", "entity", spaceId, entityId, documentId],
     paths: (spaceId: string, from: string | null, to: string | null, documentId: string | null) => ["knowledge", "paths", spaceId, from, to, documentId],
     overview: (spaceId: string) => ["knowledge", "overview", spaceId],
+    search: (words: string) => ["knowledge", "search", words],
     entitySearch: (spaceId: string, query: string) => ["knowledge", "entity-search", spaceId, query],
     factSearch: (spaceId: string, query: string) => ["knowledge", "fact-search", spaceId, query],
     entityNames: (spaceId: string) => ["knowledge", "entity-names", spaceId],

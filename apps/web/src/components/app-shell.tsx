@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Brain, ChevronsUpDown, FileText, Lightbulb, LogOut, Menu, Monitor, Moon, Network, PanelLeft, Settings, SquarePen, Sun, UserRound, Users } from "lucide-react";
+import { Brain, ChevronsUpDown, Compass, FileText, Lightbulb, LogOut, Menu, Monitor, Moon, PanelLeft, Settings, SquarePen, Sun, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -27,7 +27,6 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useAuth, useMe } from "@/lib/auth";
-import { DEFAULT_SPACE_ID, useSpaces } from "@/lib/catalogs";
 import type { KnowledgeDocument, Page, User } from "@/lib/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
@@ -37,12 +36,13 @@ interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  match?: string;
+  /** The paths the item stands for, when they go beyond its own. */
+  match?: string[];
 }
 
 const NAV: NavItem[] = [
-  { href: "/documents", label: "Documents", icon: FileText, match: "/document" },
-  { href: "/graph/default", label: "Knowledge graph", icon: Network, match: "/graph" },
+  { href: "/documents", label: "Documents", icon: FileText, match: ["/document"] },
+  { href: "/explore", label: "Explore", icon: Compass, match: ["/explore", "/graph"] },
 ];
 const ADMIN: NavItem[] = [
   { href: "/admin/users", label: "Users", icon: Users },
@@ -145,7 +145,6 @@ export function AppShell({ chats, children }: { chats: React.ReactNode; children
   const [menu, setMenu] = useState(false);
   // An account with a temporary password can only change it, so nothing else loads until it has.
   const ready = status === "signed-in" && !!me.data && !me.data.user.must_change_password;
-  const spaces = useSpaces(ready);
   const admin = me.data?.user.role === "admin";
   const pending = useQuery({
     queryKey: queryKeys.documents.list("pending-count"),
@@ -172,10 +171,8 @@ export function AppShell({ chats, children }: { chats: React.ReactNode; children
   }
 
   const { user } = me.data;
-  const graphSpace = spaces.data?.find((space) => space.indexed_documents > 0)?.id ?? DEFAULT_SPACE_ID;
-  const nav = NAV.map((item) => item.match === "/graph" ? { ...item, href: `/graph/${graphSpace}` } : item);
   const pageScroll = pathname === "/admin/users";
-  const current = (item: NavItem) => pathname.startsWith(item.match ?? item.href);
+  const current = (item: NavItem) => (item.match ?? [item.href]).some((path) => pathname.startsWith(path));
 
   function sidebar(compact: boolean) {
     return <>
@@ -189,7 +186,7 @@ export function AppShell({ chats, children }: { chats: React.ReactNode; children
         <SquarePen className="size-4 shrink-0 text-primary" />{!compact && "New chat"}
       </Link>
       <nav aria-label="Main" className="grid shrink-0 gap-0.5">
-        {nav.map((item) => <NavLink key={item.label} item={item} active={current(item)} compact={compact} badge={item.href === "/documents" ? pending.data?.total : 0} />)}
+        {NAV.map((item) => <NavLink key={item.label} item={item} active={current(item)} compact={compact} badge={item.href === "/documents" ? pending.data?.total : 0} />)}
         {admin && ADMIN.map((item) => <NavLink key={item.label} item={item} active={current(item)} compact={compact} />)}
       </nav>
       <div className="flex min-h-0 flex-1 flex-col">{!compact && chats}</div>

@@ -6,9 +6,8 @@ from fastapi import APIRouter, Depends, Query
 
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser, current_user
 from knowledge_assistant.chatrooms.service import chat_language
-from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.mongo import chatrooms, documents, spaces
-from knowledge_assistant.clients.neo4j import lucene_words, rows
+from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.shared.catalog import (
     CatalogCreate,
     CatalogUpdate,
@@ -27,13 +26,12 @@ from knowledge_assistant.spaces.evidence import (
     published_ids,
 )
 from knowledge_assistant.spaces.questions import about_entity, starters
+from knowledge_assistant.spaces.search import find_entities, search
 
 router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 
 NEIGHBOURS = 40
 # Matches the indexes return before the space and document filters apply.
-SEARCH_CANDIDATES = 200
-SEARCH_LIMIT = 20
 SHARED = 8
 # Facts that make a useful "did you know": who decides, what is required, by when and how much.
 NOTABLE = ["approves", "requires", "responsible_for", "has_deadline", "has_limit"]
@@ -81,25 +79,6 @@ WHERE other.document_id IN $published_ids AND other.document_id <> $document_id
 RETURN other.document_id AS id, min(other.filename) AS filename,
        count(DISTINCT e) AS shared_entities
 ORDER BY shared_entities DESC, filename"""
-
-SEARCH_QUERY = """CALL db.index.fulltext.queryNodes('entity_names', $query, {limit: $candidates})
-YIELD node AS e, score
-WHERE e.space_id = $space_id AND EXISTS {
-  MATCH (c:Chunk)-[:MENTIONS]->(e) WHERE c.document_id IN $published_ids }
-RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases
-ORDER BY score DESC
-LIMIT $limit"""
-
-NEAR_QUERY = """CYPHER 25
-MATCH (e:Entity)
-SEARCH e IN (
-  VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $candidates
-)
-SCORE AS score
-WHERE EXISTS { MATCH (c:Chunk)-[:MENTIONS]->(e) WHERE c.document_id IN $published_ids }
-RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases
-ORDER BY score DESC
-LIMIT $limit"""
 
 LIST_QUERY = """MATCH (e:Entity {space_id: $space_id})
 WHERE EXISTS { MATCH (c:Chunk)-[:MENTIONS]->(e) WHERE c.document_id IN $published_ids }
@@ -286,6 +265,21 @@ async def space_graph(
     return {"nodes": nodes, "edges": edges, "documents": names, "related_documents": related}
 
 
+@router.get("/search")
+async def search_spaces(
+    user: CurrentUser,
+    q: Annotated[str, Query(min_length=2, max_length=100)],
+    space_id: SpaceId | None = None,
+) -> dict:
+    """Documents, topics and facts matching `q` in one space or in every space with documents."""
+    if space_id:
+        await require_space(space_id)
+        chosen = [space_id]
+    else:
+        chosen = list(await space_catalog())
+    return await search(q, chosen, user)
+
+
 @router.get("/spaces/{space_id}/entities", dependencies=[Depends(require_space)])
 async def search_entities(
     space_id: SpaceId,
@@ -299,28 +293,7 @@ async def search_entities(
     if q is None:
         found = await rows(LIST_QUERY, limit=limit, **params)
         return await public_entities(found, published)
-    limit = min(limit, SEARCH_LIMIT)
-    matches: dict[str, dict] = {}
-    if query := lucene_words(q):
-        hits = await rows(
-            SEARCH_QUERY,
-            query=query,
-            **params,
-            candidates=SEARCH_CANDIDATES,
-            limit=limit,
-        )
-        matches = {row["id"]: {**row, "match": "name"} for row in hits}
-    if len(matches) < limit:
-        near = await rows(
-            NEAR_QUERY,
-            vector=await embed_query(q),
-            candidates=SEARCH_CANDIDATES,
-            limit=limit,
-            **params,
-        )
-        for row in near:
-            matches.setdefault(row["id"], {**row, "match": "meaning"})
-    return await public_entities(list(matches.values())[:limit], published)
+    return await find_entities(space_id, q, limit, published)
 
 
 def _by_document(mentions: list[dict]) -> list[dict]:

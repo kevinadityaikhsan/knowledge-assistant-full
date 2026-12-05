@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -95,7 +96,10 @@ export function DocumentViewerProvider({ children }: { children: React.ReactNode
             <DialogHeader className="flex-row items-start justify-between gap-3 pr-8">
               <div className="grid min-w-0 gap-1">
                 <DialogTitle className="wrap-anywhere">{target.filename}</DialogTitle>
-                <DialogDescription>{target.page ? `Opened at ${formatPages(target.page, target.pageEnd ?? target.page)}` : "PDF"}</DialogDescription>
+                <DialogDescription className="flex flex-wrap items-baseline gap-x-4">
+                  <span>{target.page ? `Opened at ${formatPages(target.page, target.pageEnd ?? target.page)}` : "PDF"}</span>
+                  <Link href={`/document/${target.documentId}`} onClick={() => setOpen(false)} className="font-medium text-foreground underline-offset-4 hover:underline">About this document</Link>
+                </DialogDescription>
               </div>
               <Button size="sm" variant="outline" aria-label="Open in new tab" onClick={() => openInNewTab(target.documentId, target.page ?? 1)}>
                 <ExternalLink /> <span className="max-sm:sr-only">Open in new tab</span>
