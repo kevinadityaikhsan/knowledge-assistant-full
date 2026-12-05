@@ -60,7 +60,7 @@ export function SavedMemoriesPage() {
 
   return (
     <main className="relative min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-3xl gap-5 p-4 sm:p-6">
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,48rem)] gap-5 p-4 sm:p-6">
         <h1 className="text-xl font-semibold tracking-tight">Saved memories</h1>
         <section className="overflow-hidden rounded-xl border bg-card shadow-xs" aria-labelledby="personal-memory">
           <div className="flex items-start justify-between gap-4 p-5">
@@ -97,7 +97,7 @@ export function SavedMemoriesPage() {
                 </ul>
               ) : <p className="px-5 py-5 text-sm text-muted-foreground">{data.total ? "No memories on this page. Return to the previous page." : "No saved memories. You can add one here or ask the assistant to remember a preference."}</p>}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
-                <p className="max-w-md text-xs text-muted-foreground">Forgetting removes saved-memory recall. Original chats and internal history remain stored.</p>
+                <p className="max-w-md text-xs text-muted-foreground">A forgotten memory is no longer used in answers. Your chats stay as they are.</p>
                 {(data.total > 10 || page > 1) && <div className="flex items-center gap-2 text-xs tabular-nums">
                   <Button size="sm" variant="ghost" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
                   <span>Page {page}</span>
@@ -120,7 +120,7 @@ export function SavedMemoriesPage() {
           </Dialog>
           <ConfirmDialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null); }}
             title={deleting === "all" ? "Forget all saved memories?" : "Forget this saved memory?"}
-            description="This removes personal-memory recall. Original chats and internal history remain stored."
+            description="The assistant stops using these memories. Your chats stay as they are."
             confirmLabel="Forget" pending={forget.isPending} onConfirm={() => deleting && forget.mutate(deleting)} />
         </section>
       </div>

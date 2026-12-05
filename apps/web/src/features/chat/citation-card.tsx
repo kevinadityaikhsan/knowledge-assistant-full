@@ -3,14 +3,13 @@
 import { FileText } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 
-import { useDocumentViewer } from "@/components/document-viewer";
+import { proofQuotes, useDocumentViewer } from "@/components/document-viewer";
 import { SourceContext } from "@/features/chat/source-panel";
 import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { Claim } from "@/lib/claims";
 import { citationLocation, plainWords } from "@/lib/format";
-import type { Citation } from "@/lib/types";
+import type { Citation, Proof } from "@/lib/types";
 
 const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   replaced: "A newer version replaced this document.",
@@ -18,8 +17,8 @@ const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   deleted: "This document was deleted.",
 };
 
-/** The answer whose sources are shown, with the words each of its markers stands for. */
-export const AnswerContext = createContext<{ messageId: string; claims: Claim[] } | null>(null);
+/** The answer whose sources are shown, with the proof of each marker once it is found. */
+export const AnswerContext = createContext<{ messageId: string; proofs: Proof[] | null } | null>(null);
 
 /** A source card opening its page, or a preview for grouped and deleted sources. */
 export function CitationCard({ citation, marker, additional = [], previewOnClick = false, label, className, children }: {
@@ -40,10 +39,10 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
   function openPage(source: Citation) {
     if (source.document_status === "deleted") return;
     setOpen(false);
-    const claims = answer?.claims.filter((claim, index) => claim.text && claim.source === source.n && (marker === undefined || index === marker)) ?? [];
     const target = {
       documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end,
-      proof: answer && claims.length ? { messageId: answer.messageId, source: source.n, claims: [...new Set(claims.map((claim) => claim.text))].slice(0, 20) } : undefined,
+      quotes: answer?.proofs ? proofQuotes(answer.proofs, source.n, marker) : undefined,
+      proof: answer ? { messageId: answer.messageId, source: source.n, marker } : undefined,
     };
     if (showBeside) showBeside(source, target);
     else view(target);

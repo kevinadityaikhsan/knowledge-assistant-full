@@ -56,34 +56,68 @@ b) by name"""
     ]
 
 
-async def test_the_sentences_judged_to_state_the_claim_are_returned_and_billed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    asked = {}
+def test_each_marker_cites_the_words_before_it() -> None:
+    answer = "Leave is 25 days [1]. Your manager approves it [1][2].\n- Ask HR [3]\n[2] alone"
+    assert proof.claims(answer) == [
+        (1, "Leave is 25 days"),
+        (1, "Your manager approves it"),
+        (2, "Your manager approves it"),
+        (3, "- Ask HR"),
+        (2, ""),
+    ]
 
+
+def judged(asked: list[dict]):
     async def decide(payload: dict, config: dict) -> SimpleNamespace:
-        asked.update(payload)
+        asked.append(payload)
         chances = {name: 0.9 if "25" in payload["state"][name] else 0.49 for name in SENTENCES}
         return SimpleNamespace(
             answers={name: NoulAnswer(type="noul", noul=chance) for name, chance in chances.items()}
         )
 
-    SENTENCES = [f"sentence_{number}" for number in range(1, 6)]
-    billed = AsyncMock()
+    return SimpleNamespace(ainvoke=decide)
+
+
+SENTENCES = [f"sentence_{number}" for number in range(1, 6)]
+
+
+async def test_every_marker_is_proved_once_stored_and_billed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[dict] = []
+    billed, stored = AsyncMock(), AsyncMock()
     monkeypatch.setattr(proof, "rows", AsyncMock(return_value=[{"text": PASSAGE}]))
-    monkeypatch.setattr(proof, "decide", SimpleNamespace(ainvoke=decide))
+    monkeypatch.setattr(proof, "decide", judged(asked))
     monkeypatch.setattr(proof, "bill_answer", billed)
-    assert await proof.proof(ANSWER, 1, ["Leave is 25 days"]) == ["Staff get 25 days."]
-    assert asked["state"]["claim"] == "Leave is 25 days"
-    assert list(asked["questions"]) == SENTENCES
+    monkeypatch.setattr(proof, "messages", SimpleNamespace(update_one=stored))
+    answer = {**ANSWER, "content": "Leave is 25 days [1]. Again [1][1]. See the sheet [2]."}
+    proofs = await proof.prove(answer)
+    assert proofs == [
+        {"source": 1, "quotes": ["Staff get 25 days."]},
+        {"source": 1, "quotes": ["Staff get 25 days."]},
+        {"source": 1, "quotes": ["Staff get 25 days."]},
+        {"source": 2, "quotes": []},
+    ]
+    # "Again" cites the same source twice but is judged once, and a worksheet is never judged.
+    assert [payload["state"]["claim"] for payload in asked] == ["Leave is 25 days", "Again"]
+    assert list(asked[0]["questions"]) == SENTENCES
     assert billed.await_args.args[:2] == (ANSWER["_id"], ANSWER["chatroom_id"])
+    query, change = stored.await_args.args
+    assert query == {"_id": ANSWER["_id"], "proofs": {"$exists": False}}
+    assert change == {"$set": {"proofs": proofs}}
 
 
-@pytest.mark.parametrize("source", [2, 3])
-async def test_a_worksheet_and_an_unknown_source_ask_nothing(source: int) -> None:
-    assert await proof.proof(ANSWER, source, ["Leave is 25 days"]) == []
+async def test_a_proved_answer_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(proof, "rows", AsyncMock(side_effect=AssertionError))
+    kept = [{"source": 1, "quotes": ["Staff get 25 days."]}]
+    assert await proof.prove({**ANSWER, "content": "x [1]", "proofs": kept}) == kept
 
 
 async def test_a_passage_that_is_gone_has_no_proof(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(proof, "rows", AsyncMock(return_value=[]))
-    assert await proof.proof(ANSWER, 1, ["Leave is 25 days"]) == []
+    monkeypatch.setattr(proof, "bill_answer", AsyncMock())
+    monkeypatch.setattr(proof, "messages", SimpleNamespace(update_one=AsyncMock()))
+    assert await proof.prove({**ANSWER, "content": "Leave [1] and [3]"}) == [
+        {"source": 1, "quotes": []},
+        {"source": 3, "quotes": []},
+    ]

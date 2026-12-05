@@ -100,7 +100,7 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
                   <Tag>{STATUS_LABELS[old.status]}</Tag>
                 </span>
                 <span>Uploaded by {old.uploaded_by.name}</span>
-                <span className="text-xs">Indexed {formatDate(old.indexed_at)}</span>
+                <span className="text-xs">Ready {formatDate(old.indexed_at)}</span>
               </span>
             ))}
           </AlertDescription>

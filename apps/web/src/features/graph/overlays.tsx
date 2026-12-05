@@ -76,18 +76,19 @@ export function HoverCard({ scene, node }: { scene: Scene; node: string | null }
       }}
       className={cn("pointer-events-none absolute z-10 grid gap-1 rounded-lg border bg-popover p-2.5 text-xs shadow-md pointer-coarse:hidden",
         !below && "-translate-y-full")}>
-      <p className="text-sm font-medium wrap-anywhere">{attributes.name}</p>
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 text-sm font-medium wrap-anywhere">{attributes.name}</span>
+        <span className="shrink-0 text-muted-foreground">{attributes.hub ? "document" : attributes.entityType}</span>
+      </p>
       {attributes.hub ? (
         <>
-          <p className="text-muted-foreground">Document{attributes.facts !== null ? ` · ${attributes.facts} facts` : ""}</p>
+          {attributes.facts !== null && <p className="text-muted-foreground">{attributes.facts} facts in this document.</p>}
           {attributes.summary && <p className="line-clamp-3 leading-relaxed text-muted-foreground">{attributes.summary}</p>}
           <p className="text-muted-foreground">Click to show only this document.</p>
         </>
       ) : (
         <>
-          <p className="text-muted-foreground">
-            {attributes.entityType}{attributes.degree !== null && ` · ${attributes.degree} ${attributes.degree === 1 ? "fact" : "facts"}`}
-          </p>
+          {attributes.degree !== null && <p className="text-muted-foreground">{attributes.degree === 1 ? "1 fact" : `${attributes.degree} facts`} about it.</p>}
           {attributes.documents.length > 0 && (
             <p className="text-muted-foreground">In {attributes.documents.join(", ")}</p>
           )}

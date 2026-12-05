@@ -39,10 +39,10 @@ for (const theme of ["light", "dark"]) {
     await page.goto("/documents");
     await page.getByRole("region", { name: "Active", exact: true }).getByRole("button", { name: "Policy.pdf", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    for (const label of ["Format", "Length", "Size", "Uploaded", "Reviewed", "Indexed"]) {
+    for (const label of ["Format", "Length", "Size", "Uploaded", "Reviewed", "Ready"]) {
       await expect(dialog.locator("dt").getByText(label, { exact: true })).toBeVisible();
     }
-    for (const name of ["Knowledge graph", "LLM usage in total"]) {
+    for (const name of ["Knowledge graph", "Cost to prepare"]) {
       await expect(dialog.getByRole("heading", { name, exact: true })).toBeVisible();
     }
     await page.setViewportSize({ width: 360, height: 800 });

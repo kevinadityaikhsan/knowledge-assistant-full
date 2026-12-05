@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 
 import { STAGE_LABELS, STATUS_LABELS, formatDate, formatDuration, formatUsd } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
+import { Tag } from "@/components/tag";
 import { cn } from "@/lib/utils";
 
 const DOTS: Partial<Record<DocumentStatus, string>> = {
@@ -36,7 +37,7 @@ export function IndexingStages({ document }: { document: KnowledgeDocument }) {
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
           <span className="font-medium">Indexing</span>
-          {attempt > 1 && <span className="text-muted-foreground">· attempt {attempt}</span>}
+          {attempt > 1 && <Tag>Attempt {attempt}</Tag>}
         </span>
         <span className="text-right font-medium whitespace-nowrap tabular-nums">{formatDuration(total, 0)}</span>
         {cost > 0 && <span className="text-right whitespace-nowrap text-muted-foreground tabular-nums">{formatUsd(cost, 4)}</span>}
@@ -48,7 +49,7 @@ export function IndexingStages({ document }: { document: KnowledgeDocument }) {
               <div className={cn("min-w-0", cost > 0 && "row-span-2 @md:row-span-1")}>
                 <span className="block leading-relaxed wrap-anywhere">
                   {STAGE_LABELS[stage.name] ?? stage.name}
-                  {stage.error && <span className="font-medium text-destructive"> · failed</span>}
+                  {stage.error && <Tag className="ml-2 bg-destructive/10 text-destructive">Failed</Tag>}
                 </span>
                 <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
                   <span className={cn("block h-full rounded-full", stage.error ? "bg-destructive/60" : "bg-primary/50")}

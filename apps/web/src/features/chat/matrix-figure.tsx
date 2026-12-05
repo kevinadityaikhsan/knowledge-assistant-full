@@ -9,15 +9,18 @@ import { cn } from "@/lib/utils";
 const UNVERIFIED = "Not verified from the selected passages";
 const SCAN_CHARS = 108;
 
-const joinPlace = (parts: (string | null | undefined)[], point: MatrixPoint) =>
-  [...parts.filter(Boolean), `[${point.source}]${point.page ? `, p. ${point.page}` : ""}`].join(" · ");
+const path = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" › ");
 
-const fullPlace = (point: MatrixPoint) => joinPlace([point.section, point.heading], point);
+const fullPlace = (point: MatrixPoint) => path([point.section, point.heading]);
 
-const shownPlace = (point: MatrixPoint, labels: string[]) => {
+/** Where a point sits, leaving out a section the matrix already names, and its source apart from that. */
+function Place({ point, labels }: { point: MatrixPoint; labels: string[] }) {
   const same = point.section && labels.some((label) => label.trim().toLowerCase() === point.section!.trim().toLowerCase());
-  return joinPlace([same ? null : point.section, point.heading], point);
-};
+  return <span title={fullPlace(point)} className="flex min-w-0 items-baseline justify-between gap-3 text-xs text-muted-foreground">
+    <span className="min-w-0">{path([same ? null : point.section, point.heading])}</span>
+    <span className="shrink-0 tabular-nums">[{point.source}]{point.page ? ` p. ${point.page}` : ""}</span>
+  </span>;
+}
 
 function condensed(text: string): { short: string; trimmed: boolean } {
   if (text.length <= SCAN_CHARS) return { short: text, trimmed: false };
@@ -65,9 +68,7 @@ function PointText({ point, scan, query }: { point: MatrixPoint; scan: boolean; 
 
 function Clause({ cell, labels, scan, query }: { cell: MatrixCell; labels: string[]; scan: boolean; query: string }) {
   if (!cell.points.length) return <p className="text-sm text-muted-foreground italic">{UNVERIFIED}</p>;
-  const full = new Set(cell.points.map(fullPlace));
-  const shared = full.size === 1 ? shownPlace(cell.points[0], labels) : null;
-  const sharedFull = full.size === 1 ? [...full][0] : undefined;
+  const shared = new Set(cell.points.map((point) => `${fullPlace(point)} ${point.source} ${point.page}`)).size === 1;
   const needle = query.trim().toLowerCase();
   const matches = (point: MatrixPoint) => !needle || point.text.toLowerCase().includes(needle) || point.heading.toLowerCase().includes(needle);
   return <div className="grid gap-1">
@@ -78,10 +79,10 @@ function Clause({ cell, labels, scan, query }: { cell: MatrixCell; labels: strin
       : <ul className="grid list-disc gap-1 pl-4 text-sm leading-snug marker:text-muted-foreground">
         {cell.points.map((point) => <li key={`${point.source}:${point.text}`} className={cn(!matches(point) && "opacity-30")}>
           <PointText point={point} scan={scan} query={query.trim()} />
-          {!shared && <span title={fullPlace(point)} className="block text-xs text-muted-foreground">{shownPlace(point, labels)}</span>}
+          {!shared && <Place point={point} labels={labels} />}
         </li>)}
       </ul>}
-    {shared && <p title={sharedFull} className="text-xs text-muted-foreground">{shared}</p>}
+    {shared && <Place point={cell.points[0]} labels={labels} />}
   </div>;
 }
 

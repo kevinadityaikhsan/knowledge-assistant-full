@@ -110,12 +110,12 @@ export function figureSources(activities: Pick<ActivityMessage, "activityType" |
   });
 }
 
-/** The caption line, which names the document as well where the citation list isn't beside it. */
-export function captionText(caption: Caption, documents: Record<string, string>, withDocument: boolean): string {
+/** The caption's lines: what is measured and over what, where it comes from, and any note. */
+export function captionLines(caption: Caption, documents: Record<string, string>, withDocument: boolean): string[] {
   const measure = caption.unit ? `${caption.measure} (${caption.unit})` : caption.measure;
   const place = [withDocument ? documents[String(caption.source)] : "", caption.locator].filter(Boolean).join(", ");
   const source = caption.source ? `[${caption.source}]${place ? ` ${place}` : ""}` : place;
-  return [measure, caption.scope, source, caption.note].filter(Boolean).join(" · ");
+  return [caption.scope ? `${measure}, ${caption.scope}` : measure, source && `Source: ${source}`, caption.note].filter(Boolean);
 }
 
 const clean = (text: string | null | undefined) => (text ?? "").replace(/[\t\r\n]+/g, " ").trim();
@@ -133,6 +133,6 @@ export function figureText(content: VisualContent): string {
   return content.views.map(({ spec }) => [
     spec.title,
     ...spec.table.rows.map((row) => row.map(clean).filter(Boolean).join(": ")),
-    captionText(spec.caption, content.documents, true),
+    ...captionLines(spec.caption, content.documents, true),
   ].join("\n")).join("\n\n");
 }

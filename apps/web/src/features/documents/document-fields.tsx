@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDate, formatTokens, formatUsd } from "@/lib/format";
+import { formatDate, formatCount, formatUsd } from "@/lib/format";
 import type { KnowledgeDocument } from "@/lib/types";
 
 export const REJECTIONS: Record<string, string> = {
@@ -18,21 +18,17 @@ export function KnowledgeField({ knowledge }: { knowledge: NonNullable<Knowledge
   const total = rejected.reduce((sum, [, count]) => sum + count, 0);
   return (
     <DocumentMetrics title="Knowledge graph" rows={[
-      ["Entities", formatTokens(knowledge.entities)],
-      ["Facts", formatTokens(knowledge.facts)],
-      ["Joined entities", formatTokens(knowledge.merged)],
-      ["Set aside by checks", formatTokens(total), rejected.map(([reason, count]) => `${count} ${REJECTIONS[reason] ?? reason}`).join(", ") || undefined],
+      ["Facts", formatCount(knowledge.facts)],
+      ["People, forms and topics", formatCount(knowledge.entities)],
+      ["Of these, also in other documents", formatCount(knowledge.merged)],
+      ["Facts set aside by checks", formatCount(total), rejected.map(([reason, count]) => `${count} ${REJECTIONS[reason] ?? reason}`).join(", ") || undefined],
     ]} />
   );
 }
 
 export function UsageField({ usage }: { usage: NonNullable<KnowledgeDocument["usage"]> }) {
   return (
-    <DocumentMetrics title="LLM usage in total" rows={[
-      ["Cost", formatUsd(usage.cost_usd)],
-      ["Input tokens", formatTokens(usage.input_tokens)],
-      ["Output tokens", formatTokens(usage.output_tokens)],
-    ]} />
+    <DocumentMetrics title="Cost to prepare" rows={[["Reading and indexing", formatUsd(usage.cost_usd)]]} />
   );
 }
 
@@ -56,7 +52,7 @@ export function DocumentActivity({ document }: { document: KnowledgeDocument }) 
   const events = [
     { label: "Uploaded", by: document.uploaded_by.name, at: document.uploaded_at },
     { label: "Reviewed", by: document.reviewed_by?.name, at: document.reviewed_at },
-    { label: document.status === "failed" ? "Attempt ended" : "Indexed", by: null, at: document.processing.finished_at },
+    { label: document.status === "failed" ? "Attempt ended" : "Ready", by: null, at: document.processing.finished_at },
   ];
   return (
     <dl className="@container divide-y rounded-lg border bg-muted/20">

@@ -94,7 +94,7 @@ export function SettingsPage() {
     <main className="flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
         <header className="grid gap-1"><h1 className="text-xl font-semibold tracking-tight">Spaces and groups</h1>
-          <p className="text-sm text-muted-foreground">Manage document categories and account groups independently.</p></header>
+          <p className="text-sm text-muted-foreground">Spaces sort documents by subject, and groups sort people.</p></header>
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <CatalogPanel kind="spaces" title="Knowledge spaces" description="Organize documents and choose where chats search."
             entries={spaces.data ?? []} loading={spaces.isLoading} error={spaces.error} retry={() => void spaces.refetch()} />

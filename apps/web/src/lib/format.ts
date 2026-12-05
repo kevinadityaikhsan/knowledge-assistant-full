@@ -41,6 +41,13 @@ export function formatDate(value: string | null | undefined): string {
   return value ? `${dateTime.format(new Date(value))} WIB` : "–";
 }
 
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Asia/Jakarta" });
+
+/** The day alone, where the time of day says nothing. */
+export function formatDay(value: string): string {
+  return day.format(new Date(value));
+}
+
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 31_536_000],
@@ -76,7 +83,7 @@ export function formatUsd(value: number | undefined, digits = 2): string {
   return `$${value.toFixed(value < 0.01 && value > 0 ? 4 : digits)}`;
 }
 
-export function formatTokens(value: number | undefined): string {
+export function formatCount(value: number | undefined): string {
   return value === undefined ? "–" : value.toLocaleString("en-US");
 }
 

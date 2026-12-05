@@ -41,14 +41,14 @@ function UserIdentity({ user }: { user: AdminUser }) {
   );
 }
 
-/** Today's cost against the limit that applies, and the total. */
+/** What the account used today against the limit that applies, and in total. */
 function CostToday({ user, suffix = "" }: { user: AdminUser; suffix?: string }) {
   const limit = user.usage_today.limit_usd;
   return (
     <>
       {formatUsd(user.usage_today.cost_usd)}{suffix}
-      <span className="text-muted-foreground"> {limit === null ? "· no limit" : `of ${formatUsd(limit)}`}</span>
-      <span className="block text-xs text-muted-foreground">total {formatUsd(user.usage_total.cost_usd)}</span>
+      {limit !== null && <span className="text-muted-foreground"> of {formatUsd(limit)}</span>}
+      <span className="block text-xs text-muted-foreground">{limit === null ? "No daily limit" : `${formatUsd(user.usage_total.cost_usd)} in total`}</span>
     </>
   );
 }
@@ -139,7 +139,7 @@ export function UsersPage() {
                 </span>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">Accounts, groups, roles and LLM usage. Turn an account off to block its sign-in.</p>
+            <p className="text-sm text-muted-foreground">Who can sign in, their group and role, and what they use. Switch an account off to stop its sign-in.</p>
           </div>
           <CreateUserDialog onCreated={setPassword} />
         </div>
@@ -166,7 +166,7 @@ export function UsersPage() {
               <TableHead>Group</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Can sign in</TableHead>
-              <TableHead>Cost today</TableHead>
+              <TableHead>Used today</TableHead>
               <TableHead><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>

@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
-import { claimsOf } from "@/lib/claims";
 import { figureSources, figureText, isFigure, type FigureContent } from "@/lib/figures";
 import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
@@ -241,7 +240,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
   }
 
   const row = useRef<HTMLDivElement>(null);
-  const cited = useMemo(() => ({ messageId: message.id, claims: claimsOf(message.content) }), [message.id, message.content]);
+  const cited = useMemo(() => ({ messageId: message.id, proofs: message.proofs ?? null }), [message.id, message.proofs]);
 
   return (
     <AnswerContext.Provider value={cited}><div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">

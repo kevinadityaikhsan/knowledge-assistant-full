@@ -108,7 +108,7 @@ test("a bar answer keeps its actions one hover away and opens a larger view with
   await card.hover();
   await expect(controls).toHaveCSS("opacity", "1");
   await expect(controls.getByRole("button")).toHaveText(["Table", "Copy", "Download", ""]);
-  await expect(card).toContainText("Overall absence (%) · 2018/19 · [1] Table 1.1");
+  await expect(card).toContainText("Overall absence (%), 2018/19Source: [1] Table 1.1");
   await controls.getByRole("button", { name: "Table" }).click();
   await expect(card).toHaveAttribute("data-figure-view", "table");
   await expect(card.getByRole("table")).toContainText("Special schools");
@@ -147,7 +147,7 @@ test("a trend whose lines end close together names them in its legend, the total
     "State-funded primary schools", "State-funded secondary schools", "Special schools", "Total",
   ]);
   await expect(card.locator('[data-chart="echarts"] svg').getByText("Special schools 10.1")).toHaveCount(0);
-  await expect(card).toContainText("Overall absence rate (%) · 2014/15 to 2018/19 · [1] Table 1.1");
+  await expect(card).toContainText("Overall absence rate (%), 2014/15 to 2018/19Source: [1] Table 1.1");
 });
 
 test("an overview sets its views two to a row from 700 px of card and stacks them below", async ({ page }) => {
@@ -178,5 +178,5 @@ test("a passage visual's caption names its page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await savedVisual(page, loadFixture("visual-passage.json"));
   await page.goto(`/chat/${roomId}`);
-  await expect(page.locator('[data-figure="vis-activity"]')).toContainText("Share of wafer sales (%) · 2017 to 2019 · [1] p. 1");
+  await expect(page.locator('[data-figure="vis-activity"]')).toContainText("Share of wafer sales (%), 2017 to 2019Source: [1] p. 1");
 });

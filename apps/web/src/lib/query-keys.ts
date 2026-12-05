@@ -18,7 +18,7 @@ export const queryKeys = {
   messages: {
     all: ["messages"],
     room: (roomId: string) => ["messages", roomId],
-    proof: (messageId: string, source: number, claims: string[]) => ["proof", messageId, source, claims],
+    proof: (messageId: string) => ["proof", messageId],
   },
   visualizations: {
     all: ["visualizations"],
@@ -33,8 +33,6 @@ export const queryKeys = {
     list: (name: string, ...filters: unknown[]) => ["documents", "list", name, ...filters],
     detail: (id: string) => ["documents", "detail", id],
   },
-  /** Signed file links expire, so they stay outside the document data. */
-  fileLink: (documentId: string, page: number) => ["file-link", documentId, page],
   knowledge: {
     all: ["knowledge"],
     /** A graph request, keyed by the query string it sends so that different requests never share data. */

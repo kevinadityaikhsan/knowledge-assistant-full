@@ -97,6 +97,12 @@ export type DocumentStatus =
   | "replaced"
   | "deleted";
 
+/** A citation marker's source and the sentences of it that state what the answer says there. */
+export interface Proof {
+  source: number;
+  quotes: string[];
+}
+
 export interface Citation {
   n: number;
   document_id: string;
@@ -126,6 +132,8 @@ export interface Message {
   citations?: Citation[];
   usage?: Usage;
   latency?: { first_token_ms: number; total_ms: number };
+  /** Each marker's source and the sentences that prove it, null until they are found. */
+  proofs?: Proof[] | null;
   reasoning_effort?: ReasoningEffort | null;
   feedback?: { rating: "up" | "down"; reason: FeedbackReason | null; comment: string | null; at: string } | null;
   /** Questions to ask next, from the cited documents. */

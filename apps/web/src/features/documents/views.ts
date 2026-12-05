@@ -18,13 +18,13 @@ export const VIEWS: Record<string, DocumentView> = {
   },
   active: {
     title: "Active",
-    description: "Indexed documents that answers use, most recently indexed first.",
+    description: "Documents that answers use, the most recently added first.",
     statuses: ["indexed"],
     empty: "No active documents yet.",
   },
   inactive: {
     title: "Inactive",
-    description: "Indexed documents an admin took out of answers. Turn one on to use it again.",
+    description: "Documents an admin took out of answers. Switch one on to use it again.",
     statuses: ["inactive"],
     empty: "No inactive documents.",
   },

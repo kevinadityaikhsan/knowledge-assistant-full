@@ -345,28 +345,34 @@ test("visited views reuse their frames and evict distant views with saved contro
   await expect(page.locator("iframe")).toHaveCount(0);
 });
 
-test("a marker shows the page beside the answer with the proof of its own claim marked", async ({ page }) => {
-  // A full HD laptop at 150% scaling.
-  await page.setViewportSize({ width: 1280, height: 560 });
-  await mockApi(page);
-  await mockPdf(page, ["Contents", "Staff get 25 days of leave. Managers approve it."]);
-  const content = "Leave is 25 days [1]. Your manager approves it [1].";
-  const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
-  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
-  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
-    { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation] },
-  ], has_more: false } }));
-  const asked: unknown[] = [];
-  await page.route(`**/api/v1/messages/${answerId}/proof`, route => {
-    asked.push(route.request().postDataJSON());
-    return route.fulfill({ json: { quotes: ["Managers approve it.", "Not on this page."] } });
+for (const stored of [true, false]) {
+  test(`a marker opens its page beside the answer with its own proof marked, ${stored ? "kept with the answer" : "found on first opening"}`, async ({ page }) => {
+    // A full HD laptop at 150% scaling.
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await mockApi(page);
+    await mockPdf(page, ["Contents", "Staff get 25 days of leave. Managers approve it."]);
+    const content = "Leave is 25 days [1]. Your manager approves it [1].";
+    const proofs = [{ source: 1, quotes: ["Staff get 25 days of leave."] }, { source: 1, quotes: ["Managers approve it.", "Not on this page."] }];
+    const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
+    await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+    await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+      { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation], proofs: stored ? proofs : null },
+    ], has_more: false } }));
+    let asked = 0;
+    await page.route(`**/api/v1/messages/${answerId}/proof`, route => { asked++; return route.fulfill({ json: { proofs } }); });
+    await page.goto(`/chat/${roomId}`);
+    const markers = page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ });
+    await markers.nth(1).click();
+    const source = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true });
+    const marks = source.locator('[data-page="2"] mark');
+    await expect(marks.first()).toBeInViewport();
+    await expect(marks).toHaveCount(1);
+    await expect(page.getByRole("textbox", { name: "Your question" })).toBeInViewport();
+    // Words the page's text doesn't hold, as on a scanned page, are quoted above it.
+    await expect(source.getByText("Not on this page.", { exact: true })).toBeVisible();
+    await source.getByRole("button", { name: "Close the source" }).click();
+    await markers.nth(0).click();
+    await expect(marks.first()).toBeInViewport();
+    expect(asked).toBe(stored ? 0 : 1);
   });
-  await page.goto(`/chat/${roomId}`);
-  await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).nth(1).click();
-  const source = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true });
-  await expect(source.locator('[data-page="2"] mark')).toBeInViewport();
-  await expect(page.getByRole("textbox", { name: "Your question" })).toBeInViewport();
-  expect(asked).toEqual([{ source: 1, claims: ["Your manager approves it"] }]);
-  // Words the page's text doesn't hold, as on a scanned page, are quoted above it.
-  await expect(source.getByText("Not on this page.", { exact: true })).toBeVisible();
-});
+}

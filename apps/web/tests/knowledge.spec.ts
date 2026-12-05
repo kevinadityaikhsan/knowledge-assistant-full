@@ -33,7 +33,7 @@ for (const width of [390, 1440]) {
       document_id: "document", filename: "Policy.pdf", page: 2, subject: { id: "claim", name: "Claim", type: "concept" }, object: null,
     }] }));
     await page.goto("/graph/finance?view=facts");
-    await page.getByRole("button", { name: "Policy.pdf · p. 2" }).click();
+    await page.getByRole("button", { name: "Policy.pdf, page 2" }).click();
     const reader = page.getByRole("document", { name: "Policy.pdf", exact: true });
     const sheet = reader.locator('[data-page="2"]');
     const mark = sheet.locator("mark");

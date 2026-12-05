@@ -12,7 +12,7 @@ import { MatrixBlockView } from "@/features/chat/matrix-figure";
 import { chartOptions, legendItems } from "@/lib/chart-options";
 import { type ChartPalette, useChartPalette, useReducedMotion } from "@/lib/echarts-theme";
 import { copyGrid, downloadCsv, matrixGrid, specGrid } from "@/lib/figure-grid";
-import { captionText, type Spec, type VisualContent, type VisualView } from "@/lib/figures";
+import { captionLines, type Spec, type VisualContent, type VisualView } from "@/lib/figures";
 import { cn } from "@/lib/utils";
 
 const SHOWN_ROWS = 12;
@@ -87,8 +87,8 @@ function ViewBody({ view, content, palette, reduced, table, expanded, overview }
     {overview && <h3 className="text-sm font-medium">{view.title ?? spec.title}</h3>}
     {drawn}
     <p className="text-xs text-muted-foreground">
-      <span className="in-data-[exporting=true]:hidden">{captionText(spec.caption, content.documents, expanded)}</span>
-      <span className="hidden in-data-[exporting=true]:inline">{captionText(spec.caption, content.documents, true)}</span>
+      {captionLines(spec.caption, content.documents, expanded).map((line) => <span key={line} className="block in-data-[exporting=true]:hidden">{line}</span>)}
+      {captionLines(spec.caption, content.documents, true).map((line) => <span key={line} className="hidden in-data-[exporting=true]:block">{line}</span>)}
     </p>
   </section>;
 }
@@ -130,9 +130,10 @@ export function VisualCard({ activity, expanded = false, onFocus, onExpand }: {
       {content.matrix
         ? <section className="grid gap-2">
           <MatrixBlockView block={content.matrix} />
-          <p className="text-xs text-muted-foreground">
-            {[content.sources.map((n) => `[${n}]`).join(" ") + " " + [...new Set(Object.values(content.documents))].join(", "), ...content.matrix.caveats].join(" · ")}
-          </p>
+          <div className="grid gap-0.5 text-xs text-muted-foreground">
+            <p>Source: {content.sources.map((n) => `[${n}]`).join(" ")} {[...new Set(Object.values(content.documents))].join(", ")}</p>
+            {content.matrix.caveats.map((caveat) => <p key={caveat}>{caveat}</p>)}
+          </div>
         </section>
         : <div className={cn("grid gap-4", views.length > 1 && "@min-[700px]:grid-cols-2 @min-[1100px]:grid-cols-[repeat(auto-fit,minmax(0,1fr))]")}>
           {views.map((view, at) => <ViewBody key={at} view={view} content={content} palette={palette} reduced={reduced} table={table} expanded={expanded} overview={views.length > 1} />)}

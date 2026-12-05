@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
-import { AnswerMarkdown } from "@/features/chat/answer";
+import { AnswerMarkdown, markerCount } from "@/features/chat/answer";
 import { NativeVisualization } from "@/features/chat/native-visualization";
 import { VisualCard } from "@/features/chat/visual-card";
 import { isFigure } from "@/lib/figures";
@@ -13,7 +13,6 @@ import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { claimsOf } from "@/lib/claims";
 import type { Message } from "@/lib/types";
 import type { Visualization } from "@/lib/visualizations";
 import { queryKeys } from "@/lib/query-keys";
@@ -43,7 +42,7 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: {
   const visual = query.data;
   useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
   const parts = message.parts?.length ? message.parts : [{ type: "text" as const, id: message.id, text: message.content }];
-  const before = (at: number) => claimsOf(parts.slice(0, at).map((part) => part.type === "text" ? part.text : "").join("\n")).length;
+  const before = (at: number) => parts.slice(0, at).reduce((sum, part) => sum + (part.type === "text" ? markerCount(part.text) : 0), 0);
   return <div ref={root} className="space-y-3">
     {parts.map((part, at) => {
       if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} first={before(at)} citations={message.citations ?? []} /> : null;

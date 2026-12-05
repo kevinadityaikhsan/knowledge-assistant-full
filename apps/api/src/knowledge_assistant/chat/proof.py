@@ -1,13 +1,19 @@
-"""The sentences of a cited passage that state what an answer claims."""
+"""The sentences of each cited passage that state what the answer claims where it cites it."""
 
 import re
 
+from knowledge_assistant.chat.citations import MARKER
+from knowledge_assistant.clients.llm import gather_calls
+from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.shared.sentences import sentences
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
+# A run of markers such as [1][2], and the punctuation a claim before it can start with.
+GROUP = re.compile(r"(?:\s*\[\d+\])+")
+LEAD = " 	.,;:!?)"
 # The chance from which a sentence counts as stating part of the claim.
 STATED = 0.5
 # A table row this short reads as one statement, and a longer one is split into its cells' lines.
@@ -60,29 +66,57 @@ def _question(name: str) -> dict:
     }
 
 
-async def proof(answer: dict, source: int, claims: list[str]) -> list[str]:
-    """What the answer's numbered source states of the claims, billed to the answer."""
+def claims(answer: str) -> list[tuple[int, str]]:
+    """Each [n] marker in order, with the words before it back to the previous marker or line."""
+    found: list[tuple[int, str]] = []
+    for line in answer.splitlines():
+        start, text = 0, ""
+        for group in GROUP.finditer(line):
+            text = line[start : group.start()].lstrip(LEAD).rstrip() or text
+            start = group.end()
+            found += [(int(number), text) for number in MARKER.findall(group[0])]
+    return found
+
+
+async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) -> list[str]:
+    """The sentences of the numbered source that state what the claim says."""
     citation = next((c for c in answer["citations"] if c["n"] == source), None)
-    if citation is None or citation.get("worksheet"):
+    if not claim or citation is None or citation.get("worksheet"):
         return []
     found = await rows("MATCH (c:Chunk {id: $id}) RETURN c.text AS text", id=citation["chunk_id"])
     texts = [text for row in found for text in statements(row["text"])]
     if not texts:
         return []
     stated = {f"sentence_{number}": text for number, text in enumerate(texts, 1)}
-    tracker = UsageTracker()
     payload = {
         "model": "decide",
-        "state": {"claim": "\n".join(claims), **stated},
+        "state": {"claim": claim, **stated},
         "questions": {name: _question(name) for name in stated},
     }
-    try:
-        result = await decide.ainvoke(payload, config={"callbacks": [tracker]})
-    finally:
-        await bill_answer(answer["_id"], answer["chatroom_id"], tracker.totals())
+    result = await decide.ainvoke(payload, config={"callbacks": [tracker]})
     judged = {name: result.answers[name] for name in stated}
     return [
         stated[name]
         for name, verdict in judged.items()
         if isinstance(verdict, NoulAnswer) and verdict.noul >= STATED
     ]
+
+
+async def prove(answer: dict) -> list[dict]:
+    """Each marker's source and the sentences proving its claim, stored on the answer once."""
+    if answer.get("proofs") is not None:
+        return answer["proofs"]
+    markers = claims(answer["content"])
+    tracker = UsageTracker()
+    try:
+        asked = list(dict.fromkeys(markers))
+        quotes = await gather_calls(_quotes(answer, n, claim, tracker) for n, claim in asked)
+    finally:
+        await bill_answer(answer["_id"], answer["chatroom_id"], tracker.totals())
+    found = dict(zip(asked, quotes, strict=True))
+    proofs = [{"source": n, "quotes": found[n, claim]} for n, claim in markers]
+    # An answer proved meanwhile, by a click or by the background work, keeps its first proof.
+    await messages.update_one(
+        {"_id": answer["_id"], "proofs": {"$exists": False}}, {"$set": {"proofs": proofs}}
+    )
+    return proofs

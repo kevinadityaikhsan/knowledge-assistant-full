@@ -17,6 +17,7 @@ from knowledge_assistant.chat.coverage import check_coverage
 from knowledge_assistant.chat.graph import graph
 from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
 from knowledge_assistant.chat.lock import while_locked as _while_locked
+from knowledge_assistant.chat.proof import prove
 from knowledge_assistant.chat.sse import next_event, sse
 from knowledge_assistant.chat.titles import DEFAULT_TITLE, TITLE_CHARS, retitle
 from knowledge_assistant.clients.llm import is_budget_error
@@ -538,6 +539,15 @@ async def _after_answer(
         # run.answer is the answer as reviewers read it, with its view source once.
         checked = check_coverage(chatroom["_id"], ObjectId(message_id), question, run.answer)
         _in_background(checked)
+        # A reader opening a cited page finds its proof already marked.
+        _in_background(_prove(message_id))
+
+
+async def _prove(message_id: str) -> None:
+    # shortcut: a citation opened before this ends proves the answer twice, so share one task.
+    fields = {"chatroom_id": 1, "content": 1, "citations": 1, "proofs": 1}
+    if answer := await messages.find_one({"_id": ObjectId(message_id)}, fields):
+        await prove(answer)
 
 
 def accepted(user_message_id: str) -> dict:

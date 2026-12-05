@@ -36,7 +36,7 @@ async def completed_answer(message_id: str, user: dict) -> dict:
                 "role": "assistant",
                 "status": "completed",
             },
-            {"chatroom_id": 1, "content": 1, "citations": 1},
+            {"chatroom_id": 1, "content": 1, "citations": 1, "proofs": 1},
         )
     except InvalidId:
         message = None

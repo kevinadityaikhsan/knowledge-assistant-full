@@ -23,6 +23,11 @@ const MARKDOWN = cn(
   "[&_th]:border-b-2 [&_th]:py-2 [&_th]:pr-4 [&_th]:text-left [&_th]:font-semibold [&_code]:rounded [&_code]:bg-muted [&_code]:px-1",
 );
 
+/** How many [n] markers a text holds, each its own place in the answer's list of proofs. */
+export function markerCount(text: string): number {
+  return text.match(MARKER)?.length ?? 0;
+}
+
 /** Answer Markdown whose [n] markers become citations and whose entities link to the graph. */
 export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0, citations, entities = null }: {
   content: string;

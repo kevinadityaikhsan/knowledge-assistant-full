@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { api } from "@/lib/api";
-import { formatPageCount, formatRelative } from "@/lib/format";
+import { formatRelative } from "@/lib/format";
 import type { KnowledgeDocument, Page, SpaceId } from "@/lib/types";
 import { invalidateKnowledge, queryKeys } from "@/lib/query-keys";
 
@@ -42,11 +42,10 @@ function ProcessingItem({ document, onOpen }: { document: KnowledgeDocument; onO
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <Tag className="max-w-52"><SpaceName id={document.space_id} /></Tag>
             <span className="font-medium text-foreground">{stageText(document)}</span>
-            <span>
+            <span className="ml-auto whitespace-nowrap">
               {processing
-                ? `started ${formatRelative(document.processing.started_at)}`
-                : `queued ${formatRelative(document.processing.queued_at)}`}{" "}
-              · {formatPageCount(document.page_count)}
+                ? `Started ${formatRelative(document.processing.started_at)}`
+                : `Queued ${formatRelative(document.processing.queued_at)}`}
             </span>
           </span>
           {processing && value !== null && <Progress value={value} label={`${document.filename} progress`} barClassName="bg-sky-600 dark:bg-sky-400" />}
@@ -92,7 +91,7 @@ export function ProcessingStrip({ space, onOpen }: { space: SpaceId | null; onOp
         <span className="min-w-0 flex-1 truncate">
           {current ? (
             <>
-              Processing <span className="font-medium">{current.filename}</span> · {stageText(current)}
+              Processing <span className="font-medium">{current.filename}</span>
             </>
           ) : (
             `${queued} ${queued === 1 ? "document is" : "documents are"} waiting to be processed`

@@ -48,11 +48,11 @@ for (const location of ["popup", "page"]) {
     expect(layout.overflow).toBe(false);
     if (layout.columns === 3) expect(Math.abs(layout.statusTop - layout.timeTop)).toBeLessThan(3);
     else expect(layout.timeTop).toBeGreaterThan(layout.statusTop);
-    const usage = container.getByRole("region", { name: "LLM usage in total", exact: true });
-    await expect(usage.locator("dt")).toHaveText(["Cost", "Input tokens", "Output tokens"]);
-    await expect(usage.locator("dd")).toHaveText(["$0.04", "16,245", "15,798"]);
+    const usage = container.getByRole("region", { name: "Cost to prepare", exact: true });
+    await expect(usage.locator("dt")).toHaveText(["Reading and indexing"]);
+    await expect(usage.locator("dd")).toHaveText(["$0.04"]);
     const graph = container.getByRole("region", { name: "Knowledge graph", exact: true });
-    await expect(graph.locator("dt")).toHaveText(["Entities", "Facts", "Joined entities", "Set aside by checks"]);
+    await expect(graph.locator("dt")).toHaveText(["Facts", "People, forms and topics", "Of these, also in other documents", "Facts set aside by checks"]);
   });
 }
 
@@ -93,7 +93,7 @@ test("a failed brief stage remains visible", async ({ page }) => {
   await page.goto("/document/document");
   const details = page.locator("details").filter({ has: page.locator("summary").getByText("Indexing", { exact: true }) });
   await details.locator("summary").click();
-  await expect(details.getByRole("listitem")).toContainText("Finishing · failed");
+  await expect(details.getByRole("listitem")).toContainText("FinishingFailed");
   await expect(details.getByRole("listitem")).toHaveAttribute("title", "Saving failed");
 });
 

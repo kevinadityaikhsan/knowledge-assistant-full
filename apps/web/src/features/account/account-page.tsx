@@ -8,8 +8,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { GroupName } from "@/components/catalog-name";
 import { useMe } from "@/lib/auth";
-import { formatDate, formatTokens, formatUsd } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { Tag } from "@/components/tag";
+import { formatDate, formatDay, formatUsd } from "@/lib/format";
 
 function StatCard({ title, value, of, hint, progress }: {
   title: string;
@@ -40,20 +40,19 @@ export function AccountPage() {
 
   return (
     <main className="relative flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-3xl gap-5 p-4 sm:p-6">
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,48rem)] gap-5 p-4 sm:p-6">
         <h1 className="text-xl font-semibold tracking-tight">Account</h1>
         <section className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5 shadow-xs" aria-label="Profile">
           <Avatar name={user.name} className="size-12 text-base" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{user.name}</p>
             <p className="truncate text-sm text-muted-foreground">{user.email}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-medium">
-              <span className={cn("rounded-full px-2 py-0.5", user.role === "admin" ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground")}>
-                {user.role === "admin" ? "Admin" : "User"}
-              </span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{<GroupName id={user.group_id} />}</span>
-              <span className="py-0.5 font-normal text-muted-foreground">Member since {formatDate(user.created_at)}</span>
-            </div>
+            <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+              <dt className="text-muted-foreground">Group</dt>
+              <dd><GroupName id={user.group_id} />{user.role === "admin" && <Tag className="ml-2">Admin</Tag>}</dd>
+              <dt className="text-muted-foreground">Member since</dt>
+              <dd>{formatDay(user.created_at)}</dd>
+            </dl>
           </div>
           <div className="w-full sm:w-auto">
             <Link href="/change-password" className={buttonVariants({ variant: "outline", className: "w-full" })}>
@@ -64,18 +63,17 @@ export function AccountPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           {today.limit_usd === null
-            ? <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} hint="Admins have no daily limit." />
-            : <StatCard title="LLM cost today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
+            ? <StatCard title="Used today" value={formatUsd(today.cost_usd)} hint="Admins have no daily limit." />
+            : <StatCard title="Used today" value={formatUsd(today.cost_usd)} of={`of ${formatUsd(today.limit_usd)}`}
                 progress={today.limit_usd > 0 ? (today.cost_usd / today.limit_usd) * 100 : 100}
-                hint={`Your daily limit resets ${formatDate(today.resets_at)}.`} />}
-          <StatCard title="Chats" value={String(quota.active_chatrooms)} hint="Saved conversations in your chat list." />
+                hint={`Questions stop for the day at your limit, which starts again ${formatDate(today.resets_at)}.`} />}
+          <StatCard title="Chats" value={String(quota.active_chatrooms)} hint="In your chat list." />
           {quota.max_pending_uploads !== null && (
-            <StatCard title="Upload slots in review" value={String(quota.pending_uploads)} of={`of ${quota.max_pending_uploads}`}
+            <StatCard title="Uploads waiting for review" value={String(quota.pending_uploads)} of={`of ${quota.max_pending_uploads}`}
               progress={quota.max_pending_uploads > 0 ? (quota.pending_uploads / quota.max_pending_uploads) * 100 : 100}
-              hint="A slot frees up once an admin reviews the upload, or you withdraw it." />
+              hint="You can upload more once an admin reviews one, or you withdraw it." />
           )}
-          <StatCard title="Total LLM cost" value={formatUsd(total.cost_usd)}
-            hint={`${formatTokens(total.input_tokens)} tokens in · ${formatTokens(total.output_tokens)} out, deleted chats included.`} />
+          <StatCard title="Used in total" value={formatUsd(total.cost_usd)} hint="Includes chats you deleted." />
         </div>
       </div>
     </main>

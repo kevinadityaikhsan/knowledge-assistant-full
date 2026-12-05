@@ -6,7 +6,6 @@ import { createContext, useCallback, useContext, useMemo, useState } from "react
 import { toast } from "sonner";
 
 import { PdfView } from "@/components/pdf-view";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,9 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { api, post } from "@/lib/api";
 import { formatPages } from "@/lib/format";
+import type { Proof } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface ViewerTarget {
@@ -26,9 +25,9 @@ export interface ViewerTarget {
   page?: number;
   pageEnd?: number;
   /** Words of the page to mark on it. */
-  quote?: string;
-  /** An answer's claims, whose proof on the page is found and marked. */
-  proof?: { messageId: string; source: number; claims: string[] };
+  quotes?: string[];
+  /** An answer whose proof of a citation is found on the page and marked, as one marker or every marker of a source. */
+  proof?: { messageId: string; source: number; marker?: number };
 }
 
 const ViewerContext = createContext<(target: ViewerTarget) => void>(() => undefined);
@@ -55,38 +54,28 @@ export async function openInNewTab(documentId: string, page: number) {
   }
 }
 
+/** The quotes of one marker, or of every marker that cites the source. */
+export function proofQuotes(proofs: Proof[], source: number, marker?: number): string[] {
+  const own = marker === undefined ? proofs.filter((proof) => proof.source === source) : [proofs[marker]].filter((proof) => proof?.source === source);
+  return [...new Set(own.flatMap((proof) => proof.quotes))];
+}
+
 /** A document's PDF at a page with its quotes marked, filling the column it is in. */
 export function DocumentPdf({ target }: { target: ViewerTarget }) {
-  const { documentId, filename, page = 1, quote, proof } = target;
-  // File links expire after five minutes, so every opening fetches a fresh one.
-  const link = useQuery({
-    queryKey: queryKeys.fileLink(documentId, page),
-    queryFn: () => fileLink(documentId, page),
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+  const { documentId, filename, page = 1, proof } = target;
+  const found = useQuery({
+    queryKey: queryKeys.messages.proof(proof?.messageId ?? ""),
+    queryFn: () => post<{ proofs: Proof[] }>(`/messages/${proof!.messageId}/proof`),
+    enabled: !!proof && !target.quotes,
+    staleTime: Infinity,
+    gcTime: Infinity,
     retry: false,
   });
-  const found = useQuery({
-    queryKey: queryKeys.messages.proof(proof?.messageId ?? "", proof?.source ?? 0, proof?.claims ?? []),
-    queryFn: () => post<{ quotes: string[] }>(`/messages/${proof!.messageId}/proof`, { source: proof!.source, claims: proof!.claims }),
-    enabled: !!proof?.claims.length,
-    staleTime: Infinity,
-    retry: false,
-  }).data?.quotes;
-  const quotes = useMemo(() => found ?? (quote ? [quote] : []), [found, quote]);
-  if (link.error) return (
-    <Alert variant="destructive">
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-        {link.error.message}
-        <Button size="sm" variant="outline" disabled={link.isFetching} onClick={() => void link.refetch()}>Try again</Button>
-      </AlertDescription>
-    </Alert>
-  );
-  return link.data
-    ? <PdfView key={link.data.url} url={link.data.url.split("#")[0]} title={filename} page={page} quotes={quotes} />
-    : <Skeleton className="w-full flex-1" />;
+  const quotes = useMemo(() => target.quotes ?? (proof && found.data ? proofQuotes(found.data.proofs, proof.source, proof.marker) : []),
+    [target.quotes, proof, found.data]);
+  // File links expire after five minutes, so a document not open yet asks for a fresh one.
+  const link = useCallback(() => fileLink(documentId, page).then(({ url }) => url.split("#")[0]), [documentId, page]);
+  return <PdfView documentId={documentId} link={link} title={filename} page={page} quotes={quotes} waiting={found.isLoading} />;
 }
 
 export function DocumentViewerProvider({ children }: { children: React.ReactNode }) {

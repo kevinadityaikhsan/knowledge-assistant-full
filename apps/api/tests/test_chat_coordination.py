@@ -359,7 +359,7 @@ async def test_follow_up_work_drains_cancels_what_overruns_and_logs_failures(
     assert "Follow-up work after an answer failed" in caplog.text
 
 
-async def test_coverage_reviews_the_saved_answer_with_its_view_source_once(
+async def test_coverage_and_proof_follow_a_saved_answer_in_the_background(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     room, user = {"_id": ObjectId()}, {"_id": ObjectId()}
@@ -373,9 +373,15 @@ async def test_coverage_reviews_the_saved_answer_with_its_view_source_once(
 
     monkeypatch.setattr(stream, "check_coverage", coverage)
     monkeypatch.setattr(stream.guard, "record_answer", AsyncMock())
-    await stream._after_answer(run, room, user, str(ObjectId()), "auto:text")
+    saved = {"_id": ObjectId(), "content": "The limits are shown [1]."}
+    monkeypatch.setattr(stream, "messages", SimpleNamespace(find_one=AsyncMock(return_value=saved)))
+    proved = AsyncMock()
+    monkeypatch.setattr(stream, "prove", proved)
+    await stream._after_answer(run, room, user, str(saved["_id"]), "auto:text")
     await stream.drain_background(1)
     assert checked == [run.answer]
+    # The proof of each marker is found in the background, before a reader asks for it.
+    proved.assert_awaited_once_with(saved)
     assert checked[0].count("Drawn on the reader's screen:") == 1
 
 

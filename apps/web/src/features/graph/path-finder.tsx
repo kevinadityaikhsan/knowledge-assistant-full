@@ -143,8 +143,9 @@ export function PathPanel({ spaceId, from, to, documentId, onOpen, onClear }: {
       ) : (
         paths.map((path, index) => (
           <section key={index} aria-label={`Connection ${index + 1}`} className="grid grid-cols-[minmax(0,1fr)] gap-1 rounded-lg border bg-card p-3">
-            <h3 className="text-xs font-medium text-muted-foreground">
-              {paths.length > 1 ? `Connection ${index + 1} of ${paths.length} · ` : ""}{path.facts.length} {path.facts.length === 1 ? "fact" : "facts"}
+            <h3 className="flex justify-between gap-3 text-xs font-medium text-muted-foreground">
+              <span>{paths.length > 1 ? `Connection ${index + 1} of ${paths.length}` : "Connection"}</span>
+              <span className="tabular-nums">{path.facts.length === 1 ? "1 fact" : `${path.facts.length} facts`}</span>
             </h3>
             <span><EntityChip entity={path.entities[0]} onOpen={onOpen} /></span>
             <ol className="grid grid-cols-[minmax(0,1fr)] gap-1">

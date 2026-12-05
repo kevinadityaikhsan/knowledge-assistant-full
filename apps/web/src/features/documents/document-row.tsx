@@ -35,7 +35,7 @@ function documentEvent(document: KnowledgeDocument): string {
     case "processing":
       return stageText(document);
     case "indexed":
-      return `indexed ${formatRelative(document.processing.finished_at)}`;
+      return `ready ${formatRelative(document.processing.finished_at)}`;
     default:
       return `${VERBS[document.status]} ${formatRelative(document.status_history.at(-1)?.at)}`;
   }

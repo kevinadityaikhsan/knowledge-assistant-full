@@ -136,9 +136,10 @@ export function EntityLink({ target, children }: { target: EntityTarget; childre
         <p className="flex items-center gap-1.5 text-sm font-medium">
           <TypeDot type={target.type} />
           <span className="min-w-0 flex-1 truncate">{target.name}</span>
+          <span className="shrink-0 text-xs font-normal text-muted-foreground">{target.type}</span>
         </p>
         <p className="text-muted-foreground">
-          {target.type} · {target.degree} {target.degree === 1 ? "fact" : "facts"} in the knowledge graph
+          {target.degree === 1 ? "1 fact" : `${target.degree} facts`} about it in the knowledge graph.
         </p>
         <Link href={href} className={buttonVariants({ variant: "soft", size: "sm", className: "w-fit" })}>
           <Network /> Open in the graph

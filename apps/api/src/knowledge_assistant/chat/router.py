@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from functools import partial
-from typing import Annotated, Literal
+from typing import Literal
 
 from ag_ui.core import RunAgentInput
 from bson import ObjectId
@@ -16,7 +16,7 @@ from knowledge_assistant.auth import rate_limit
 from knowledge_assistant.auth.deps import CurrentUser
 from knowledge_assistant.chat.agui import events as agui_events
 from knowledge_assistant.chat.lock import acquire_answer_lock, release_answer_lock
-from knowledge_assistant.chat.proof import proof
+from knowledge_assistant.chat.proof import prove
 from knowledge_assistant.chat.sse import SSE_HEADERS, with_heartbeat
 from knowledge_assistant.chat.stream import accepted, answer_data, answer_events, finished
 from knowledge_assistant.chatrooms.service import completed_answer, get_owned_chatroom
@@ -53,21 +53,11 @@ async def send_message(
     return await answer_response(chatroom_id, body, user)
 
 
-class ProofRequest(BaseModel):
-    source: int = Field(ge=1, description="The number of one of the answer's sources.")
-    claims: list[Annotated[str, Field(min_length=1, max_length=4_000)]] = Field(
-        min_length=1, max_length=20, description="The answer's own words that cite the source."
-    )
-
-
 @router.post("/messages/{message_id}/proof")
-async def answer_proof(message_id: str, body: ProofRequest, user: CurrentUser) -> dict:
-    """The source's sentences that state what the claims say, for marking them on its page."""
+async def answer_proof(message_id: str, user: CurrentUser) -> dict:
+    """Each marker's source and the sentences that prove it, found once and then kept."""
     await rate_limit.hit("proof", str(user["_id"]), 60, 60)
-    answer = await completed_answer(message_id, user)
-    if any(claim not in answer["content"] for claim in body.claims):
-        raise ApiError(422, "BAD_REQUEST", "The claims are not in this answer.")
-    return {"quotes": await proof(answer, body.source, body.claims)}
+    return {"proofs": await prove(await completed_answer(message_id, user))}
 
 
 @router.post("/agent/run")

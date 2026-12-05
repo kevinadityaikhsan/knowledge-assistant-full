@@ -42,11 +42,10 @@ function FactItem({ fact, other, highlighted, onOpen }: {
         highlighted && "border-primary/50 ring-3 ring-primary/15")}>
       <p className="leading-relaxed">{fact.statement}</p>
       {(fact.value || fact.condition) && (
-        <p className="text-xs text-muted-foreground">
-          {fact.value && <span className="font-medium text-foreground">{fact.value}</span>}
-          {fact.value && fact.condition && " · "}
-          {fact.condition}
-        </p>
+        <div className="grid gap-0.5 text-xs">
+          {fact.value && <p className="font-medium">{fact.value}</p>}
+          {fact.condition && <p className="text-muted-foreground">{fact.condition}</p>}
+        </div>
       )}
       <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic wrap-anywhere">“{plainWords(fact.quote)}”</blockquote>
       <div className="flex flex-wrap items-center gap-1.5">

@@ -61,18 +61,18 @@ function limitValue(text: string): number | null | undefined {
   return AMOUNT.test(trimmed) && amount <= 1000 ? amount : undefined;
 }
 
-/** The daily cost limit input, where empty means the shared default. */
+/** The daily limit input, where empty means the standard limit. */
 function LimitInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   const invalid = limitValue(value) === undefined;
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>Daily cost limit (USD)</Label>
-      <Input id={id} inputMode="decimal" autoComplete="off" placeholder="Shared default" value={value}
+      <Label htmlFor={id}>Daily limit (USD)</Label>
+      <Input id={id} inputMode="decimal" autoComplete="off" placeholder="Standard limit" value={value}
         aria-invalid={invalid} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.value)} />
       <p id={`${id}-hint`} className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
         {invalid
-          ? "Enter an amount from 0 to 1000, or leave it empty for the shared default."
-          : "Answers stop for the day once the account’s LLM cost reaches it. Leave it empty for the shared default."}
+          ? "Enter an amount from 0 to 1000, or leave it empty to use the standard limit."
+          : "Questions stop for the day once this person’s use reaches it. Leave it empty to use the standard limit."}
       </p>
     </div>
   );
@@ -99,13 +99,13 @@ export function DailyLimitDialog({ user, update, className, variant }: {
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="icon" variant={variant} className={className} aria-label={`Daily cost limit for ${user.name}`}
-        title="Daily cost limit" onClick={show}>
+      <Button size="icon" variant={variant} className={className} aria-label={`Daily limit for ${user.name}`}
+        title="Daily limit" onClick={show}>
         <Gauge aria-hidden />
       </Button>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Daily cost limit</DialogTitle>
+          <DialogTitle>Daily limit</DialogTitle>
           <DialogDescription className="wrap-anywhere">For {user.name} ({user.email}).</DialogDescription>
         </DialogHeader>
         <form id={`limit-${user.id}`} onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -171,7 +171,7 @@ export function CreateUserDialog({ onCreated }: { onCreated: (password: string) 
             </div>
           </div>
           {form.role === "admin"
-            ? <p className="text-xs text-muted-foreground">Admins have no daily cost limit.</p>
+            ? <p className="text-xs text-muted-foreground">Admins have no daily limit.</p>
             : <LimitInput id="new-limit" value={form.daily_cost_limit_usd}
                 onChange={(daily_cost_limit_usd) => setForm({ ...form, daily_cost_limit_usd })} />}
         </form>

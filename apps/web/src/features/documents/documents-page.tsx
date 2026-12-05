@@ -181,12 +181,12 @@ export function DocumentsPage() {
 
   return (
     <main className="relative flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-7xl gap-5 p-4 sm:p-6">
+      <div className="mx-auto grid max-w-6xl gap-5 p-4 sm:p-6">
         <header>
           <h1 className="text-xl font-semibold tracking-tight">Documents</h1>
           <p className="text-sm text-muted-foreground">
             {admin
-              ? "Review uploads, follow indexing, and choose which documents answers use."
+              ? "Review what people upload, and choose which documents answers can use."
               : "The documents answers come from, and the ones you proposed."}
           </p>
         </header>
@@ -216,7 +216,7 @@ export function DocumentsPage() {
               <DocumentSection view="mine" title="Your uploads" statuses={YOUR_UPLOADS} space={space} onOpen={setOpenId}
                 showStatus emptyIcon empty="Nothing in progress. Files you upload show here until answers can use them."
                 note={quota?.max_pending_uploads != null
-                  ? `${Math.max(0, quota.max_pending_uploads - quota.pending_uploads)} of ${quota.max_pending_uploads} review slots free`
+                  ? `You can upload ${Math.max(0, quota.max_pending_uploads - quota.pending_uploads)} more for review`
                   : undefined} />
             )}
             {admin && <DocumentSection view="failed" space={space} onOpen={setOpenId} hideWhenEmpty />}

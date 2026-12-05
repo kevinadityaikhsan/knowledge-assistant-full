@@ -94,11 +94,10 @@ function Facts({ document, facts }: { document: KnowledgeDocument; facts: Fact[]
               <li key={fact.id} className="grid grid-cols-[minmax(0,1fr)] gap-1 rounded-lg border p-2.5 text-sm">
                 <p className="leading-relaxed">{fact.statement}</p>
                 {(fact.value || fact.condition) && (
-                  <p className="text-xs text-muted-foreground">
-                    {fact.value && <span className="font-medium text-foreground">{fact.value}</span>}
-                    {fact.value && fact.condition && " · "}
-                    {fact.condition}
-                  </p>
+        <div className="grid gap-0.5 text-xs">
+          {fact.value && <p className="font-medium">{fact.value}</p>}
+          {fact.condition && <p className="text-muted-foreground">{fact.condition}</p>}
+        </div>
                 )}
                 <span><PageChip documentId={document.id} filename={document.filename} page={fact.page} quote={fact.quote} /></span>
               </li>
@@ -229,7 +228,7 @@ export function DocumentPage() {
           <aside className="grid grid-cols-[minmax(0,1fr)] content-start gap-5">
             {active && graph.error && <QueryError error={graph.error} retry={() => void graph.refetch()} />}
             {entities.length > 0 && (
-              <Section title="Key entities">
+              <Section title="People, forms and topics">
                 <div className="flex flex-wrap gap-1.5">
                   {entities.slice(0, ENTITIES_SHOWN).map((entity) => (
                     <EntityChip key={entity.id} entity={entity} href={`/graph/${document.space_id}?entity=${entity.id}&view=map`} />
@@ -256,7 +255,7 @@ export function DocumentPage() {
                     <li key={version.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                       <Tag>{STATUS_LABELS[version.status]}</Tag>
                       <span>Uploaded by {version.uploaded_by.name}</span>
-                      <span className="text-xs">Indexed {formatDate(version.indexed_at)}</span>
+                      <span className="text-xs">Ready {formatDate(version.indexed_at)}</span>
                     </li>
                   ))}
                 </ul>

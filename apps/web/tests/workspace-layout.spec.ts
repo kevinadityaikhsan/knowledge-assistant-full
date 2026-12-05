@@ -91,7 +91,7 @@ for (const width of [360, 1024, 1440]) {
     const positions: number[] = [];
     for (const row of await rows.all()) {
       await expect(row.getByText("Kevin Aditya Ikhsan", { exact: true })).toHaveAttribute("title", "Kevin Aditya Ikhsan");
-      const date = row.locator('dd[title="Indexed 3 weeks ago"]');
+      const date = row.locator('dd[title="Ready 3 weeks ago"]');
       expect((await date.boundingBox())!.height).toBeLessThanOrEqual(20);
       const length = row.locator("dt").getByText("Length", { exact: true }).locator("..").locator("dd");
       positions.push((await length.boundingBox())!.x);
@@ -147,7 +147,7 @@ test("a failed indexing attempt is not presented as a successful indexing date",
   state.document = { ...documentFixture, status: "failed" };
   await page.goto("/document/document");
   await expect(page.locator("dt").getByText("Attempt ended", { exact: true })).toBeVisible();
-  await expect(page.locator("dt").getByText("Indexed", { exact: true })).toHaveCount(0);
+  await expect(page.locator("dt").getByText("Ready", { exact: true })).toHaveCount(0);
 });
 
 test("document rows use the same readable processing labels as the indexing record", async ({ page }) => {

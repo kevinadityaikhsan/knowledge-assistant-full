@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { ConflictItem, GapItem, RatedItem, WaitingItem } from "@/features/admin/todo-list";
+import { ConflictItem, GapItem, RatedItem, TodoGroup, WaitingItem } from "@/features/admin/todo-list";
 import { DocumentUse, UsageSummary } from "@/features/admin/usage-summary";
 import { QueryError } from "@/components/query-error";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -65,13 +65,23 @@ function Todo({ days, space }: { days: string; space: string | null }) {
   const parts = list === "helpful" ? [rated] : list === "done" ? [gaps, rated, conflicts] : [gaps, rated, conflicts, review, failed];
   const error = parts.find((part) => part.error)?.error;
   const loading = parts.some((part) => part.isLoading);
-  const items = loading ? [] : [
-    ...(list === "todo" && review.data?.total ? [<WaitingItem key="review" kind="review" count={review.data.total} />] : []),
-    ...(list === "todo" && failed.data?.total ? [<WaitingItem key="failed" kind="failed" count={failed.data.total} />] : []),
-    ...(list === "helpful" ? [] : conflicts.data ?? []).map((conflict) => <ConflictItem key={conflict.id} conflict={conflict} done={done} />),
-    ...(list === "helpful" ? [] : gaps.data ?? []).map((gap) => <GapItem key={gap.missing} gap={gap} done={done} />),
-    ...(rated.data ?? []).map((item) => <RatedItem key={item.message_id} item={item} done={list === "helpful" ? undefined : done} />),
-  ];
+  const waitingDocuments = list === "todo" ? (review.data?.total ?? 0) + (failed.data?.total ?? 0) : 0;
+  const shown = (data: unknown[] | undefined) => list === "helpful" ? [] : data ?? [];
+  const groups = loading ? [] : [
+    waitingDocuments > 0 && <TodoGroup key="waiting" title="Documents waiting for you" count={waitingDocuments}>
+      {!!review.data?.total && <WaitingItem kind="review" count={review.data.total} />}
+      {!!failed.data?.total && <WaitingItem kind="failed" count={failed.data.total} />}
+    </TodoGroup>,
+    shown(conflicts.data).length > 0 && <TodoGroup key="conflicts" title="Documents that may disagree" count={shown(conflicts.data).length}>
+      {(conflicts.data ?? []).map((conflict) => <ConflictItem key={conflict.id} conflict={conflict} done={done} />)}
+    </TodoGroup>,
+    shown(gaps.data).length > 0 && <TodoGroup key="gaps" title="Missing from your documents" count={shown(gaps.data).length}>
+      {(gaps.data ?? []).map((gap) => <GapItem key={gap.missing} gap={gap} done={done} />)}
+    </TodoGroup>,
+    !!rated.data?.length && <TodoGroup key="rated" title={list === "helpful" ? "Rated helpful" : "Rated not helpful"} count={rated.data.length}>
+      {rated.data.map((item) => <RatedItem key={item.message_id} item={item} done={list === "helpful" ? undefined : done} />)}
+    </TodoGroup>,
+  ].filter(Boolean);
 
   return (
     <section aria-label="To improve answers" className="grid min-w-0 content-start gap-2">
@@ -85,7 +95,7 @@ function Todo({ days, space }: { days: string; space: string | null }) {
       </div>
       {error && <QueryError error={error} retry={() => parts.forEach((part) => { if (part.error) void part.refetch(); })} />}
       {loading ? <div className="grid gap-2">{[0, 1, 2].map((key) => <Skeleton key={key} className="h-14" />)}</div>
-        : items.length ? <ul className="grid min-w-0">{items}</ul>
+        : groups.length ? <div className="grid min-w-0 gap-5">{groups}</div>
           : !error && <p className="py-6 text-sm text-muted-foreground">{EMPTY[list]}</p>}
     </section>
   );

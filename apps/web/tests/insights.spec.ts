@@ -23,10 +23,11 @@ for (const width of [360, 1280]) {
     await expect(usage.getByText("12", { exact: true })).toBeVisible();
     await expect(usage.getByText("75%", { exact: true })).toBeVisible();
     const todo = page.getByRole("region", { name: "To improve answers", exact: true });
-    await todo.getByText("Two documents may disagree about Travel", { exact: true }).click();
+    await todo.getByRole("region", { name: "Documents that may disagree" }).getByText("Travel", { exact: true }).click();
     await expect(todo.getByText("The travel limit is USD 100.")).toHaveCount(2);
     await todo.getByText(gap.missing, { exact: true }).click();
-    await expect(todo.getByText("asked 3 times by 2 people")).toBeVisible();
+    await expect(todo.getByText("3 questions", { exact: true })).toBeVisible();
+    await expect(todo.getByText("Asked by 2 people", { exact: true })).toBeVisible();
     await expect(todo.getByText("“How much may I claim in 2027?”", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Documents behind the answers" }).getByRole("link", { name: "Policy.pdf" })).toHaveAttribute("href", "/document/document");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

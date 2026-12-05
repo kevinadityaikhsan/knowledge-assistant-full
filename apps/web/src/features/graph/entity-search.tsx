@@ -139,10 +139,10 @@ export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entit
                 {option.kind === "entity" ? (
                   <span className="flex items-center gap-2">
                     <TypeDot type={option.entity.type} />
-                    <span className="min-w-0 flex-1 truncate">
-                      {option.entity.name}
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate">{option.entity.name}</span>
                       {option.entity.aliases.length > 0 && (
-                        <span className="text-muted-foreground"> · {option.entity.aliases.slice(0, 2).join(", ")}</span>
+                        <span className="truncate text-xs text-muted-foreground">Also called {option.entity.aliases.slice(0, 2).join(", ")}</span>
                       )}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">{option.entity.type}</span>
@@ -150,8 +150,9 @@ export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entit
                 ) : (
                   <span className="grid gap-0.5">
                     <span className="line-clamp-2">{option.fact.statement}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      Fact · {option.fact.filename} · p. {option.fact.page}
+                    <span className="flex min-w-0 gap-3 text-xs text-muted-foreground">
+                      <span className="min-w-0 flex-1 truncate">{option.fact.filename}</span>
+                      <span className="shrink-0 tabular-nums">p. {option.fact.page}</span>
                     </span>
                   </span>
                 )}

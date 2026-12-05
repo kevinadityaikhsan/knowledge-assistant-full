@@ -39,6 +39,7 @@ MESSAGE_FIELDS = (
     "visualization_root_id",
     "visualization_error",
     "visualization.activities.id",
+    "proofs",
 )
 
 
@@ -65,6 +66,7 @@ def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
             "feedback": message["feedback"],
             "suggestions": message.get("suggestions", []),
             "parts": message.get("parts", []),
+            "proofs": message.get("proofs"),
             "user_message_id": message.get("user_message_id"),
             "visualization_parent_id": message.get("visualization_parent_id"),
             "visualization_root_id": message.get("visualization_root_id"),

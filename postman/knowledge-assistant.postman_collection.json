@@ -4983,7 +4983,7 @@
           ]
         },
         {
-          "name": "Find the proof of a claim",
+          "name": "Find the proof of each citation",
           "request": {
             "method": "POST",
             "header": [
@@ -4992,15 +4992,6 @@
                 "value": "application/json"
               }
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"source\": 1,\n  \"claims\": [\n    \"Employees get 25 days of leave\"\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
             "url": {
               "raw": "{{base_url}}/messages/{{message_id}}/proof",
               "host": [
@@ -5012,7 +5003,7 @@
                 "proof"
               ]
             },
-            "description": "The sentences of a numbered source that state what the answer claims, for marking them on the cited page. claims are the answer's own words (1 to 20). Returns quotes, empty for a worksheet or a passage that is gone. 422 when a claim is not in the answer; 60 requests per minute."
+            "description": "For each [n] marker of a completed answer in order: its source number and the sentences of that source that state what the answer says before the marker. Found once, usually in the background right after the answer, and then kept with the answer, which history returns as proofs. Worksheet sources have no quotes. 60 requests per minute."
           }
         },
         {

@@ -1,15 +1,21 @@
 "use client";
 
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { type Box, quoteBoxes } from "@/lib/pdf-quotes";
 import { cn } from "@/lib/utils";
 
 // The build copies the library's worker, fonts and image decoders here.
 const ASSETS = "/pdf-assets/";
 const NO_QUOTES: string[] = [];
+// Documents kept open for the session, so a citation of one already read opens at once.
+const KEPT = 4;
+// The longest a page stays hidden while its marks are found, after which it shows without them.
+const PLACING_MS = 1500;
+
+const opened = new Map<string, Promise<PDFDocumentProxy>>();
 
 async function library() {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -17,20 +23,39 @@ async function library() {
   return pdfjs;
 }
 
+/** A document's PDF, loaded once and kept for the session, the least recently read leaving first. */
+function openPdf(documentId: string, link: () => Promise<string>): Promise<PDFDocumentProxy> {
+  let pdf = opened.get(documentId);
+  if (!pdf) {
+    pdf = Promise.all([library(), link()]).then(([{ getDocument }, url]) => getDocument({
+      url, cMapUrl: `${ASSETS}cmaps/`, standardFontDataUrl: `${ASSETS}standard_fonts/`, wasmUrl: `${ASSETS}wasm/`, iccUrl: `${ASSETS}iccs/`,
+    }).promise);
+    pdf.catch(() => opened.delete(documentId));
+  }
+  opened.delete(documentId);
+  opened.set(documentId, pdf);
+  for (const [id, old] of [...opened].slice(0, -KEPT)) {
+    opened.delete(id);
+    void old.then((loaded) => loaded.loadingTask.destroy(), () => undefined);
+  }
+  return pdf;
+}
+
 /** One page, drawn once it comes near the view, with its quotes marked like a highlighter would. */
-function PdfSheet({ pdf, number, width, quotes, onMarked }: {
+function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
   pdf: PDFDocumentProxy;
   number: number;
   width: number;
+  ratio: number;
   quotes: string[];
-  onMarked?: (first: HTMLElement | null, missing: string[]) => void;
+  onDrawn?: (first: HTMLElement | null, missing: string[]) => void;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const marks = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  const [ratio, setRatio] = useState(1.414);
+  const [near, setNear] = useState(!!onDrawn);
+  const [ratio, setRatio] = useState(given);
   const [drawn, setDrawn] = useState(0);
   const [boxes, setBoxes] = useState<Box[]>([]);
 
@@ -72,9 +97,9 @@ function PdfSheet({ pdf, number, width, quotes, onMarked }: {
     const found = quoteBoxes(text.current, quotes);
     queueMicrotask(() => {
       setBoxes(found.boxes);
-      requestAnimationFrame(() => onMarked?.(marks.current?.querySelector("mark") ?? null, found.missing));
+      requestAnimationFrame(() => onDrawn?.(marks.current?.querySelector("mark") ?? null, found.missing));
     });
-  }, [drawn, quotes, onMarked]);
+  }, [drawn, quotes, onDrawn]);
 
   return (
     <div ref={sheet} data-page={number} className="relative mx-auto bg-white shadow-sm" style={{ width, height: width * ratio }}>
@@ -90,39 +115,49 @@ function PdfSheet({ pdf, number, width, quotes, onMarked }: {
   );
 }
 
-/** A PDF opened at a page, with the quotes on that page marked and shown first. */
-export function PdfView({ url, title, page, quotes = NO_QUOTES, className }: {
-  url: string;
+/** A PDF opened at a page with the quotes on that page marked, shown once it is in place. */
+export function PdfView({ documentId, link, title, page, quotes = NO_QUOTES, waiting = false, className }: {
+  documentId: string;
+  /** A fresh address of the file, asked for only when the document is not open yet. */
+  link: () => Promise<string>;
   title: string;
   page: number;
   quotes?: string[];
+  /** The quotes are still being found, so the page waits for them before it shows. */
+  waiting?: boolean;
   className?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [width, setWidth] = useState(0);
+  const [pdf, setPdf] = useState<{ doc: PDFDocumentProxy; ratio: number } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [width, setWidth] = useState(() => 0);
   const [missing, setMissing] = useState<string[]>([]);
+  const [placed, setPlaced] = useState(false);
 
   useEffect(() => {
     let left = false;
-    let task: PDFDocumentLoadingTask | undefined;
-    library().then(({ getDocument }) => {
-      if (left) return;
-      task = getDocument({ url, cMapUrl: `${ASSETS}cmaps/`, standardFontDataUrl: `${ASSETS}standard_fonts/`, wasmUrl: `${ASSETS}wasm/`, iccUrl: `${ASSETS}iccs/` });
-      return task.promise.then((loaded) => { if (!left) setPdf(loaded); });
-    }).catch(() => { if (!left) setFailed(true); });
-    return () => { left = true; void task?.destroy(); };
-  }, [url]);
+    openPdf(documentId, link)
+      // Every page takes the cited page's shape until it is drawn, so nothing moves when it is.
+      .then(async (doc) => {
+        const shape = (await doc.getPage(Math.min(page, doc.numPages))).getViewport({ scale: 1 });
+        if (!left) setPdf({ doc, ratio: shape.height / shape.width });
+      })
+      .catch((error: unknown) => { if (!left) setFailed(error instanceof Error ? error.message : "The document couldn't be opened."); });
+    return () => { left = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new link is asked for only by a new document or attempt.
+  }, [documentId, attempt]);
 
   useEffect(() => {
     const view = scroller.current;
     if (!view) return;
     let timer = 0;
+    const measure = () => setWidth(Math.floor(view.clientWidth) - 16);
+    measure();
     // The width settles before the pages are drawn again, as a panel may still be opening.
     const observer = new ResizeObserver(() => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setWidth(Math.floor(view.clientWidth) - 16), 120);
+      timer = window.setTimeout(measure, 120);
     });
     observer.observe(view);
     return () => { observer.disconnect(); window.clearTimeout(timer); };
@@ -130,13 +165,18 @@ export function PdfView({ url, title, page, quotes = NO_QUOTES, className }: {
 
   const ready = !!pdf && width > 0;
   useEffect(() => {
-    if (ready) scroller.current?.querySelector(`[data-page="${page}"]`)?.scrollIntoView({ block: "start" });
+    if (!ready) return;
+    scroller.current?.querySelector(`[data-page="${page}"]`)?.scrollIntoView({ block: "start" });
+    const timer = window.setTimeout(() => setPlaced(true), PLACING_MS);
+    return () => window.clearTimeout(timer);
   }, [ready, page]);
 
   const showMarked = useCallback((first: HTMLElement | null, unmarked: string[]) => {
+    if (waiting) return;
     first?.scrollIntoView({ block: "center" });
     setMissing(unmarked);
-  }, []);
+    setPlaced(true);
+  }, [waiting]);
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-2", className)}>
@@ -146,16 +186,22 @@ export function PdfView({ url, title, page, quotes = NO_QUOTES, className }: {
           {missing.map((quote) => <p key={quote} className="mt-1"><mark className="rounded-xs bg-mark box-decoration-clone px-0.5 text-mark-foreground">{quote}</mark></p>)}
         </div>
       )}
-      <div ref={scroller} role="document" aria-label={title} tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto rounded-md border bg-muted p-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        {failed ? <p role="alert" className="p-4 text-sm">This PDF can&apos;t be shown here. Open it in a new tab instead.</p>
-          : !ready || !pdf ? <Skeleton className="h-full w-full" />
-            : <div className="grid gap-2">
-              {Array.from({ length: pdf.numPages }, (_, index) => index + 1).map((number) => (
-                <PdfSheet key={number} pdf={pdf} number={number} width={width} quotes={number === page ? quotes : NO_QUOTES}
-                  onMarked={number === page && quotes.length ? showMarked : undefined} />
-              ))}
-            </div>}
+      <div ref={scroller} role="document" aria-label={title} aria-busy={!placed} tabIndex={0}
+        className="relative min-h-0 flex-1 overflow-y-auto rounded-md border bg-muted p-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        {failed ? (
+          <div role="alert" className="grid justify-items-start gap-2 p-4 text-sm">
+            <p>{failed}</p>
+            <Button size="sm" variant="outline" onClick={() => { setFailed(null); setAttempt((count) => count + 1); }}>Try again</Button>
+          </div>
+        ) : ready && pdf && (
+          <div className={cn("grid gap-2 transition-opacity duration-150 motion-reduce:transition-none", !placed && "opacity-0")}>
+            {Array.from({ length: pdf.doc.numPages }, (_, index) => index + 1).map((number) => (
+              <PdfSheet key={number} pdf={pdf.doc} number={number} width={width} ratio={pdf.ratio}
+                quotes={number === page ? quotes : NO_QUOTES} onDrawn={number === page ? showMarked : undefined} />
+            ))}
+          </div>
+        )}
+        {!failed && !placed && <div aria-hidden className="absolute inset-2 animate-pulse rounded-sm bg-card/60 motion-reduce:animate-none" />}
       </div>
     </div>
   );

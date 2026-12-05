@@ -39,10 +39,10 @@ for (const width of [390, 1440]) {
       const shown = page.locator('[data-figure="mx-activity"]');
       // The card names the matrix for assistive technology, while the answer above it says what it shows.
       await expect(shown).toHaveAccessibleName(visualContent.title);
-      await expect(shown).toContainText(`[1] [2] ${document}`);
+      await expect(shown).toContainText(`Source: [1] [2] ${document}`);
       await expect(shown.locator("[data-matrix-mode]")).toHaveCount(0);
       await expect(shown.getByText("Agree a joint approach for all severely absent pupils with the local authority.").filter({ visible: true })).toBeVisible();
-      await expect(shown.getByText("Severely absent pupils · Schools are expected to · [2], p. 8").filter({ visible: true }).first()).toBeVisible();
+      await expect(shown.getByText("Severely absent pupils › Schools are expected to").filter({ visible: true }).first()).toBeVisible();
       const overflow = await shown.evaluate((element) => element.scrollWidth - element.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
       await expect(page.getByRole("group", { name: "Sources" }).getByRole("button")).toHaveCount(2);
@@ -67,7 +67,7 @@ test("a cell with several points lists them with their shared source once", asyn
   await page.goto(`/chat/${roomId}`);
   const cell = page.locator('[data-figure="mx-activity"]').getByRole("table").getByRole("row").nth(1).getByRole("cell").first();
   await expect(cell.getByRole("listitem")).toHaveCount(2);
-  await expect(cell.getByText("Persistently absent pupils · Schools are expected to · [1], p. 7")).toHaveCount(1);
+  await expect(cell.getByText("Persistently absent pupils › Schools are expected to")).toHaveCount(1);
 });
 
 test("a dense policy matrix offers scannable mode, full-clause expansion and live keyword filtering", async ({ page }) => {

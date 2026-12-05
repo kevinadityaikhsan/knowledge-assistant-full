@@ -146,7 +146,7 @@ export function DocumentListPage() {
 
         {(total > PAGE_SIZE || page > 1) && (
           <div className="flex items-center justify-end gap-2 text-sm text-muted-foreground">
-            <span className="tabular-nums">{documents.data?.items.length ? `${first}–${last} of ${total}` : `Page ${page} · ${total} total`}</span>
+            <span className="tabular-nums">{documents.data?.items.length ? `${first}–${last} of ${total}` : `Page ${page}`}</span>
             <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => navigate({ page: String(page - 1) })}>
               Previous
             </Button>
