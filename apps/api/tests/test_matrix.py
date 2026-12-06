@@ -271,6 +271,9 @@ async def test_a_matrix_call_draws_on_the_server_and_its_passages_are_kept(
             self.tools = tools
             return self
 
+        def bind(self, **_: object) -> Self:
+            return self
+
         async def astream(self, _: list) -> AsyncIterator[AIMessageChunk]:
             yield next(self.turns)
 

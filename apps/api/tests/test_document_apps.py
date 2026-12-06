@@ -42,6 +42,10 @@ async def test_diagram_tool_builds_verified_snapshot_with_prose(
             calls.append((tools, options))
             return self
 
+        def bind(self, **options: object) -> Self:
+            calls.append(([], options))
+            return self
+
         async def astream(self, prompt: list) -> AsyncIterator[AIMessageChunk]:
             calls.append(list(prompt))
             yield next(replies)

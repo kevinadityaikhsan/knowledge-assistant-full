@@ -156,6 +156,24 @@ class Loop:
         self.language = getattr(state["analysis"], "language", "en")
         self.built: dict | None = None
         self.refusals = 0
+        self.calls = 0
+
+    async def replies(self, reply: AIMessageChunk) -> list[ToolMessage]:
+        """The messages answering one turn's tool calls, each run within the call budget."""
+        found = []
+        for call in reply.tool_calls:
+            self.calls += 1
+            with tracing.tool_trace(call["name"], call.get("args")) as span:
+                text = "Error: no calls left."
+                if self.calls <= MAX_TOOL_CALLS:
+                    text = await self.call(call)
+                if span is not None:
+                    span.set_outputs(text)
+            found.append(ToolMessage(text, tool_call_id=call.get("id") or ""))
+        return found + [
+            ToolMessage("Error: arguments were not valid JSON.", tool_call_id=bad.get("id") or "")
+            for bad in reply.invalid_tool_calls
+        ]
 
     async def call(self, call: dict) -> str:
         """Runs one tool call and returns the reply the model reads."""
@@ -200,6 +218,13 @@ def _visual_title(built: dict, state: dict) -> str:
     return next(t.strip()[:160] for t in (title, previous, state["analysis"].question) if t)
 
 
+def _next_turn(base: object, tools: list, closed: bool) -> object:
+    """The model for the next turn, without tools once closed, as a model may ignore a choice."""
+    if closed:
+        return base.bind(max_completion_tokens=16_000)
+    return base.bind_tools(tools, max_completion_tokens=16_000)
+
+
 async def respond(
     state: dict,
     system: str,
@@ -221,7 +246,7 @@ async def respond(
     ]
     loop = Loop(state, write)
     parts: list[str] = []
-    calls, closed = 0, not bound
+    closed = not bound
     try:
         while True:
             # A streamed call leaves its trace span current, so its own task keeps that context.
@@ -229,32 +254,16 @@ async def respond(
             parts.append(reply.text)
             if not reply.tool_calls and not reply.invalid_tool_calls:
                 break
-            if closed:
+            if closed and loop.built is None:
                 raise ValueError("The model returned an unavailable tool call.")
-            messages.append(reply)
-            for call in reply.tool_calls:
-                calls += 1
-                with tracing.tool_trace(call["name"], call.get("args")) as span:
-                    text = (
-                        await loop.call(call)
-                        if calls <= MAX_TOOL_CALLS
-                        else "Error: no calls left."
-                    )
-                    if span is not None:
-                        span.set_outputs(text)
-                messages.append(ToolMessage(text, tool_call_id=call.get("id") or ""))
-            for bad in reply.invalid_tool_calls:
-                messages.append(
-                    ToolMessage(
-                        "Error: arguments were not valid JSON.", tool_call_id=bad.get("id") or ""
-                    )
-                )
+            # A call after the visual is drawn ends the loop, so the visual stays the answer.
+            if closed:
+                break
+            messages += [reply, *await loop.replies(reply)]
             if loop.refusals >= MAX_REFUSALS:
                 bound = [tool for tool in bound if tool is not charts.TOOL]
-            # The turn after a drawn visual writes the prose, with tools listed to reuse the cache.
-            closed = loop.built is not None or calls >= MAX_TOOL_CALLS
-            choice = "none" if closed else None
-            model = base.bind_tools(bound, tool_choice=choice, max_completion_tokens=16_000)
+            closed = loop.built is not None or loop.calls >= MAX_TOOL_CALLS
+            model = _next_turn(base, bound, closed)
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
         await loop.session.close()

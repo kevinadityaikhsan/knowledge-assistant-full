@@ -13,6 +13,7 @@ from test_table_types import MEASURES, UMC, WORKBOOK, table_1_1
 
 from knowledge_assistant.chat import generation
 from knowledge_assistant.chat.stream import shown_sources
+from knowledge_assistant.decisions import NoulAnswer
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.tables import discovery, queries, structure
 from knowledge_assistant.tables.layout import layout
@@ -30,6 +31,23 @@ TREND = (
 )
 PERCENT_ROWS = "SELECT _row, absence_type, value_2018_19 FROM a1 WHERE row_unit = 'percent'"
 YEARS = ["value_2014_15", "value_2015_16", "value_2016_17", "value_2017_18", "value_2018_19"]
+
+
+# The labels Jev reads as the whole of the other items in these tests.
+TOTALS = {"State-funded primary, secondary and special schools", "Overall absence"}
+
+
+@pytest.fixture(autouse=True)
+def total_reader(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    asked: list[dict] = []
+
+    async def decide(payload: dict) -> SimpleNamespace:
+        asked.append(payload["state"])
+        noul = 0.9 if payload["state"]["item"] in TOTALS else 0.1
+        return SimpleNamespace(answers={"total": NoulAnswer(type="noul", noul=noul)})
+
+    monkeypatch.setattr(charts, "decide", SimpleNamespace(ainvoke=decide))
+    return asked
 
 
 @pytest.fixture(scope="module")
@@ -363,7 +381,10 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
         class Model:
             def bind_tools(self, tools: list, **options: object) -> "Model":
                 bound.append([t["name"] if isinstance(t, dict) else t.__name__ for t in tools])
-                choices.append(options.get("tool_choice"))
+                return self
+
+            def bind(self, **options: object) -> "Model":
+                bound.append([])
                 return self
 
             async def astream(self, messages: list):
@@ -374,7 +395,6 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
         return bound, Model
 
     seen: list = []
-    choices: list = []
 
     state = {
         "question": "Chart overall absence",
@@ -393,9 +413,19 @@ async def test_a_visual_takes_two_turns_and_two_refusals_end_without_a_visual(
         ]
     )
     result = await generation.respond(state, "Answer.", "low", lambda _: None)
-    assert bound[0] == bound[1] and choices == [None, "none"]
+    # The prose turn after the visual has no tools to call.
+    assert "Visualize" in bound[0] and bound[1] == []
     assert result["visualization"]["activities"][0]["content"]["views"]
     assert result["visualization"]["activities"][0]["content"]["state"]["untraceable"] == []
+    # A prose turn that asks for a tool anyway ends the answer with its visual kept.
+    run(
+        [
+            AIMessageChunk(content="", tool_calls=[call]),
+            AIMessageChunk(content="", tool_calls=[{**call, "id": "v4", "name": "RunSql"}]),
+        ]
+    )
+    kept = await generation.respond(state, "Answer.", "low", lambda _: None)
+    assert kept["visualization"]["activities"][0]["content"]["views"]
     refused = {"name": "Visualize", "id": "v2", "args": bad}
     bound, _ = run(
         [
@@ -627,6 +657,9 @@ async def test_a_refusal_asks_for_one_call_that_follows_an_option(
         def bind_tools(self, tools: list, **_: object) -> "Model":
             return self
 
+        def bind(self, **_: object) -> "Model":
+            return self
+
         async def astream(self, messages: list):
             seen.append(messages[-1].content)
             yield next(replies)
@@ -708,3 +741,16 @@ def test_a_view_keeps_the_sources_the_prose_cites_in_its_order_then_those_it_dra
     figure = {"activities": [{"activityType": "knowledge-figure", "content": {"sources": [3, 5]}}]}
     kept = shown_sources(figure, "Most [5]. Least [2].", sources)
     assert [source["n"] for source in kept] == [5, 2, 3]
+
+
+async def test_the_largest_peer_near_the_others_sum_stays_a_bar(total_reader: list[dict]) -> None:
+    kinds = ["Falls from a height", "Trapped by something collapsing", "Struck by an object"]
+    kinds += [f"Kind {n}" for n in range(12)]
+    values = [18.0, 6.0, 4.0, 4.0, 1.0, 1.0, 1.0, *[0.0] * 8]
+    shown = [str(int(v)) for v in values]
+    series = design.Series("Fatal injuries", values, shown, [None] * len(values))
+    frame = design.Frame("compare", kinds, False, [series], "count")
+    await charts._sum_reference(frame)
+    # The sum reaches 18 within rounding, but Jev reads the label as one more kind of accident.
+    assert total_reader == [{"item": "Falls from a height", "others": "; ".join(kinds[1:])}]
+    assert frame.references == [] and frame.axis[0] == "Falls from a height"
