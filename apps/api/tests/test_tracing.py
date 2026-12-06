@@ -35,7 +35,7 @@ def test_tracing_waits_for_a_tracking_server_that_starts_later(
     tracing.connect("http://mlflow:5000")
     assert tracing.enabled and sleeps == [tracing.RETRY_SECONDS] * 3
     assert mlflow.set_experiment.call_count == 2
-    mlflow.langchain.autolog.assert_called_once_with()
+    mlflow.langchain.autolog.assert_called_once_with(run_tracer_inline=True)
     mlflow.tracing.configure.assert_called_once_with(span_processors=[price_span, slim_span])
 
 
@@ -71,3 +71,28 @@ def test_an_answer_leaves_one_retriever_span_with_every_source(
     mlflow.start_span.assert_called_once_with(name="evidence", span_type="RETRIEVER")
     span = mlflow.start_span.return_value.__enter__.return_value
     span.set_outputs.assert_called_once_with(sources)
+
+
+def test_work_after_an_answer_is_one_named_trace_in_the_chat_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mlflow = MagicMock()
+    monkeypatch.setattr(tracing, "mlflow", mlflow)
+    monkeypatch.setattr(tracing, "enabled", True)
+    with tracing.follow_up_trace("answer_proof", "room-1", "message-1"):
+        mlflow.start_span.assert_called_once_with(name="answer_proof")
+    mlflow.update_current_trace.assert_called_once_with(
+        tags={"message_id": "message-1"}, session_id="room-1"
+    )
+
+
+def test_a_tool_call_is_one_span_with_its_arguments_and_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mlflow = MagicMock()
+    monkeypatch.setattr(tracing, "mlflow", mlflow)
+    monkeypatch.setattr(tracing, "enabled", True)
+    with tracing.tool_trace("RunSql", {"sql": "SELECT 1"}) as span:
+        span.set_outputs("1 row")
+    mlflow.start_span.assert_called_once_with(name="RunSql", span_type="TOOL")
+    span.set_inputs.assert_called_once_with({"sql": "SELECT 1"})

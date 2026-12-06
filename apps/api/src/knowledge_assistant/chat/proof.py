@@ -2,6 +2,7 @@
 
 import re
 
+from knowledge_assistant import tracing
 from knowledge_assistant.chat.citations import MARKER
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import messages
@@ -110,7 +111,10 @@ async def prove(answer: dict) -> list[dict]:
     tracker = UsageTracker()
     try:
         asked = list(dict.fromkeys(markers))
-        quotes = await gather_calls(_quotes(answer, n, claim, tracker) for n, claim in asked)
+        with tracing.follow_up_trace(
+            "answer_proof", str(answer["chatroom_id"]), str(answer["_id"])
+        ):
+            quotes = await gather_calls(_quotes(answer, n, claim, tracker) for n, claim in asked)
     finally:
         await bill_answer(answer["_id"], answer["chatroom_id"], tracker.totals())
     found = dict(zip(asked, quotes, strict=True))

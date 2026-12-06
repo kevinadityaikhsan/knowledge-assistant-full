@@ -8,6 +8,7 @@ from typing import Literal
 from bson import ObjectId
 from pydantic import BaseModel, Field
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.time import now
@@ -69,10 +70,11 @@ async def check_coverage(
     try:
         task = {"question": question, "answer": answer, "known_gaps": await known_gaps()}
         model = chat_model("coverage").with_structured_output(Coverage, method="json_schema")
-        result: Coverage = await model.ainvoke(
-            [("system", COVERAGE_SYSTEM), ("human", json.dumps(task, ensure_ascii=False))],
-            config={"callbacks": [tracker]},
-        )
+        with tracing.follow_up_trace("answer_coverage", str(chatroom_id), str(message_id)):
+            result: Coverage = await model.ainvoke(
+                [("system", COVERAGE_SYSTEM), ("human", json.dumps(task, ensure_ascii=False))],
+                config={"callbacks": [tracker]},
+            )
     except Exception:
         logger.warning("Checking the coverage of %s failed", message_id, exc_info=True)
         return

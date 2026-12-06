@@ -77,7 +77,8 @@ def connect(uri: str) -> None:
             if _reachable(uri):
                 mlflow.set_tracking_uri(uri)
                 mlflow.set_experiment("knowledge-assistant")
-                mlflow.langchain.autolog()
+                # Inline tracing keeps the context, so spans opened inside a runnable nest under it.
+                mlflow.langchain.autolog(run_tracer_inline=True)
                 mlflow.tracing.configure(span_processors=[price_span, slim_span])
                 enabled = True
                 logger.info("MLflow tracing is on: %s", uri)
@@ -104,7 +105,30 @@ def chat_trace(question: str, tags: dict[str, str]) -> Iterator[LiveSpan | None]
         return
     with mlflow.start_span(name="chat_answer") as span:
         span.set_inputs({"messages": [{"role": "user", "content": question}]})
-        mlflow.update_current_trace(tags=tags)
+        mlflow.update_current_trace(tags=tags, session_id=tags["chatroom_id"], user=tags["user_id"])
+        yield span
+
+
+@contextmanager
+def follow_up_trace(name: str, chatroom_id: str, message_id: str | None = None) -> Iterator[None]:
+    """One named trace for work done for a chat outside its answer, in the chat's session."""
+    if not enabled:
+        yield
+        return
+    with mlflow.start_span(name=name):
+        tags = {"message_id": message_id} if message_id else None
+        mlflow.update_current_trace(tags=tags, session_id=chatroom_id)
+        yield
+
+
+@contextmanager
+def tool_trace(name: str, args: object) -> Iterator[LiveSpan | None]:
+    """A span for one tool the answer model called, holding its arguments and the reply it read."""
+    if not enabled:
+        yield None
+        return
+    with mlflow.start_span(name=name, span_type=SpanType.TOOL) as span:
+        span.set_inputs(args)
         yield span
 
 

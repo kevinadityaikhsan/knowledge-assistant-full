@@ -1,5 +1,6 @@
 """The answer loop: table queries, visual answers, clause matrices and diagrams, then the prose."""
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -8,6 +9,7 @@ from uuid import uuid4
 from langchain_core.messages import AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
 from pydantic import ValidationError
 
+from knowledge_assistant import tracing
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.tables.queries import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
@@ -222,7 +224,8 @@ async def respond(
     calls, closed = 0, not bound
     try:
         while True:
-            reply = await _stream_turn(model, messages, write)
+            # A streamed call leaves its trace span current, so its own task keeps that context.
+            reply = await asyncio.create_task(_stream_turn(model, messages, write))
             parts.append(reply.text)
             if not reply.tool_calls and not reply.invalid_tool_calls:
                 break
@@ -231,7 +234,14 @@ async def respond(
             messages.append(reply)
             for call in reply.tool_calls:
                 calls += 1
-                text = await loop.call(call) if calls <= MAX_TOOL_CALLS else "Error: no calls left."
+                with tracing.tool_trace(call["name"], call.get("args")) as span:
+                    text = (
+                        await loop.call(call)
+                        if calls <= MAX_TOOL_CALLS
+                        else "Error: no calls left."
+                    )
+                    if span is not None:
+                        span.set_outputs(text)
                 messages.append(ToolMessage(text, tool_call_id=call.get("id") or ""))
             for bad in reply.invalid_tool_calls:
                 messages.append(

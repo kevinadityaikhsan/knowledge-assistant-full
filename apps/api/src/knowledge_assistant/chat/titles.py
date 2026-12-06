@@ -2,6 +2,7 @@
 
 import json
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -42,9 +43,10 @@ async def retitle(chatroom: dict, current: str | None, tracker: UsageTracker) ->
         },
         ensure_ascii=False,
     )
-    message = await chat_model("title").ainvoke(
-        [("system", TITLE_SYSTEM), ("human", prompt)], config={"callbacks": [tracker]}
-    )
+    with tracing.follow_up_trace("chat_title", str(chatroom["_id"])):
+        message = await chat_model("title").ainvoke(
+            [("system", TITLE_SYSTEM), ("human", prompt)], config={"callbacks": [tracker]}
+        )
     return clean(message.text) or None
 
 
