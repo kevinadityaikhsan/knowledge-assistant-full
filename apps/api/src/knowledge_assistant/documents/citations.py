@@ -17,7 +17,8 @@ def citation_out(citation: dict, document_status: str = "indexed") -> dict:
         "page_end": citation["page_end"],
         "snippet": citation["snippet"],
         "document_status": document_status,
-        **{key: citation[key] for key in SHEET_KEYS if citation.get(key)},
+        # An empty cell list stays, since it says a query read more than its reference can name.
+        **{key: citation[key] for key in SHEET_KEYS if citation.get(key) is not None},
     }
 
 

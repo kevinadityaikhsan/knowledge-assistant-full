@@ -210,7 +210,10 @@ def test_real_workbook_values_ranges_and_citation_metadata() -> None:
     }
     citation = citation_out(build_citations("Supported. [1]", [source_chunk])[0])
     assert citation["worksheet"] == "Table 9"
-    assert citation["cell_range"] == source_chunk["cell_range"]
+    assert citation["cell_range"] == source_chunk["cell_range"] and "cells" not in citation
+    # A query that read too many rows keeps its empty cell list, which the reader sees as such.
+    queried = {**source_chunk, "chunk_id": None, "cells": []}
+    assert citation_out(build_citations("Worked out. [1]", [queried])[0])["cells"] == []
 
 
 def test_corrupt_expanded_and_oversized_inputs_fail_without_partial_evidence(

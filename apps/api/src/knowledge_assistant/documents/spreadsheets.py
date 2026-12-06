@@ -505,16 +505,17 @@ def sheet_context(sheet: Sheet) -> str:
 
 
 def chunks(
-    sheets: list[Sheet], tables: dict[tuple[str, str], tuple[str, str, set[int]]] | None = None
+    sheets: list[Sheet],
+    tables: dict[tuple[str, str], tuple[str, list[str], str, set[int]]] | None = None,
 ) -> list[dict]:
-    """The workbook's search passages, given each table region's context, heading and text rows."""
+    """The workbook's search passages, given each table's context, its cells, heading and rows."""
     tables = tables or {}
     result: list[dict] = []
     total = 0
     for sheet in sheets:
         if (sheet.name, sheet.region) in tables:
-            context, heading, chosen = tables[(sheet.name, sheet.region)]
-            found = [_context_chunk(sheet, context)]
+            context, cells, heading, chosen = tables[(sheet.name, sheet.region)]
+            found = [_context_chunk(sheet, context, cells)]
             for run in _runs(sheet.rows, chosen):
                 found += _passages(sheet, run, heading + "\nRows:\n", "rows")
         else:
@@ -562,7 +563,7 @@ def _passages(sheet: Sheet, rows: list[list[Cell]], context: str, kind: str | No
     return result
 
 
-def _context_chunk(sheet: Sheet, text: str) -> dict:
+def _context_chunk(sheet: Sheet, text: str, cells: list[str]) -> dict:
     return {
         "text": text,
         "section": sheet.name,
@@ -570,7 +571,8 @@ def _context_chunk(sheet: Sheet, text: str) -> dict:
         "page_end": sheet.page,
         "worksheet": sheet.name,
         "cell_range": sheet.cell_range,
-        "sheet_range": sheet.cell_range,
+        # The title, header and note cells the passage quotes, which its citation names.
+        "cells": cells or None,
         "kind": "table",
     }
 
@@ -592,7 +594,6 @@ def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str, kind: str | None)
         "page_end": sheet.page,
         "worksheet": sheet.name,
         "cell_range": cell_range,
-        "sheet_range": sheet.cell_range,
         # Rows mostly of numbers are data, which extraction leaves to search and SQL.
         "kind": kind or ("rows" if sum(map(is_number, cells)) * 2 >= len(cells) else "text"),
     }

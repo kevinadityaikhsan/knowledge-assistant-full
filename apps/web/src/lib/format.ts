@@ -130,7 +130,7 @@ function columnLetters(column: number): string {
   return letters;
 }
 
-/** A worksheet citation's cells as Excel ranges, adjacent cells and rows joined, or its own range when it names no cells. */
+/** A worksheet citation's cells as Excel ranges, adjacent cells and rows joined, or its own range when it lists no cells. */
 export function sheetRanges({ cells, cell_range }: Pick<Citation, "cells" | "cell_range">): string[] {
   if (!cells?.length) return cell_range ? [cell_range] : [];
   const rows = new Map<number, number[]>();

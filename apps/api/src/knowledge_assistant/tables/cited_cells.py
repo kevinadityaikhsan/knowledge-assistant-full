@@ -1,4 +1,4 @@
-"""The worksheet cells a query citation names as its reference, from the rows the query read."""
+"""The worksheet cells a citation names as its reference: those a query read or a passage quotes."""
 
 # Rows a reference names at most, beyond which the citation says it was worked out from the table.
 REFERENCE_ROWS = 100
@@ -12,8 +12,8 @@ def query_cells(rows: list[int] | None, letters: list[str]) -> list[str]:
 
 
 def sheet_fields(source: dict) -> dict:
-    """The worksheet and cell range a citation names, and a query's cells, which a passage lacks."""
+    """The worksheet and cell range a citation names, and the cells its query or passage reads."""
     found = {key: source[key] for key in ("worksheet", "cell_range") if source.get(key)}
-    if found and "cells" in source:
+    if found and source.get("cells") is not None:
         found["cells"] = source["cells"]
     return found

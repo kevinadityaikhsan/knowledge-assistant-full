@@ -37,6 +37,9 @@ class Layout:
     headings: dict[int, dict[str, str]]
     rows: dict[int, dict[str, Cell]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    # The addresses of the title and note cells, which the table's search passage quotes.
+    title_cells: list[str] = field(default_factory=list)
+    note_cells: list[str] = field(default_factory=list)
     # The range a query's evidence cites, covering the table and the notes beside it.
     source_range: str = ""
     # The rows and column letters the sheet hides.
@@ -107,6 +110,10 @@ def _value_columns(
         if inside >= 2 and inside >= sum(first <= row <= last for row in words.get(column, ())):
             kept.append(column)
     return kept
+
+
+def _address(key: tuple[int, int]) -> str:
+    return f"{get_column_letter(key[1])}{key[0]}"
 
 
 def _bounds(keys: list[tuple[int, int]]) -> str:
@@ -296,6 +303,8 @@ def layout(sheet: Sheet) -> Layout | None:
         headings=headings,
         rows=rows,
         notes=[" | ".join(lines[row]) for row in sorted(lines)],
+        title_cells=[_address(key) for key in sorted(texted) if key[0] < top],
+        note_cells=[_address(key) for key in noted],
         source_range=_bounds([*noted, *corners]),
         hidden_rows=frozenset(sheet.hidden_rows),
         hidden_columns=frozenset(get_column_letter(column) for column in sheet.hidden_columns),
@@ -322,6 +331,15 @@ def context(found: Layout) -> str:
     return _cut("\n".join([*_lines(found), *notes]), CONTEXT_CHARS)
 
 
+def context_cells(found: Layout) -> list[str]:
+    """The cells the table's search passage reads: its title, its header rows and its notes."""
+    # The header rows span the table's first to last column, as one block of the sheet.
+    columns = [column_index_from_string(letter) for letter in [*found.labels, *found.values]]
+    letters = [get_column_letter(column) for column in range(min(columns), max(columns) + 1)]
+    headers = [f"{letter}{row}" for row in found.header_rows for letter in letters]
+    return list(dict.fromkeys([*found.title_cells, *headers, *found.note_cells]))
+
+
 def heading(found: Layout) -> str:
     """The table's worksheet, title and column headers, which head its row passages."""
     return _cut("\n".join(_lines(found)), HEADING_CHARS)
@@ -338,6 +356,11 @@ def text_rows(found: Layout) -> set[int]:
         if first and sum(map(len, first)) / len(first) >= TEXT_LABEL_CHARS:
             chosen |= set(first.values())
     return chosen
+
+
+def search_inputs(found: Layout) -> tuple[str, list[str], str, set[int]]:
+    """The table's search passage and its cells, its row passages' heading and the rows searched."""
+    return context(found), context_cells(found), heading(found), text_rows(found)
 
 
 def promoted(found: Layout, rows: list[int]) -> Layout:

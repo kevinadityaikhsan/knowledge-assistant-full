@@ -30,6 +30,7 @@ from knowledge_assistant.tables.layout import (
     layout,
     position,
     promoted,
+    search_inputs,
     text_rows,
 )
 from knowledge_assistant.tables.regions import regions as table_regions
@@ -42,10 +43,8 @@ WORKBOOK = (
 )
 
 
-def searched(sheet: spreadsheets.Sheet) -> tuple[str, str, set[int]]:
-    """A table region's search inputs as indexing builds them."""
-    found = layout(sheet)
-    return context(found), heading(found), text_rows(found)
+def searched(sheet: spreadsheets.Sheet) -> tuple[str, list[str], str, set[int]]:
+    return search_inputs(layout(sheet))
 
 
 @pytest.fixture(scope="module")
@@ -564,6 +563,12 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     assert "Number of enrolments in 2017/18" in by_sheet["Table 3.1"]
     assert "Note: 0" not in by_sheet["Table 3.1"]
     assert any(p["worksheet"] == "Index" for p in passages)
+    # The table passage cites the title, header and note cells it quotes, not the whole sheet.
+    table9 = next(p for p in passages if p["worksheet"] == "Table 9" and p["kind"] == "table")
+    rows = {int(cell.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for cell in table9["cells"]}
+    assert {"A1", "B7", "C8", "AE9"} <= set(table9["cells"]) and {7, 8, 9} <= rows
+    assert not rows & set(layout(sheets["Table 9"]).rows)
+    assert all("cells" not in p for p in passages if p["kind"] != "table")
 
 
 async def test_a_question_naming_a_row_offers_its_table_first(

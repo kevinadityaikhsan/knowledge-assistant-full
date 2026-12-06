@@ -37,8 +37,7 @@ from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.index import index_tables
-from knowledge_assistant.tables.layout import Layout, heading, layout, text_rows
-from knowledge_assistant.tables.layout import context as table_context
+from knowledge_assistant.tables.layout import Layout, layout, search_inputs
 from knowledge_assistant.tables.regions import regions
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -190,14 +189,7 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         slices = await asyncio.to_thread(lambda: [part for s in parsed for part in regions(s)])
         layouts.extend(await asyncio.to_thread(lambda: [f for s in slices if (f := layout(s))]))
         # Table rows are queried with SQL, and search reads each text column value once in its row.
-        tables = {
-            (found.worksheet, found.region): (
-                table_context(found),
-                heading(found),
-                text_rows(found),
-            )
-            for found in layouts
-        }
+        tables = {(found.worksheet, found.region): search_inputs(found) for found in layouts}
         return await asyncio.to_thread(spreadsheets.chunks, slices, tables)
 
     prepared = await run_stage(document, "parse", None, parse)

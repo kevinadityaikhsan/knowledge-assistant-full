@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 
 CHUNK_FIELDS = """c.id AS chunk_id, c.document_id AS document_id, c.filename AS filename,
 c.page_start AS page_start, c.page_end AS page_end, c.section AS section, c.text AS text,
-c.worksheet AS worksheet, c.cell_range AS cell_range, c.sheet_range AS sheet_range"""
+c.worksheet AS worksheet, c.cell_range AS cell_range, c.cells AS cells"""
 
 VECTOR_QUERY = f"""CYPHER 25
 MATCH (c:Chunk)

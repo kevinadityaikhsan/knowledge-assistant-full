@@ -113,7 +113,7 @@ export interface Citation {
   document_status: DocumentStatus;
   worksheet?: string;
   cell_range?: string;
-  /** The cells a query on one worksheet table read, such as E2677, empty when it read too many to name and absent on a passage. */
+  /** The cells a query on one worksheet table read or a table's passage quotes, such as E2677, empty when a query read too many to name and absent on a row passage. */
   cells?: string[];
 }
 
