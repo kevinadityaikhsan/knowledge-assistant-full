@@ -26,7 +26,7 @@ from knowledge_assistant.metrics import CHAT_FEEDBACK
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import iso, now
-from knowledge_assistant.spaces.catalog import SpaceId, validate_spaces
+from knowledge_assistant.spaces.catalog import SpaceId, searched_spaces
 
 router = APIRouter(tags=["chatrooms"])
 
@@ -53,13 +53,6 @@ class FeedbackBody(BaseModel):
     rating: Literal["up", "down"]
     reason: Literal["wrong", "incomplete", "outdated", "off_topic"] | None = None
     comment: str | None = Field(None, max_length=1000)
-
-
-def _space_ids(requested: list[str] | None, default: list[str]) -> list[str]:
-    space_ids = list(dict.fromkeys(requested)) if requested is not None else default
-    if not space_ids:
-        raise ApiError(422, "SPACE_REQUIRED", "Turn on at least one space.")
-    return space_ids
 
 
 async def _scope(document_ids: list[str]) -> list[dict]:
@@ -133,8 +126,7 @@ async def read_chatroom(chatroom_id: str, user: CurrentUser) -> dict:
 @router.post("/chatrooms", status_code=201)
 async def add_chatroom(body: ChatroomCreate, user: CurrentUser) -> dict:
     scope = await _scope(body.document_ids) if body.document_ids else []
-    space_ids = _scope_spaces(scope) or _space_ids(body.space_ids, ["default"])
-    await validate_spaces(space_ids)
+    space_ids = _scope_spaces(scope) or await searched_spaces(body.space_ids)
     return chatroom_out(await create_chatroom(user, body.title, space_ids, scope))
 
 
@@ -145,14 +137,12 @@ async def room_changes(body: ChatroomUpdate, user: dict) -> dict:
             raise not_found()
         changes["section_id"] = body.section_id
     if "space_ids" in changes:
-        changes["space_ids"] = _space_ids(changes["space_ids"], [])
+        changes["space_ids"] = await searched_spaces(changes["space_ids"])
     if "document_ids" in changes:
         scope = await _scope(changes.pop("document_ids"))
         changes["documents"] = scope
         if scope:
             changes["space_ids"] = _scope_spaces(scope)
-    if "space_ids" in changes:
-        await validate_spaces(changes["space_ids"])
     if "title" in changes:
         changes["title_source"] = "user"
     if changes and set(changes) != {"section_id"}:

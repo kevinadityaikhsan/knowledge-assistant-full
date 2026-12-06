@@ -16,7 +16,7 @@ import httpx
 import pytest
 from bson import ObjectId
 from openpyxl import Workbook
-from openpyxl.utils.cell import get_column_letter
+from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.worksheet.table import Table as ExcelTable
 
 from knowledge_assistant.documents import spreadsheets
@@ -251,34 +251,33 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         said: list[dict] = []
         spoken = await session.run_sql({"sql": f'SELECT max("{pct}") FROM a1'}, results, said, "id")
         assert json.loads(spoken)["rows"] == [["16,1"]]
-        # The citation shows a worked-out value in the answer's notation too.
-        assert said[0]["excerpts"][0]["rows"] == [{"row": None, "cells": ["16,1"]}]
         assert [s.get("worksheet") for s in added] == ["Table 9"]
         assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
         assert "16.1" in added[0]["text"]
-        # A computed result shows what it worked out, and listed rows show their sheet cells.
-        assert added[0]["excerpts"][0]["computed"]
-        assert added[0]["excerpts"][0]["rows"] == [{"row": None, "cells": ["16.1"]}]
+        # A calculation over more rows than a reference names leaves its cells out.
+        assert added[0]["cells"] == []
         label = next(c for c in table.columns if c.type in queries.LABEL_TYPES)
         listed: list[dict] = []
         top_row = f'SELECT _row, "{label.name}", "{pct}" FROM a1 ORDER BY "{pct}" DESC LIMIT 1'
         await session.run_sql({"sql": top_row}, results, listed)
-        # Stored columns read without their rows are the table's rows, not a calculation.
+        (row,) = {coordinate_from_string(cell)[1] for cell in listed[0]["cells"]}
+        assert row in table.layout.rows
+        assert listed[0]["cells"] == [f"{label.letter}{row}", f"AE{row}"]
+        # A selection without `_row` still marks the sheet rows it read, in its own order.
         plain = f'SELECT "{label.name}", "{pct}" FROM a1 ORDER BY "{pct}" DESC LIMIT 2'
         unrowed: list[dict] = []
         await session.run_sql({"sql": plain}, results, unrowed)
-        (read,) = unrowed[0]["excerpts"]
-        assert not read["computed"] and [c["letter"] for c in read["columns"]] == [
-            label.letter,
-            "AE",
-        ]
-        assert [row["row"] for row in read["rows"]] == [None, None]
+        assert unrowed[0]["cells"][:2] == listed[0]["cells"] and len(unrowed[0]["cells"]) == 4
+        # A calculation over few rows marks the column it read in each of them.
+        both = sorted({coordinate_from_string(cell)[1] for cell in unrowed[0]["cells"]})
+        few = f'SELECT max("{pct}") FROM a1 WHERE _row IN ({", ".join(map(str, both))})'
+        counted: list[dict] = []
+        await session.run_sql({"sql": few}, results, counted)
+        assert counted[0]["cells"] == [f"AE{number}" for number in both]
         none = f'SELECT _row, "{pct}" FROM a1 WHERE "{label.name}" = \'no such row\''
-        await session.run_sql({"sql": none}, results, listed)
-        (shown,) = listed[0]["excerpts"]
-        assert [c["letter"] for c in shown["columns"]] == [label.letter, "AE"]
-        assert shown["rows"][0]["row"] in table.layout.rows
-        assert shown["rows"][0]["cells"][1] == "16.1" and not shown["computed"]
+        nothing: list[dict] = []
+        await session.run_sql({"sql": none}, results, nothing)
+        assert nothing[0]["cells"] == []
     finally:
         await session.close()
 
@@ -1101,3 +1100,31 @@ def test_a_result_reads_as_its_column_shows_without_losing_the_value(
     value: float, places: int | None, read: float
 ) -> None:
     assert queries._readable(value, places) == read
+
+
+def test_a_query_lists_the_sheet_rows_it_read_beside_each_result_or_in_all() -> None:
+    connection = duckdb.connect()
+    connection.execute(
+        "CREATE TABLE a1 AS SELECT * FROM (VALUES (8, 'Construction', 18), (9, 'Construction', 50),"
+        " (10, 'Farming', 23)) t(_row, industry, deaths)"
+    )
+
+    def read(sql: str, each: bool) -> list[tuple] | None:
+        tree = json.loads(connection.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0])
+        found = sandbox.reading(tree, each)
+        if found is None:
+            return None
+        rebuilt = connection.execute("SELECT json_deserialize_sql(?)", [json.dumps(found[1])])
+        return connection.execute(rebuilt.fetchone()[0]).fetchall()
+
+    # A selection keeps its own order and limit, with each result row's sheet row beside it.
+    top = "SELECT deaths AS most FROM a1 WHERE industry = 'Construction' ORDER BY most DESC LIMIT 1"
+    assert read(top, each=True) == [(50, 9)]
+    # A calculation, grouped or not, lists the rows it was worked out from.
+    assert read("SELECT sum(deaths) FROM a1 WHERE industry ILIKE '%constr%'", each=False) == [
+        (8,),
+        (9,),
+    ]
+    assert len(read("SELECT industry, sum(deaths) FROM a1 GROUP BY industry", each=False)) == 3
+    joined = "SELECT x.deaths FROM a1 x JOIN a1 y ON x._row = y._row"
+    assert read(joined, each=True) is None

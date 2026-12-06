@@ -158,7 +158,7 @@ async def test_a_document_limited_chat_takes_its_spaces_from_its_documents(
         "last_message_at": None,
     }
     monkeypatch.setattr(router, "get_owned_chatroom", AsyncMock(return_value=room))
-    monkeypatch.setattr(router, "validate_spaces", AsyncMock())
+    monkeypatch.setattr(router, "searched_spaces", AsyncMock(side_effect=lambda ids: ids))
     update = AsyncMock(return_value=SimpleNamespace(matched_count=1))
     monkeypatch.setattr(router, "chatrooms", SimpleNamespace(update_one=update))
     change = router.ChatroomUpdate(space_ids=["hr"])

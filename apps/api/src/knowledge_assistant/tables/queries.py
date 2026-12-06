@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from knowledge_assistant.clients import storage
 from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
-from knowledge_assistant.tables import excerpts
+from knowledge_assistant.tables import cited_cells
 from knowledge_assistant.tables.sandbox import QueryError, Source, Workspace
 from knowledge_assistant.tables.store import database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
@@ -64,7 +64,7 @@ class RunSql(BaseModel):
     sql: str = Field(max_length=4000)
 
 
-def _source(document: dict, card: dict, sql: str, result: dict, excerpt: dict) -> dict:
+def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str]) -> dict:
     lines = [" | ".join(result["columns"])]
     lines += [
         " | ".join("" if value is None else str(_readable(value)) for value in row)
@@ -82,7 +82,7 @@ def _source(document: dict, card: dict, sql: str, result: dict, excerpt: dict) -
         "worksheet": card["worksheet"],
         "cell_range": card["source_range"],
         "section": card["worksheet"],
-        "excerpts": excerpts.joined([], excerpt),
+        "cells": cells,
         "text": f"{card['title']} ({card['worksheet']}, {card['cell_range']}). "
         f"{card['description']}\nNotes: {notes}\nVerified SQL over the native workbook:\n{sql}\n"
         "Result:\n" + "\n".join(lines),
@@ -90,18 +90,27 @@ def _source(document: dict, card: dict, sql: str, result: dict, excerpt: dict) -
 
 
 def _cite(
-    document: dict, card: dict, sql: str, result: dict, excerpt: dict, sources: list[dict]
+    document: dict, card: dict, sql: str, result: dict, cells: list[str], sources: list[dict]
 ) -> int:
     """The number of a worksheet's query source, which every query on it in one answer shares."""
-    found = _source(document, card, sql, result, excerpt)
+    found = _source(document, card, sql, result, cells)
     place = (found["document_id"], found["worksheet"])
     for number, source in enumerate(sources, 1):
         if source.get("queried") and (source["document_id"], source["worksheet"]) == place:
             source["text"] += "\n\n" + found["text"]
-            source["excerpts"] = excerpts.joined(source["excerpts"], excerpt)
+            source["cells"] = list(dict.fromkeys([*source["cells"], *cells]))
             return number
     sources.append({**found, "queried": True})
     return len(sources)
+
+
+def _cells(result: dict, card: dict) -> list[str]:
+    """The cells of the stored columns a query read, aggregated or not, in the rows it read."""
+    letters = {column["name"]: column["letter"] for column in card["columns"]}
+    read = [o["column"] for o in result.get("origins") or [] if o and o.get("column") in letters]
+    return cited_cells.query_cells(
+        result.get("read_rows"), [letters[name] for name in dict.fromkeys(read) if letters[name]]
+    )
 
 
 def _role(stored: str | None, columns: dict[str, dict]) -> str:
@@ -208,19 +217,13 @@ def computed(
         declared = types.get(name)
         kind = declared or column.get("type") or ("measure" if numeric else "category")
         role = "value" if numeric and kind in VALUE_TYPES else "label"
-        # A column read as stored keeps its worksheet letter, which a calculated one has none of.
-        letter = column.get("letter") if origin and not aggregate else None
         described.append(
-            _described(
-                name, None, role, {**column, "type": kind, "letter": letter, "hidden": False}
-            )
+            _described(name, None, role, {**column, "type": kind, "letter": None, "hidden": False})
         )
     filenames = list(dict.fromkeys(doc["filename"] for doc, _ in pairs.values()))
     worksheets = list(dict.fromkeys(card["worksheet"] for _, card in pairs.values()))
     return {
         "mode": "computed",
-        # Whether an output is calculated, rather than every one read as stored without its row.
-        "worked": not origins or any(o is None or o.get("aggregate") for o in origins),
         "sql": sql,
         "filename": filenames[0] if len(filenames) == 1 else ", ".join(filenames),
         "worksheet": worksheets[0] if len(worksheets) == 1 else ", ".join(worksheets),
@@ -341,12 +344,7 @@ class TableSession:
         return self._workspace
 
     async def query(
-        self,
-        sql: str,
-        results: dict[str, dict],
-        sources: list[dict],
-        types: dict[str, str],
-        language: str = "en",
+        self, sql: str, results: dict[str, dict], sources: list[dict], types: dict[str, str]
     ) -> dict:
         """One SELECT's typed result, registered under a new source or the passages it reads."""
         workspace = await self._workspace_ready()
@@ -357,8 +355,9 @@ class TableSession:
         found = await _typed(result, self.offered, workspace) if len(aliases) == 1 else None
         if found is None:
             found = computed({alias: self.offered[alias] for alias in aliases}, sql, result, types)
-        excerpt = excerpts.from_result(found, lambda value, kind: _spelled(value, kind, language))
-        numbers = [_cite(*self.offered[a], sql, result, excerpt, sources) for a in books]
+        # A query names cells only where it read one worksheet table.
+        cells = _cells(result, self.offered[books[0]][1]) if len(aliases) == 1 == len(books) else []
+        numbers = [_cite(*self.offered[a], sql, result, cells, sources) for a in books]
         key = f"q{uuid4().hex[:12]}"
         found |= {
             "key": key,
@@ -388,7 +387,7 @@ class TableSession:
         """Execute one read-only DuckDB SELECT for the model and reply with its rows and source."""
         try:
             sql = RunSql.model_validate(args).sql
-            found = await self.query(sql, results, sources, {}, language)
+            found = await self.query(sql, results, sources, {})
             spelled = await self.other_spellings(found)
         except ValidationError as error:
             return f"Error: invalid arguments: {error.errors()[0]['msg']}"

@@ -1,6 +1,7 @@
 "use client";
 
 import { FileText } from "lucide-react";
+import { toast } from "sonner";
 import { createContext, useContext, useState } from "react";
 
 import { useDocumentViewer } from "@/components/document-viewer";
@@ -9,7 +10,7 @@ import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useShownNumber } from "@/lib/citation-numbers";
-import { citationLocation, plainWords } from "@/lib/format";
+import { citationLocation, excelReference, plainWords, sheetRanges } from "@/lib/format";
 import type { Citation, Proof } from "@/lib/types";
 
 const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
@@ -17,6 +18,31 @@ const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
   inactive: "This document is switched off for answers.",
   deleted: "This document was deleted.",
 };
+
+async function copyReference(reference: string) {
+  try {
+    await navigator.clipboard.writeText(reference);
+    toast.success(`Copied ${reference}`);
+  } catch {
+    toast.error("The cell reference couldn't be copied.");
+  }
+}
+
+/** Where in its worksheet a citation read, each range copied on click with its sheet name for Excel's Go To. */
+function SheetReference({ worksheet, citation }: { worksheet: string; citation: Citation }) {
+  // A query that names no cells read more of its table than a reference can list.
+  const whole = citation.cells?.length === 0;
+  return (
+    <p className="flex flex-wrap items-center gap-1 text-muted-foreground">
+      <span className="wrap-anywhere">{worksheet}:{whole && " worked out from"}</span>
+      {sheetRanges(citation).map((range) => {
+        const reference = excelReference(worksheet, range);
+        return <button key={range} type="button" title={`Copy ${reference}`} aria-label={`Copy ${reference}`} onClick={() => void copyReference(reference)}
+          className="cursor-copy rounded-md border bg-background px-1.5 py-0.5 font-mono text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">{range}</button>;
+      })}
+    </p>
+  );
+}
 
 /** The answer whose sources are shown, with the proof of each marker once it is found. */
 export const AnswerContext = createContext<{ messageId: string; proofs: Proof[] | null; ask?: (question: string) => void } | null>(null);
@@ -44,8 +70,6 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
     const target = {
       documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end,
       proof: answer ? { messageId: answer.messageId, source: source.n, marker, proofs: answer.proofs } : undefined,
-      worksheet: source.worksheet,
-      excerpts: source.excerpts,
       ask: answer?.ask,
     };
     if (showBeside) showBeside(source, target);
@@ -54,7 +78,8 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
   return (
     <Popover open={open}
       onOpenChange={(next, details) => {
-        if (!previewOnClick && citation.document_status !== "deleted" && details.reason === "trigger-press") {
+        // A worksheet has no page to open, so its card shows where in the workbook the answer read.
+        if (!previewOnClick && !citation.worksheet && citation.document_status !== "deleted" && details.reason === "trigger-press") {
           details.cancel();
           openPage(citation);
         } else setOpen(next);
@@ -72,14 +97,14 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
             <span className="min-w-0 flex-1 wrap-anywhere">{source.filename}</span>
             {!source.worksheet && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{citationLocation(source)}</span>}
           </p>
-          {source.worksheet && <p className="wrap-anywhere text-muted-foreground">{citationLocation(source)}</p>}
+          {source.worksheet && <SheetReference worksheet={source.worksheet} citation={source} />}
           {source.document_status === "deleted" && <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(source.snippet)}…</blockquote>}
           {STATUS_NOTES[source.document_status] && (
             <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[source.document_status]}</p>
           )}
           {source.document_status !== "deleted" && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${shown(source.n)}, ${citationLocation(source)}` : undefined} onClick={() => openPage(source)}>{source.excerpts?.length ? "Show the rows" : source.worksheet ? "PDF preview" : "Open the page"}</Button>
+              {!source.worksheet && <Button size="sm" variant="soft" className="min-h-11 w-fit" aria-label={previewOnClick ? `Open source ${shown(source.n)}, ${citationLocation(source)}` : undefined} onClick={() => openPage(source)}>Open the page</Button>}
               {source.worksheet && source.document_status !== "replaced" && <OriginalFile documentId={source.document_id} filename={source.filename} />}
             </div>
           )}

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { formatDuration, formatUsd } from "../src/lib/format";
+import { excelReference, formatDuration, formatUsd, sheetRanges } from "../src/lib/format";
 
 test("durations round cleanly across second and minute boundaries", () => {
   for (const [value, formatted] of [
@@ -30,4 +30,13 @@ test("indexing durations use whole seconds without changing the chat precision",
   expect(formatDuration(900, 0)).toBe("1 s");
   expect(formatDuration(0, 0)).toBe("0 s");
   expect(formatDuration(12200)).toBe("12.2 s");
+});
+
+test("worksheet cells read as Excel ranges, adjacent cells and rows joined, copied with their sheet", () => {
+  expect(sheetRanges({ cells: ["E2677", "F2677", "E2678", "F2678", "E2933"], cell_range: "A7:G3079" })).toEqual(["E2677:F2678", "E2933"]);
+  expect(sheetRanges({ cells: ["A9", "C9", "AA9", "Z9"], cell_range: "A7:AA99" })).toEqual(["A9", "C9", "Z9:AA9"]);
+  expect(sheetRanges({ cells: [], cell_range: "A7:G3079" })).toEqual(["A7:G3079"]);
+  expect(sheetRanges({ cell_range: "A12:B24" })).toEqual(["A12:B24"]);
+  expect(excelReference("Table 1", "E2677:F2678")).toBe("'Table 1'!E2677:F2678");
+  expect(excelReference("Bob's sheet", "A1")).toBe("'Bob''s sheet'!A1");
 });

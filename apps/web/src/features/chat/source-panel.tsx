@@ -6,7 +6,6 @@ import { createContext, useEffect, useRef, useState } from "react";
 import { AboutDocument } from "@/components/about-document";
 import { useReading } from "@/components/app-shell";
 import { openInNewTab, SourceView, type ViewerTarget } from "@/components/document-viewer";
-import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { citationLocation } from "@/lib/format";
 import type { Citation } from "@/lib/types";
@@ -53,7 +52,6 @@ export function SourceBeside({ children }: { children: React.ReactNode }) {
             <Button variant="ghost" size="icon" aria-label="Open in new tab" onClick={() => openInNewTab(shown.document_id, shown.page_start)}><ExternalLink /></Button>
             <Button ref={close} variant="ghost" size="icon" aria-label="Close the source" onClick={leave}><X /></Button>
           </header>
-          {shown.worksheet && shown.document_status !== "replaced" && <div className="px-1"><OriginalFile documentId={shown.document_id} filename={shown.filename} /></div>}
           <SourceView key={`${shown.document_id}-${shown.page_start}`} target={source.target} />
         </aside>
       )}

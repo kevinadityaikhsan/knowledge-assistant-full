@@ -7,7 +7,6 @@ import { toast } from "sonner";
 
 import { AboutDocument } from "@/components/about-document";
 import { PdfView } from "@/components/pdf-view";
-import { SheetView } from "@/components/sheet-view";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { api, post } from "@/lib/api";
 import { formatPages } from "@/lib/format";
-import type { Proof, SheetExcerpt } from "@/lib/types";
+import type { Proof } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface ViewerTarget {
@@ -30,9 +29,6 @@ export interface ViewerTarget {
   quotes?: string[];
   /** An answer whose proof of a citation is marked, as one marker or every marker of a source, with the proofs when it has them. */
   proof?: { messageId: string; source: number; marker?: number; proofs?: Proof[] | null };
-  /** The worksheet and its rows a citation shows in place of the page. */
-  worksheet?: string;
-  excerpts?: SheetExcerpt[];
   /** Asks a question in the chat the page was opened from. */
   ask?: (question: string) => void;
 }
@@ -66,9 +62,9 @@ function ownProofs(proofs: Proof[], source: number, marker?: number): Proof[] {
   return marker === undefined ? proofs.filter((proof) => proof.source === source) : [proofs[marker]].filter((proof) => proof?.source === source);
 }
 
-/** A cited document where it is cited: a PDF at its page with its quotes marked, or worksheet rows with their proof marked. */
+/** A cited document where it is cited: a PDF at its page with its quotes marked. */
 export function SourceView({ target }: { target: ViewerTarget }) {
-  const { documentId, filename, page = 1, proof, worksheet, excerpts } = target;
+  const { documentId, filename, page = 1, proof } = target;
   const found = useQuery({
     queryKey: queryKeys.messages.proof(proof?.messageId ?? ""),
     queryFn: () => post<{ proofs: Proof[] }>(`/messages/${proof!.messageId}/proof`),
@@ -80,11 +76,8 @@ export function SourceView({ target }: { target: ViewerTarget }) {
   const proofs = proof?.proofs ?? found.data?.proofs;
   const own = useMemo(() => (proof && proofs ? ownProofs(proofs, proof.source, proof.marker) : []), [proof, proofs]);
   const quotes = useMemo(() => target.quotes ?? [...new Set(own.flatMap((each) => each.quotes))], [target.quotes, own]);
-  const rows = useMemo(() => new Set(own.flatMap((each) => (each.rows ?? []).map((place) => place.join(":")))), [own]);
-  const cells = useMemo(() => new Set(own.flatMap((each) => (each.cells ?? []).map((place) => place.join(":")))), [own]);
   // File links expire after five minutes, so a document not open yet asks for a fresh one.
   const link = useCallback(() => fileLink(documentId, page).then(({ url }) => url.split("#")[0]), [documentId, page]);
-  if (excerpts?.length) return <SheetView title={filename} worksheet={worksheet ?? ""} excerpts={excerpts} rows={rows} cells={cells} waiting={found.isLoading} />;
   return <PdfView documentId={documentId} link={link} title={filename} page={page} quotes={quotes} waiting={found.isLoading} />;
 }
 
@@ -106,7 +99,7 @@ export function DocumentViewerProvider({ children }: { children: React.ReactNode
               <div className="grid min-w-0 gap-1">
                 <DialogTitle className="wrap-anywhere">{target.filename}</DialogTitle>
                 <DialogDescription className="flex flex-wrap items-baseline gap-x-4">
-                  <span>{target.excerpts?.length ? target.worksheet : target.page ? formatPages(target.page, target.pageEnd ?? target.page) : "PDF"}</span>
+                  <span>{target.page ? formatPages(target.page, target.pageEnd ?? target.page) : "PDF"}</span>
                   <AboutDocument documentId={target.documentId} onLeave={() => setOpen(false)}
                     onAsk={target.ask && ((question) => { setOpen(false); target.ask?.(question); })} />
                 </DialogDescription>

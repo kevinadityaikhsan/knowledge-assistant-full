@@ -187,8 +187,6 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
             await storage.get_file(document_id, "source"),
             document["source_format"],
         )
-        if len(parsed) != document["page_count"]:
-            raise spreadsheets.invalid("Worksheet and PDF page counts do not match.")
         slices = await asyncio.to_thread(lambda: [part for s in parsed for part in regions(s)])
         layouts.extend(await asyncio.to_thread(lambda: [f for s in slices if (f := layout(s))]))
         # Table rows are queried with SQL, and search reads each text column value once in its row.

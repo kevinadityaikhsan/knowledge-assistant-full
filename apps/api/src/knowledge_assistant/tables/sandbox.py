@@ -1,6 +1,7 @@
 """Read-only SQL in a locked in-memory DuckDB connection holding only a question's tables."""
 
 import contextlib
+import copy
 import json
 import math
 import os
@@ -10,12 +11,15 @@ from dataclasses import dataclass
 
 import duckdb
 
+from knowledge_assistant.tables.cited_cells import REFERENCE_ROWS
+
 # shortcut: one thread and 256 MB per connection suit the 250,000-cell limit, so raise both with it.
 MEMORY_LIMIT = "256MB"
 SECONDS = 5
 MAX_RESULT_ROWS = 100
 # Characters of one text value in a result, beyond which it is cut.
 MAX_TEXT = 500
+ROW = {"class": "COLUMN_REF", "type": "COLUMN_REF", "alias": "", "query_location": 0}
 
 
 class QueryError(ValueError):
@@ -80,6 +84,34 @@ def limited(tree: dict) -> bool:
     """Whether the query keeps only its first rows."""
     modifiers = tree["statements"][0]["node"].get("modifiers", [])
     return any(modifier["type"].startswith("LIMIT") for modifier in modifiers)
+
+
+def reading(tree: dict, each: bool) -> tuple[str, dict] | None:
+    """The query's tree changed to list each row it reads from its one table, by `_row`."""
+    statements = tree.get("statements") or []
+    node = statements[0]["node"] if len(statements) == 1 else {}
+    source = node.get("from_table") or {}
+    if node.get("type") != "SELECT_NODE" or source.get("type") != "BASE_TABLE":
+        return None
+    if node["cte_map"]["map"]:
+        return None
+    changed = copy.deepcopy(tree)
+    select = changed["statements"][0]["node"]
+    row = {**ROW, "column_names": ["_row"]}
+    if each:
+        # Beside each result row, so its order and limit stay the query's own.
+        select["select_list"] = [*select["select_list"], row]
+    else:
+        select.update(
+            select_list=[row],
+            group_expressions=[],
+            group_sets=[],
+            having=None,
+            qualify=None,
+            aggregate_handling="STANDARD_HANDLING",
+            modifiers=[],
+        )
+    return source["table_name"].lower(), changed
 
 
 AGGREGATES = {"sum", "avg", "min", "max", "count", "count_star"}
@@ -208,6 +240,9 @@ class Workspace:
                 result = self.connection.execute(sql)
                 columns = [item[0] for item in result.description]
                 rows = result.fetchmany(MAX_RESULT_ROWS + 1)
+                parsed = json.loads(tree[0])
+                lineage = projection(parsed)
+                read = self._read(parsed)
             except duckdb.InterruptException:
                 if self.closed:
                     raise QueryError("The tables are closed.") from None
@@ -216,8 +251,6 @@ class Workspace:
                 raise QueryError(str(error).splitlines()[0][:500]) from None
             finally:
                 timer.cancel()
-        parsed = json.loads(tree[0])
-        lineage = projection(parsed)
         if lineage and (
             lineage["table"] not in self.aliases or len(lineage["columns"]) != len(columns)
         ):
@@ -230,7 +263,30 @@ class Workspace:
             "tables": sorted(tables & self.aliases),
             "projection": lineage,
             "origins": origins(parsed),
+            # The sheet rows read, one past the reference limit so a longer read shows as too long.
+            "read_rows": read,
         }
+
+    def _read(self, parsed: dict) -> list[int] | None:
+        """The `_row` of each row the query read from its one table."""
+        # DuckDB's binder decides whether every result row is one row of the table.
+        for each in (True, False):
+            found = reading(parsed, each)
+            if found is None or found[0] not in self.aliases:
+                return None
+            try:
+                sql = self.connection.execute(
+                    "SELECT json_deserialize_sql(?)", [json.dumps(found[1])]
+                ).fetchone()[0]
+                listed = self.connection.execute(sql).fetchmany(REFERENCE_ROWS + 1)
+            except duckdb.BinderException:
+                continue
+            except duckdb.Error:
+                # Showing where a result comes from never fails the query that found it.
+                return None
+            numbers = [row[-1] for row in listed]
+            return numbers if all(isinstance(n, int) for n in numbers) else None
+        return None
 
     def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
         """Each stored row's kind and unit, whether or not a query returned them."""

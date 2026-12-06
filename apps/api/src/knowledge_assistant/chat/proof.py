@@ -8,7 +8,6 @@ from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.shared.sentences import sentences
-from knowledge_assistant.tables.excerpts import statement
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -24,8 +23,6 @@ BREAKS = re.compile(r"(?:<br\s*/?>\s*)+", re.I)
 LETTERED = re.compile(r"\w{1,4}[.)]\s")
 # Words or a grouped figure, which page numbers and table rules lack.
 READABLE = re.compile(r"[^\W\d]{2}|\d[.,]\d{3}")
-# The words and figures of a text, which a cited cell and a claim are compared by.
-WORD = re.compile(r"\w+")
 
 
 def _lines(passage: str) -> list[str]:
@@ -81,8 +78,13 @@ def claims(answer: str) -> list[tuple[int, str]]:
     return found
 
 
-async def _stated(claim: str, texts: list[str], tracker: UsageTracker) -> list[int]:
-    """The places of the texts that state what the claim says, as Jev judges each one."""
+async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) -> list[str]:
+    """The sentences of the numbered source that state what the claim says."""
+    citation = next((c for c in answer["citations"] if c["n"] == source), None)
+    if not claim or citation is None or citation.get("worksheet"):
+        return []
+    found = await rows("MATCH (c:Chunk {id: $id}) RETURN c.text AS text", id=citation["chunk_id"])
+    texts = [text for row in found for text in statements(row["text"])]
     if not texts:
         return []
     stated = {f"sentence_{number}": text for number, text in enumerate(texts, 1)}
@@ -92,49 +94,12 @@ async def _stated(claim: str, texts: list[str], tracker: UsageTracker) -> list[i
         "questions": {name: _question(name) for name in stated},
     }
     result = await decide.ainvoke(payload, config={"callbacks": [tracker]})
+    judged = {name: result.answers[name] for name in stated}
     return [
-        place
-        for place, name in enumerate(stated)
-        if isinstance(verdict := result.answers[name], NoulAnswer) and verdict.noul >= STATED
+        stated[name]
+        for name, verdict in judged.items()
+        if isinstance(verdict, NoulAnswer) and verdict.noul >= STATED
     ]
-
-
-def _words(text: str) -> str:
-    return f" {' '.join(WORD.findall(text.casefold()))} "
-
-
-def _cells(excerpts: list[dict], proving: list[tuple[int, int]], claim: str) -> list[list[int]]:
-    """The cells of the proving rows whose whole words the claim repeats, as text matching finds."""
-    said = _words(claim)
-    return [
-        [at, row, column]
-        for at, row in proving
-        for column, cell in enumerate(excerpts[at]["rows"][row]["cells"])
-        if WORD.search(cell) and _words(cell) in said
-    ]
-
-
-async def _proof(answer: dict, source: int, claim: str, tracker: UsageTracker) -> dict:
-    """What of the numbered source states the claim: sentences of a passage or rows of a sheet."""
-    citation = next((c for c in answer["citations"] if c["n"] == source), None)
-    if not claim or citation is None:
-        return {"quotes": []}
-    if excerpts := citation.get("excerpts"):
-        places = [
-            (at, row) for at, sheet in enumerate(excerpts) for row in range(len(sheet["rows"]))
-        ]
-        texts = [statement(excerpts[at], excerpts[at]["rows"][row]) for at, row in places]
-        proving = [places[place] for place in await _stated(claim, texts, tracker)]
-        return {
-            "quotes": [],
-            "rows": [list(place) for place in proving],
-            "cells": _cells(excerpts, proving, claim),
-        }
-    if citation.get("worksheet"):
-        return {"quotes": []}
-    found = await rows("MATCH (c:Chunk {id: $id}) RETURN c.text AS text", id=citation["chunk_id"])
-    texts = [text for row in found for text in statements(row["text"])]
-    return {"quotes": [texts[place] for place in await _stated(claim, texts, tracker)]}
 
 
 async def prove(answer: dict) -> list[dict]:
@@ -145,11 +110,11 @@ async def prove(answer: dict) -> list[dict]:
     tracker = UsageTracker()
     try:
         asked = list(dict.fromkeys(markers))
-        proved = await gather_calls(_proof(answer, n, claim, tracker) for n, claim in asked)
+        quotes = await gather_calls(_quotes(answer, n, claim, tracker) for n, claim in asked)
     finally:
         await bill_answer(answer["_id"], answer["chatroom_id"], tracker.totals())
-    found = dict(zip(asked, proved, strict=True))
-    proofs = [{"source": n, **found[n, claim]} for n, claim in markers]
+    found = dict(zip(asked, quotes, strict=True))
+    proofs = [{"source": n, "quotes": found[n, claim]} for n, claim in markers]
     # An answer proved meanwhile, by a click or by the background work, keeps its first proof.
     await messages.update_one(
         {"_id": answer["_id"], "proofs": {"$exists": False}}, {"$set": {"proofs": proofs}}

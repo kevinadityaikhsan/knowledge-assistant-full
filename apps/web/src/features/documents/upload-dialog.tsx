@@ -152,7 +152,7 @@ function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploadin
         {result && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <StatusBadge status={result.status} />
-            {formatPageCount(result.page_count)}
+            {formatPageCount(result)}
             {replaces.length > 0 && <span>· replaces the current version when approved</span>}
             {me.data?.user.role === "admin" && result.status === "pending_review" && replaces.length > 0 && (
               <Button size="xs" variant="soft" disabled={approve.isPending} onClick={() => approve.mutate(result)}>Approve and replace</Button>

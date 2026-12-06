@@ -23,7 +23,7 @@ from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.documents import revisions
+from knowledge_assistant.documents import revisions, spreadsheets
 from knowledge_assistant.documents.conversion import (
     check_format,
     clean_filename,
@@ -139,6 +139,18 @@ def _new_document(
     }
 
 
+def _pages(pdf: bytes) -> int:
+    pages = page_count(pdf)
+    if pages > settings.max_pages:
+        raise ApiError(
+            422,
+            "TOO_MANY_PAGES",
+            f"The document has {pages} pages; the limit is {settings.max_pages}.",
+            {"pages": pages, "max_pages": settings.max_pages},
+        )
+    return pages
+
+
 async def _check_upload_slots(user: dict) -> None:
     # shortcut: slots are counted before conversion, so concurrent uploads need atomic reservations.
     if await pending_uploads(user["_id"]) >= settings.max_pending_uploads:
@@ -168,20 +180,17 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
     file_format = check_format(filename, data)
     if file_format == "docx":
         await asyncio.to_thread(revisions.check, data)
-    pdf = await to_pdf(filename, file_format, data)
-    pages = page_count(pdf)
-    if pages > settings.max_pages:
-        raise ApiError(
-            422,
-            "TOO_MANY_PAGES",
-            f"The document has {pages} pages; the limit is {settings.max_pages}.",
-            {"pages": pages, "max_pages": settings.max_pages},
-        )
-
     document_id = ObjectId()
     document = _new_document(document_id, user, space_id, filename, file_format, len(data))
-    document["original_available"] = file_format in FORMATS
-    document["page_count"] = pages
+    pdf = None
+    if file_format in FORMATS:
+        # A workbook past the reader's cell limit is refused here, before it is stored.
+        sheets = await asyncio.to_thread(spreadsheets.read, data, file_format)
+        document["page_count"] = len(sheets)
+    else:
+        pdf = await to_pdf(filename, file_format, data)
+        document["page_count"] = _pages(pdf)
+    document["original_available"] = pdf is None
     # Matching indexed, inactive, queued, or processing versions require review.
     direct = (
         user["role"] == "admin"
@@ -198,9 +207,10 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
     await documents.insert_one(
         {**document, "status": "uploading", "status_history": [], "upload_started_at": now()}
     )
-    await storage.put_file(str(document_id), "pdf", pdf)
-    if document["original_available"]:
+    if pdf is None:
         await storage.put_file(str(document_id), "source", data)
+    else:
+        await storage.put_file(str(document_id), "pdf", pdf)
     document = await _publish_upload(document)
     return await document_view(document, user)
 
@@ -381,6 +391,8 @@ async def file_link(
         )
     if document["status"] not in PDF_STATUSES:
         raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
+    if document["source_format"] in FORMATS:
+        raise ApiError(422, "NO_PDF", "A spreadsheet is kept as its original and has no PDF.")
     expires = now() + timedelta(minutes=settings.file_link_minutes)
     return {
         "url": f"/api/v1/files/{file_token(document_id)}#page={page}",

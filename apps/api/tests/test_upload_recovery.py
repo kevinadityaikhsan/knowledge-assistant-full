@@ -189,28 +189,30 @@ async def test_storage_scan_limits_candidates_to_old_document_keys(
     assert [ids async for ids in storage.artifact_ids_before(cutoff)] == [[old]]
 
 
-async def test_original_write_failure_never_publishes_the_pdf_only_upload(
+async def test_a_spreadsheet_stores_only_its_original_and_counts_its_worksheets(
     upload_records: UploadRecords,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(router, "to_pdf", AsyncMock(return_value=b"%PDF fixture"))
+    monkeypatch.setattr(router, "to_pdf", AsyncMock(side_effect=AssertionError))
     stored = []
 
     async def put(document_id: str, kind: str, data: bytes) -> None:
         stored.append(kind)
-        if kind == "source":
-            raise RuntimeError("S3 unavailable")
+        raise RuntimeError("S3 unavailable")
 
     monkeypatch.setattr(storage, "put_file", put)
     with pytest.raises(RuntimeError, match="S3 unavailable"):
         await router.upload(
             {"_id": ObjectId(), "role": "admin", "name": "Admin"},
-            UploadFile(filename="Values.csv", file=io.BytesIO(b"A,B\n1,2\n")),
+            UploadFile(filename="Values.csv", file=io.BytesIO(b"A,B\n1,2\n,3\n")),
             "finance",
         )
-    assert stored == ["pdf", "source"]
-    assert upload_records.record["status"] == "uploading"
-    upload_records.record["upload_started_at"] = now() - timedelta(hours=2)
+    assert stored == ["source"]
+    record = upload_records.record
+    assert record["page_count"] == 1 and record["original_available"]
+    # A write that fails leaves the upload unpublished until the cleanup removes it.
+    assert record["status"] == "uploading"
+    record["upload_started_at"] = now() - timedelta(hours=2)
     await service.clean_orphaned_uploads()
     storage.delete_artifacts.assert_awaited_once()
 

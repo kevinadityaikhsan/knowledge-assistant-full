@@ -1,4 +1,4 @@
-import type { Citation, DocumentStatus } from "@/lib/types";
+import type { Citation, DocumentStatus, KnowledgeDocument } from "@/lib/types";
 
 
 export const STATUS_LABELS: Record<DocumentStatus, string> = {
@@ -68,8 +68,16 @@ export function formatRelative(value: string | null | undefined): string {
   return "just now";
 }
 
-export function formatPageCount(pages: number): string {
-  return `${pages} ${pages === 1 ? "page" : "pages"}`;
+/** Whether the document is a spreadsheet, which is kept as its original and has no PDF. */
+export function isSpreadsheet({ source_format: format }: Pick<KnowledgeDocument, "source_format">): boolean {
+  return ["xlsx", "xls", "csv"].includes(format);
+}
+
+/** A document's length: its pages, or a spreadsheet's worksheets. */
+export function formatPageCount(document: Pick<KnowledgeDocument, "page_count" | "source_format">): string {
+  const count = document.page_count;
+  const unit = isSpreadsheet(document) ? "worksheet" : "page";
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
 export function initials(name: string): string {
@@ -110,6 +118,51 @@ export function formatPages(start: number, end: number): string {
 
 export function citationLocation(citation: Pick<Citation, "worksheet" | "page_start" | "page_end">): string {
   return citation.worksheet ?? formatPages(citation.page_start, citation.page_end);
+}
+
+function columnNumber(letters: string): number {
+  return [...letters].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0);
+}
+
+function columnLetters(column: number): string {
+  let letters = "";
+  for (let rest = column; rest > 0; rest = Math.floor((rest - 1) / 26)) letters = String.fromCharCode(65 + ((rest - 1) % 26)) + letters;
+  return letters;
+}
+
+/** A worksheet citation's cells as Excel ranges, adjacent cells and rows joined, or its own range when it names no cells. */
+export function sheetRanges({ cells, cell_range }: Pick<Citation, "cells" | "cell_range">): string[] {
+  if (!cells?.length) return cell_range ? [cell_range] : [];
+  const rows = new Map<number, number[]>();
+  for (const cell of cells) {
+    const [, letters, row] = /^([A-Z]+)(\d+)$/.exec(cell) ?? [];
+    if (letters) rows.set(Number(row), [...(rows.get(Number(row)) ?? []), columnNumber(letters)]);
+  }
+  // Each row's runs of adjacent columns, written as first and last column.
+  const runs = (columns: number[]) => [...new Set(columns)].sort((a, b) => a - b)
+    .reduce<[number, number][]>((found, column) => {
+      const last = found.at(-1);
+      if (last && column === last[1] + 1) last[1] = column;
+      else found.push([column, column]);
+      return found;
+    }, []);
+  const blocks: { top: number; bottom: number; runs: [number, number][] }[] = [];
+  for (const row of [...rows.keys()].sort((a, b) => a - b)) {
+    const own = runs(rows.get(row)!);
+    const last = blocks.at(-1);
+    if (last && last.bottom === row - 1 && JSON.stringify(last.runs) === JSON.stringify(own)) last.bottom = row;
+    else blocks.push({ top: row, bottom: row, runs: own });
+  }
+  return blocks.flatMap(({ top, bottom, runs: spans }) => spans.map(([first, last]) => {
+    const start = `${columnLetters(first)}${top}`;
+    const end = `${columnLetters(last)}${bottom}`;
+    return start === end ? start : `${start}:${end}`;
+  }));
+}
+
+/** A range on its worksheet as Excel's Go To reads it, the sheet name quoted with its apostrophes doubled. */
+export function excelReference(worksheet: string, range: string): string {
+  return `'${worksheet.replaceAll("'", "''")}'!${range}`;
 }
 
 // Markdown marks, leaving underscores inside words.

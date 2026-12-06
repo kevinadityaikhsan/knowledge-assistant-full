@@ -2,7 +2,7 @@
 
 import json
 
-from knowledge_assistant.tables.excerpts import sheet_fields
+from knowledge_assistant.tables.cited_cells import sheet_fields
 
 
 def evidence(sources: list[dict]) -> list[dict]:

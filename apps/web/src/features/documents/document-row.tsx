@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { post } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { formatPageCount, formatRelative } from "@/lib/format";
+import { formatPageCount, formatRelative, isSpreadsheet } from "@/lib/format";
 import { invalidateKnowledge } from "@/lib/query-keys";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -133,7 +133,7 @@ function RowActions({ document, onOpen }: { document: KnowledgeDocument; onOpen:
   if (admin && document.status === "failed") return <RetryButton document={document} />;
   return (
     <>
-      {searchable && <ViewButton document={document} />}
+      {searchable && !isSpreadsheet(document) && <ViewButton document={document} />}
       <PageButton document={document} />
     </>
   );
@@ -170,7 +170,7 @@ export function DocumentRow({ document, onOpen, showStatus = false, showSpace = 
               </div>}
               <div className={cn("flex items-center", showSpace && "border-l pl-3")}>
                 <dt className="sr-only">Length</dt>
-                <dd className="whitespace-nowrap text-muted-foreground tabular-nums">{formatPageCount(document.page_count)}</dd>
+                <dd className="whitespace-nowrap text-muted-foreground tabular-nums">{formatPageCount(document)}</dd>
               </div>
             </dl>
           </div>

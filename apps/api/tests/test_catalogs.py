@@ -93,14 +93,21 @@ def test_space_validation_runs_after_authentication(monkeypatch: pytest.MonkeyPa
     lookup.assert_not_awaited()
 
 
-async def test_unknown_spaces_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_a_chat_searches_the_spaces_named_or_every_space(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     collection = MagicMock()
     collection.find.return_value.to_list = AsyncMock(return_value=[{"_id": "default"}])
     monkeypatch.setattr(space_catalog, "spaces", collection)
-    await space_catalog.validate_spaces(["default", "default"])
+    assert await space_catalog.searched_spaces(["default", "default"]) == ["default"]
     with pytest.raises(ApiError) as unknown:
-        await space_catalog.validate_spaces(["default", "missing"])
+        await space_catalog.searched_spaces(["default", "missing"])
     assert unknown.value.status == 404
+    every = [{"_id": "default"}, {"_id": "finance"}]
+    collection.find.return_value.to_list = AsyncMock(return_value=every)
+    for nothing in (None, []):
+        assert await space_catalog.searched_spaces(nothing) == ["default", "finance"]
+    assert collection.find.call_args.args[0] == {}
 
 
 async def test_user_creation_and_assignment_require_an_existing_group(

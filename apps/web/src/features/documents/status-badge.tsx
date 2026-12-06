@@ -89,7 +89,7 @@ export function DocumentFacts({ document, stateControl }: { document: KnowledgeD
       <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:ml-auto">
         {[
           ["Format", document.source_format.toUpperCase()],
-          ["Length", formatPageCount(document.page_count)],
+          ["Length", formatPageCount(document)],
           ["Size", formatBytes(document.size_bytes)],
         ].map(([label, value]) => (
           <div key={label} className="flex items-baseline gap-1.5">

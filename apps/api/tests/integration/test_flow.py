@@ -419,11 +419,15 @@ def test_document_to_cited_answer(
 def test_chatroom_rules(user: httpx.Client) -> None:
     created = [user.post("/chatrooms", json={}).json() for _ in range(7)]
     assert all("id" in room for room in created)
-    assert all(room["space_ids"] == ["default"] for room in created)
+    # A chat that names no space searches every space, Default included.
+    every = created[0]["space_ids"]
+    assert "default" in every and all(room["space_ids"] == every for room in created)
 
     chatroom = next(c for c in created if "id" in c)
-    no_space = user.patch(f"/chatrooms/{chatroom['id']}", json={"space_ids": []})
-    assert no_space.json()["error"]["code"] == "SPACE_REQUIRED"
+    narrowed = user.patch(f"/chatrooms/{chatroom['id']}", json={"space_ids": ["default"]})
+    assert narrowed.json()["space_ids"] == ["default"]
+    widened = user.patch(f"/chatrooms/{chatroom['id']}", json={"space_ids": []})
+    assert widened.json()["space_ids"] == every
 
     refused = read_events(
         user.post(f"/chatrooms/{chatroom['id']}/messages", json={"content": "???"}).text

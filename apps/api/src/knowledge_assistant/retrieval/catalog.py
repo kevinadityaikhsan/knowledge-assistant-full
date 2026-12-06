@@ -3,6 +3,7 @@
 from bson import ObjectId
 
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents.spreadsheets import FORMATS
 from knowledge_assistant.retrieval.search import candidates
 from knowledge_assistant.shared.time import JAKARTA
 from knowledge_assistant.spaces.catalog import space_catalog
@@ -16,9 +17,10 @@ TOPIC_PASSAGES = 12
 def card(document: dict, names: dict[str, str]) -> dict:
     indexed = document["processing"]["finished_at"].astimezone(JAKARTA).strftime("%d %b %Y")
     space_name = names.get(document["space_id"], document["space_id"])
+    unit = "worksheets" if document["source_format"] in FORMATS else "pages"
     facts = (
         f"{space_name} · {document['source_format'].upper()} · "
-        f"{document['page_count']} pages · indexed {indexed}"
+        f"{document['page_count']} {unit} · indexed {indexed}"
     )
     return {
         "chunk_id": None,

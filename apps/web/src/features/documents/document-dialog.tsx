@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from "@/components/ui/skeleton";
 import { post } from "@/lib/api";
 import { useMe } from "@/lib/auth";
-import { STATUS_LABELS, formatDate } from "@/lib/format";
+import { STATUS_LABELS, formatDate, isSpreadsheet } from "@/lib/format";
 import type { DocumentStatus, KnowledgeDocument } from "@/lib/types";
 import { KnowledgeField, UsageField, DocumentActivity } from "@/features/documents/document-fields";
 import { useDocumentAction, ReviewActions, DeleteAction } from "@/features/documents/document-actions";
@@ -65,9 +65,9 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
           </Link>}
           {WITH_PDF.includes(document.status) && (
             <>
-              <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}>
+              {!isSpreadsheet(document) && <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}>
                 <Eye /> View PDF
-              </Button>
+              </Button>}
               {document.original_available && <OriginalFile documentId={document.id} filename={document.filename} />}
             </>
           )}

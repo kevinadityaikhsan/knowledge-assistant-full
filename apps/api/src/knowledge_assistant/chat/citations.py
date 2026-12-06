@@ -2,7 +2,7 @@
 
 import re
 
-from knowledge_assistant.tables.excerpts import sheet_fields
+from knowledge_assistant.tables.cited_cells import sheet_fields
 
 MARKER = re.compile(r"\[(\d+)\]")
 SNIPPET_CHARS = 200

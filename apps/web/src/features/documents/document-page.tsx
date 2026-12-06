@@ -22,7 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { inLanguage, useReaderLanguage } from "@/lib/language";
-import { STATUS_LABELS, formatDate } from "@/lib/format";
+import { STATUS_LABELS, formatDate, isSpreadsheet } from "@/lib/format";
 import type { DocumentChange, DocumentChanges, Fact, GraphResponse, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { graphQuery, queryKeys } from "@/lib/query-keys";
@@ -174,7 +174,7 @@ export function DocumentPage() {
               </Link>}
               {["indexed", "inactive", "pending_review", "queued", "processing", "failed"].includes(document.status) && (
                 <>
-                  <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}><Eye /> View PDF</Button>
+                  {!isSpreadsheet(document) && <Button variant="outline" onClick={() => view({ documentId: document.id, filename: document.filename })}><Eye /> View PDF</Button>}
                   {document.original_available && <OriginalFile documentId={document.id} filename={document.filename} />}
                 </>
               )}

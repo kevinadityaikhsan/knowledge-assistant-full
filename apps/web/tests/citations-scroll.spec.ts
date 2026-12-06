@@ -419,41 +419,41 @@ for (const width of [1280, 390]) {
 }
 
 for (const width of [1280, 390]) {
-  test(`a worksheet citation opens its rows with the proving row and repeated cells marked at ${width}px`, async ({ page }) => {
+  test(`a worksheet citation names its cells as Excel references and offers the original at ${width}px`, async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.setViewportSize({ width, height: width > 900 ? 560 : 844 });
     await mockApi(page);
-    let pdfAsked = false;
-    await page.route("**/api/v1/documents/document/file-link?**", (route) => { pdfAsked = true; return route.fulfill({ status: 404 }); });
-    const excerpt = {
-      computed: false, more: true,
-      columns: [{ letter: "A", header: "Industry" }, { letter: "B", header: "Accident kind" }, { letter: "C", header: "Deaths" }],
-      rows: Array.from({ length: 30 }, (_, index) => ({ row: 7 + index, cells: [index === 24 ? "Construction" : `Industry ${index}`, "All kinds", String(index)] })),
-    };
-    const content = "18 construction workers died [1].";
-    const citation = { ...visualization().citations[0], n: 1, filename: "Deaths.xlsx", worksheet: "Table 1", cell_range: "A7:C36",
-      excerpts: [excerpt, { computed: true, more: false, columns: [{ letter: null, header: "Total" }], rows: [{ row: null, cells: ["227"] }] }] };
-    const proofs = [{ source: 1, quotes: [], rows: [[0, 24]], cells: [[0, 24, 0]] }];
+    let opened = false;
+    await page.route("**/api/v1/documents/document/file-link?**", (route) => { opened = true; return route.fulfill({ status: 404 }); });
+    const content = "18 construction workers died [1], and figures are provisional [2].";
+    const source = visualization().citations[0];
+    const citations = [
+      { ...source, n: 1, filename: "Deaths.xlsx", worksheet: "Table 1", cell_range: "A7:G3079", cells: ["E2677", "F2677", "E2678", "F2678", "E2933"] },
+      { ...source, n: 2, filename: "Deaths.xlsx", worksheet: "Notes", cell_range: "A12:B24" },
+    ];
     await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
-      { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation], proofs },
+      { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations, proofs: [] },
     ], has_more: false } }));
     await page.goto(`/chat/${roomId}`);
     await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
-    const sheet = page.getByRole("document", { name: "Deaths.xlsx", exact: true });
-    await expect(sheet.getByRole("columnheader", { name: "C Deaths" })).toBeVisible();
-    // A value every row shares is stated once above the rows rather than repeated in a column.
-    await expect(sheet.getByRole("columnheader", { name: /Accident kind/ })).toHaveCount(0);
-    await expect(sheet.getByLabel("Every row has").first()).toHaveText("Accident kindAll kinds");
-    const proving = sheet.locator("tr[data-proving]");
-    await expect(proving).toHaveCount(1);
-    await expect(proving.getByRole("rowheader")).toHaveText("31");
-    // The proving row is scrolled into view, with only the cell the answer repeats marked.
-    await expect(proving.locator("mark")).toHaveText("Construction");
-    await expect(proving).toBeInViewport();
-    await expect(sheet.getByText("Only the first rows are shown.", { exact: false })).toBeVisible();
-    await expect(sheet.getByText("Worked out from the rows of Table 1", { exact: true })).toBeVisible();
-    if (width < 900) await expect(page.getByRole("dialog").getByText("Table 1", { exact: true })).toBeVisible();
-    expect(pdfAsked).toBe(false);
+    const card = page.getByRole("dialog");
+    // The card names the worksheet once and each range on its own, and a click copies it with its sheet for Go To.
+    await expect(card.getByText("Table 1:", { exact: true })).toBeVisible();
+    const ranges = card.getByRole("button", { name: /^Copy / });
+    await expect(ranges).toHaveText(["E2677:F2678", "E2933"]);
+    await ranges.first().click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("'Table 1'!E2677:F2678");
+    await expect(page.getByText("Copied 'Table 1'!E2677:F2678")).toBeVisible();
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("button", { name: "Original spreadsheet" })).toBeVisible();
+    await expect(card.getByRole("button", { name: /Open the page/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // A passage names its own range.
+    await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 2:/ }).first().click();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Copy 'Notes'!A12:B24" })).toHaveText("A12:B24");
+    expect(opened).toBe(false);
+    await expect(page.getByRole("complementary", { name: /^Source:/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }
@@ -482,4 +482,14 @@ test("an answer numbers its sources 1, 2 in the order it cites them, wherever th
   expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, "")).toBe(
     "Deaths fell to 25 [1]. Figures are provisional [2].\n\nSources:\n[1] Deaths.xlsx, Table 1\n[2] Deaths.xlsx, Notes",
   );
+});
+
+test("a spreadsheet's page counts its worksheets and offers the original instead of a PDF", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  const state = await mockApi(page);
+  state.document = { ...state.document, filename: "Deaths.xlsx", source_format: "xlsx", original_available: true, page_count: 2 };
+  await page.goto("/document/document");
+  await expect(page.getByText("2 worksheets", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View PDF" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Original spreadsheet" })).toBeVisible();
 });
