@@ -4,7 +4,6 @@ import re
 from collections.abc import Iterable
 
 # The mark before the decimals in each answer language.
-MARKS = {"en": ".", "id": ","}
 SWAP = str.maketrans(".,", ",.")
 CODES = "USD|EUR|GBP|IDR|JPY|NTD|TWD|CNY|SGD|MYR|AUD"
 CURRENCY = re.compile(
@@ -67,10 +66,10 @@ def decimal_mark(texts: Iterable[str], around: str = "") -> str | None:
     return proven.pop() if len(proven) == 1 else None
 
 
-def other_notation(text: str, language: str) -> bool:
-    """Whether a text's numbers prove another notation than the language's."""
+def indonesian(text: str) -> bool:
+    """Whether a text's numbers prove the decimal comma, which answers write the English way."""
     numbers = [n for n in NUMBERS.findall(text) if "." in n or "," in n]
-    return bool(numbers) and decimal_mark(numbers) not in (None, MARKS[language])
+    return bool(numbers) and decimal_mark(numbers) == ","
 
 
 def in_english(text: str, value: float) -> str:
@@ -82,13 +81,7 @@ def in_english(text: str, value: float) -> str:
     return text if stands == "." else text.translate(SWAP)
 
 
-def in_language(text: str, language: str) -> str:
-    """A text whose numbers stand in English notation, with them as the language writes them."""
-    if MARKS[language] == ".":
-        return text
-    return re.sub(r"\d(?:[\d.,]*\d)?", lambda found: found[0].translate(SWAP), text)
-
-
-def spelled(value: float, language: str) -> str:
-    """A value as the language writes it, with thousands grouped from five digits."""
-    return in_language(f"{value:,}" if abs(value) >= 10_000 else str(value), language)
+def spelled(value: float, places: int | None = None) -> str:
+    """A value in English notation at the given decimals, grouped from five digits."""
+    shown = "" if places is None else f".{places}f"
+    return format(value, ("," if abs(value) >= 10_000 else "") + shown)

@@ -3,7 +3,7 @@
 A document knowledge assistant. Users chat with shared knowledge spaces, and answers grounded in documents cite their source and page. Users propose documents, admins review them, and approved documents are converted, transcribed and indexed into a knowledge graph.
 
 - **Evidence and graph exploration:** hybrid retrieval combines meaning, words and extracted facts. Answers cite source pages, where the sentences that prove a claim are marked; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
-- **Interactive answers:** CopilotKit renders streamed document interfaces in chat. Jev identifies suitable questions; the per-answer Visualize option requests a supported visual. Controls update without model calls, selections persist across reloads, and conversational edits create new snapshots. OpenIntelligentUI's design playbook is served through MCP.
+- **Visual answers:** a visual agent draws a chart, table, list or calculator with CopilotKit's standard components, between the answer's first sentence and its details. The server fills its data from the answer's queries and checks it is honest before it renders. Jev identifies suitable questions, the per-answer Visualize option asks for a visual, and a follow-up message changes the latest one.
 - **Streaming chat:** English and Indonesian answers, document-scoped conversations, catalog questions, starter questions and evidence-based follow-ups.
 - **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. The Saved memories page and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
 - **Model routing:** Jev classifies intent, safety, language and reasoning effort, with an OpenAI fallback. LiteLLM supplies task aliases and budgets; one CPU embedding service serves document retrieval and personal memory.
@@ -37,7 +37,7 @@ Inside `apps/api/src/knowledge_assistant`, a change goes where its subject lives
 |---|---|
 | Understanding a question and writing its answer | `chat/` |
 | Finding passages, and querying worksheets | `retrieval/`, `tables/` |
-| Charts, comparisons and diagrams | `visualizations/` |
+| Visual answers: the visual agent, surface checks and saved visuals | `visualizations/` |
 | Uploaded files, their formats, versions and review | `documents/` |
 | Reading a document into passages, facts and entities | `indexing/`, `knowledge/` |
 | Accounts, sign-in and admin views | `auth/`, `users/`, `insights/` |
@@ -131,8 +131,6 @@ The end-to-end tests cover account and document lifecycles, cited and catalog an
 
 `docker compose run --rm --no-deps -v "${PWD}/infra/mem0:/verify:ro" --entrypoint python mem0 /verify/check_memory.py` checks shared embeddings, mock extraction, hybrid search and CRUD in an isolated Qdrant collection. It makes no provider calls. The Mem0 image build checks concurrent dashboard session refresh.
 
-The OpenIntelligentUI resource check runs without network access: `docker run --rm --network none -v "${PWD}/infra/open-intelligent-ui/check_resources.mjs:/app/check_resources.mjs:ro" knowledge-assistant/open-intelligent-ui:dev node check_resources.mjs`.
-
 MongoDB analytics checks verify projected views and denied source access with temporary canary records:
 
 ```sh
@@ -160,7 +158,7 @@ The runner creates the named spaces in `evaluation/corpus.json`, indexes its pub
 
 `kg_eval.py` scores graph fact recall, grounded precision, entity merges and cross-document links against `evaluation/kg_golden.json` in the `knowledge-assistant-kg` experiment. MLflow records the model configuration, scores, latency and cost for each run.
 
-The browser evaluation uses `evaluation/visualization_cases.json` to check grounded visual answers, selected-view edits, topic switching and unsupported requests at desktop and phone widths. It requires the public documents to be indexed. Results and screenshots stay in `.work/visualization-evaluation`; its chats are deleted and its dedicated account is disabled after the run.
+The browser evaluation uses `evaluation/visual_answers.json` to check grounded visual answers, selected-view edits, topic switching and unsupported requests at desktop and phone widths. It requires the public documents to be indexed. Results and screenshots stay in `.work/visualization-evaluation`; its chats are deleted and its dedicated account is disabled after the run.
 
 `evaluation/decision_cases.json` holds labelled English and Indonesian cases for Jev's routing, language, effort, guard and entity identity. The check calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong accepted labels, merge results, latency and usage:
 

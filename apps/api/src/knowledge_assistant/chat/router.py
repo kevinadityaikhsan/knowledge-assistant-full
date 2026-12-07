@@ -18,14 +18,20 @@ from knowledge_assistant.chat.agui import events as agui_events
 from knowledge_assistant.chat.lock import acquire_answer_lock, release_answer_lock
 from knowledge_assistant.chat.proof import prove
 from knowledge_assistant.chat.sse import SSE_HEADERS, with_heartbeat
-from knowledge_assistant.chat.stream import accepted, answer_data, answer_events, finished
+from knowledge_assistant.chat.stream import (
+    accepted,
+    answer_data,
+    answer_events,
+    finished,
+    snapshot,
+)
 from knowledge_assistant.chatrooms.service import completed_answer, get_owned_chatroom
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.usage.totals import check_daily_cap
 from knowledge_assistant.visualizations import service as visuals
-from knowledge_assistant.visualizations.models import UI_TOOL
+from knowledge_assistant.visualizations.visual_agent import offered_ui
 
 router = APIRouter(tags=["chatrooms"])
 
@@ -71,13 +77,12 @@ async def run_agent(body: RunAgentInput, user: CurrentUser) -> StreamingResponse
         or body.state not in (None, {})
     ):
         raise ApiError(422, "BAD_REQUEST", "The run input is invalid.")
-    if body.messages[-1].role == "tool":
-        return await acknowledge(body, user)
     if body.messages[-1].role != "user" or not isinstance(body.messages[-1].content, str):
         raise ApiError(422, "BAD_REQUEST", "End the run input with a user text message.")
-    # The client's tools only say it renders interactive answers, and its context is never used.
-    if len(body.tools or []) > 1 or any(tool.name != UI_TOOL["name"] for tool in body.tools or []):
-        raise ApiError(422, "BAD_REQUEST", "The frontend tools are invalid.")
+    try:
+        ui = offered_ui(body)
+    except ValueError as error:
+        raise ApiError(422, "BAD_REQUEST", str(error)) from None
     try:
         props = body.forwarded_props or {}
         if not isinstance(props, dict):
@@ -97,37 +102,7 @@ async def run_agent(body: RunAgentInput, user: CurrentUser) -> StreamingResponse
         message = MessageCreate(content=body.messages[-1].content, **options.model_dump())
     except (TypeError, ValidationError):
         raise ApiError(422, "BAD_REQUEST", "The message or run options are invalid.") from None
-    return await answer_response(body.thread_id, message, user, body)
-
-
-async def acknowledge(body: RunAgentInput, user: dict) -> StreamingResponse:
-    room = await get_owned_chatroom(body.thread_id, user)
-    results = []
-    for message in reversed(body.messages):
-        if message.role != "tool":
-            break
-        results.append(message)
-    call_ids = [message.tool_call_id for message in results]
-    saved = await messages.find_one(
-        {
-            "chatroom_id": room["_id"],
-            "user_id": user["_id"],
-            "role": "assistant",
-            "tool_call_ids": {"$all": call_ids},
-            "status": "completed",
-        }
-    )
-    if saved is None or set(call_ids) != set(saved.get("tool_call_ids", [])):
-        raise ApiError(422, "BAD_REQUEST", "The UI acknowledgement does not match a saved answer.")
-
-    async def source() -> AsyncIterator[dict]:
-        yield finished(saved["user_message_id"], str(saved["_id"]), saved["status"])
-
-    return StreamingResponse(
-        agui_events(source(), body.thread_id, body.run_id),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    return await answer_response(body.thread_id, message, user, body, ui)
 
 
 async def answer_response(
@@ -135,6 +110,7 @@ async def answer_response(
     body: MessageCreate,
     user: dict,
     run: RunAgentInput | None = None,
+    ui: dict | None = None,
 ) -> StreamingResponse:
     chatroom = await get_owned_chatroom(chatroom_id, user)
     if body.visualization_activity_id and not body.visualization_id:
@@ -184,7 +160,7 @@ async def answer_response(
                 lock,
                 body.reasoning_effort,
                 body.visualization_id,
-                bool(run.tools),
+                ui,
                 run.run_id,
                 body.visualization_activity_id,
                 body.visualization_requested,
@@ -271,16 +247,7 @@ async def saved_response(
             if part["type"] == "text":
                 yield {"event": "token", "data": {"id": part["id"], "text": part["text"]}}
             elif eligible and part["id"] in activities:
-                item = activities[part["id"]]
-                yield {
-                    "event": "protocol",
-                    "data": {
-                        "type": "ACTIVITY_SNAPSHOT",
-                        "messageId": item["id"],
-                        "activityType": item["activityType"],
-                        "content": item["content"],
-                    },
-                }
+                yield {"event": "protocol", "data": snapshot(activities[part["id"]])}
         if saved["status"] == "failed":
             yield {
                 "event": "error",

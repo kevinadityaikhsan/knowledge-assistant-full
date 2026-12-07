@@ -50,7 +50,7 @@ def test_passages_stand_under_their_document_in_page_order_with_their_own_number
         page_of = {"page_start": page, "page_end": page, "text": f"text {document}{page}"}
         return {"document_id": document, "filename": "Assessment.pdf", **page_of}
 
-    given = format_sources([passage("a", 7), passage("b", 1), passage("a", 2)], "en")
+    given = format_sources([passage("a", 7), passage("b", 1), passage("a", 2)])
     assert given.split("\n\n") == [
         "# Document: Assessment.pdf",
         "[3] p. 2\ntext a2",

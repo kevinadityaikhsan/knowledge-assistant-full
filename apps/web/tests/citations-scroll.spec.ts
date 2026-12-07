@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { mockApi, mockPdf } from "./fixtures";
+import type { Visualization } from "../src/lib/visualizations";
 import { answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
 for (const width of [390, 1440]) {
@@ -12,12 +13,8 @@ for (const width of [390, 1440]) {
       visual.citations = Array.from({ length: 12 }, (_, index) => ({
         ...visual.citations[0], n: index + 1, filename: `Policy ${index + 1}.pdf`, page_start: index + 1, page_end: index + 1,
       }));
-      visual.activities[0].content = {
-        ...visual.activities[0].content,
-        html: ["<html><body><h2>Policy comparison</h2><p>Supported facts [1] [3] [5] [8] [12].</p><button id='exception'>Show exception</button><p id='extra' hidden>Exception [9].</p></body></html>"],
-        jsFunctions: "function initialize(){const indexes=[4]; document.getElementById('exception').onclick=()=>{document.getElementById('extra').hidden=false}}",
-        jsExpressions: ["initialize()"],
-      };
+      // The visual draws on these sources, and the prose cites source 2.
+      visual.sources = [1, 3, 5, 8, 9, 12];
       const message = { ...answer(), content: "Summary [2].", parts: [{ type: "text", id: "summary", text: "Summary [2]." }, { type: "activity", id: visual.activities[0].id }], citations: visual.citations };
       const opened: number[] = [];
       // A wide screen shows the page beside the chat, and a phone offers it in a dialog.
@@ -32,10 +29,10 @@ for (const width of [390, 1440]) {
       });
       await page.goto(`/chat/${roomId}`);
       const response = page.locator(`#message-${answerId}`);
-      await expect(response.frameLocator("iframe").getByRole("button", { name: "Show exception" })).toBeVisible();
+      await expect(response.getByText("Revenue by year", { exact: true })).toBeVisible();
       const sources = response.getByRole("group", { name: "Sources", exact: true });
       await expect(sources.getByRole("button")).toHaveCount(4);
-      await expect(sources.getByRole("button", { name: "3 more cited sources" })).toBeVisible();
+      await expect(sources.getByRole("button", { name: "4 more cited sources" })).toBeVisible();
       await expect(sources.getByRole("button", { name: /^Source 4:/ })).toHaveCount(0);
       for (const number of [1, 2, 3]) {
         const card = sources.getByRole("button", { name: new RegExp(`^Source ${number}:`) });
@@ -59,8 +56,6 @@ for (const width of [390, 1440]) {
       await second.press(width === 390 ? "Space" : "Enter");
       await expect(opening("Policy 2.pdf")).toBeVisible();
       await page.keyboard.press("Escape");
-      await response.frameLocator("iframe").getByRole("button", { name: "Show exception" }).click();
-      await expect(sources.getByRole("button", { name: "4 more cited sources" })).toBeVisible();
       const overflow = sources.getByRole("button", { name: "4 more cited sources" });
       await overflow.focus();
       await overflow.press("Enter");
@@ -147,22 +142,20 @@ for (const count of [1, 4]) {
     await mockApi(page);
     const visual = visualization();
     visual.citations = Array.from({ length: count }, (_, index) => ({ ...visual.citations[0], n: index + 1, filename: `Policy ${index + 1}.pdf` }));
-    visual.activities[0].content = { ...visual.activities[0].content, initialHeight: 600, html: ["<head></head><body><main style='height:600px'>Policy overview <span id='citation'></span></main></body>"], jsFunctions: "function initialize(){document.body.dataset.ready='true'}", jsExpressions: ["initialize()"] };
+    visual.sources = visual.citations.map((citation) => citation.n);
     const question = "How does the exception apply?";
     const content = Array.from({ length: 20 }, () => "A further explanation of the exception.").join("\n\n");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
     await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
       { ...answer(), id: "latest", visualization_id: null, parts: [], content, citations: [] },
       { id: "question", role: "user", content: question, status: "completed", created_at: room.created_at },
       { ...answer(), content: "", citations: visual.citations, parts: [{ type: "activity", id: visual.activities[0].id }] },
     ], has_more: false } }));
-    await page.route(`**/api/v1/messages/${answerId}/visualization`, route => route.fulfill({ json: visual }));
+    await page.route(`**/api/v1/messages/${answerId}/visualization`, async route => { await gate; await route.fulfill({ json: visual }); });
     await page.goto(`/chat/${roomId}`);
     const followingQuestion = page.getByText(question, { exact: true });
-    await followingQuestion.evaluate(element => element.scrollIntoView({ block: "start" }));
-    const response = page.locator(`#message-${answerId}`);
-    await expect(response.frameLocator("iframe").locator("body")).toHaveAttribute("data-ready", "true");
-    await expect.poll(() => response.locator("iframe").evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(600);
     await followingQuestion.evaluate(element => element.scrollIntoView({ block: "start" }));
     const view = page.getByRole("region", { name: "Conversation", exact: true });
     const bounds = (await view.boundingBox())!;
@@ -170,58 +163,29 @@ for (const count of [1, 4]) {
     await page.mouse.wheel(0, -180);
     await view.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const before = (await followingQuestion.boundingBox())!.y;
-    await response.frameLocator("iframe").locator("#citation").evaluate((element, text) => { element.textContent = text; }, visual.citations.map(source => `[${source.n}]`).join(" "));
+    release();
+    const response = page.locator(`#message-${answerId}`);
+    await expect(response.getByText("Revenue by year", { exact: true })).toBeAttached();
     await expect(response.getByRole("group", { name: "Sources", exact: true }).getByRole("button")).toHaveCount(count);
     await expect.poll(async () => Math.abs((await followingQuestion.boundingBox())!.y - before)).toBeLessThan(3);
   });
 }
 
-test("sandbox measurements survive paused animation frames and SDK notifications", async ({ page }) => {
-  await mockApi(page);
-  await page.addInitScript(() => {
-    const heights: number[] = [];
-    Object.assign(window, { observedHeights: heights, legacyResizeMessages: 0 });
-    const observer = new MutationObserver(() => {
-      const target = document.querySelector('[data-activity-id] .document-ui');
-      if (!target) return;
-      observer.disconnect();
-      new ResizeObserver(() => heights.push(target.getBoundingClientRect().height)).observe(target);
-    });
-    observer.observe(document, { childList: true, subtree: true });
-  });
-  const visual = visualization();
-  visual.activities[0].content = { ...visual.activities[0].content, initialHeight: 900, html: ["<head></head><body><main style='height:900px'>Measured explanation [1].</main></body>"], jsFunctions: "function initialize(){document.body.dataset.ready='true'}", jsExpressions: ["initialize()"] };
-  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
-  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [answer()], has_more: false } }));
-  await page.route(`**/api/v1/messages/${answerId}/visualization`, route => route.fulfill({ json: visual }));
-  await page.goto(`/chat/${roomId}`);
-  const frame = page.locator(`#message-${answerId} iframe`);
-  await expect.poll(() => frame.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(900);
-  await expect(page.frameLocator(`#message-${answerId} iframe`).locator("body")).toHaveAttribute("data-ready", "true");
-  await page.evaluate(() => window.addEventListener("message", event => {
-    if (event.data?.type === "__ck_resize") (window as unknown as { legacyResizeMessages: number }).legacyResizeMessages++;
-  }));
-  await page.frameLocator(`#message-${answerId} iframe`).locator("body").evaluate(() => { parent.postMessage({ type: "__ck_resize", height: 300 }, "*"); });
-  await page.waitForTimeout(100);
-  expect(await page.evaluate(() => (window as unknown as { legacyResizeMessages: number }).legacyResizeMessages)).toBe(0);
-  const heights = await page.evaluate(() => (window as unknown as { observedHeights: number[] }).observedHeights);
-  expect(Math.min(...heights)).toBeGreaterThanOrEqual(900);
-  await page.frameLocator(`#message-${answerId} iframe`).locator("body").evaluate(() => { window.requestAnimationFrame = () => 1; });
-  await page.frameLocator(`#message-${answerId} iframe`).locator("main").evaluate(element => { element.style.height = "450px"; });
-  await expect.poll(() => frame.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(460);
-  await page.frameLocator(`#message-${answerId} iframe`).locator("main").evaluate(element => { element.style.height = "1100px"; });
-  await expect.poll(() => frame.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(1100);
-});
+/** A visual whose chart is drawn at the given height. */
+function tall(visual: Visualization, height: number) {
+  const create = (visual.activities[0].content.operations as { createSurface: { components: Record<string, unknown>[] } }[])[0].createSurface;
+  create.components[0].height = height;
+}
 
 test("loading an earlier visualization preserves the visible reading position", async ({ page }) => {
   await mockApi(page);
   const earlier = visualization();
-  earlier.activities[0].content = { ...earlier.activities[0].content, initialHeight: 1600, html: ["<html><body><div style='height:2000px'>Earlier procedure [1].</div></body></html>"], jsFunctions: "", jsExpressions: [] };
+  tall(earlier, 2000);
   const lastId = "444444444444444444444444";
   const last = visualization();
   last.id = lastId;
   last.activities[0].id = "call-latest-activity";
-  last.activities[0].content = { ...last.activities[0].content, initialHeight: 1800, html: ["<html><body><div style='height:1800px'>Latest comparison [1].</div></body></html>"], jsFunctions: "", jsExpressions: [] };
+  tall(last, 1800);
   let release!: () => void;
   let entered!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -236,7 +200,7 @@ test("loading an earlier visualization preserves the visible reading position", 
   await page.route(`**/api/v1/messages/${lastId}/visualization`, route => route.fulfill({ json: last }));
   await page.goto(`/chat/${roomId}`);
   const view = page.getByRole("region", { name: "Conversation", exact: true });
-  await expect.poll(() => page.locator(`#message-${lastId} iframe`).evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(1700);
+  await expect.poll(() => page.locator(`#message-${lastId} [data-activity-id]`).evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(1700);
   const question = page.getByText("Compare the asset categories", { exact: true });
   await question.scrollIntoViewIfNeeded();
   const box = await view.boundingBox();
@@ -247,16 +211,16 @@ test("loading an earlier visualization preserves the visible reading position", 
   await expect(question).toBeVisible();
   const before = (await question.boundingBox())!.y;
   release();
-  await expect.poll(() => page.locator(`#message-${answerId} iframe`).evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(1900);
+  await expect.poll(() => page.locator(`#message-${answerId} [data-activity-id]`).evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(1900);
   await expect.poll(async () => Math.abs((await question.boundingBox())!.y - before)).toBeLessThan(3);
   expect(await view.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeGreaterThan(100);
   const fullHeight = await view.evaluate(element => element.scrollHeight);
-  const mounted = await page.locator(`#message-${answerId} iframe`).elementHandle();
+  const mounted = await page.locator(`#message-${answerId} [data-activity-id]`).elementHandle();
   await view.evaluate(element => { element.scrollTop = element.scrollHeight; });
   expect(await mounted!.evaluate(element => element.isConnected)).toBe(true);
   expect(await view.evaluate(element => element.scrollHeight)).toBe(fullHeight);
   await question.scrollIntoViewIfNeeded();
-  await expect.poll(() => page.locator(`#message-${answerId} iframe`).evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(1900);
+  await expect.poll(() => page.locator(`#message-${answerId} [data-activity-id]`).evaluate(frame => frame.getBoundingClientRect().height)).toBeGreaterThan(1900);
   await expect.poll(() => view.evaluate(element => element.scrollHeight)).toBe(fullHeight);
 });
 
@@ -283,66 +247,6 @@ test("reading position corrections preserve scroll input in the same frame", asy
     element.querySelector<HTMLElement>("[data-read-anchor='text']")!.style.paddingBottom = "240px";
   });
   await expect.poll(async () => (await question.boundingBox())!.y - before).toBeCloseTo(80, 0);
-});
-
-test("visited views reuse their frames and evict distant views with saved controls intact", async ({ page }) => {
-  await mockApi(page);
-  const visuals = Array.from({ length: 8 }, (_, index) => {
-    const visual = visualization();
-    visual.id = (index + 3).toString(16).repeat(24);
-    visual.activities[0].id = `view-${index}`;
-    visual.activities[0].content = { ...visual.activities[0].content, initialHeight: 1400, css: `${visual.activities[0].content.css} main{min-height:1400px}` };
-    return visual;
-  });
-  const reads = new Map<string, number>();
-  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
-  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [...visuals].reverse().map(visual => ({
-    ...answer(), id: visual.id, visualization_id: visual.id, visualization_root_id: visual.id, parts: [{ type: "activity", id: visual.activities[0].id }],
-  })), has_more: false } }));
-  await page.route("**/api/v1/messages/*/visualization", route => {
-    const visual = visuals.find(item => route.request().url().includes(item.id))!;
-    if (route.request().method() === "PATCH") {
-      const { state, activity_id } = route.request().postDataJSON();
-      visual.view.state[activity_id] = state;
-      visual.revision++;
-      return route.fulfill({ json: { id: visual.id, revision: visual.revision, view: visual.view, updated_at: visual.updated_at } });
-    }
-    reads.set(visual.id, (reads.get(visual.id) ?? 0) + 1);
-    return route.fulfill({ json: visual });
-  });
-  await page.goto(`/chat/${roomId}`);
-  const latest = page.locator(`#message-${visuals.at(-1)!.id}`);
-  await expect(latest.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await latest.frameLocator("iframe").getByLabel("Period").selectOption("2024");
-  await expect.poll(() => visuals.at(-1)!.view.state["view-7"]).toEqual({ period: "2024" });
-  const mounted = await latest.locator("iframe").elementHandle();
-  for (const visual of [...visuals].reverse().slice(1)) {
-    const response = page.locator(`#message-${visual.id}`);
-    await response.evaluate(element => element.scrollIntoView({ block: "start" }));
-    await expect(response.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-    await expect.poll(() => page.locator("iframe").count()).toBeLessThanOrEqual(4);
-  }
-  expect(await mounted!.evaluate(element => element.isConnected)).toBe(false);
-  await latest.evaluate(element => element.scrollIntoView({ block: "start" }));
-  await expect(latest.frameLocator("iframe").getByLabel("Period")).toHaveValue("2024");
-  const reused = await latest.locator("iframe").elementHandle();
-  const neighbor = page.locator(`#message-${visuals.at(-2)!.id}`);
-  await neighbor.evaluate(element => element.scrollIntoView({ block: "start" }));
-  await expect(neighbor.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
-  await latest.evaluate(element => element.scrollIntoView({ block: "start" }));
-  expect(await reused!.evaluate(element => element.isConnected)).toBe(true);
-  await expect(latest.frameLocator("iframe").getByLabel("Period")).toHaveValue("2024");
-  expect(reads.get(visuals.at(-1)!.id)).toBe(1);
-  visuals.at(-1)!.activities = [];
-  visuals.at(-1)!.read_only = true;
-  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-  const refreshed = page.waitForRequest(request => request.method() === "GET" && request.url().includes(`/messages/${visuals.at(-1)!.id}/visualization`));
-  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-  await refreshed;
-  await expect(latest.getByText("This saved view is available as a source summary.", { exact: false })).toBeVisible();
-  await expect(latest.locator("iframe")).toHaveCount(0);
-  await page.goto("/account");
-  await expect(page.locator("iframe")).toHaveCount(0);
 });
 
 for (const stored of [true, false]) {

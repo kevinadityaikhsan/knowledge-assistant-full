@@ -35,7 +35,6 @@ class Settings(BaseSettings):
     memory_collection: str = "personal_memories"
     max_saved_memories: int = Field(default=100, ge=1)
     gotenberg_url: str = "http://gotenberg:3000"
-    ui_mcp_url: str = "http://open-intelligent-ui:3100/mcp"
     mlflow_tracking_uri: str = ""
 
     # Used by the API only, so the worker leaves them empty.

@@ -1,89 +1,84 @@
-"""The answer loop: table queries, visual answers, clause matrices and diagrams, then the prose."""
+"""The answer loop: table queries and one visual from the visual agent, then the prose."""
 
 import asyncio
 import json
 import logging
 from collections.abc import Callable
-from uuid import uuid4
 
 from langchain_core.messages import AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from knowledge_assistant import tracing
+from knowledge_assistant.chat.analysis import visual_summary
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.tables.queries import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
-from knowledge_assistant.visualizations import charts, diagrams, matrix, statements
-from knowledge_assistant.visualizations.models import UI_TOOL, VISUAL_TYPE, FigureRefused
+from knowledge_assistant.visualizations import surfaces, visual_agent
+from knowledge_assistant.visualizations.surfaces import SurfaceRefused
 
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS = 8
-# A refused Visualize call gets one corrected call before the answer goes on without a visual.
-MAX_REFUSALS = 2
 
-VISUAL_GUIDANCE = """## Visual answers (Visualize)
-Visualize draws the answer to a question about table data from one SQL query per view, which it
-runs itself. Call it, without RunSql first, when:
-- visualization_requested is true (the user turned on Visualize);
-- the question asks, in any words, for a chart, graph, table, visual, dashboard or overview;
-- visual_expected is true and the tables hold the figures, even when a passage states some.
-Otherwise answer in prose, with a single value in bold. When visualization_requested is true and
-nothing in the tables can be charted, say why in one sentence.
-Set task to what the question asks; x names the items or the periods and y the value columns, and
-for a trend over period columns y lists those columns in order. When the y columns are periods,
-set measure to what their values measure. Set focus only to the items the question is about, and
-form only to a form the user named. For a dashboard or overview, pass two or three views, each with
-a short title stating its point.
-A refused call draws nothing and returns its reason and the options the table holds: make one
-corrected call that follows an option. After a second refusal, answer in prose with what the
-documents hold, and when the user asked for a visual, say in one sentence that it could not be
-drawn. The prose never mentions tools, calls or refusals, nor what a drawn chart cannot show.
-When current_visual is present, the latest message changes that visual: start from its sql.
-When two readings of the latest message would draw different visuals and neither the reply nor
-the conversation settles it, ask one short question naming both readings and draw nothing.
-When a visual is drawn, write one or two sentences that answer the question from the facts in
-the reply, and one more only for a caveat the reader needs. Never describe the chart, and repeat
-no value it labels beyond the key one."""
 
-MATRIX_GUIDANCE = """## Clause matrices (CompareClauses)
-CompareClauses compares what the passages say, such as duties or conditions, across rows and
-columns. Each cell quotes the shortest exact passage text stating its point, under the heading the
-quotation sits under; the server keeps only quotations it finds there. Use it when the question
-asks to compare rules or responsibilities side by side, then write one or two sentences on the
-main difference."""
+class ShowVisual(BaseModel):
+    """Show the reader one visual, drawn from the queries and passages named, after your answer."""
 
-UNDRAWABLE = (
-    "The user turned on Visualize, but no table in scope holds values to chart: say so in one "
-    "sentence and answer in prose."
+    point: str = Field(
+        max_length=600,
+        description="What the visual shows, in one sentence: it reads the passages and queries.",
+    )
+    queries: list[str] = Field(
+        default_factory=list, max_length=4, description="Keys of the RunSql results it draws."
+    )
+    sources: list[int] = Field(
+        default_factory=list, max_length=8, description="Numbers of the passages it rests on."
+    )
+
+
+VISUAL_GUIDANCE = """## Visual answers (ShowVisual)
+ShowVisual has the visual agent draw one visual, such as a chart, a table, a side-by-side
+comparison of rules or a calculator, from the queries and passages you name. Use it when
+visualization_requested is true, when the question asks for a visual in any words, or when
+visual_expected is true and the evidence holds what a visual would show. Otherwise answer in prose.
+Write the answer in one or two sentences first, then call ShowVisual, then write only what the
+visual leaves out, such as a caveat or a definition the reader needs. Never describe the visual,
+repeat the values it shows beyond the key one, or say where it is.
+For figures from tables, query them with RunSql first and pass the query keys; for rules or steps
+from passages, pass their source numbers. A visual that cannot be shown returns its reason: go on
+in prose, and when the user asked for a visual, say in one sentence that it could not be drawn.
+The prose never mentions tools or calls.
+When current_visual is present, the latest message changes that visual: query its tables again
+with RunSql when the change needs their data, then call ShowVisual with what to change."""
+
+UNAVAILABLE = (
+    "\nThe user requested a visual answer, but interactive visuals are unavailable for this run. "
+    "Answer what the evidence supports in clear prose and note the limitation."
 )
-
-
-def _passages(state: dict) -> bool:
-    return any(not source.get("worksheet") for source in state.get("sources", []))
+REMINDER = (
+    "The user asked for a visual, and none was shown: call ShowVisual for the point of your "
+    "answer, then write only what the visual leaves out."
+)
+EXPECTED_REMINDER = (
+    "visual_expected is true, and no visual was shown: if the evidence holds what a visual would "
+    "show, call ShowVisual for the point of your answer and then write only what it leaves out. "
+    "Otherwise reply with nothing more."
+)
+NOTHING_TO_SHOW = (
+    "\nThe user requested a visual answer, but no passage or table in scope holds what it would "
+    "show. Say so in one sentence and answer what the evidence supports."
+)
 
 
 def _previous(state: dict) -> dict:
     return (state.get("visualization_context") or {}).get("visualization", {})
 
 
-def _diagram(state: dict) -> dict | None:
+def _current_surface(state: dict) -> list[dict] | None:
+    """The operations of the visual the latest message may change."""
     activities = _previous(state).get("activities", [])
-    return next((a for a in activities if a.get("activityType") == "open-generative-ui"), None)
-
-
-def _current_visual(state: dict) -> dict | None:
-    activities = _previous(state).get("activities", [])
-    found = next((a for a in activities if a.get("activityType") == VISUAL_TYPE), None)
-    return found["content"].get("state") if found else None
-
-
-async def _with_diagrams(system: str, tools: list) -> str:
-    """The prompt with the diagram tool and its design reference, or saying it is unavailable."""
-    if design := await diagrams.guidance():
-        tools.append(UI_TOOL)
-        return diagrams.SYSTEM + "\n\n## Design reference\n" + design + "\n\n" + system
-    return system + "\nDiagrams are unavailable now: say so if the user asks for one."
+    found = next((a for a in activities if a.get("activityType") == surfaces.ACTIVITY_TYPE), None)
+    return found["content"]["operations"] if found else None
 
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list]:
@@ -91,26 +86,15 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list]:
     if state["analysis"].intent == "catalog":
         return system + "\n\n" + RESPONSE_STYLE, []
     tools: list = []
-    tables = bool(state.get("table_candidates"))
-    if tables:
+    if state.get("table_candidates"):
         tools += [DescribeTable, RunSql]
         system += "\n\n" + TABLE_GUIDANCE
-    if state.get("ui_available"):
-        if tables:
-            tools.append(charts.TOOL)
-            system += "\n\n" + VISUAL_GUIDANCE
-        elif state.get("visualization_requested") and not _passages(state):
-            system += "\n" + UNDRAWABLE
-        if _passages(state):
-            tools.append(matrix.TOOL)
-            system += "\n\n" + MATRIX_GUIDANCE
-        if _passages(state) or _diagram(state):
-            system = await _with_diagrams(system, tools)
+    evidence = state.get("sources") or state.get("table_candidates")
+    if state.get("ui") and evidence:
+        tools.append(ShowVisual)
+        system += "\n\n" + VISUAL_GUIDANCE
     elif state.get("visualization_requested"):
-        system += (
-            "\nThe user requested a visual answer, but interactive visuals are unavailable for "
-            "this run. Answer what the evidence supports in clear prose and note the limitation."
-        )
+        system += NOTHING_TO_SHOW if state.get("ui") else UNAVAILABLE
     return system + "\n\n" + RESPONSE_STYLE, tools
 
 
@@ -122,41 +106,63 @@ def _answer_context(state: dict, context: dict | None) -> dict:
         "visualization_requested": bool(state.get("visualization_requested")),
         "visual_expected": bool(state.get("draws")),
     }
-    if current := _current_visual(state):
-        task["current_visual"] = {key: value for key, value in current.items() if key != "colors"}
-    elif diagram := _diagram(state):
-        task["selected_diagram"] = json.dumps(diagram["content"], ensure_ascii=False)[:64_000]
+    if _current_surface(state):
+        task["current_visual"] = visual_summary(_previous(state))
     return task
 
 
 async def _stream_turn(
-    model: object, messages: list, write: Callable[[dict], None]
-) -> AIMessageChunk:
+    model: object, messages: list, write: Callable[[dict], None], before: str
+) -> tuple[AIMessageChunk, str]:
+    """One turn's reply and the text it wrote, set apart from the answer's text before it."""
     response: AIMessageChunk | None = None
+    written = ""
     async for chunk in model.astream(messages):
         response = chunk if response is None else response + chunk
-        if chunk.text:
-            write({"event": "token", "data": {"text": chunk.text}})
+        text = chunk.text
+        # A turn after a tool call starts a sentence, which the last one's marker must not touch.
+        if text and not written and before and not before[-1].isspace() and not text[0].isspace():
+            text = " " + text
+        if text:
+            written += text
+            write({"event": "token", "data": {"text": text}})
     if response is None:
         raise ValueError("The model returned no answer.")
     if response.response_metadata.get("finish_reason") == "length":
         raise ValueError("The answer was cut off at its length limit.")
-    return response
+    return response, written
 
 
 class Loop:
-    """One answer's tool calls: their sources, query results, the drawn visual and refusals."""
+    """One answer's tool calls: their sources, query results and the visual shown."""
 
     def __init__(self, state: dict, write: Callable[[dict], None]) -> None:
+        self.state = state
         self.write = write
         self.sources = list(state.get("sources", []))
         self.results = dict(state.get("query_results", {}))
         self.session = TableSession(state.get("table_candidates") or {})
-        self.colors = (_current_visual(state) or {}).get("colors", {})
-        self.language = getattr(state["analysis"], "language", "en")
-        self.built: dict | None = None
-        self.refusals = 0
+        self.built: visual_agent.Drawn | None = None
+        # The tables the visual's queries read, which a follow-up that changes it queries again.
+        self.tables: list[dict] = []
+        # One visual per answer, as the visual agent already had its correction round.
+        self.visual_tried = False
+        self.reminded = False
         self.calls = 0
+
+    def reminder(self, tools: list) -> HumanMessage | None:
+        """One reminder when a visual was asked for or expected and the answer ended without one."""
+        asked = self.state.get("visualization_requested")
+        if (
+            self.reminded
+            or self.visual_tried
+            or ShowVisual not in tools
+            or not (asked or self.state.get("draws"))
+            or self.calls >= MAX_TOOL_CALLS
+        ):
+            return None
+        self.reminded = True
+        return HumanMessage(REMINDER if asked else EXPECTED_REMINDER)
 
     async def replies(self, reply: AIMessageChunk) -> list[ToolMessage]:
         """The messages answering one turn's tool calls, each run within the call budget."""
@@ -184,38 +190,58 @@ class Loop:
         if name == "DescribeTable":
             return self.session.describe(args)[0]
         if name == "RunSql":
-            return await self.session.run_sql(args, self.results, self.sources, self.language)
+            return await self.session.run_sql(args, self.results, self.sources)
+        if name == ShowVisual.__name__:
+            return await self._show(args)
+        return f"Error: unknown tool '{name}'."
+
+    async def _show(self, args: dict) -> str:
         try:
-            return await self._draw(name, args, call.get("id") or uuid4().hex)
-        except FigureRefused as reason:
-            logger.info("%s refused: %s", name, reason)
-            self.refusals += name == charts.TOOL_NAME
-            if self.refusals >= MAX_REFUSALS:
-                return f"Nothing was drawn: {reason} Answer in prose with what the documents hold."
-            return f"Nothing was drawn: {reason} Call {name} once more, following one option."
-        except (ValidationError, ValueError) as error:
-            return f"Nothing was drawn: {error} Call {name} once more with corrected arguments."
-
-    async def _draw(self, name: str, args: dict, call_id: str) -> str:
-        if name == charts.TOOL_NAME:
-            reply, content = await charts.visualize(
-                args, self.session, self.results, self.sources, self.colors, self.language
+            brief = ShowVisual.model_validate(args)
+        except ValidationError as error:
+            return f"Error: invalid arguments: {error.errors()[0]['msg']}"
+        self.visual_tried = True
+        try:
+            drawn = await visual_agent.draw(
+                brief.model_dump(),
+                self.state["ui"],
+                self.results,
+                self.sources,
+                self.state["question"],
+                self.state["analysis"].language,
+                _current_surface(self.state),
             )
-        elif name == matrix.TOOL_NAME:
-            reply, content = matrix.compare(args, self.sources)
-        elif name == UI_TOOL["name"]:
-            self.built = diagrams.activity({"id": call_id, "name": name, "args": args})
-            return "Diagram ready. Write concise prose stating the takeaway and caveats."
-        else:
-            return f"Error: unknown tool '{name}'."
-        self.built = charts.activity(f"{call_id}-activity", content)
-        return reply
+        except SurfaceRefused as reason:
+            logger.info("The visual was refused: %s", reason)
+            return (
+                f"Nothing was shown: {reason} Continue the answer in prose from where it stops, "
+                "without repeating what it already says."
+            )
+        self.built = drawn
+        self.tables = self._tables(brief.queries)
+        # The reader sees the visual now, between the answer sentence and the details.
+        self.write({"event": "activity", "data": drawn.activity})
+        return f"Shown to the reader: {drawn.shown}. Write only what it leaves out."
+
+    def _tables(self, keys: list[str]) -> list[dict]:
+        aliases = dict.fromkeys(
+            a for key in keys for a in self.results.get(key, {}).get("tables", [])
+        )
+        return [
+            {"alias": alias, "document_id": str(document["_id"]), "table": card["table"]}
+            for alias in aliases
+            if alias in self.session.offered
+            for document, card in [self.session.offered[alias]]
+        ]
 
 
-def _visual_title(built: dict, state: dict) -> str:
-    title = built.get("content", {}).get("title")
+def _visual_title(drawn: visual_agent.Drawn, state: dict) -> str:
+    operations = drawn.activity["content"]["operations"]
+    nodes = [n for op in operations for n in (op.get("createSurface") or {}).get("components", [])]
+    title = next((n.get("text") for n in nodes if n.get("component") == "Title"), None)
     previous = _previous(state).get("title")
-    return next(t.strip()[:160] for t in (title, previous, state["analysis"].question) if t)
+    candidates = (title, previous, state["analysis"].question)
+    return next(t.strip()[:160] for t in candidates if isinstance(t, str) and t.strip())
 
 
 def _next_turn(base: object, tools: list, closed: bool) -> object:
@@ -232,60 +258,57 @@ async def respond(
     write: Callable[[dict], None],
     context: dict | None = None,
 ) -> dict:
-    """Run the answer loop and stream the prose, which follows any visual it draws."""
+    """Run the answer loop and stream the prose around the visual it shows."""
     system, tools = await authoring_context(state, system)
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
     # Terra draws reliably, while luna writes prose as well at a tenth of the price.
     alias = "visualize" if state.get("draws") else "chat"
     base = chat_model(alias, streaming=True, reasoning_effort=effort, timeout=180)
-    bound = list(tools)
-    model = base.bind_tools(bound, max_completion_tokens=16_000) if bound else base
+    model = base.bind_tools(tools, max_completion_tokens=16_000) if tools else base
     messages: list = [
         SystemMessage(system),
         HumanMessage(json.dumps(_answer_context(state, context), ensure_ascii=False)),
     ]
     loop = Loop(state, write)
     parts: list[str] = []
-    closed = not bound
+    closed = not tools
     try:
         while True:
             # A streamed call leaves its trace span current, so its own task keeps that context.
-            reply = await asyncio.create_task(_stream_turn(model, messages, write))
-            parts.append(reply.text)
+            reply, written = await asyncio.create_task(
+                _stream_turn(model, messages, write, "".join(parts))
+            )
+            parts.append(written)
             if not reply.tool_calls and not reply.invalid_tool_calls:
-                break
-            if closed and loop.built is None:
+                if (reminder := loop.reminder(tools)) is None:
+                    break
+                messages += [reply, reminder]
+                continue
+            if closed and not loop.visual_tried:
                 raise ValueError("The model returned an unavailable tool call.")
-            # A call after the visual is drawn ends the loop, so the visual stays the answer.
+            # A call after the visual ends the loop, so the visual stays the answer's.
             if closed:
                 break
             messages += [reply, *await loop.replies(reply)]
-            if loop.refusals >= MAX_REFUSALS:
-                bound = [tool for tool in bound if tool is not charts.TOOL]
-            closed = loop.built is not None or loop.calls >= MAX_TOOL_CALLS
-            model = _next_turn(base, bound, closed)
+            closed = loop.visual_tried or loop.calls >= MAX_TOOL_CALLS
+            model = _next_turn(base, tools, closed)
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
         await loop.session.close()
-    prose = "".join(parts)
     visualization = None
     if loop.built is not None:
-        content = loop.built["content"]
-        if content.get("views"):
-            content["state"]["untraceable"] = statements.untraceable(
-                prose, state["question"], content, loop.results, loop.sources
-            )
         visualization = {
             "title": _visual_title(loop.built, state),
-            "activities": [loop.built],
-            "view": {"state": {}},
+            "shown": loop.built.shown,
+            "activities": [loop.built.activity],
+            "sources": loop.built.sources,
+            "tables": loop.tables,
         }
     return {
-        "answer": prose,
+        "answer": "".join(parts),
         "status": "completed",
         "reasoning_effort": effort,
         "sources": loop.sources,
         "query_results": loop.results,
-        "tool_call_ids": [],
         "visualization": visualization,
     }

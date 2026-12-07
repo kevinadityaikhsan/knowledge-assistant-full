@@ -1,0 +1,29 @@
+import { standardUI } from "@copilotkit/react-core/v2/generative-ui";
+import type { GenerativeUITheme } from "@copilotkit/react-core/v2/generative-ui";
+
+/** The standard components a visual answer may use: layout, text, tables, charts and calculator inputs. */
+export const visualUI = standardUI.omit([
+  "Flow", "FlowItem", "Carousel", "CarouselItem", "CarouselMediaItem", "Spacer",
+  "Underline", "Strikethrough", "Blockquote", "Code", "Markdown", "ShimmerText", "Link", "Tooltip",
+  "Button", "Pressable", "Form", "TextArea", "CheckBox", "ChoicePicker", "DateTimeInput",
+  "Map", "Image", "Icon", "Favicon", "Svg", "Video", "AudioPlayer", "HtmlView",
+  "PulseIndicator", "FlashcardFlip", "Popover", "PopoverTrigger", "PopoverContent", "Modal",
+  "LinkCard", "Citation", "FollowUp", "EntityCard", "ImageGrid",
+]);
+
+// The app's own colours, which already follow light and dark mode.
+const text = { default: "--foreground", prose: "--foreground", primary: "--foreground", emphasis: "--foreground", secondary: "--muted-foreground", tertiary: "--muted-foreground" };
+
+/** The standard components drawn in the app's colours and chart series. */
+export const visualTheme: GenerativeUITheme = {
+  ...Object.fromEntries(Object.entries(text).map(([token, variable]) => [`--a2ui-color-text-${token}`, `var(${variable})`])),
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`--a2ui-chart-${n}`, `var(--chart-${n})`])),
+  "--a2ui-color-surface": "var(--card)",
+  "--a2ui-color-panel": "var(--card)",
+  "--a2ui-color-border-default": "var(--border)",
+  "--a2ui-color-border-subtle": "var(--border)",
+  "--a2ui-color-accent": "var(--primary)",
+  "--a2ui-color-on-accent": "var(--primary-foreground)",
+  "--a2ui-color-focus": "var(--ring)",
+  "--a2ui-font-family": "inherit",
+};

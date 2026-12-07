@@ -247,9 +247,6 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         assert "LIMIT left rows out" not in reply
         # The model reads the value as the sheet shows it.
         assert json.loads(reply)["rows"] == [["16.1"]]
-        said: list[dict] = []
-        spoken = await session.run_sql({"sql": f'SELECT max("{pct}") FROM a1'}, results, said, "id")
-        assert json.loads(spoken)["rows"] == [["16,1"]]
         assert [s.get("worksheet") for s in added] == ["Table 9"]
         assert added[0]["cell_range"] == table.layout.source_range == "A7:AE193"
         assert "16.1" in added[0]["text"]
@@ -1133,3 +1130,19 @@ def test_a_query_lists_the_sheet_rows_it_read_beside_each_result_or_in_all() -> 
     assert len(read("SELECT industry, sum(deaths) FROM a1 GROUP BY industry", each=False)) == 3
     joined = "SELECT x.deaths FROM a1 x JOIN a1 y ON x._row = y._row"
     assert read(joined, each=True) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "places", "written"),
+    [(4.02882, 1, "4.0"), (16.07125, 1, "16.1"), (0.0312, 1, "0.0312"), (3.4, 0, "3.4")],
+)
+def test_a_result_reaches_the_model_with_the_decimals_its_column_shows(
+    value: float, places: int, written: str
+) -> None:
+    assert queries._spelled(value, {"role": "value", "places": places}) == written
+
+
+def test_a_mixed_column_writes_each_value_at_its_own_decimals() -> None:
+    column = {"role": "value", "places": 1, "type": "mixed"}
+    assert queries._spelled(21214.0, column) == "21,214"
+    assert queries._spelled(4.7, column) == "4.7"

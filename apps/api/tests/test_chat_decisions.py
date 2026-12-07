@@ -274,11 +274,13 @@ async def test_a_drawn_answer_thinks_at_most_at_medium_unless_the_user_asks_for_
 
     written = AsyncMock(return_value={"answer": "Drawn.", "sources": []})
     monkeypatch.setattr(chat_graph, "respond", written)
-    state = {"ui_available": True, "visualization_requested": True, "effort_override": override}
+    state = {"visualization_requested": True, "effort_override": override}
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
         monkeypatch.setattr(llm, "http_client", lambda _: client)
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
-        await chat_graph.graph.ainvoke({**STATE, **state})
+        await chat_graph.graph.ainvoke(
+            {**STATE, **state}, context=chat_graph.RunContext(ui={"guide": "Guide"})
+        )
     assert written.await_args.args[2] == used
 
 

@@ -1,7 +1,7 @@
 # Third-party software
 
-CopilotKit supplies the native generative-UI runtime and renderer. Websandbox supplies iframe isolation; Apache ECharts renders native charts; Chart.js, D3 and Dagre supply locally served sandbox visualization libraries.
+CopilotKit supplies the generative UI runtime and the standard components that draw visual answers, with charts drawn by Recharts. html-to-image, pdf-lib and docx turn a visual into a downloaded PNG, PDF or Word file.
 
-The build copies their license notices to `public/visualization-assets/`: `copilotkit.LICENSE`, `websandbox.LICENSE.txt`, `echarts.LICENSE`, `chart.LICENSE.md`, `d3.LICENSE` and `dagre.LICENSE`. The OpenIntelligentUI playbook and its MIT license are packaged in the MCP service.
+The build copies their license notices to `public/visualization-assets/`: `copilotkit.LICENSE`, `recharts.LICENSE`, `html-to-image.LICENSE`, `pdf-lib.LICENSE.md` and `docx.LICENSE`.
 
 PDF.js (Apache-2.0) draws document pages. Its license and those of its image decoders are in `public/pdf-assets/`.

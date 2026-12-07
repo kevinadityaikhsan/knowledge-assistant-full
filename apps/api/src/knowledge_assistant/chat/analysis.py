@@ -293,15 +293,11 @@ def saved_memories(state: dict) -> list[dict]:
 
 
 def visual_summary(visualization: dict) -> dict:
-    """A saved visual as conversation context: its title and what it drew, by its state."""
-    found: dict = {"title": visualization.get("title", "Document view")}
-    for item in visualization.get("activities", []):
-        state = (item.get("content") or {}).get("state") or {}
-        keys = ("question", "task", "x", "y", "series", "focus", "form", "items")
-        found |= {key: state[key] for key in keys if state.get(key)}
-        if item.get("activityType") == "open-generative-ui":
-            found["task"] = "diagram"
-    return found
+    """A saved visual as conversation context: its title and what it shows."""
+    return {
+        "title": visualization.get("title", "Document view"),
+        "shows": visualization.get("shown", ""),
+    }
 
 
 def decision_context(state: dict) -> dict:

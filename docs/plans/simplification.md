@@ -7,10 +7,8 @@ The figures were read from the running stack on 2026-12-05. Memory is each conta
 | # | Candidate | Removes | Recommendation |
 |---|---|---|---|
 | 1 | Personal memory through Mem0 | 4 services, about 1,600 lines, 3 Python libraries, about 330 MB | Decide whether personal memory belongs in the product, then measure the simpler store |
-| 2 | Design guidance served by its own service | 1 service, 1 Python library, about 200 lines, 54 MB | Fold the text into a file |
-| 3 | Chart.js and d3 offered to diagrams | 2 web libraries and their assets | Remove in the visual-answers review |
-| 4 | Superset and Trino beside Insights | 3 optional services | Keep only if used |
-| 5 | Exports used only inside their own file | About 40 `export` keywords | Tidy when the files change |
+| 2 | Superset and Trino beside Insights | 3 optional services | Keep only if used |
+| 3 | Exports used only inside their own file | About 40 `export` keywords | Tidy when the files change |
 
 ## 1. Personal memory through Mem0
 
@@ -38,43 +36,7 @@ The figures were read from the running stack on 2026-12-05. Memory is each conta
 
 **Recommendation.** First decide whether personal memory serves the employees the product is for. If it does, move it to the simpler store. If it doesn't, drop it.
 
-## 2. Design guidance served by its own service
-
-**What it does.** When the assistant draws a custom diagram, its prompt includes design guidance: accessibility rules and SVG component examples from OpenIntelligentUI's design skills. The API fetches this text from the `open-intelligent-ui` service and keeps it for the life of the process.
-
-**How it is built.** `open-intelligent-ui` is a Node service with its own image, internal network and health check. It exposes one MCP tool, `get_design_guidance`, and the API calls it through the `mcp` Python library (`visualizations/diagrams.py`, 43 lines). The health endpoint checks the service too.
-
-**What it costs.** One service (54 MB), its image build, the `mcp` library and about 200 lines between `infra/open-intelligent-ui` and the API.
-
-**Evidence.** The tool is called with no arguments and the skills are pinned to one upstream version, so every call returns the same text, and the API already caches it per process.
-
-**The simpler way.** Commit the guidance text once, beside the diagram prompt with the upstream licence, and read it when the module loads. A script in `infra/` can refresh it from the pinned upstream version when that version changes.
-
-**What it would lose.** The ability to change the guidance without rebuilding the API image, which no part of the app uses.
-
-**How to check it.** An offline test compares the committed text with what the diagram request contains. No model call is needed, because the request stays the same.
-
-**Effort.** Half a day.
-
-**Recommendation.** Fold the text into a file.
-
-## 3. Chart.js and d3 offered to diagrams
-
-**What it does.** The diagram prompt tells the model it may use three libraries: Chart.js, d3 and dagre. The web app copies all three into the diagram frames' assets.
-
-**Evidence.** The same prompt sends data charts to the Visualize tool and limits diagrams to flowcharts, decision trees, hierarchies, timelines and scenario calculators. Of the 7 diagrams stored, 6 load dagre and none loads Chart.js or d3.
-
-**The simpler way.** Offer dagre alone, and remove Chart.js and d3 from the prompt, the asset script and `package.json`.
-
-**What it would lose.** A scenario calculator that wants a small chart, or a diagram drawn with d3, would have neither.
-
-**How to check it.** This changes a prompt, so it needs the diagram cases rerun with the answer model, `gpt-6.1-terra`. It belongs with the visual-answers review planned with the CopilotKit update.
-
-**Effort.** An hour of code, plus the diagram check.
-
-**Recommendation.** Remove both in the visual-answers review.
-
-## 4. Superset and Trino beside Insights
+## 2. Superset and Trino beside Insights
 
 **What it does.** The `analytics` profile runs Superset and Trino, with a setup job, for dashboards over the application data. They are off unless the profile is started.
 
@@ -86,7 +48,7 @@ The figures were read from the running stack on 2026-12-05. Memory is each conta
 
 **Recommendation.** Keep the profile only if you use it.
 
-## 5. Exports used only inside their own file
+## 3. Exports used only inside their own file
 
 About 40 names in `apps/web/src` are exported but used only in the file that defines them, such as `BUSY` in `features/chat/answer-runs.ts` and the label-layout constants in `features/graph/label-layer.tsx`. Dropping `export` makes each file's surface what other files use. Tidy them when the files change.
 

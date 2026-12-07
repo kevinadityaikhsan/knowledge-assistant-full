@@ -13,7 +13,6 @@
       "question": "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1",
       "expect": {
         "visual": true,
-        "task": "compare",
         "form": "bar",
         "items": ["Special schools", "State-funded secondary schools", "State-funded primary schools"],
         "order": "largest first",
@@ -27,7 +26,6 @@
       "question": "Show only special schools and sort largest first",
       "expect": {
         "visual": true,
-        "task": "breakdown",
         "form": "bar",
         "items": ["Authorised absence", "Unauthorised absence"],
         "whole": "Overall absence",
@@ -42,7 +40,6 @@
       "question": "Show it as a table",
       "expect": {
         "visual": true,
-        "task": "breakdown",
         "form": "table",
         "items": ["Authorised absence", "Unauthorised absence"],
         "facts": ["7.8", "2.3"]
@@ -54,7 +51,6 @@
       "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for the three school types",
       "expect": {
         "visual": true,
-        "task": "trend",
         "form": "line",
         "items": ["State-funded primary schools", "State-funded secondary schools", "Special schools"],
         "periods": ["2014/15", "2015/16", "2016/17", "2017/18", "2018/19"],
@@ -69,7 +65,6 @@
       "question": "Only special schools",
       "expect": {
         "visual": true,
-        "task": "trend",
         "form": "line",
         "items": ["Special schools"],
         "facts": ["9.4", "10.1"]
@@ -81,7 +76,6 @@
       "question": "Darlington's number and percentage of persistent absentees from Table 9, in a table",
       "expect": {
         "visual": true,
-        "task": "table",
         "form": "table",
         "items": ["Darlington"],
         "facts": ["1,596", "11.1"]
@@ -93,8 +87,7 @@
       "question": "Compare in a table what schools and local authorities do for persistently and severely absent pupils",
       "expect": {
         "visual": true,
-        "task": "matrix",
-        "form": "matrix",
+        "form": "table",
         "verified": true
       }
     },
@@ -104,7 +97,6 @@
       "question": "Create a dashboard for pupil absence data",
       "expect": {
         "visual": true,
-        "task": "overview",
         "form": "overview",
         "fits_viewport": true
       }
@@ -133,7 +125,6 @@
       "question": "Bandingkan tingkat ketidakhadiran sekolah dasar, menengah dan sekolah luar biasa tahun 2018/19 dalam grafik",
       "expect": {
         "visual": true,
-        "task": "compare",
         "form": "bar",
         "items": ["Special schools", "State-funded secondary schools", "State-funded primary schools"],
         "order": "largest first",

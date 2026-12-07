@@ -175,12 +175,7 @@ def _free(offered: dict, prefix: str) -> str:
 def carried_tables(state: dict) -> list[dict]:
     """The tables read by the visual a follow-up changes, offered again under the same aliases."""
     visual = (state.get("visualization_context") or {}).get("visualization", {})
-    found = []
-    for item in visual.get("activities", []):
-        drawn = (item.get("content") or {}).get("state") or {}
-        for view in [drawn, *drawn.get("views", [])]:
-            found += view.get("tables", [])
-    return found
+    return list(visual.get("tables", []))
 
 
 def _carried(state: dict, found: list[dict]) -> dict[str, tuple[dict, dict]]:

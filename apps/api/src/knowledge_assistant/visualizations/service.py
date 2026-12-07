@@ -1,4 +1,4 @@
-"""Owner-scoped visual persistence, document eligibility and view revisions."""
+"""Owner-scoped visual persistence and the document eligibility of what a visual shows."""
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -80,13 +80,7 @@ async def context(
         selected = [item for item in visual.get("activities", []) if item["id"] == activity_id]
         if not selected:
             raise not_found()
-        visual = {
-            **visual,
-            "activities": selected,
-            "view": {
-                "state": {activity_id: visual.get("view", {}).get("state", {}).get(activity_id, {})}
-            },
-        }
+        visual = {**visual, "activities": selected}
     return {
         "id": str(message["_id"]),
         "root_id": message["visualization_root_id"],
@@ -95,10 +89,9 @@ async def context(
     }
 
 
-def stored(visual: dict, sources: list[dict], revision: int = 1) -> dict:
+def stored(visual: dict, sources: list[dict]) -> dict:
     return {
         **visual,
-        "revision": revision,
         "updated_at": iso(now()),
         "citations": visual_citations(sources),
     }

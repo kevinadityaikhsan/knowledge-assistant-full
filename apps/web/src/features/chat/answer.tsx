@@ -81,20 +81,7 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0,
 export function CitationList({ citations, content, drawn = [], reserveSpace = false }: { citations: Citation[]; content: string; drawn?: number[]; reserveSpace?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const shown = useShownNumber();
-  const [previews, setPreviews] = useState<Record<string, number[]>>({});
-  useEffect(() => {
-    const answer = root.current?.closest("[data-answer]");
-    if (!answer) return;
-    const receive = (event: Event) => {
-      const detail = (event as CustomEvent<{ activityId: string; numbers: number[] }>).detail;
-      if (!detail || typeof detail.activityId !== "string" || !Array.isArray(detail.numbers)) return;
-      setPreviews((current) => JSON.stringify(current[detail.activityId]) === JSON.stringify(detail.numbers)
-        ? current : { ...current, [detail.activityId]: detail.numbers });
-    };
-    answer.addEventListener("visualization-citations", receive);
-    return () => answer.removeEventListener("visualization-citations", receive);
-  }, []);
-  const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(drawn, Object.values(previews).flat()));
+  const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(drawn));
   const visible = citations.filter((citation) => used.has(citation.n));
   const additional = visible.slice(3);
   const card = "flex min-h-8 max-w-full min-w-0 items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 text-left text-sm transition-colors hover:bg-muted active:bg-muted sm:max-w-80 pointer-coarse:min-h-11";

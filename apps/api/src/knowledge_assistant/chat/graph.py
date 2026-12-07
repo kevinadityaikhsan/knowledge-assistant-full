@@ -3,12 +3,14 @@
 import asyncio
 import logging
 from collections import Counter
+from dataclasses import dataclass
 from typing import TypedDict
 
 from bson import ObjectId
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
 
 from knowledge_assistant import tracing
 from knowledge_assistant.chat.analysis import (
@@ -42,6 +44,14 @@ logger = logging.getLogger(__name__)
 ANSWERS = 0.5
 
 
+@dataclass
+class RunContext:
+    """What the client offers one run, kept out of the state that traces record."""
+
+    # The client's generative UI guide, catalog and render tool, when it renders visuals.
+    ui: dict | None = None
+
+
 class ChatState(TypedDict, total=False):
     question: str
     memory: str
@@ -73,10 +83,7 @@ class ChatState(TypedDict, total=False):
     visualization_target: str | None
     visualization_context: dict | None
     visualization: dict | None
-    # The client renders visuals and diagrams.
-    ui_available: bool
     query_results: dict[str, dict]
-    tool_call_ids: list[str]
 
 
 def _space_names(space_ids: list[str], names: dict[str, str]) -> str:
@@ -270,7 +277,7 @@ async def catalog(state: ChatState) -> dict:
     return {"sources": sources, "counts": dict(counts)}
 
 
-async def generate(state: ChatState) -> dict:
+async def generate(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     analysis = state["analysis"]
     listing = analysis.intent == "catalog"
     effort = state.get("effort_override") or ("low" if listing else analysis.reasoning_effort)
@@ -292,7 +299,7 @@ async def generate(state: ChatState) -> dict:
     briefs, offered = ([], {}) if listing else with_passages(*tables, state["sources"], carried)
     context = {
         "enabled_spaces": _space_names(state["space_ids"], state.get("space_names", {})),
-        "numbered_sources": format_sources(state["sources"], analysis.language),
+        "numbered_sources": format_sources(state["sources"]),
         "active_document_counts": _counts(
             state.get("counts", {}), state["space_ids"], state.get("space_names", {})
         ),
@@ -303,12 +310,13 @@ async def generate(state: ChatState) -> dict:
         "saved_memories": [record["memory"] for record in saved_memories(state)],
     }
     changed, asked = state.get("visualization_context"), state.get("visualization_requested")
-    draws = bool(state.get("ui_available") and (analysis.visual or changed or asked))
+    ui = runtime.context.ui if runtime.context else None
+    draws = bool(ui and (analysis.visual or changed or asked))
     # The server checks what is drawn, so deeper thinking there only delays the answer.
     if draws and effort == "high" and not state.get("effort_override"):
         effort = "medium"
     answer = await respond(
-        {**state, "table_candidates": offered, "draws": draws},
+        {**state, "table_candidates": offered, "draws": draws, "ui": ui},
         system,
         effort,
         get_stream_writer(),
@@ -319,7 +327,7 @@ async def generate(state: ChatState) -> dict:
 
 
 def build_graph() -> CompiledStateGraph:
-    builder = StateGraph(ChatState)
+    builder = StateGraph(ChatState, context_schema=RunContext)
     builder.add_node(prepare)
     builder.add_node(analyze)
     builder.add_node(refuse)

@@ -1,0 +1,3764 @@
+{
+ "catalogId": "copilotkit/standard@1",
+ "protocolVersion": "1.0",
+ "components": {
+  "Box": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "baseline",
+       "stretch"
+      ]
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "spaceBetween",
+       "spaceAround",
+       "spaceEvenly",
+       "stretch"
+      ]
+     },
+     "wrap": {
+      "type": "string",
+      "enum": [
+       "nowrap",
+       "wrap",
+       "wrap-reverse"
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "rowGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "columnGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "background": {
+      "type": "string",
+      "description": "Leave it unset. A surface token such as surface, surface-secondary, info, success, warning, danger, discovery, or one with -solid, or a CSS color. Only one summary panel in a Card uses \"surface-secondary\""
+     },
+     "border": {
+      "type": "boolean"
+     },
+     "borderColor": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "radius": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "2xs",
+         "xs",
+         "sm",
+         "md",
+         "lg",
+         "xl",
+         "2xl",
+         "3xl",
+         "4xl",
+         "full"
+        ]
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "topLeft": {
+          "type": "string"
+         },
+         "topRight": {
+          "type": "string"
+         },
+         "bottomLeft": {
+          "type": "string"
+         },
+         "bottomRight": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flex": {
+      "type": "number"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "aspectRatio": {
+      "type": "string"
+     },
+     "scrollable": {
+      "type": "boolean"
+     },
+     "clip": {
+      "type": "boolean"
+     },
+     "shadow": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string",
+      "description": "ARIA role"
+     },
+     "flush": {
+      "type": "boolean",
+      "description": "No padding"
+     },
+     "minSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Minimum width and height"
+     },
+     "maxSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Maximum width and height"
+     },
+     "disableAutoSpacing": {
+      "type": "boolean",
+      "description": "No default gap between children"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "col",
+       "row"
+      ],
+      "description": "Default \"col\""
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A flex container. It stacks its children in a column (direction \"row\" puts them in a row). Use it to group children with gap, padding, border, radius or background.",
+   "events": {
+    "onVisible": {
+     "description": "Sent once, the first time the container scrolls into view. Use it to load more content lazily.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "direction",
+    "onVisible",
+    "align",
+    "justify",
+    "wrap",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "padding",
+    "background",
+    "border",
+    "borderColor",
+    "radius",
+    "width",
+    "height",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "flex",
+    "weight",
+    "aspectRatio",
+    "scrollable",
+    "clip",
+    "shadow",
+    "inline",
+    "role",
+    "flush",
+    "minSize",
+    "maxSize",
+    "disableAutoSpacing"
+   ]
+  },
+  "Column": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "baseline",
+       "stretch"
+      ]
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "spaceBetween",
+       "spaceAround",
+       "spaceEvenly",
+       "stretch"
+      ]
+     },
+     "wrap": {
+      "type": "string",
+      "enum": [
+       "nowrap",
+       "wrap",
+       "wrap-reverse"
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "rowGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "columnGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "background": {
+      "type": "string",
+      "description": "Leave it unset. A surface token such as surface, surface-secondary, info, success, warning, danger, discovery, or one with -solid, or a CSS color. Only one summary panel in a Card uses \"surface-secondary\""
+     },
+     "border": {
+      "type": "boolean"
+     },
+     "borderColor": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "radius": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "2xs",
+         "xs",
+         "sm",
+         "md",
+         "lg",
+         "xl",
+         "2xl",
+         "3xl",
+         "4xl",
+         "full"
+        ]
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "topLeft": {
+          "type": "string"
+         },
+         "topRight": {
+          "type": "string"
+         },
+         "bottomLeft": {
+          "type": "string"
+         },
+         "bottomRight": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flex": {
+      "type": "number"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "aspectRatio": {
+      "type": "string"
+     },
+     "scrollable": {
+      "type": "boolean"
+     },
+     "clip": {
+      "type": "boolean"
+     },
+     "shadow": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string",
+      "description": "ARIA role"
+     },
+     "flush": {
+      "type": "boolean",
+      "description": "No padding"
+     },
+     "minSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Minimum width and height"
+     },
+     "maxSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Maximum width and height"
+     },
+     "disableAutoSpacing": {
+      "type": "boolean",
+      "description": "No default gap between children"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A vertical flex container. Its default gap already separates sections, so do not add padding, background or a Spacer for space.",
+   "events": {
+    "onVisible": {
+     "description": "Sent once, the first time the container scrolls into view. Use it to load more content lazily.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "onVisible",
+    "align",
+    "justify",
+    "wrap",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "padding",
+    "background",
+    "border",
+    "borderColor",
+    "radius",
+    "width",
+    "height",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "flex",
+    "weight",
+    "aspectRatio",
+    "scrollable",
+    "clip",
+    "shadow",
+    "inline",
+    "role",
+    "flush",
+    "minSize",
+    "maxSize",
+    "disableAutoSpacing"
+   ]
+  },
+  "Row": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "baseline",
+       "stretch"
+      ]
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "spaceBetween",
+       "spaceAround",
+       "spaceEvenly",
+       "stretch"
+      ]
+     },
+     "wrap": {
+      "type": "string",
+      "enum": [
+       "nowrap",
+       "wrap",
+       "wrap-reverse"
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "rowGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "columnGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "background": {
+      "type": "string",
+      "description": "Leave it unset. A surface token such as surface, surface-secondary, info, success, warning, danger, discovery, or one with -solid, or a CSS color. Only one summary panel in a Card uses \"surface-secondary\""
+     },
+     "border": {
+      "type": "boolean"
+     },
+     "borderColor": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "radius": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "2xs",
+         "xs",
+         "sm",
+         "md",
+         "lg",
+         "xl",
+         "2xl",
+         "3xl",
+         "4xl",
+         "full"
+        ]
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "topLeft": {
+          "type": "string"
+         },
+         "topRight": {
+          "type": "string"
+         },
+         "bottomLeft": {
+          "type": "string"
+         },
+         "bottomRight": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flex": {
+      "type": "number"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "aspectRatio": {
+      "type": "string"
+     },
+     "scrollable": {
+      "type": "boolean"
+     },
+     "clip": {
+      "type": "boolean"
+     },
+     "shadow": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string",
+      "description": "ARIA role"
+     },
+     "flush": {
+      "type": "boolean",
+      "description": "No padding"
+     },
+     "minSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Minimum width and height"
+     },
+     "maxSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Maximum width and height"
+     },
+     "disableAutoSpacing": {
+      "type": "boolean",
+      "description": "No default gap between children"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A horizontal flex container. Label and value pair: justify \"spaceBetween\", a Caption left and a Text with fontWeight \"medium\" right. Buttons go in a Row at the bottom of a Card: one variant \"primary\", the others default or \"borderless\".",
+   "events": {
+    "onVisible": {
+     "description": "Sent once, the first time the container scrolls into view. Use it to load more content lazily.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "onVisible",
+    "align",
+    "justify",
+    "wrap",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "padding",
+    "background",
+    "border",
+    "borderColor",
+    "radius",
+    "width",
+    "height",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "flex",
+    "weight",
+    "aspectRatio",
+    "scrollable",
+    "clip",
+    "shadow",
+    "inline",
+    "role",
+    "flush",
+    "minSize",
+    "maxSize",
+    "disableAutoSpacing"
+   ]
+  },
+  "Grid": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "baseline",
+       "stretch"
+      ]
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "spaceBetween",
+       "spaceAround",
+       "spaceEvenly",
+       "stretch"
+      ]
+     },
+     "wrap": {
+      "type": "string",
+      "enum": [
+       "nowrap",
+       "wrap",
+       "wrap-reverse"
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "rowGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "columnGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "background": {
+      "type": "string",
+      "description": "Leave it unset. A surface token such as surface, surface-secondary, info, success, warning, danger, discovery, or one with -solid, or a CSS color. Only one summary panel in a Card uses \"surface-secondary\""
+     },
+     "border": {
+      "type": "boolean"
+     },
+     "borderColor": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "radius": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "2xs",
+         "xs",
+         "sm",
+         "md",
+         "lg",
+         "xl",
+         "2xl",
+         "3xl",
+         "4xl",
+         "full"
+        ]
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "topLeft": {
+          "type": "string"
+         },
+         "topRight": {
+          "type": "string"
+         },
+         "bottomLeft": {
+          "type": "string"
+         },
+         "bottomRight": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flex": {
+      "type": "number"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "aspectRatio": {
+      "type": "string"
+     },
+     "scrollable": {
+      "type": "boolean"
+     },
+     "clip": {
+      "type": "boolean"
+     },
+     "shadow": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string",
+      "description": "ARIA role"
+     },
+     "flush": {
+      "type": "boolean",
+      "description": "No padding"
+     },
+     "minSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Minimum width and height"
+     },
+     "maxSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Maximum width and height"
+     },
+     "disableAutoSpacing": {
+      "type": "boolean",
+      "description": "No default gap between children"
+     },
+     "columns": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Column count or CSS template. Default 2"
+     },
+     "minChildWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "rows": {
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A CSS grid container. On a narrow screen, its columns collapse towards one column.",
+   "events": {
+    "onVisible": {
+     "description": "Sent once, the first time the container scrolls into view. Use it to load more content lazily.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "columns",
+    "minChildWidth",
+    "rows",
+    "onVisible",
+    "align",
+    "justify",
+    "wrap",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "padding",
+    "background",
+    "border",
+    "borderColor",
+    "radius",
+    "width",
+    "height",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "flex",
+    "weight",
+    "aspectRatio",
+    "scrollable",
+    "clip",
+    "shadow",
+    "inline",
+    "role",
+    "flush",
+    "minSize",
+    "maxSize",
+    "disableAutoSpacing"
+   ]
+  },
+  "GridItem": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "baseline",
+       "stretch"
+      ]
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "spaceBetween",
+       "spaceAround",
+       "spaceEvenly",
+       "stretch"
+      ]
+     },
+     "wrap": {
+      "type": "string",
+      "enum": [
+       "nowrap",
+       "wrap",
+       "wrap-reverse"
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "rowGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "columnGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "background": {
+      "type": "string",
+      "description": "Leave it unset. A surface token such as surface, surface-secondary, info, success, warning, danger, discovery, or one with -solid, or a CSS color. Only one summary panel in a Card uses \"surface-secondary\""
+     },
+     "border": {
+      "type": "boolean"
+     },
+     "borderColor": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "radius": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "2xs",
+         "xs",
+         "sm",
+         "md",
+         "lg",
+         "xl",
+         "2xl",
+         "3xl",
+         "4xl",
+         "full"
+        ]
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "topLeft": {
+          "type": "string"
+         },
+         "topRight": {
+          "type": "string"
+         },
+         "bottomLeft": {
+          "type": "string"
+         },
+         "bottomRight": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flex": {
+      "type": "number"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "aspectRatio": {
+      "type": "string"
+     },
+     "scrollable": {
+      "type": "boolean"
+     },
+     "clip": {
+      "type": "boolean"
+     },
+     "shadow": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string",
+      "description": "ARIA role"
+     },
+     "flush": {
+      "type": "boolean",
+      "description": "No padding"
+     },
+     "minSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Minimum width and height"
+     },
+     "maxSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Maximum width and height"
+     },
+     "disableAutoSpacing": {
+      "type": "boolean",
+      "description": "No default gap between children"
+     },
+     "span": {
+      "type": "number"
+     },
+     "rowSpan": {
+      "type": "number"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A cell of a Grid, with an optional span. A span that covers all rendered columns fills the row.",
+   "events": {
+    "onVisible": {
+     "description": "Sent once, the first time the container scrolls into view. Use it to load more content lazily.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "span",
+    "rowSpan",
+    "onVisible",
+    "align",
+    "justify",
+    "wrap",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "padding",
+    "background",
+    "border",
+    "borderColor",
+    "radius",
+    "width",
+    "height",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "flex",
+    "weight",
+    "aspectRatio",
+    "scrollable",
+    "clip",
+    "shadow",
+    "inline",
+    "role",
+    "flush",
+    "minSize",
+    "maxSize",
+    "disableAutoSpacing"
+   ]
+  },
+  "Card": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "baseline",
+       "stretch"
+      ]
+     },
+     "justify": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "spaceBetween",
+       "spaceAround",
+       "spaceEvenly",
+       "stretch"
+      ]
+     },
+     "wrap": {
+      "type": "string",
+      "enum": [
+       "nowrap",
+       "wrap",
+       "wrap-reverse"
+      ]
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "rowGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "columnGap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "4px steps when a number"
+     },
+     "background": {
+      "type": "string",
+      "description": "Leave it unset. A surface token such as surface, surface-secondary, info, success, warning, danger, discovery, or one with -solid, or a CSS color. Only one summary panel in a Card uses \"surface-secondary\""
+     },
+     "border": {
+      "type": "boolean"
+     },
+     "borderColor": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "radius": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "2xs",
+         "xs",
+         "sm",
+         "md",
+         "lg",
+         "xl",
+         "2xl",
+         "3xl",
+         "4xl",
+         "full"
+        ]
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "topLeft": {
+          "type": "string"
+         },
+         "topRight": {
+          "type": "string"
+         },
+         "bottomLeft": {
+          "type": "string"
+         },
+         "bottomRight": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "minHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "maxHeight": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flex": {
+      "type": "number"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "aspectRatio": {
+      "type": "string"
+     },
+     "scrollable": {
+      "type": "boolean"
+     },
+     "clip": {
+      "type": "boolean"
+     },
+     "shadow": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "role": {
+      "type": "string",
+      "description": "ARIA role"
+     },
+     "flush": {
+      "type": "boolean",
+      "description": "No padding"
+     },
+     "minSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Minimum width and height"
+     },
+     "maxSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Maximum width and height"
+     },
+     "disableAutoSpacing": {
+      "type": "boolean",
+      "description": "No default gap between children"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "default",
+       "outline",
+       "section",
+       "soft",
+       "elevated",
+       "transparent"
+      ]
+     },
+     "shadowStyle": {
+      "type": "string",
+      "enum": [
+       "none",
+       "sm",
+       "md"
+      ],
+      "description": "Overrides the shadow of the variant"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg"
+      ],
+      "description": "The padding preset: 8, 16 or 24px. Default \"md\""
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A bordered panel, only for an interactive panel (controls, a form, a configurator); tables, charts and text need none. Give it a Title and a Caption. Separate groups with a Divider or the gap, never a nested Card or bordered Box. Variant \"section\": no box; \"outline\": always a box. In markdown mode, without controls it renders as \"section\" unless variant or border is set.",
+   "events": {
+    "onVisible": {
+     "description": "Sent once, the first time the container scrolls into view. Use it to load more content lazily.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "child": "single",
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "child",
+    "variant",
+    "onVisible",
+    "align",
+    "justify",
+    "wrap",
+    "gap",
+    "rowGap",
+    "columnGap",
+    "padding",
+    "background",
+    "border",
+    "borderColor",
+    "radius",
+    "width",
+    "height",
+    "minWidth",
+    "maxWidth",
+    "minHeight",
+    "maxHeight",
+    "flex",
+    "weight",
+    "aspectRatio",
+    "scrollable",
+    "clip",
+    "shadow",
+    "inline",
+    "role",
+    "flush",
+    "minSize",
+    "maxSize",
+    "disableAutoSpacing",
+    "shadowStyle",
+    "size"
+   ]
+  },
+  "Divider": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "axis": {
+      "type": "string",
+      "enum": [
+       "horizontal",
+       "vertical"
+      ],
+      "description": "Default \"horizontal\""
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "default",
+       "subtle",
+       "strong",
+       "info",
+       "warning",
+       "caution",
+       "success",
+       "danger",
+       "discovery"
+      ]
+     },
+     "size": {
+      "type": "number"
+     },
+     "spacing": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "flush": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A line between two groups: horizontal, or vertical with axis \"vertical\" in a Row.",
+   "parameterOrder": [
+    "axis",
+    "spacing",
+    "weight",
+    "color",
+    "size",
+    "flush"
+   ]
+  },
+  "Tabs": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "tabs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string",
+         "description": "The tab title"
+        },
+        "child": {
+         "$ref": "common_types.json#/$defs/ComponentId",
+         "description": "The id of the panel component"
+        }
+       },
+       "required": [
+        "title",
+        "child"
+       ],
+       "additionalProperties": false
+      },
+      "description": "One entry per tab"
+     },
+     "selectedIndex": {
+      "type": "number",
+      "description": "The open tab. Default 0. Bind it with { \"@path\": \"/x\" } to read it"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     }
+    },
+    "required": [
+     "tabs"
+    ],
+    "additionalProperties": false
+   },
+   "description": "Tabs that show one panel at a time. Each tab has a title and the id of its panel component: \"tabs\":[{\"title\":\"Specs\",\"child\":\"specs\"}].",
+   "parameterOrder": [
+    "tabs",
+    "selectedIndex",
+    "weight"
+   ]
+  },
+  "Title": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "color": {
+      "type": "string",
+      "description": "One of default|prose|primary|emphasis|secondary|tertiary|success|info|warning|caution|danger|discovery or a CSS color"
+     },
+     "fontWeight": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "medium",
+       "semibold",
+       "bold"
+      ]
+     },
+     "textAlign": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ]
+     },
+     "italic": {
+      "type": "boolean"
+     },
+     "truncate": {
+      "type": "boolean"
+     },
+     "maxLines": {
+      "type": "number"
+     },
+     "tabularNums": {
+      "type": "boolean"
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "text": {
+      "type": "string",
+      "description": "Heading text"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg",
+       "xl",
+       "2xl",
+       "3xl",
+       "4xl",
+       "5xl"
+      ],
+      "description": "Default \"md\""
+     },
+     "strong": {
+      "type": "boolean",
+      "description": "Default true"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "description": "A heading in a Card or next to another component; a heading alone is markdown. Size \"2xl\" at most once per surface, \"lg\" for sections. \"sm\" is an h4, \"md\"/\"lg\" an h3 (default \"md\"), \"xl\" and up an h2. Bold unless strong is false.",
+   "parameterOrder": [
+    "text",
+    "color",
+    "fontWeight",
+    "textAlign",
+    "italic",
+    "truncate",
+    "maxLines",
+    "tabularNums",
+    "width",
+    "size",
+    "strong"
+   ]
+  },
+  "Text": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "color": {
+      "type": "string",
+      "description": "One of default|prose|primary|emphasis|secondary|tertiary|success|info|warning|caution|danger|discovery or a CSS color"
+     },
+     "fontWeight": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "medium",
+       "semibold",
+       "bold"
+      ]
+     },
+     "textAlign": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ]
+     },
+     "italic": {
+      "type": "boolean"
+     },
+     "truncate": {
+      "type": "boolean"
+     },
+     "maxLines": {
+      "type": "number"
+     },
+     "tabularNums": {
+      "type": "boolean"
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "text": {
+      "type": [
+       "string",
+       "number"
+      ],
+      "description": "Text with inline markdown. A bound number shows as text"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "3xs",
+       "2xs",
+       "xs",
+       "sm",
+       "md",
+       "lg"
+      ],
+      "description": "Default \"md\""
+     },
+     "fontSize": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Pixels when a number. Wins over size"
+     },
+     "lineHeight": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "A unitless ratio, or CSS"
+     },
+     "minLines": {
+      "type": "number",
+      "description": "Reserves the height of this many lines"
+     },
+     "strong": {
+      "type": "boolean",
+      "description": "Default false"
+     },
+     "underline": {
+      "type": "boolean"
+     },
+     "lineThrough": {
+      "type": "boolean"
+     },
+     "inline": {
+      "type": "boolean"
+     },
+     "preserveWhitespace": {
+      "type": "boolean"
+     },
+     "highlight": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "green",
+         "orange",
+         "pink"
+        ]
+       },
+       {
+        "type": "boolean"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "Body text in a Card or next to another component; a paragraph alone is markdown outside the fence. Color \"default\" or \"secondary\". `text` takes inline markdown (**bold**, *italic*, ~~strike~~, ++underline++, `code`, [link](url)). `children` ids render inline after it, e.g. a Badge.",
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "text",
+    "children",
+    "color",
+    "fontWeight",
+    "textAlign",
+    "italic",
+    "truncate",
+    "maxLines",
+    "tabularNums",
+    "width",
+    "weight",
+    "size",
+    "fontSize",
+    "lineHeight",
+    "minLines",
+    "strong",
+    "underline",
+    "lineThrough",
+    "inline",
+    "preserveWhitespace",
+    "highlight"
+   ]
+  },
+  "Caption": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": [
+       "string",
+       "number"
+      ],
+      "description": "Caption text"
+     },
+     "color": {
+      "type": "string",
+      "description": "One of default|prose|primary|emphasis|secondary|tertiary|success|info|warning|caution|danger|discovery or a CSS color"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg"
+      ],
+      "description": "Default \"lg\""
+     },
+     "fontWeight": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "medium",
+       "semibold",
+       "bold"
+      ],
+      "description": "Default \"normal\""
+     },
+     "textAlign": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ]
+     },
+     "truncate": {
+      "type": "boolean"
+     },
+     "maxLines": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "description": "Small secondary text: a hint under a control, or a label in a Row. `text` can have inline markdown.",
+   "parameterOrder": [
+    "text",
+    "color",
+    "size",
+    "fontWeight",
+    "textAlign",
+    "truncate",
+    "maxLines"
+   ]
+  },
+  "Label": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": [
+       "string",
+       "number"
+      ],
+      "description": "Label text"
+     },
+     "htmlFor": {
+      "type": "string"
+     },
+     "color": {
+      "type": "string",
+      "description": "One of default|prose|primary|emphasis|secondary|tertiary|success|info|warning|caution|danger|discovery or a CSS color"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "3xs",
+       "2xs",
+       "xs",
+       "sm",
+       "md",
+       "lg"
+      ],
+      "description": "Default \"sm\""
+     },
+     "fontWeight": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "medium",
+       "semibold",
+       "bold"
+      ],
+      "description": "Default \"medium\""
+     },
+     "textAlign": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ]
+     },
+     "truncate": {
+      "type": "boolean"
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "description": "The label of a form field.",
+   "parameterOrder": [
+    "text",
+    "htmlFor",
+    "color",
+    "size",
+    "fontWeight",
+    "textAlign",
+    "truncate",
+    "width"
+   ]
+  },
+  "Bold": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "fontWeight": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "medium",
+       "semibold",
+       "bold"
+      ]
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "description": "Bold inline text.",
+   "parameterOrder": [
+    "text",
+    "fontWeight"
+   ]
+  },
+  "Italic": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   "description": "Italic inline text.",
+   "parameterOrder": [
+    "text"
+   ]
+  },
+  "Badge": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "description": "Badge text"
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "secondary",
+       "success",
+       "danger",
+       "warning",
+       "info",
+       "discovery"
+      ],
+      "description": "Default \"secondary\""
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg"
+      ],
+      "description": "Default \"md\""
+     },
+     "pill": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "soft",
+       "solid",
+       "outline"
+      ],
+      "description": "Default \"soft\""
+     },
+     "fontWeight": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "medium",
+       "semibold",
+       "bold"
+      ],
+      "description": "Default \"medium\""
+     },
+     "maxWidth": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "label"
+    ],
+    "additionalProperties": false
+   },
+   "description": "A small status pill. Use the colors success, danger and warning only to show a status, not for decoration.",
+   "parameterOrder": [
+    "label",
+    "variant",
+    "color",
+    "size",
+    "pill",
+    "fontWeight",
+    "maxWidth",
+    "padding"
+   ]
+  },
+  "Math": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "string",
+      "description": "TeX source"
+     },
+     "block": {
+      "type": "boolean",
+      "description": "Default false"
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "additionalProperties": false
+   },
+   "description": "A TeX math formula, typeset with KaTeX. Set block to true for a centered formula on its own line.",
+   "parameterOrder": [
+    "value",
+    "block"
+   ]
+  },
+  "TextField": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "checks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "condition": {
+         "anyOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "valid": {
+             "type": "boolean"
+            },
+            "message": {
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string",
+             "enum": [
+              "error",
+              "warning",
+              "info"
+             ]
+            }
+           },
+           "required": [
+            "valid"
+           ],
+           "additionalProperties": true
+          }
+         ],
+         "description": "A validator call, for example {\"@call\":\"required\",\"args\":{\"value\":{\"@path\":\"/x\"}}}, or a boolean binding"
+        },
+        "message": {
+         "type": "string",
+         "description": "Shown when the check fails, instead of the default message"
+        }
+       },
+       "additionalProperties": false
+      },
+      "description": "Validation rules. The control shows the first failed one"
+     },
+     "value": {
+      "type": [
+       "string",
+       "number"
+      ],
+      "description": "Bind it with { \"@path\": \"/x\" } to read what the user typed"
+     },
+     "placeholder": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string",
+      "description": "The visible label of the field. Always set it"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "shortText",
+       "longText",
+       "number",
+       "obscured",
+       "email",
+       "url",
+       "tel"
+      ],
+      "description": "Default \"shortText\". \"longText\" is a multi-line field, \"obscured\" a password"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "name": {
+      "type": "string"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "invalid": {
+      "type": "boolean"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg",
+       "xl"
+      ],
+      "description": "Default \"xl\""
+     },
+     "pill": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "autoSelect": {
+      "type": "boolean"
+     },
+     "mask": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A text input, single-line unless variant is \"longText\". Bind value with { \"@path\": \"/x\" } to read what the user typed. Give it a label.",
+   "parameterOrder": [
+    "label",
+    "value",
+    "checks",
+    "placeholder",
+    "variant",
+    "name",
+    "required",
+    "disabled",
+    "invalid",
+    "autoSelect",
+    "mask",
+    "weight",
+    "size",
+    "pill"
+   ]
+  },
+  "Select": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "checks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "condition": {
+         "anyOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "valid": {
+             "type": "boolean"
+            },
+            "message": {
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string",
+             "enum": [
+              "error",
+              "warning",
+              "info"
+             ]
+            }
+           },
+           "required": [
+            "valid"
+           ],
+           "additionalProperties": true
+          }
+         ],
+         "description": "A validator call, for example {\"@call\":\"required\",\"args\":{\"value\":{\"@path\":\"/x\"}}}, or a boolean binding"
+        },
+        "message": {
+         "type": "string",
+         "description": "Shown when the check fails, instead of the default message"
+        }
+       },
+       "additionalProperties": false
+      },
+      "description": "Validation rules. The control shows the first failed one"
+     },
+     "value": {
+      "type": "string",
+      "description": "Bind it with { \"@path\": \"/x\" } to read what the user entered"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "placeholder": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string",
+      "description": "The visible label of the field. Always set it"
+     },
+     "name": {
+      "type": "string"
+     },
+     "required": {
+      "type": "boolean"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "clearable": {
+      "type": "boolean"
+     },
+     "clearLabel": {
+      "type": "string",
+      "description": "The label of the empty option"
+     },
+     "searchable": {
+      "type": "boolean"
+     },
+     "icon": {
+      "type": "string",
+      "description": "Lucide icon shown before the value"
+     },
+     "block": {
+      "type": "boolean",
+      "description": "Full width"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg",
+       "xl"
+      ],
+      "description": "Default \"xl\""
+     },
+     "pill": {
+      "type": "boolean",
+      "description": "Default true"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A dropdown list of options. Bind value with { \"@path\": \"/x\" } to read the chosen option. Give it a label.",
+   "parameterOrder": [
+    "label",
+    "options",
+    "value",
+    "checks",
+    "placeholder",
+    "name",
+    "required",
+    "disabled",
+    "clearable",
+    "clearLabel",
+    "searchable",
+    "icon",
+    "block",
+    "size",
+    "pill"
+   ]
+  },
+  "Radio": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "value": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "required": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "One radio button. Use RadioGroup instead, because it keeps the chosen value.",
+   "parameterOrder": [
+    "label",
+    "value",
+    "disabled",
+    "required"
+   ]
+  },
+  "RadioGroup": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "checks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "condition": {
+         "anyOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "valid": {
+             "type": "boolean"
+            },
+            "message": {
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string",
+             "enum": [
+              "error",
+              "warning",
+              "info"
+             ]
+            }
+           },
+           "required": [
+            "valid"
+           ],
+           "additionalProperties": true
+          }
+         ],
+         "description": "A validator call, for example {\"@call\":\"required\",\"args\":{\"value\":{\"@path\":\"/x\"}}}, or a boolean binding"
+        },
+        "message": {
+         "type": "string",
+         "description": "Shown when the check fails, instead of the default message"
+        }
+       },
+       "additionalProperties": false
+      },
+      "description": "Validation rules. The control shows the first failed one"
+     },
+     "value": {
+      "type": "string",
+      "description": "Bind it with { \"@path\": \"/x\" } to read what the user entered"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "label": {
+      "type": "string",
+      "description": "The visible label of the field. Always set it"
+     },
+     "name": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "row",
+       "col"
+      ],
+      "description": "Default \"row\""
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "list",
+       "pills",
+       "cards"
+      ]
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "required": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A group of radio buttons. The user chooses one option. Bind value with { \"@path\": \"/x\" } to read it. Give it a label.",
+   "parameterOrder": [
+    "label",
+    "options",
+    "value",
+    "checks",
+    "name",
+    "direction",
+    "variant",
+    "disabled",
+    "required"
+   ]
+  },
+  "Slider": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "checks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "condition": {
+         "anyOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "valid": {
+             "type": "boolean"
+            },
+            "message": {
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string",
+             "enum": [
+              "error",
+              "warning",
+              "info"
+             ]
+            }
+           },
+           "required": [
+            "valid"
+           ],
+           "additionalProperties": true
+          }
+         ],
+         "description": "A validator call, for example {\"@call\":\"required\",\"args\":{\"value\":{\"@path\":\"/x\"}}}, or a boolean binding"
+        },
+        "message": {
+         "type": "string",
+         "description": "Shown when the check fails, instead of the default message"
+        }
+       },
+       "additionalProperties": false
+      },
+      "description": "Validation rules. The control shows the first failed one"
+     },
+     "value": {
+      "type": "number",
+      "description": "Bind it with { \"@path\": \"/x\" } to read the number"
+     },
+     "min": {
+      "type": "number",
+      "description": "Default 0"
+     },
+     "max": {
+      "type": "number",
+      "description": "Default 100"
+     },
+     "step": {
+      "type": "number",
+      "description": "Default 1"
+     },
+     "steps": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number of equal divisions between min and max, instead of step"
+     },
+     "label": {
+      "type": "string",
+      "description": "The visible label of the field. Always set it"
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "unit": {
+      "type": "string",
+      "description": "Unit after the value, for example \"%\""
+     },
+     "marks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "value": {
+         "type": "number"
+        },
+        "label": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "value"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "sliderStyle": {
+      "type": "string",
+      "enum": [
+       "continuous",
+       "discrete"
+      ],
+      "description": "Default \"continuous\""
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A range slider for a number between min and max. Bind value with { \"@path\": \"/x\" } to read the number. Give it a label.",
+   "parameterOrder": [
+    "label",
+    "value",
+    "min",
+    "max",
+    "checks",
+    "step",
+    "steps",
+    "unit",
+    "marks",
+    "sliderStyle",
+    "disabled",
+    "name",
+    "weight"
+   ]
+  },
+  "SegmentedControl": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "checks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "condition": {
+         "anyOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "valid": {
+             "type": "boolean"
+            },
+            "message": {
+             "type": "string"
+            },
+            "code": {
+             "type": "string"
+            },
+            "severity": {
+             "type": "string",
+             "enum": [
+              "error",
+              "warning",
+              "info"
+             ]
+            }
+           },
+           "required": [
+            "valid"
+           ],
+           "additionalProperties": true
+          }
+         ],
+         "description": "A validator call, for example {\"@call\":\"required\",\"args\":{\"value\":{\"@path\":\"/x\"}}}, or a boolean binding"
+        },
+        "message": {
+         "type": "string",
+         "description": "Shown when the check fails, instead of the default message"
+        }
+       },
+       "additionalProperties": false
+      },
+      "description": "Validation rules. The control shows the first failed one"
+     },
+     "value": {
+      "type": "string",
+      "description": "Bind it with { \"@path\": \"/x\" } to read what the user entered"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "description": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "label": {
+      "type": "string",
+      "description": "The visible label of the field. Always set it"
+     },
+     "block": {
+      "type": "boolean",
+      "description": "Full width"
+     },
+     "size": {
+      "type": "string",
+      "enum": [
+       "sm",
+       "md",
+       "lg",
+       "xl"
+      ],
+      "description": "Default \"lg\""
+     },
+     "pill": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "variant": {
+      "type": "string",
+      "enum": [
+       "solid",
+       "soft",
+       "outline",
+       "ghost"
+      ],
+      "description": "Default \"ghost\""
+     },
+     "disabled": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A row of segments. The user chooses one option. Use it for 2 to 5 short options. Bind value with { \"@path\": \"/x\" } to read it.",
+   "parameterOrder": [
+    "label",
+    "options",
+    "value",
+    "checks",
+    "block",
+    "variant",
+    "disabled",
+    "size",
+    "pill"
+   ]
+  },
+  "Table": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "caption": {
+      "type": "string",
+      "description": "A short name of the table for screen readers. It is not shown"
+     },
+     "columns": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string"
+          },
+          "align": {
+           "type": "string",
+           "enum": [
+            "start",
+            "center",
+            "end"
+           ]
+          },
+          "width": {
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "componentId": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "label"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "componentId": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "componentId"
+           ],
+           "additionalProperties": false
+          },
+          {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id"
+           ],
+           "additionalProperties": false
+          }
+         ]
+        }
+       ]
+      },
+      "description": "Default []"
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {}
+      },
+      "description": "A list of row lists. A cell is a string, a number, or { \"componentId\": \"<id>\" } to show a component. Default []"
+     },
+     "columnSizing": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "equal"
+      ],
+      "description": "Default \"auto\""
+     },
+     "dividers": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "stickyHeader": {
+      "type": "boolean",
+      "description": "Default false"
+     },
+     "emptyLabel": {
+      "type": "string",
+      "description": "Default \"No rows\""
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A data table, in a plain Column, not a Card. Give \"columns\" and \"rows\", or \"children\": TableSection or TableRow ids, or a template { \"componentId\", \"path\" } repeating a TableRow per item. A component in a cell or header (Badge, Button, Icon, Text): { \"componentId\": \"<id>\" }, with the id in \"cellComponents\".",
+   "slots": {
+    "children": "multiple",
+    "cellComponents": "multiple"
+   },
+   "parameterOrder": [
+    "columns",
+    "rows",
+    "children",
+    "caption",
+    "columnSizing",
+    "dividers",
+    "stickyHeader",
+    "emptyLabel",
+    "cellComponents"
+   ]
+  },
+  "TableSection": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "header": {
+      "type": "boolean",
+      "description": "Renders the rows as the header"
+     },
+     "rowDivider": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A group of TableRow children in a Table. With header true, it is the header of the table.",
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "header",
+    "rowDivider"
+   ]
+  },
+  "TableRow": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "header": {
+      "type": "boolean"
+     },
+     "label": {
+      "type": "string",
+      "description": "The text of a header cell at the start of the row"
+     },
+     "labelColSpan": {
+      "type": "number",
+      "description": "Columns the label cell spans"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A row of a Table. Its children are TableCell ids, or a template. With label, a header cell with that text starts the row.",
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "children",
+    "label",
+    "header",
+    "labelColSpan"
+   ]
+  },
+  "TableCell": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": [
+       "string",
+       "number"
+      ]
+     },
+     "header": {
+      "type": "boolean"
+     },
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ]
+     },
+     "vAlign": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end"
+      ],
+      "description": "Default \"start\""
+     },
+     "colSpan": {
+      "type": "number"
+     },
+     "rowSpan": {
+      "type": "number"
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "padding": {
+      "type": [
+       "number",
+       "string"
+      ]
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A cell of a TableRow. It shows \"text\", or its children. With header true, it is a header cell.",
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "text",
+    "children",
+    "header",
+    "vAlign",
+    "colSpan",
+    "rowSpan",
+    "align",
+    "width",
+    "padding"
+   ]
+  },
+  "List": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string"
+          },
+          "description": {
+           "type": "string"
+          },
+          "icon": {
+           "type": "string",
+           "description": "Lucide icon name"
+          },
+          "value": {
+           "type": [
+            "string",
+            "number"
+           ],
+           "description": "Without an action: shown on the right of the label, for a key and value fact. With an action: the payload of the pick, not shown"
+          }
+         },
+         "required": [
+          "label"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "vertical",
+       "horizontal"
+      ],
+      "description": "Default \"vertical\". \"horizontal\" scrolls sideways"
+     },
+     "align": {
+      "type": "string",
+      "enum": [
+       "start",
+       "center",
+       "end",
+       "stretch"
+      ]
+     },
+     "weight": {
+      "type": "number",
+      "description": "flex-grow in a Row or Column"
+     },
+     "marker": {
+      "type": "string",
+      "enum": [
+       "bullet",
+       "number",
+       "rich",
+       "none"
+      ],
+      "description": "Default \"bullet\""
+     },
+     "connector": {
+      "type": "string",
+      "enum": [
+       "none",
+       "solid"
+      ],
+      "description": "Default \"none\""
+     },
+     "gap": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "start": {
+      "type": "number",
+      "description": "The first number of marker \"number\""
+     },
+     "maxMarkerSize": {
+      "type": "number",
+      "description": "The width of the marker column in pixels"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A list in a Card or next to another component; a plain list of text is markdown. Give \"items\": an item with a value and no action is a key-value row (Price: $1,599). Or give \"children\": ListItem ids or a template. With \"action\" the user picks an item; the event context gets its index, label and value.",
+   "events": {
+    "action": {
+     "description": "Runs when the user picks an item. The args are the index, label and value of the item.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "index": {
+        "type": "number"
+       },
+       "label": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "index",
+       "label"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "items",
+    "children",
+    "action",
+    "direction",
+    "marker",
+    "connector",
+    "start",
+    "maxMarkerSize",
+    "align",
+    "weight",
+    "gap"
+   ]
+  },
+  "ListItem": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "value": {
+      "type": [
+       "string",
+       "number"
+      ],
+      "description": "Without an action: shown on the right of the label, for a key and value fact"
+     },
+     "description": {
+      "type": "string"
+     },
+     "icon": {
+      "type": "string",
+      "description": "Lucide icon name"
+     },
+     "marker": {
+      "type": "string",
+      "description": "Shows this text as the marker"
+     },
+     "markerSize": {
+      "type": "number",
+      "description": "The width of the marker column in pixels"
+     },
+     "disabled": {
+      "type": "boolean",
+      "description": "Greys the item out and ignores its action"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "An item of a List, with a label, a value on the right, a description, an icon and children. With an \"action\", the user can pick it.",
+   "events": {
+    "action": {
+     "description": "Runs when the user picks the item.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   },
+   "slots": {
+    "children": "multiple"
+   },
+   "parameterOrder": [
+    "label",
+    "value",
+    "action",
+    "children",
+    "description",
+    "icon",
+    "marker",
+    "markerSize",
+    "disabled"
+   ]
+  },
+  "Chart": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "chartType": {
+      "type": "string",
+      "enum": [
+       "bar",
+       "line",
+       "area",
+       "scatter",
+       "pie",
+       "donut"
+      ],
+      "description": "Default \"bar\""
+     },
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": {}
+      }
+     },
+     "xKey": {
+      "type": "string",
+      "description": "The field of the category axis"
+     },
+     "series": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "color": {
+           "type": "string",
+           "description": "A text color token or a CSS color"
+          }
+         },
+         "required": [
+          "key"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      },
+      "description": "Default: every number field except xKey"
+     },
+     "stacked": {
+      "type": "boolean"
+     },
+     "layout": {
+      "type": "string",
+      "enum": [
+       "vertical",
+       "horizontal"
+      ],
+      "description": "\"horizontal\" draws the bars from left to right. Default \"vertical\""
+     },
+     "yAxis": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string"
+       },
+       "min": {
+        "type": "number"
+       },
+       "max": {
+        "type": "number"
+       },
+       "width": {
+        "type": "number",
+        "description": "Pixels"
+       }
+      },
+      "additionalProperties": false,
+      "description": "Example: {label: \"Revenue (USD)\", min: 0, max: 100}. In a horizontal chart it is the horizontal axis, and width sets the category axis width"
+     },
+     "showDots": {
+      "type": "boolean",
+      "description": "Point markers on a line or area"
+     },
+     "barRadius": {
+      "type": "number",
+      "description": "The corner radius of a bar, in pixels"
+     },
+     "innerRadius": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Pie and donut"
+     },
+     "outerRadius": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "Pie and donut"
+     },
+     "startAngle": {
+      "type": "number",
+      "description": "Pie and donut. Default 90"
+     },
+     "endAngle": {
+      "type": "number",
+      "description": "Pie and donut. Default -270"
+     },
+     "cornerRadius": {
+      "type": "number",
+      "description": "The corners of a slice"
+     },
+     "paddingAngle": {
+      "type": "number",
+      "description": "The gap between slices"
+     },
+     "showLabelLines": {
+      "type": "boolean",
+      "description": "Leader lines of the slice labels. Default true"
+     },
+     "height": {
+      "type": "number",
+      "description": "Pixels. Default 240"
+     },
+     "showLegend": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "showGrid": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "showTooltip": {
+      "type": "boolean",
+      "description": "Default true"
+     },
+     "showValueLabels": {
+      "type": "boolean"
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "number",
+       "currency",
+       "percent"
+      ],
+      "description": "With \"percent\", data values and axis min/max are fractions: 0.4 shows as 40%; for 0% to 10%, use min: 0 and max: 0.1."
+     },
+     "currency": {
+      "type": "string",
+      "description": "ISO code. Default \"USD\""
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A bar, line, area, scatter, pie or donut chart. \"data\" is a list of objects. \"xKey\" is the field of the category. \"series\" are the value fields.",
+   "parameterOrder": [
+    "data",
+    "xKey",
+    "series",
+    "chartType",
+    "stacked",
+    "layout",
+    "yAxis",
+    "showDots",
+    "barRadius",
+    "innerRadius",
+    "outerRadius",
+    "startAngle",
+    "endAngle",
+    "cornerRadius",
+    "paddingAngle",
+    "showLabelLines",
+    "showLegend",
+    "showGrid",
+    "showTooltip",
+    "showValueLabels",
+    "format",
+    "currency",
+    "title",
+    "height"
+   ]
+  }
+ },
+ "functions": {
+  "required": {
+   "description": "Valid when the value is not empty",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: unknown }"
+   },
+   "returnType": "validationResult",
+   "allowedCallers": "rendererOnly"
+  },
+  "regex": {
+   "description": "Valid when the value matches the pattern",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: string; pattern: string }"
+   },
+   "returnType": "validationResult",
+   "allowedCallers": "rendererOnly"
+  },
+  "length": {
+   "description": "Valid when the length of the value is within min and max",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: string; min?: number; max?: number }"
+   },
+   "returnType": "validationResult",
+   "allowedCallers": "rendererOnly"
+  },
+  "numeric": {
+   "description": "Valid when the value is a number within min and max",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: number; min?: number; max?: number }"
+   },
+   "returnType": "validationResult",
+   "allowedCallers": "rendererOnly"
+  },
+  "email": {
+   "description": "Valid when the value is an email address",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: string }"
+   },
+   "returnType": "validationResult",
+   "allowedCallers": "rendererOnly"
+  },
+  "formatString": {
+   "description": "Interpolates ${/path}, ${relative/path} and ${fn(arg: value)} in the value; \\${ is a literal",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: string }"
+   },
+   "returnType": "string",
+   "allowedCallers": "rendererOnly"
+  },
+  "formatNumber": {
+   "description": "The number in the locale of the user",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: number; decimals?: number; grouping?: boolean }"
+   },
+   "returnType": "string",
+   "allowedCallers": "rendererOnly"
+  },
+  "formatCurrency": {
+   "description": "The amount as money, with an ISO 4217 currency code",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: number; currency: string; decimals?: number; grouping?: boolean }"
+   },
+   "returnType": "string",
+   "allowedCallers": "rendererOnly"
+  },
+  "formatDate": {
+   "description": "A date or ISO string in a TR35 pattern, for example \"MMM d, yyyy\" or \"HH:mm\"",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: string | number; format: string }"
+   },
+   "returnType": "string",
+   "allowedCallers": "rendererOnly"
+  },
+  "pluralize": {
+   "description": "The string of the plural category of the value",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: number; zero?: string; one?: string; two?: string; few?: string; many?: string; other: string }"
+   },
+   "returnType": "string",
+   "allowedCallers": "rendererOnly"
+  },
+  "openUrl": {
+   "description": "Opens an http(s) URL in a new tab. Only from an event",
+   "parameters": {
+    "type": "object",
+    "description": "{ url: string }"
+   },
+   "returnType": "void",
+   "allowedCallers": "rendererOnly",
+   "requiresUserActivation": true
+  },
+  "and": {
+   "description": "True when every value is true",
+   "parameters": {
+    "type": "object",
+    "description": "{ values: boolean[] }"
+   },
+   "returnType": "boolean",
+   "allowedCallers": "rendererOnly"
+  },
+  "or": {
+   "description": "True when any value is true",
+   "parameters": {
+    "type": "object",
+    "description": "{ values: boolean[] }"
+   },
+   "returnType": "boolean",
+   "allowedCallers": "rendererOnly"
+  },
+  "not": {
+   "description": "The negated value",
+   "parameters": {
+    "type": "object",
+    "description": "{ value: boolean }"
+   },
+   "returnType": "boolean",
+   "allowedCallers": "rendererOnly"
+  },
+  "calc": {
+   "description": "The value of an arithmetic expression over the other args, by name: + - * / % ( ), x ^ y (power), comparisons, && || !, cond ? a : b, min max round floor ceil abs pow sqrt exp ln log10, the constants pi and e, 'text' + name",
+   "parameters": {
+    "type": "object",
+    "description": "{ expression: string; [name: string]: number | string | boolean }"
+   },
+   "returnType": "any",
+   "allowedCallers": "rendererOnly"
+  },
+  "series": {
+   "description": "A list of count copies of item, for chart data and template lists. Put arithmetic in ${expression} strings in item, using the loop variable (default i, counting from start, default 1) and other named args. A whole-expression string retains the result type, so \"${i * monthlyCost}\" yields a number. Arguments, including nested calc or formatString calls in item, resolve before the series loop; those calls cannot use the loop variable. Example: {\"@call\":\"series\",\"args\":{\"count\":6,\"item\":{\"month\":\"${i}\",\"cost\":\"${i * monthlyCost}\"},\"monthlyCost\":{\"@path\":\"/monthlyCost\"}}}. Omit variable to use i.",
+   "parameters": {
+    "type": "object",
+    "description": "{ count: number; item: unknown; variable?: string; start?: number; [name: string]: unknown }"
+   },
+   "returnType": "array",
+   "allowedCallers": "rendererOnly"
+  }
+ }
+}

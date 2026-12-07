@@ -37,7 +37,6 @@ async def _litellm_ready() -> None:
 
 
 CHECKS: dict[str, Callable[[], Awaitable[object]]] = {
-    "ui_mcp": lambda: _http_ok(settings.ui_mcp_url.removesuffix("/mcp") + "/health"),
     "mem0": lambda: _http_ok(f"{settings.mem0_url}/health/ready"),
     "mongodb": lambda: db.command("ping"),
     "neo4j": driver.verify_connectivity,

@@ -53,8 +53,6 @@ jobs:
       - run: docker run --rm --network none -v "$PWD/infra/mlflow:/verify:ro" knowledge-assistant/mlflow:check python -m unittest discover -s /verify
       - run: docker build -t knowledge-assistant/embedding:check apps/embedding
       - run: docker run --rm --network none -e PYTHONPATH=/verify -v "$PWD/apps/embedding:/verify:ro" knowledge-assistant/embedding:check python /verify/checks/encoder.py
-      - run: docker build -t knowledge-assistant/open-intelligent-ui:check infra/open-intelligent-ui
-      - run: docker run --rm --network none -v "$PWD/infra/open-intelligent-ui/check_resources.mjs:/app/check_resources.mjs:ro" knowledge-assistant/open-intelligent-ui:check node check_resources.mjs
 
   gateway:
     runs-on: ubuntu-24.04

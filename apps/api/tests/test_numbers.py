@@ -5,12 +5,11 @@ import io
 import openpyxl
 import pytest
 
-from knowledge_assistant.chat.prompts import OTHER_NOTATION, format_sources
+from knowledge_assistant.chat.prompts import DECIMAL_COMMA, format_sources
 from knowledge_assistant.documents import notation, spreadsheets
 from knowledge_assistant.tables import passages, store, structure
 from knowledge_assistant.tables.layout import layout
-from knowledge_assistant.visualizations import charts, statements
-from knowledge_assistant.visualizations.design import Frame, Series
+from knowledge_assistant.visualizations import surfaces
 
 
 def _column(sheet: spreadsheets.Sheet) -> tuple[list, list, int | None]:
@@ -105,54 +104,46 @@ def test_a_printed_table_is_read_only_in_a_notation_its_document_proves(
 )
 def test_a_displayed_text_is_told_apart_by_its_value(text: str, value: float, english: str) -> None:
     assert notation.in_english(text, value) == english
-    assert notation.in_language(english, "en") == english
-    assert notation.in_language("Rp1,234.50", "id") == "Rp1.234,50"
-
-
-def test_a_visual_shows_its_values_in_the_answers_notation() -> None:
-    series = Series("Rate", [16.07125, 11819], ["16.1%", "11,819"], [None, None], "")
-    frame = Frame("compare", ["A", "B"], False, [series], "measure")
-    charts._in_language(frame, "id")
-    assert series.shown == ["16,1%", "11.819"]
 
 
 @pytest.mark.parametrize(
-    ("value", "english", "indonesian"),
+    ("value", "places", "english"),
     [
-        (1.0901, "1.0901", "1,0901"),
-        (1250, "1250", "1250"),
-        (60499999.5, "60,499,999.5", "60.499.999,5"),
-        (-0.25, "-0.25", "-0,25"),
+        (1.0901, None, "1.0901"),
+        (1250, None, "1250"),
+        (60499999.5, None, "60,499,999.5"),
+        (-0.25, None, "-0.25"),
+        (4.0, 1, "4.0"),
+        (12500.0, 2, "12,500.00"),
     ],
 )
-def test_a_query_result_reaches_the_model_as_the_answer_writes_it(
-    value: float, english: str, indonesian: str
+def test_a_query_result_reaches_the_model_in_english_notation(
+    value: float, places: int | None, english: str
 ) -> None:
-    assert notation.spelled(value, "en") == english
-    assert notation.spelled(value, "id") == indonesian
+    assert notation.spelled(value, places) == english
 
 
-def test_the_facts_of_a_visual_keep_names_and_change_numbers() -> None:
-    stated = {"largest": "Version 1.2", "values": {"Version 1.2": "5.3"}, "first": "5.3 in 2014/15"}
-    assert statements.in_language(stated, "id") == {
-        "largest": "Version 1.2",
-        "values": {"Version 1.2": "5,3"},
-        "first": "5,3 in 2014/15",
-    }
+def test_a_visual_draws_values_at_their_decimals_and_tables_them_in_english_notation() -> None:
+    columns = [
+        {"name": "site", "role": "label", "label": "Site", "places": None},
+        {"name": "rate", "role": "value", "label": "Rate", "type": "percent", "places": 1},
+        {"name": "staff", "role": "value", "label": "Staff", "type": "count", "places": 0},
+    ]
+    rows = [["A", 16.07125, 11819], ["B", 4.02882, 6642757]]
+    found = surfaces.prepared({"key": "q1", "columns": columns, "rows": rows, "truncated": False})
+    assert found["rows"][1] == {"site": "B", "rate": "4.0", "staff": "6642757"}
+    assert found["table"][1] == {"site": "B", "rate": "4.0", "staff": "6,642,757"}
 
 
 @pytest.mark.parametrize(
-    ("text", "english", "indonesian"),
+    ("text", "comma"),
     [
-        ("Biaya lembur Rp 9.125.000 dan 12,5%", True, False),
-        ("The rate is 1.0901 and the cost 1,250.50", False, True),
-        ("Open in 2024 for 340 people", False, False),
-        ("Either 12.5 or 12,5", False, False),
+        ("Biaya lembur Rp 9.125.000 dan 12,5%", True),
+        ("The rate is 1.0901 and the cost 1,250.50", False),
+        ("Open in 2024 for 340 people", False),
+        ("Either 12.5 or 12,5", False),
     ],
 )
-def test_a_source_in_the_other_notation_says_so_beside_its_text(
-    text: str, english: bool, indonesian: bool
-) -> None:
+def test_a_source_with_the_decimal_comma_says_so_beside_its_text(text: str, comma: bool) -> None:
     source = {"document_id": "d", "filename": "a.pdf", "page_start": 1, "page_end": 1, "text": text}
-    assert (OTHER_NOTATION["en"] in format_sources([source], "en")) is english
-    assert (OTHER_NOTATION["id"] in format_sources([source], "id")) is indonesian
+    assert (DECIMAL_COMMA in format_sources([source])) is comma

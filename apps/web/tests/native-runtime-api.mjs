@@ -39,24 +39,7 @@ createServer(async (request, response) => {
     event({ type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId });
     response.end();
   };
-  if (input.messages.at(-1)?.role === "tool") return finish();
   event({ type: "CUSTOM", name: "accepted", value: { user_message_id: "question" } });
-  if (item.figure) {
-    const text = (id, delta) => {
-      event({ type: "TEXT_MESSAGE_START", messageId: id, role: "assistant" });
-      event({ type: "TEXT_MESSAGE_CONTENT", messageId: id, delta });
-      event({ type: "TEXT_MESSAGE_END", messageId: id });
-    };
-    const snapshot = (content) => event({ type: "ACTIVITY_SNAPSHOT", messageId: "fig-activity", activityType: "knowledge-figure", content });
-    if (!item.figureOnly) text("before", "Special schools have the highest absence rate.");
-    snapshot({ kind: "bar", status: "pending" });
-    if (!item.figureOnly) text("after", "Primary schools have the lowest rate. [2]");
-    if (item.citations) event({ type: "CUSTOM", name: "citations", value: { citations: item.citations } });
-    const ready = () => { snapshot(item.figure); finish(); };
-    if (item.gated) item.release = ready;
-    else ready();
-    return;
-  }
   if (item.chunks) {
     // Text arriving in timed pieces, as a model streams it.
     event({ type: "TEXT_MESSAGE_START", messageId: "text", role: "assistant" });
@@ -72,25 +55,20 @@ createServer(async (request, response) => {
     await new Promise((resolve) => { item.release = resolve; });
     event({ type: "CUSTOM", name: "status", value: { step: "writing", effort: "medium" } });
   }
-  event({ type: "TEXT_MESSAGE_START", messageId: "text", role: "assistant" });
-  event({ type: "TEXT_MESSAGE_CONTENT", messageId: "text", delta: "Revenue increased between the reported periods. [1]" });
-  event({ type: "TEXT_MESSAGE_END", messageId: "text" });
-  event({ type: "TOOL_CALL_START", toolCallId: "call-native", toolCallName: "generateSandboxedUi", parentMessageId: "tool-message" });
-  const code = JSON.stringify(item.code);
-  const boundary = Math.max(1, code.indexOf("</body>"));
-  const complete = () => {
-    event({ type: "TOOL_CALL_ARGS", toolCallId: "call-native", delta: code.slice(boundary) });
-    event({ type: "TOOL_CALL_END", toolCallId: "call-native" });
-    finish();
+  const text = (id, delta) => {
+    event({ type: "TEXT_MESSAGE_START", messageId: id, role: "assistant" });
+    event({ type: "TEXT_MESSAGE_CONTENT", messageId: id, delta });
+    event({ type: "TEXT_MESSAGE_END", messageId: id });
   };
-  const preview = () => {
-    const start = item.loadingGated ? code.indexOf(',"css":') : 0;
-    event({ type: "TOOL_CALL_ARGS", toolCallId: "call-native", delta: code.slice(start, boundary) });
-    if (item.gated) item.release = complete;
-    else complete();
+  text("text", "Revenue increased between the reported periods. [1]");
+  // The visual arrives where the answer reached when it was drawn, then the details follow.
+  const visual = () => {
+    if (item.activity) event({ type: "ACTIVITY_SNAPSHOT", messageId: item.activity.id, activityType: item.activity.activityType, content: item.activity.content });
+    text("after", "Both figures are in USD.");
+    // A gated answer also waits to end, so a test can read the streamed order first.
+    if (item.gated) item.release = finish;
+    else finish();
   };
-  if (item.loadingGated) {
-    event({ type: "TOOL_CALL_ARGS", toolCallId: "call-native", delta: code.slice(0, code.indexOf(',"css":')) });
-    item.release = preview;
-  } else preview();
+  if (item.gated) item.release = visual;
+  else visual();
 }).listen(3180, "127.0.0.1");

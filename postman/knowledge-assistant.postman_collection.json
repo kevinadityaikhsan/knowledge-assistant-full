@@ -4475,7 +4475,7 @@
                 "run"
               ]
             },
-            "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool is accepted, and the client's context is accepted within the 300,000-character input limit but never reaches a prompt. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id and the strict boolean visualization_requested. One answering loop runs DescribeTable, RunSql, Visualize, CompareClauses and generateSandboxedUi as its scope allows, and the prose streams after any visual it draws. Once active source eligibility is confirmed, ready ACTIVITY_SNAPSHOT events are emitted for knowledge-figure (a visual answer of one to three views drawn from query results, or a verified clause matrix) or open-generative-ui (custom diagrams). CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409). Completed UI acknowledgements require the exact saved tool-call IDs and do not invoke a model.",
+            "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message. A client that renders visuals offers CopilotKit's render_ui tool, its generative UI guide as a context entry whose description starts with \"Generative UI guide\" (at most 80,000 characters), and its catalog in forwardedProps.copilotkit.ui[\"1.0\"].inlineCatalogs; any other tool returns 422 BAD_REQUEST, and other context entries never reach a prompt. State is empty and resume is unavailable. forwardedProps also accepts reasoning_effort, visualization_id, visualization_activity_id and the strict boolean visualization_requested. One answering loop runs DescribeTable, RunSql and ShowVisual as its scope allows. ShowVisual has the visual agent write one A2UI surface from the client's catalog; the server fills its data from the answer's queries, checks it, and emits it as an ACTIVITY_SNAPSHOT of type generative-ui-surface where the answer reached, between the answer's first sentences and its details. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false\n  }\n}",
@@ -4507,7 +4507,7 @@
                     "run"
                   ]
                 },
-                "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message or matching trailing UI tool results; at most one generateSandboxedUi tool and bounded design context are accepted. State is empty and resume is unavailable. forwardedProps accepts reasoning_effort, visualization_id, visualization_activity_id and the strict boolean visualization_requested. One answering loop runs DescribeTable, RunSql, Visualize, CompareClauses and generateSandboxedUi as its scope allows, streams the prose and emits ready ACTIVITY_SNAPSHOT events after source eligibility checks. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR.",
+                "description": "Remote AG-UI HTTP/SSE agent used by CopilotKit. MongoDB supplies owned history and document scope. Send a final user text message. A client that renders visuals offers CopilotKit's render_ui tool, its generative UI guide as a context entry whose description starts with \"Generative UI guide\" (at most 80,000 characters), and its catalog in forwardedProps.copilotkit.ui[\"1.0\"].inlineCatalogs; any other tool returns 422 BAD_REQUEST, and other context entries never reach a prompt. State is empty and resume is unavailable. forwardedProps also accepts reasoning_effort, visualization_id, visualization_activity_id and the strict boolean visualization_requested. One answering loop runs DescribeTable, RunSql and ShowVisual as its scope allows. ShowVisual has the visual agent write one A2UI surface from the client's catalog; the server fills its data from the answer's queries, checks it, and emits it as an ACTIVITY_SNAPSHOT of type generative-ui-surface where the answer reached, between the answer's first sentences and its details. CUSTOM accepted/status/citations/done carry app metadata. Each run ends after persistence with RUN_FINISHED or RUN_ERROR. Repeating a saved run ID replays the same request without inference; changed content, focus or visualization preference returns RUN_CHANGED (409).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"threadId\": \"{{chatroom_id}}\",\n  \"runId\": \"{{$guid}}\",\n  \"state\": {},\n  \"messages\": [\n    {\n      \"id\": \"{{$guid}}\",\n      \"role\": \"user\",\n      \"content\": \"Compare the financial periods in these documents.\"\n    }\n  ],\n  \"tools\": [],\n  \"context\": [],\n  \"forwardedProps\": {\n    \"reasoning_effort\": \"medium\",\n    \"visualization_requested\": false\n  }\n}",
@@ -9049,7 +9049,7 @@
           ]
         },
         {
-          "name": "Read interactive view",
+          "name": "Read visual",
           "request": {
             "method": "GET",
             "header": [],
@@ -9064,7 +9064,7 @@
                 "visualization"
               ]
             },
-            "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure visual answers. A visual answer holds one to three views, each a render spec (form, items, series with values, displayed text and worksheet cells, references, roles, caption, saved title and table) with the facts its prose was written from, or a clause matrix, together with its numbered sources and saved state (question, task, query, the tables it read, x, y, series, focus, form and item labels). Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
+            "description": "Read the saved visual of an owned assistant message in an active room: one generative-ui-surface activity holding the A2UI operations CopilotKit's chat renders, with the query rows it draws in its data model. sources lists the answer's source numbers the visual draws on. Ordered message parts refer to activity IDs. Citations report current document status. Inactive source evidence returns read_only with no activities. Views must contain saved activities."
           },
           "response": [
             {
@@ -9083,7 +9083,7 @@
                     "visualization"
                   ]
                 },
-                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure visual answers. A visual answer holds one to three views, each a render spec (form, items, series with values, displayed text and worksheet cells, references, roles, caption, saved title and table) with the facts its prose was written from, or a clause matrix, together with its numbered sources and saved state (question, task, query, the tables it read, x, y, series, focus, form and item labels). Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
+                "description": "Read the saved visual of an owned assistant message in an active room: one generative-ui-surface activity holding the A2UI operations CopilotKit's chat renders, with the query rows it draws in its data model. sources lists the answer's source numbers the visual draws on. Ordered message parts refer to activity IDs. Citations report current document status. Inactive source evidence returns read_only with no activities. Views must contain saved activities."
               },
               "status": "OK",
               "code": 200,
@@ -9095,37 +9095,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Revenue comparison\",\n  \"revision\": 1,\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [\n    {\n      \"id\": \"call-activity\",\n      \"role\": \"activity\",\n      \"activityType\": \"open-generative-ui\",\n      \"content\": {\n        \"initialHeight\": 180,\n        \"css\": \"body { margin: 0; padding: 16px; }\",\n        \"cssComplete\": true,\n        \"html\": [\n          \"<head></head><body><p>Revenue: USD 1,200.50 in 2023; USD 1,400.75 in 2024. [1]</p></body>\"\n        ],\n        \"htmlComplete\": true,\n        \"jsFunctions\": \"\",\n        \"jsFunctionsComplete\": true,\n        \"jsExpressions\": [],\n        \"jsExpressionsComplete\": true,\n        \"generating\": false\n      }\n    }\n  ],\n  \"view\": {\n    \"state\": {}\n  },\n  \"citations\": [\n    {\n      \"n\": 1,\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Report.pdf\",\n      \"page_start\": 2,\n      \"page_end\": 2,\n      \"snippet\": \"Revenue in USD: 2023 1,200.50; 2024 1,400.75.\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": false\n}"
-            },
-            {
-              "name": "Bar figure",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{base_url}}/messages/{{message_id}}/visualization",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "messages",
-                    "{{message_id}}",
-                    "visualization"
-                  ]
-                },
-                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure visual answers. A visual answer holds one to three views, each a render spec (form, items, series with values, displayed text and worksheet cells, references, roles, caption, saved title and table) with the facts its prose was written from, or a clause matrix, together with its numbered sources and saved state (question, task, query, the tables it read, x, y, series, focus, form and item labels). Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Overall absence by school type, 2018/19\",\n  \"revision\": 1,\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [\n    {\n      \"id\": \"call-figure-activity\",\n      \"role\": \"activity\",\n      \"activityType\": \"knowledge-figure\",\n      \"content\": {\n        \"kind\": \"visual\",\n        \"status\": \"ready\",\n        \"title\": \"Overall absence by school type, 2018/19\",\n        \"views\": [\n          {\n            \"title\": null,\n            \"spec\": {\n              \"form\": \"bar\",\n              \"axis\": [\n                \"Special schools\",\n                \"State-funded secondary schools\",\n                \"State-funded primary schools\"\n              ],\n              \"series\": [\n                {\n                  \"name\": \"2018/19\",\n                  \"values\": [\n                    10.1274,\n                    5.4899,\n                    4.02882\n                  ],\n                  \"shown\": [\n                    \"10.1\",\n                    \"5.5\",\n                    \"4.0\"\n                  ],\n                  \"cells\": [\n                    \"I50\",\n                    \"I39\",\n                    \"I28\"\n                  ],\n                  \"period\": \"2018/19\"\n                }\n              ],\n              \"references\": [],\n              \"unit\": \"%\",\n              \"caption\": {\n                \"measure\": \"Overall absence\",\n                \"unit\": \"%\",\n                \"scope\": \"2018/19\",\n                \"source\": 1,\n                \"locator\": \"Table 1.1\",\n                \"note\": \"\"\n              },\n              \"title\": \"Overall absence by school type, 2018/19\",\n              \"table\": {\n                \"columns\": [\n                  {\n                    \"name\": \"\",\n                    \"numeric\": false\n                  },\n                  {\n                    \"name\": \"2018/19\",\n                    \"numeric\": true\n                  }\n                ],\n                \"rows\": [\n                  [\n                    \"Special schools\",\n                    \"10.1\"\n                  ],\n                  [\n                    \"State-funded secondary schools\",\n                    \"5.5\"\n                  ],\n                  [\n                    \"State-funded primary schools\",\n                    \"4.0\"\n                  ]\n                ],\n                \"cells\": [\n                  [\n                    null,\n                    \"I50\"\n                  ],\n                  [\n                    null,\n                    \"I39\"\n                  ],\n                  [\n                    null,\n                    \"I28\"\n                  ]\n                ],\n                \"unit\": \"%\"\n              },\n              \"roles\": [\n                \"accent\",\n                \"accent\",\n                \"accent\"\n              ],\n              \"legend\": false,\n              \"height\": 92\n            },\n            \"facts\": {\n              \"values\": {\n                \"Special schools\": \"10.1\",\n                \"State-funded secondary schools\": \"5.5\",\n                \"State-funded primary schools\": \"4.0\"\n              },\n              \"largest\": \"Special schools\",\n              \"smallest\": \"State-funded primary schools\",\n              \"compared_with\": {\n                \"State-funded secondary schools\": \"+4.6 percentage points, 1.8 times\",\n                \"State-funded primary schools\": \"+6.1 percentage points, 2.5 times\"\n              }\n            }\n          }\n        ],\n        \"sources\": [\n          1\n        ],\n        \"documents\": {\n          \"1\": \"Absence.xlsx\"\n        },\n        \"state\": {\n          \"question\": \"Overall absence by school type\",\n          \"task\": \"compare\",\n          \"sql\": \"SELECT _row, school_type, absence_type, value_2018_19 FROM a1 WHERE absence_type = 'Overall absence' AND _row > 20\",\n          \"tables\": [\n            {\n              \"alias\": \"a1\",\n              \"document_id\": \"doc1\",\n              \"table\": \"t0\",\n              \"filename\": \"Absence.xlsx\",\n              \"columns\": [\n                \"school_type\",\n                \"measure\",\n                \"absence_type\",\n                \"value_2014_15\",\n                \"value_2015_16\",\n                \"value_2016_17\",\n                \"value_2017_18\",\n                \"value_2018_19\"\n              ]\n            }\n          ],\n          \"x\": \"school_type\",\n          \"y\": [\n            \"value_2018_19\"\n          ],\n          \"series\": null,\n          \"focus\": [],\n          \"form\": \"bar\",\n          \"items\": [\n            \"Special schools\",\n            \"State-funded secondary schools\",\n            \"State-funded primary schools\"\n          ],\n          \"colors\": {\n            \"2018/19\": 0\n          },\n          \"views\": []\n        }\n      }\n    }\n  ],\n  \"view\": {\n    \"state\": {}\n  },\n  \"citations\": [\n    {\n      \"n\": 1,\n      \"document_id\": \"6706a011c2b1a4d3e5f60703\",\n      \"filename\": \"Pupil absence tables - England 2018-2019.xlsx\",\n      \"page_start\": 2,\n      \"page_end\": 2,\n      \"worksheet\": \"Table 1.1\",\n      \"cell_range\": \"B10:I52\",\n      \"snippet\": \"Verified SQL over the native workbook\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": false\n}"
+              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Overall absence in England, 2018/19\",\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [\n    {\n      \"id\": \"genui:absence-comparison\",\n      \"role\": \"activity\",\n      \"activityType\": \"generative-ui-surface\",\n      \"content\": {\n        \"surfaceId\": \"absence-comparison\",\n        \"target\": \"chat\",\n        \"catalogId\": \"copilotkit/standard@1\",\n        \"status\": \"ready\",\n        \"rejected\": [],\n        \"operations\": [\n          {\n            \"version\": \"1.0\",\n            \"createSurface\": {\n              \"surfaceId\": \"absence-comparison\",\n              \"catalogId\": \"copilotkit/standard@1\",\n              \"dataModel\": {\n                \"q447baec96a1e\": [\n                  {\n                    \"school_type\": \"State-funded primary schools\",\n                    \"value_2018_19\": \"4.0\"\n                  },\n                  {\n                    \"school_type\": \"State-funded secondary schools\",\n                    \"value_2018_19\": \"5.5\"\n                  },\n                  {\n                    \"school_type\": \"Special schools\",\n                    \"value_2018_19\": \"10.1\"\n                  }\n                ],\n                \"q447baec96a1e_table\": [\n                  {\n                    \"school_type\": \"State-funded primary schools\",\n                    \"value_2018_19\": \"4.0\"\n                  },\n                  {\n                    \"school_type\": \"State-funded secondary schools\",\n                    \"value_2018_19\": \"5.5\"\n                  },\n                  {\n                    \"school_type\": \"Special schools\",\n                    \"value_2018_19\": \"10.1\"\n                  }\n                ]\n              },\n              \"components\": [\n                {\n                  \"id\": \"root\",\n                  \"component\": \"Column\",\n                  \"children\": [\n                    \"chart\"\n                  ]\n                }\n              ]\n            }\n          },\n          {\n            \"version\": \"1.0\",\n            \"updateComponents\": {\n              \"surfaceId\": \"absence-comparison\",\n              \"components\": [\n                {\n                  \"id\": \"chart\",\n                  \"component\": \"Chart\",\n                  \"title\": \"Overall absence in England, 2018/19\",\n                  \"chartType\": \"bar\",\n                  \"layout\": \"horizontal\",\n                  \"data\": {\n                    \"@path\": \"/q447baec96a1e\"\n                  },\n                  \"xKey\": \"school_type\",\n                  \"series\": [\n                    {\n                      \"key\": \"value_2018_19\",\n                      \"label\": \"Sessions missed (%)\"\n                    }\n                  ],\n                  \"yAxis\": {\n                    \"min\": 0,\n                    \"label\": \"Sessions missed (%)\"\n                  },\n                  \"showValueLabels\": true,\n                  \"showLegend\": false\n                }\n              ]\n            }\n          }\n        ]\n      }\n    }\n  ],\n  \"sources\": [\n    1\n  ],\n  \"citations\": [\n    {\n      \"n\": 1,\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Pupil absence tables - England 2018-2019.xlsx\",\n      \"page_start\": 1,\n      \"page_end\": 1,\n      \"snippet\": \"Table 1.1: Absence rates by school type\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": false\n}"
             },
             {
               "name": "Read-only source summary",
@@ -9143,7 +9113,7 @@
                     "visualization"
                   ]
                 },
-                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure visual answers. A visual answer holds one to three views, each a render spec (form, items, series with values, displayed text and worksheet cells, references, roles, caption, saved title and table) with the facts its prose was written from, or a clause matrix, together with its numbered sources and saved state (question, task, query, the tables it read, x, y, series, focus, form and item labels). Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
+                "description": "Read the saved visual of an owned assistant message in an active room: one generative-ui-surface activity holding the A2UI operations CopilotKit's chat renders, with the query rows it draws in its data model. sources lists the answer's source numbers the visual draws on. Ordered message parts refer to activity IDs. Citations report current document status. Inactive source evidence returns read_only with no activities. Views must contain saved activities."
               },
               "status": "OK",
               "code": 200,
@@ -9155,7 +9125,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Revenue comparison\",\n  \"revision\": 1,\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [],\n  \"view\": {\n    \"state\": {}\n  },\n  \"citations\": [\n    {\n      \"n\": 1,\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Report.pdf\",\n      \"page_start\": 2,\n      \"page_end\": 2,\n      \"snippet\": \"Revenue in USD: 2023 1,200.50; 2024 1,400.75.\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": true\n}"
+              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"title\": \"Revenue comparison\",\n  \"updated_at\": \"2026-11-13T00:00:00Z\",\n  \"activities\": [],\n  \"sources\": [],\n  \"citations\": [\n    {\n      \"n\": 1,\n      \"document_id\": \"6706a011c2b1a4d3e5f60702\",\n      \"filename\": \"Report.pdf\",\n      \"page_start\": 2,\n      \"page_end\": 2,\n      \"snippet\": \"Revenue in USD: 2023 1,200.50; 2024 1,400.75.\",\n      \"document_status\": \"indexed\"\n    }\n  ],\n  \"read_only\": true\n}"
             },
             {
               "name": "Not found",
@@ -9173,7 +9143,7 @@
                     "visualization"
                   ]
                 },
-                "description": "Read the saved activities of an owned assistant message in an active room: open-generative-ui interfaces and knowledge-figure visual answers. A visual answer holds one to three views, each a render spec (form, items, series with values, displayed text and worksheet cells, references, roles, caption, saved title and table) with the facts its prose was written from, or a clause matrix, together with its numbered sources and saved state (question, task, query, the tables it read, x, y, series, focus, form and item labels). Ordered message parts refer to activity IDs. view.state maps each activity ID to its saved scalar selections; revision covers the whole view. Citations report current document status. Inactive source evidence returns read_only with no executable activities. Views must contain saved activities."
+                "description": "Read the saved visual of an owned assistant message in an active room: one generative-ui-surface activity holding the A2UI operations CopilotKit's chat renders, with the query rows it draws in its data model. sources lists the answer's source numbers the visual draws on. Ordered message parts refer to activity IDs. Citations report current document status. Inactive source evidence returns read_only with no activities. Views must contain saved activities."
               },
               "status": "Not Found",
               "code": 404,
@@ -9186,217 +9156,6 @@
               ],
               "cookie": [],
               "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"Not found.\",\n    \"details\": null\n  }\n}"
-            }
-          ]
-        },
-        {
-          "name": "Save view selections",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/messages/{{message_id}}/visualization",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "messages",
-                "{{message_id}}",
-                "visualization"
-              ]
-            },
-            "description": "Persist selections for one activity without a model call. Supply the current revision, activity_id and a flat state object (up to 40 scalar values and 8,000 encoded characters). Keys are at most 100 characters; prototype keys and nonfinite numbers are rejected. Response contains only id, view, revision and updated_at. Foreign activity is 404; stale revision is 409 VISUALIZATION_CHANGED; inactive source evidence is 409 SOURCES_CHANGED.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"revision\": 1,\n  \"activity_id\": \"call-activity\",\n  \"state\": {\n    \"period\": \"2024\"\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": [
-            {
-              "name": "OK",
-              "originalRequest": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/messages/{{message_id}}/visualization",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "messages",
-                    "{{message_id}}",
-                    "visualization"
-                  ]
-                },
-                "description": "Persist selections for one activity without a model call. Supply the current revision, activity_id and a flat state object (up to 40 scalar values and 8,000 encoded characters). Keys are at most 100 characters; prototype keys and nonfinite numbers are rejected. Response contains only id, view, revision and updated_at. Foreign activity is 404; stale revision is 409 VISUALIZATION_CHANGED; inactive source evidence is 409 SOURCES_CHANGED.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"revision\": 1,\n  \"activity_id\": \"call-activity\",\n  \"state\": {\n    \"period\": \"2024\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"id\": \"6706a3c9c2b1a4d3e5f60733\",\n  \"view\": {\n    \"state\": {\n      \"call-activity\": {\n        \"period\": \"2024\"\n      }\n    }\n  },\n  \"revision\": 2,\n  \"updated_at\": \"2026-11-13T00:00:00Z\"\n}"
-            },
-            {
-              "name": "Stale revision",
-              "originalRequest": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/messages/{{message_id}}/visualization",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "messages",
-                    "{{message_id}}",
-                    "visualization"
-                  ]
-                },
-                "description": "Persist selections for one activity without a model call. Supply the current revision, activity_id and a flat state object (up to 40 scalar values and 8,000 encoded characters). Keys are at most 100 characters; prototype keys and nonfinite numbers are rejected. Response contains only id, view, revision and updated_at. Foreign activity is 404; stale revision is 409 VISUALIZATION_CHANGED; inactive source evidence is 409 SOURCES_CHANGED.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"revision\": 1,\n  \"activity_id\": \"call-activity\",\n  \"state\": {\n    \"period\": \"2024\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Conflict",
-              "code": 409,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"VISUALIZATION_CHANGED\",\n    \"message\": \"The view changed. Reload it before editing.\",\n    \"details\": null\n  }\n}"
-            },
-            {
-              "name": "Inactive source evidence",
-              "originalRequest": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/messages/{{message_id}}/visualization",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "messages",
-                    "{{message_id}}",
-                    "visualization"
-                  ]
-                },
-                "description": "Persist selections for one activity without a model call. Supply the current revision, activity_id and a flat state object (up to 40 scalar values and 8,000 encoded characters). Keys are at most 100 characters; prototype keys and nonfinite numbers are rejected. Response contains only id, view, revision and updated_at. Foreign activity is 404; stale revision is 409 VISUALIZATION_CHANGED; inactive source evidence is 409 SOURCES_CHANGED.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"revision\": 1,\n  \"activity_id\": \"call-activity\",\n  \"state\": {\n    \"period\": \"2024\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Conflict",
-              "code": 409,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"SOURCES_CHANGED\",\n    \"message\": \"The view contains inactive document evidence.\",\n    \"details\": null\n  }\n}"
-            },
-            {
-              "name": "Not found",
-              "originalRequest": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{base_url}}/messages/{{message_id}}/visualization",
-                  "host": [
-                    "{{base_url}}"
-                  ],
-                  "path": [
-                    "messages",
-                    "{{message_id}}",
-                    "visualization"
-                  ]
-                },
-                "description": "Persist selections for one activity without a model call. Supply the current revision, activity_id and a flat state object (up to 40 scalar values and 8,000 encoded characters). Keys are at most 100 characters; prototype keys and nonfinite numbers are rejected. Response contains only id, view, revision and updated_at. Foreign activity is 404; stale revision is 409 VISUALIZATION_CHANGED; inactive source evidence is 409 SOURCES_CHANGED.",
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"revision\": 1,\n  \"activity_id\": \"call-activity\",\n  \"state\": {\n    \"period\": \"2024\"\n  }\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                }
-              },
-              "status": "Not Found",
-              "code": 404,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"error\": {\n    \"code\": \"NOT_FOUND\",\n    \"message\": \"The interactive view does not exist.\",\n    \"details\": null\n  }\n}"
             }
           ]
         }

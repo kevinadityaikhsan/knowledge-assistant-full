@@ -19,7 +19,7 @@ from knowledge_assistant.chat.citations import (
     drop_invalid_markers,
 )
 from knowledge_assistant.chat.coverage import check_coverage
-from knowledge_assistant.chat.graph import graph
+from knowledge_assistant.chat.graph import RunContext, graph
 from knowledge_assistant.chat.lock import keep_answer_lock, release_answer_lock
 from knowledge_assistant.chat.lock import while_locked as _while_locked
 from knowledge_assistant.chat.proof import prove
@@ -36,7 +36,6 @@ from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
 from knowledge_assistant.visualizations import service as visuals
 from knowledge_assistant.visualizations.evidence import answer_for_review, evidence
-from knowledge_assistant.visualizations.models import VISUAL_TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -59,16 +58,7 @@ _background: set[asyncio.Task] = set()
 
 def shown_sources(visualization: dict, prose: str, sources: list[dict]) -> list[dict]:
     """The sources a view keeps, those the prose cites in its order and then those it draws."""
-    used = {int(n) for n in MARKER.findall(prose)}
-    activities = visualization.get("activities", [])
-    figure = next((item for item in activities if item["activityType"] == VISUAL_TYPE), None)
-    if figure:
-        used.update(figure["content"].get("sources", []))
-    else:
-        html = " ".join(part for item in activities for part in item["content"].get("html", []))
-        marked = {int(n) for n in MARKER.findall(html)}
-        # An interface that marks no source drew on all of them.
-        used = used | marked if marked else {source["n"] for source in sources}
+    used = {int(n) for n in MARKER.findall(prose)} | set(visualization.get("sources", []))
     first = {n: at for at, n in enumerate(cited_numbers(prose))}
     kept = [source for source in sources if source["n"] in used]
     return sorted(kept, key=lambda source: first.get(source["n"], len(first)))
@@ -146,8 +136,8 @@ class AnswerRun:
         self.first_token_at: float | None = None
         self.parts: list[str] = []
         self.body_parts: list[dict] = []
-        self.ui_available = False
-        self.tool_call_ids: list[str] = []
+        # The client's generative UI offer, when it renders visuals.
+        self.ui: dict | None = None
         self.run_id: str | None = None
         self.user_message_id: str | None = None
         self.sources: list[dict] = []
@@ -177,6 +167,11 @@ class AnswerRun:
         self.body_parts[-1]["text"] += text
         return {"event": "token", "data": {"text": text, "id": self.body_parts[-1]["id"]}}
 
+    def activity(self, item: dict) -> dict:
+        """The snapshot that shows a visual where the answer reached when it was drawn."""
+        self.body_parts.append({"type": "activity", "id": item["id"]})
+        return {"event": "protocol", "data": snapshot(item)}
+
     async def graph_events(self) -> AsyncIterator[dict]:
         saved = await personal_memory.recall(self.user, self.question)
         state = {
@@ -191,7 +186,6 @@ class AnswerRun:
             "user": {"_id": self.user["_id"]},
             "chatroom_id": str(self.chatroom["_id"]),
             "saved_memories": saved,
-            "ui_available": self.ui_available,
             "visualization_target": self.visualization_target,
             "visualization_context": self.visualization_context,
         }
@@ -207,9 +201,12 @@ class AnswerRun:
                 state,
                 stream_mode=["custom", "values"],
                 config={"callbacks": [self.tracker]},
+                context=RunContext(ui=self.ui),
             ):
                 if mode == "custom" and chunk["event"] == "token":
                     yield self.token(chunk["data"]["text"])
+                elif mode == "custom" and chunk["event"] == "activity":
+                    yield self.activity(chunk["data"])
                 elif mode == "custom":
                     self.effort = chunk["data"].get("effort", self.effort)
                     yield chunk
@@ -230,7 +227,6 @@ class AnswerRun:
         self.guarded = final.get("guarded", False)
         self.sources = final.get("sources", [])
         self.visualization = final.get("visualization")
-        self.tool_call_ids = final.get("tool_call_ids", [])
         self.visualization_context = final.get("visualization_context")
         self.visualization_target = final.get("visualization_target", self.visualization_target)
         if analysis := final.get("analysis"):
@@ -259,10 +255,10 @@ class AnswerRun:
             logger.warning("Picking the next questions failed", exc_info=True)
             return []
 
-    async def check_visual(self) -> list[dict]:
-        """Validate visual source eligibility and return ready snapshot events for the stream."""
+    async def check_visual(self) -> None:
+        """Keeps the shown visual when its sources are still active, or records why it was not."""
         if self.status != "completed" or not self.visualization:
-            return []
+            return
         # A room deleted meanwhile still matches, so its answer and usage are saved.
         room = await chatrooms.find_one({"_id": self.chatroom["_id"], "user_id": self.user["_id"]})
         # A view keeps only the sources it uses, so others can be withdrawn.
@@ -273,7 +269,7 @@ class AnswerRun:
         ):
             self.visualization = None
             self.visual = {"visualization_error": "The document evidence changed. Try again."}
-            return []
+            return
         self.visual = {
             "visualization": visuals.stored(self.visualization, sources),
             "visualization_sources": sources,
@@ -286,21 +282,6 @@ class AnswerRun:
             if self.visualization_target and self.visualization_context
             else None,
         }
-        snapshots = []
-        for item in self.visual["visualization"].get("activities", []):
-            self.body_parts.append({"type": "activity", "id": item["id"]})
-            snapshots.append(
-                {
-                    "event": "protocol",
-                    "data": {
-                        "type": "ACTIVITY_SNAPSHOT",
-                        "messageId": item["id"],
-                        "activityType": item["activityType"],
-                        "content": item["content"],
-                    },
-                }
-            )
-        return snapshots
 
     def citations(self) -> list[dict]:
         """The sources the text cites, or those a kept view shows."""
@@ -338,7 +319,6 @@ class AnswerRun:
                 # The question this answers, which the client confirms the saved answer by.
                 "user_message_id": self.user_message_id,
                 "request": self.request,
-                "tool_call_ids": self.tool_call_ids,
                 "chatroom_id": self.chatroom["_id"],
                 "user_id": self.user["_id"],
                 "role": "assistant",
@@ -398,7 +378,7 @@ async def answer_data(
     lock: str,
     effort_override: str | None = None,
     visualization_target: str | None = None,
-    ui_available: bool = False,
+    ui: dict | None = None,
     run_id: str | None = None,
     activity_target: str | None = None,
     visualization_requested: bool = False,
@@ -414,7 +394,7 @@ async def answer_data(
     run.visualization_target = visualization_target
     run.activity_target = activity_target
     run.visualization_context = visualization_context
-    run.ui_available = ui_available
+    run.ui = ui
     run.run_id = run_id
     run.visualization_requested = visualization_requested
     scope = [*chatroom["space_ids"], *(d["id"] for d in chatroom.get("documents", []))]
@@ -452,8 +432,7 @@ async def answer_data(
             )
             async for event in _locked_events(run.graph_events(), keeper):
                 yield event
-            for snapshot in await _while_locked(run.check_visual(), keeper):
-                yield snapshot
+            await _while_locked(run.check_visual(), keeper)
             citations = run.citations()
             if citations:
                 yield {
@@ -557,6 +536,16 @@ async def _prove(message_id: str) -> None:
     fields = {"chatroom_id": 1, "content": 1, "citations": 1, "proofs": 1}
     if answer := await messages.find_one({"_id": ObjectId(message_id)}, fields):
         await prove(answer)
+
+
+def snapshot(item: dict) -> dict:
+    """The AG-UI snapshot of one saved or new activity."""
+    return {
+        "type": "ACTIVITY_SNAPSHOT",
+        "messageId": item["id"],
+        "activityType": item["activityType"],
+        "content": item["content"],
+    }
 
 
 def accepted(user_message_id: str) -> dict:

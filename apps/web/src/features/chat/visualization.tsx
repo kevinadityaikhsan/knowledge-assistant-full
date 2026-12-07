@@ -5,10 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
 import { AnswerMarkdown, markerCount } from "@/features/chat/answer";
-import { NativeVisualization } from "@/features/chat/native-visualization";
-import { VisualCard } from "@/features/chat/visual-card";
-import { isFigure } from "@/lib/figures";
-import { useViewState } from "@/features/chat/chat-runtime";
+import { SurfaceView } from "@/features/chat/surface-view";
 import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -23,7 +20,6 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: {
   earlier?: boolean;
   onOpen?: () => void;
 }) {
-  const controls = useViewState();
   const root = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -40,7 +36,6 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: {
     refetchOnWindowFocus: "always",
   });
   const visual = query.data;
-  useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
   const parts = message.parts?.length ? message.parts : [{ type: "text" as const, id: message.id, text: message.content }];
   const before = (at: number) => parts.slice(0, at).reduce((sum, part) => sum + (part.type === "text" ? markerCount(part.text) : 0), 0);
   return <div ref={root} className="space-y-3">
@@ -48,8 +43,7 @@ export function MessageVisualization({ message, onFocus, earlier, onOpen }: {
       if (part.type === "text") return part.text ? <AnswerMarkdown key={part.id} content={part.text} first={before(at)} citations={message.citations ?? []} /> : null;
       if (earlier) return null;
       const activity = visual?.activities.find((item) => item.id === part.id);
-      if (activity && isFigure(activity)) return <VisualCard key={activity.id} activity={activity} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} />;
-      return activity ? <NativeVisualization key={activity.id} activity={activity} active={near} title={visual?.title || "Visualization"} onExpand={onOpen} onFocus={() => onFocus?.(visual!.id, activity.id)} /> : !query.error && !visual?.read_only ? <Skeleton key={part.id} className="h-64 w-full" /> : null;
+      return activity ? <SurfaceView key={activity.id} activity={activity} title={visual?.title || "Visualization"} onExpand={onOpen} onAdjust={onFocus && (() => onFocus(visual!.id, activity.id))} /> : !query.error && !visual?.read_only ? <Skeleton key={part.id} className="h-64 w-full" /> : null;
     })}
     {earlier && <Button variant="outline" size="sm" onClick={onOpen}><History /> Earlier visualization</Button>}
     {!earlier && query.error && <QueryError error={query.error} retry={() => void query.refetch()} />}

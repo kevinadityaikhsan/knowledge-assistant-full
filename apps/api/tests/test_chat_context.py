@@ -46,7 +46,7 @@ def context(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     def find(query: dict, projection: dict) -> Cursor:
         queries.append(query)
-        assert "visualization.activities.content.state" in projection
+        assert "visualization.shown" in projection
         return Cursor(query)
 
     async def update(query: dict, changes: dict) -> None:
@@ -137,8 +137,8 @@ async def test_invalid_summary_is_rejected(
         await memory._summarize("", [[{"role": "user", "content": "Question"}]])
 
 
-def test_history_describes_a_visual_by_its_state_and_never_by_its_code() -> None:
-    drawn = {"task": "compare", "x": "region", "y": ["revenue_2024"], "items": ["North", "South"]}
+def test_history_describes_a_visual_by_what_it_shows_and_never_by_its_operations() -> None:
+    operations = [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": []}}]
     _, text = memory.context_message(
         {
             "_id": ObjectId(),
@@ -146,15 +146,15 @@ def test_history_describes_a_visual_by_its_state_and_never_by_its_code() -> None
             "content": "Chart [1]",
             "visualization": {
                 "title": "Revenue",
+                "shown": "a bar chart of revenue by region",
                 "activities": [
-                    {"activityType": "knowledge-figure", "content": {"state": drawn}},
-                    {"activityType": "open-generative-ui", "content": {"html": "PRIVATE CODE"}},
+                    {"activityType": "generative-ui-surface", "content": {"operations": operations}}
                 ],
             },
         }
     )
-    assert "revenue_2024" in text and "South" in text and "Revenue" in text
-    assert "PRIVATE CODE" not in text
+    assert "a bar chart of revenue by region" in text and "Revenue" in text
+    assert "createSurface" not in text
     assert memory.context_message(
         {"role": "assistant", "status": "failed", "content": "Partial"}
     ) == ("ai", "Incomplete assistant answer: Partial")

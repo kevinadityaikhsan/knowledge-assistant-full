@@ -88,8 +88,8 @@ def _unsummarized(chatroom: dict, exclude_id: ObjectId | None) -> AsyncCursor[di
             "content": 1,
             "citations.filename": 1,
             "visualization.title": 1,
+            "visualization.shown": 1,
             "visualization.activities.activityType": 1,
-            "visualization.activities.content.state": 1,
         },
     )
 

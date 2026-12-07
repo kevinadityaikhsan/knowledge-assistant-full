@@ -23,12 +23,12 @@
     <rect x="675" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="770" y="173" font-size="17" font-weight="700">Passages and tables</text><text x="770" y="195" font-size="14">One scoped retry if needed</text>
     <rect x="315" y="275" width="250" height="70" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="440" y="301" font-size="17" font-weight="700">Generate one answer</text><text x="440" y="323" font-size="14">Prose + optional native UI calls</text>
+    <text x="440" y="301" font-size="17" font-weight="700">Generate one answer</text><text x="440" y="323" font-size="14">Prose around one checked visual</text>
     <rect x="640" y="275" width="225" height="105" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="752" y="303" font-size="17" font-weight="700">CopilotKit</text><text x="752" y="326" font-size="14">Stream native activities</text><text x="752" y="348" font-size="14">Render in restricted iframe</text><text x="752" y="368" font-size="13">Local controls, saved selections</text>
+    <text x="752" y="303" font-size="17" font-weight="700">CopilotKit</text><text x="752" y="326" font-size="14">Stream the visual surface</text><text x="752" y="348" font-size="14">Render standard components</text><text x="752" y="368" font-size="13">Charts, tables and calculators</text>
     <rect x="310" y="443" width="260" height="74" rx="4" fill="#e5f3e8" stroke="#8fc29b"/>
     <text x="440" y="471" font-size="17" font-weight="700">Persist, then finish run</text><text x="440" y="494" font-size="14">Ordered parts, evidence and usage</text>
   </g>
   <text x="25" y="115" font-size="13" fill="#444444">Out of scope or unsafe</text>
-  <text x="612" y="249" font-size="13" fill="#444444">MCP supplies authoring guidance</text>
+  <text x="612" y="249" font-size="13" fill="#444444">CopilotKit supplies the guide and catalog</text>
 </svg>

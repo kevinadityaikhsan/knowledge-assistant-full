@@ -54,8 +54,6 @@ export async function POST(request: Request) {
     agents: { default: new HttpAgent({ url: `${apiOrigin}/api/v1/agent/run`, headers }) },
     identifyUser: () => ({ id: user.id, name: user.name }),
     runner,
-    openGenerativeUI: true,
-    generativeUI: false,
   });
   const forwarded = new Headers(request.headers);
   forwarded.delete("content-length");

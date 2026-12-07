@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useAgent, useCopilotKit } from "@copilotkit/react-core/v2";
 import { LoaderCircle, X } from "lucide-react";
 
-import { ChatRuntime, useViewState } from "@/features/chat/chat-runtime";
+import { ChatRuntime } from "@/features/chat/chat-runtime";
 import { Composer, VisualizationToggle } from "@/features/chat/composer";
 import { useEntityMatcher } from "@/features/chat/entity-links";
 import { AssistantMessage, UserBubble } from "@/features/chat/message-item";
@@ -53,7 +53,6 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
 
   const { copilotkit } = useCopilotKit();
   const { agent, isReady } = useAgent({ agentId: `room-${chatroom.id}`, runtimeAgentId: "default", threadId: chatroom.id });
-  const controls = useViewState();
   const stopRequested = useRef(false);
   // Set before any await, so a second Enter or click can't start a second answer.
   const sending = useRef(false);
@@ -227,8 +226,6 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
       },
     });
     try {
-      // The answer reads a targeted view's saved controls, so its pending changes are saved first.
-      if (target) await controls.flush(target);
       await copilotkit.runAgent({ agent, forwardedProps: { reasoning_effort: effort,
         visualization_requested: visualizationRequested,
         visualization_id: visualizationId === undefined ? focus?.messageId : visualizationId,
@@ -245,11 +242,7 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
     if (answer.error) toast.error(answer.error);
     if (answer.messageId && agent.messages.some((item) => item.role === "activity")) {
       const visual = await api<Visualization>(`/messages/${answer.messageId}/visualization`).catch(() => null);
-      if (visual) {
-        controls.register(visual);
-        queryClient.setQueryData(queryKeys.visualizations.detail(visual.id), visual);
-        await controls.flush(visual.id).catch(() => undefined);
-      }
+      if (visual) queryClient.setQueryData(queryKeys.visualizations.detail(visual.id), visual);
     }
     answer = { ...answer, error: stopRequested.current ? "The answer was stopped." : answer.error, finished: true, finishedAt: Date.now() };
     setPending(accepted ? answer : null);

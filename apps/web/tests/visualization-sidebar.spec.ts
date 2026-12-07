@@ -51,7 +51,7 @@ test("a view in another chat opens its conversation without exposing other room 
   await sidebar.getByRole("link", { name: /Revenue comparison/ }).click();
   await expect(page).toHaveURL(`/chat/${other.id}?view=${answerId}`);
   const viewer = page.getByRole("dialog", { name: "Revenue comparison" });
-  await expect(viewer.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+  await expect(viewer.getByText("Revenue by year", { exact: true })).toBeVisible();
   await expect(sidebar).toBeHidden();
   await viewer.getByRole("button", { name: "Close expanded view" }).click();
   await expect(page).toHaveURL(`/chat/${other.id}`);

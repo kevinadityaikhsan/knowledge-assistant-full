@@ -1,6 +1,6 @@
 # How numbers are handled
 
-Every number has one exact value. Its notation is read once, where it enters, and chosen once, where it leaves.
+Every number has one exact value. Its notation is read once, where it enters, and every number leaves in English notation: a decimal point and commas between thousands, in either answer language.
 
 ```mermaid
 flowchart LR
@@ -10,13 +10,13 @@ flowchart LR
 
   sheet[/"Excel cell<br>0.1607125 shown as 16.1%"/]:::data --> scale["Read on the scale<br>the sheet shows"]:::code
   written[/"Number written as text<br>1.250.000,50"/]:::data --> proof["Read in the notation<br>its file proves"]:::code
-  page[/"Number on a page"/]:::data --> copy["Copied word for word,<br>told when its notation differs"]:::llm
+  page[/"Number on a page"/]:::data --> copy["Written in English notation,<br>told when its source uses the decimal comma"]:::llm
 
   scale --> exact[("Exact value<br>16.07125 · 1250000.5")]:::data
   proof --> exact
   exact --> sql["Sort, sum and compare<br>with SQL"]:::code
   sql --> round["Show the decimals<br>its source shows"]:::code
-  round --> answer(["Answer and chart<br>English 16.1% · Indonesian 16,1%"]):::data
+  round --> answer(["Answer and chart<br>16.1% in English and Indonesian"]):::data
   copy --> answer
 ```
 
@@ -25,7 +25,7 @@ flowchart LR
 | Cell with a number format | the value on the scale it shows: `0.1607125` in percent is 16.07125, and `1500000` in millions is 1.5 | as the sheet shows it: 16.1% |
 | Cell or text without a format | as written | as written: 0.1234, 1.0832, 5.75 |
 | Long calculation without a format | exactly | with three digits and at least one decimal: 0.161, 16.1 |
-| `1.250.000`, `12,5`, `1,250.50` | in the only notation that fits | in the answer's notation |
+| `1.250.000`, `12,5`, `1,250.50` | in the only notation that fits | in English notation: 1,250,000, 12.5, 1,250.50 |
 | `1.250` with nothing around it that proves its notation | text, which is quoted and never calculated with | as written |
 | `007`, `LOT 12` | text | as written |
 

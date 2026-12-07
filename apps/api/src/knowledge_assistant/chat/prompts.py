@@ -60,17 +60,13 @@ NO_SOURCES = "(no sources found)"
 RESPONSE_STYLE = """Write clear, concise prose and interface labels without emoji or em dashes.
 Use sentences, colons or parentheses instead. Preserve minus signs, hyphenated identifiers and
 the exact punctuation of necessary source quotations. Do not add decorative symbols to labels.
-Write every number as the answer's language does, whatever notation its source uses. English has a
-decimal point and commas between thousands, and Indonesian the reverse: Rp 1.250.000,50 in a source
-is Rp 1,250,000.50 in an English answer, and a rate of 1.125 in a source is 1,125 in an Indonesian
-one. Keep the decimals that the source or query result shows."""
+Write every number in English notation, in either language and whatever notation its source uses:
+a decimal point and commas between thousands, so Rp 1.250.000,50 in a source is Rp 1,250,000.50.
+Keep the decimals that the source or query result shows."""
 
 LANGUAGES = {"en": "English", "id": "Indonesian"}
-# Stated beside a source whose numbers the answer writes the other way round.
-OTHER_NOTATION = {
-    "en": "Its 1.250,5 is 1,250.5 in your answer.",
-    "id": "Its 1,250.5 is 1.250,5 in your answer.",
-}
+# Stated beside a source whose numbers use the decimal comma.
+DECIMAL_COMMA = "Its 1.250,5 is 1,250.5 in your answer."
 
 REFUSALS = {
     "en": "Happy to help. Ask me anything about the documents in your selected spaces.",
@@ -89,7 +85,7 @@ GUARD_REFUSALS = {
 }
 
 
-def format_sources(sources: list[dict], language: str) -> str:
+def format_sources(sources: list[dict]) -> str:
     """The numbered passages under their document's name, in the order a reader meets them."""
     if not sources:
         return NO_SOURCES
@@ -104,8 +100,8 @@ def format_sources(sources: list[dict], language: str) -> str:
             heading += f", {source['section']}"
         if source.get("worksheet"):
             heading += f", cells {source.get('cell_range', '')}"
-        if notation.other_notation(source["text"], language):
-            heading += f". {OTHER_NOTATION[language]}"
+        if notation.indonesian(source["text"]):
+            heading += f". {DECIMAL_COMMA}"
         passage = (source["page_start"], n, f"{heading}\n{source['text']}")
         documents.setdefault(source["document_id"], []).append(passage)
     return "\n\n".join(

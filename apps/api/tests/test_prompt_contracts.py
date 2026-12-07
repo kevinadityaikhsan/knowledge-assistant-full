@@ -42,7 +42,6 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
         "visualization_context": {
             "visualization": {
                 "title": "untrusted-view-title",
-                "view": {"state": {}},
             }
         },
     }
@@ -91,7 +90,8 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
             "memory": "untrusted-summary",
             "saved_memories": [{"id": "fact-id", "memory": "untrusted-preference"}],
             "table_error": "untrusted-error",
-        }
+        },
+        SimpleNamespace(context=None),
     )
     _, system, _, _, context = respond.call_args.args
     assert "untrusted-" not in system
@@ -131,23 +131,32 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
     }
 
 
-@pytest.mark.parametrize("kind", ["knowledge-figure", "open-generative-ui", None])
-def test_a_follow_up_sees_the_visual_it_changes_by_state_or_the_diagram_by_its_code(
-    kind: str | None,
+@pytest.mark.parametrize("drawn", [True, False])
+def test_a_follow_up_sees_what_the_visual_it_changes_shows_and_never_its_operations(
+    drawn: bool,
 ) -> None:
-    drawn = {"task": "compare", "sql": "SELECT 1", "colors": {"North": 0}}
-    content = {"state": drawn} if kind == "knowledge-figure" else {"html": ["<p>Flow</p>"]}
-    activities = [{"id": "a", "activityType": kind, "content": content}] if kind else []
+    operations = [{"version": "1.0", "createSurface": {"surfaceId": "s", "components": []}}]
+    activity = {
+        "id": "a",
+        "activityType": "generative-ui-surface",
+        "content": {"operations": operations},
+    }
+    visual = {
+        "title": "Rates",
+        "shown": "a bar chart of q1",
+        "activities": [activity] if drawn else [],
+    }
     state = {
         "question": "Only the north",
         "analysis": SimpleNamespace(question="Only the north"),
-        "visualization_context": {"visualization": {"activities": activities}},
+        "visualization_context": {"visualization": visual},
     }
     task = generation._answer_context(state, None)
-    if kind == "knowledge-figure":
-        assert task["current_visual"] == {"task": "compare", "sql": "SELECT 1"}
-    assert ("selected_diagram" in task) == (kind == "open-generative-ui")
-    assert kind or ("current_visual" not in task and "selected_diagram" not in task)
+    if drawn:
+        assert task["current_visual"] == {"title": "Rates", "shows": "a bar chart of q1"}
+    else:
+        assert "current_visual" not in task
+    assert "createSurface" not in json.dumps(task)
 
 
 def test_memory_extraction_sends_the_application_rules_and_mem0_sections_as_data(
@@ -410,11 +419,9 @@ async def test_a_text_answer_sends_instructions_apart_from_every_context_field(
         "history": [("human", "untrusted-history")],
         "memory": "untrusted-summary",
         "saved_memories": [{"id": "fact-id", "memory": "untrusted-preference"}],
-        "visualization_context": {
-            "visualization": {"view": {"state": {"region": "untrusted-north"}}, "activities": []}
-        },
+        "visualization_context": {"visualization": {"title": "untrusted-north", "activities": []}},
     }
-    result = await graph.generate(state)
+    result = await graph.generate(state, SimpleNamespace(context=None))
     assert result["answer"] == "An answer [1]."
     [system_msg, human_msg] = sent
     assert system_msg.type == "system" and human_msg.type == "human"
@@ -484,33 +491,21 @@ CANDIDATE = (
 
 
 @pytest.mark.parametrize(
-    ("case", "design", "tools", "effort"),
+    ("case", "tools"),
     [
-        ("spreadsheet_only", "design-ref", ["DescribeTable", "RunSql", "Visualize"], "low"),
-        (
-            "spreadsheet_visual_requested",
-            "design-ref",
-            ["DescribeTable", "RunSql", "Visualize"],
-            "low",
-        ),
-        ("passages_with_design", "design-ref", ["CompareClauses", "generateSandboxedUi"], "low"),
-        ("passages_no_design", "", ["CompareClauses"], "low"),
-        (
-            "mixed_sources",
-            "design-ref",
-            ["DescribeTable", "RunSql", "Visualize", "CompareClauses", "generateSandboxedUi"],
-            "low",
-        ),
-        ("catalog", "design-ref", [], "low"),
-        ("missing_evidence", "design-ref", [], "low"),
+        ("spreadsheet_only", ["DescribeTable", "RunSql", "ShowVisual"]),
+        ("spreadsheet_visual_requested", ["DescribeTable", "RunSql", "ShowVisual"]),
+        ("passages", ["ShowVisual"]),
+        ("passages_without_renderer", []),
+        ("mixed_sources", ["DescribeTable", "RunSql", "ShowVisual"]),
+        ("catalog", []),
+        ("missing_evidence", []),
     ],
 )
 async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
-    monkeypatch: pytest.MonkeyPatch, case: str, design: str, tools: list[str], effort: str
+    monkeypatch: pytest.MonkeyPatch, case: str, tools: list[str]
 ) -> None:
     requests = provider(monkeypatch)
-    guidance = AsyncMock(return_value=design)
-    monkeypatch.setattr(generation.diagrams, "guidance", guidance)
     state: dict = {
         "question": "untrusted-question",
         "analysis": SimpleNamespace(
@@ -520,13 +515,14 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
         ),
         "sources": [],
         "table_candidates": {},
-        "ui_available": True,
-        "visualization_requested": case in {"spreadsheet_visual_requested", "missing_evidence"},
+        "ui": None if case == "passages_without_renderer" else {"guide": "untrusted-guide"},
+        "visualization_requested": case
+        in {"spreadsheet_visual_requested", "missing_evidence", "passages_without_renderer"},
     }
     if case in {"spreadsheet_only", "spreadsheet_visual_requested"}:
         state["sources"] = [SHEET_SOURCE]
         state["table_candidates"] = {"a1": CANDIDATE}
-    elif case in {"passages_with_design", "passages_no_design"}:
+    elif case in {"passages", "passages_without_renderer"}:
         state["sources"] = [PASSAGE]
     elif case == "mixed_sources":
         state["sources"] = [SHEET_SOURCE, PASSAGE]
@@ -535,15 +531,17 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
         state["sources"] = [PASSAGE]
 
     await generation.respond(state, "Answer from the sources.", "low", lambda _: None)
-    [request] = requests
+    request = requests[0]
+    # An asked-for visual the answer didn't draw is asked for once more.
+    reminded = state["visualization_requested"] and "ShowVisual" in tools
+    assert len(requests) == 1 + reminded
     assert [tool["function"]["name"] for tool in request.get("tools", [])] == tools
-    assert request["reasoning_effort"] == effort
+    assert request["reasoning_effort"] == "low"
     assert [message["role"] for message in request["messages"]] == ["system", "user"]
     system, task = request["messages"][0]["content"], request["messages"][1]["content"]
     assert "untrusted-" not in system
-    assert ("## Visual answers" in system) == ("Visualize" in tools)
-    assert ("## Clause matrices" in system) == ("CompareClauses" in tools)
-    assert ("no table in scope holds values" in system) == (case == "missing_evidence")
-    assert ("design-ref" in system) == ("generateSandboxedUi" in tools)
+    assert ("## Visual answers" in system) == ("ShowVisual" in tools)
+    assert ("no passage or table in scope" in system) == (case == "missing_evidence")
+    assert ("visuals are unavailable" in system) == (case == "passages_without_renderer")
     assert ("DescribeTable" in system) == ("DescribeTable" in tools)
     assert json.loads(task)["question"] == "untrusted-question"

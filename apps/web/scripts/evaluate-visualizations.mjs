@@ -15,7 +15,8 @@ const output = new URL(`.work/visual-answers/${label}/`, root);
 await mkdir(output, { recursive: true });
 const base = "http://localhost:3000/api/v1";
 const WIDTHS = [[1440, 900], [390, 844]];
-const COST_LIMIT_USD = 3;
+// The evaluation account's daily spend cap, which the API enforces on every answer.
+const COST_LIMIT_USD = Number(option("limit") ?? 3);
 
 // A chain is a root case and the follow-ups asked after it in the same chat.
 const chosen = process.argv.filter((arg) => arg.startsWith("--case=")).map((arg) => arg.slice(7));
@@ -50,11 +51,17 @@ function traceable(token, allowed) {
     || [places(token), places(token) + 1].some((digits) => Math.abs(Number(known.toFixed(digits)) - value) < 1e-9)));
 }
 
-/** Each answer-model call of one trace, as the turn count and the input tokens they used. */
+/** One trace's answer-model turns with their input tokens, and the visual agent's calls under ShowVisual. */
 function chatTurns(spans) {
-  const chat = spans.filter((span) => span.name === "ChatOpenAI" && span.attributes?.["mlflow.llm.model"] === '"chat"');
+  const byId = new Map(spans.map((span) => [span.span_id, span]));
+  const drawing = (span) => {
+    for (let parent = byId.get(span.parent_span_id); parent; parent = byId.get(parent.parent_span_id)) if (parent.name === "ShowVisual") return true;
+    return false;
+  };
+  const models = spans.filter((span) => span.name === "ChatOpenAI" && ['"chat"', '"visualize"'].includes(span.attributes?.["mlflow.llm.model"]));
+  const chat = models.filter((span) => !drawing(span));
   const usage = chat.map((span) => JSON.parse(span.attributes["mlflow.chat.tokenUsage"] ?? "{}"));
-  return { turns: chat.length, input_tokens: usage.reduce((sum, item) => sum + (item.input_tokens ?? 0), 0) };
+  return { turns: chat.length, visual_calls: models.length - chat.length, input_tokens: usage.reduce((sum, item) => sum + (item.input_tokens ?? 0), 0) };
 }
 
 /** The answer traces of one chat, oldest first, once MLflow holds as many as the chat's answers. */
@@ -113,20 +120,30 @@ function repeated(pieces, citations) {
   return { values, sources };
 }
 
+/** A saved surface's form and the labels its data holds, read from its operations. */
+function surfaceOf(visual) {
+  const operations = visual?.activities?.[0]?.content?.operations ?? [];
+  const components = operations.flatMap((op) => (op.createSurface ?? op.updateComponents)?.components ?? []);
+  const model = operations[0]?.createSurface?.dataModel ?? {};
+  const shown = components.filter((node) => ["Chart", "Table", "List"].includes(node.component));
+  const inputs = components.some((node) => ["TextField", "Slider", "Select", "SegmentedControl", "RadioGroup"].includes(node.component));
+  const kind = (node) => node.component === "Chart" ? node.chartType ?? "bar" : node.component.toLowerCase();
+  const form = inputs ? "calculator" : shown.length > 1 ? "overview" : shown[0] ? kind(shown[0]) : components.map((node) => node.component).join(",");
+  // A line over periods names its series by column, so labels are both cell texts and column names.
+  const items = [...new Set(Object.values(model).flat().flatMap((row) => row && typeof row === "object" ? [...Object.keys(row), ...Object.values(row)] : [])
+    .filter((value) => typeof value === "string" && !/^-?[\d,]+(\.\d+)?$/.test(value)))];
+  return { form, items, components: components.map((node) => node.component) };
+}
+
 function expectation(spec, answer, visual) {
-  const content = visual?.activities?.[0]?.content;
-  const state = content?.state;
+  const surface = visual ? surfaceOf(visual) : null;
   const checks = [];
   const check = (name, pass, detail) => checks.push({ name, pass: !!pass, detail });
   if (spec.expect.visual !== null) check("visual", !!answer.visualization_id === spec.expect.visual, answer.visualization_id ? "drawn" : "prose");
-  // An overview's state holds its first view, with the others under views.
-  const task = state?.views?.length ? "overview" : state?.task;
-  if (state && spec.expect.task) check("task", [spec.expect.task].flat().includes(task), task);
-  const form = state?.views?.length ? "overview" : content?.matrix ? "matrix" : state?.form;
-  if (state && spec.expect.form) check("form", [spec.expect.form].flat().includes(form), form);
-  if (state && spec.expect.items) {
-    const drawn = (state.items ?? []).map((item) => item.trim().toLowerCase());
-    check("items", spec.expect.items.every((item) => drawn.includes(item.toLowerCase())) && drawn.length >= spec.expect.items.length, state.items);
+  if (surface && spec.expect.form) check("form", [spec.expect.form].flat().includes(surface.form), surface.form);
+  if (surface && spec.expect.items) {
+    const drawn = surface.items.map((item) => item.trim().toLowerCase());
+    check("items", spec.expect.items.every((item) => drawn.some((label) => label.includes(item.toLowerCase()))), surface.items);
   }
   return checks;
 }
@@ -203,7 +220,9 @@ try {
   const signed = await api(auth, "post", "/auth/login", { email: process.env.FIRST_ADMIN_EMAIL, password: process.env.FIRST_ADMIN_PASSWORD });
   admin = await request.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${signed.access_token}` } });
   const catalog = await api(admin, "get", "/spaces");
-  const spaceIds = Object.fromEntries(Object.entries(manifest.spaces).map(([key, name]) => {
+  // Only the spaces the chosen cases are asked in must exist.
+  const needed = new Set(chains.map((chain) => chain[0].space));
+  const spaceIds = Object.fromEntries(Object.entries(manifest.spaces).filter(([key]) => needed.has(key)).map(([key, name]) => {
     const space = catalog.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
     assert(space, `Knowledge space is missing: ${name}`);
     return [key, space.id];
@@ -263,7 +282,7 @@ try {
       const visual = answer.visualization_id ? await api(qa, "get", `/messages/${answer.id}/visualization`) : null;
       const locator = page.locator(`#message-${answer.id}`);
       await locator.scrollIntoViewIfNeeded();
-      if (visual) await locator.locator("figure").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+      if (visual) await locator.locator("[data-activity-id]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
       await page.waitForTimeout(600);
       const dom = await measure(page, locator);
       const shots = {};
@@ -272,7 +291,17 @@ try {
         for (const [width, height] of WIDTHS) {
           await page.setViewportSize({ width, height });
           await page.waitForTimeout(400);
+          // A figure may reach past the text column, so the message's box widens to hold it while shot.
+          await locator.evaluate((node) => {
+            const own = node.getBoundingClientRect();
+            const reach = Math.max(0, ...[...node.querySelectorAll("[data-activity-id]")].map((item) => {
+              const box = item.getBoundingClientRect();
+              return Math.max(own.left - box.left, box.right - own.right);
+            }));
+            Object.assign(node.style, { paddingInline: `${reach}px`, marginInline: `-${reach}px` });
+          });
           shots[`${width}-${colorScheme}`] = await locator.screenshot({ path: fileURLToPath(new URL(`${spec.id}-${width}-${colorScheme}.png`, output)) });
+          await locator.evaluate((node) => Object.assign(node.style, { paddingInline: "", marginInline: "" }));
         }
       }
       await page.emulateMedia({ colorScheme: "light" });
@@ -286,8 +315,7 @@ try {
         message_id: answer.id,
         status: answer.status,
         drawn: !!answer.visualization_id,
-        state: visual?.activities?.[0]?.content?.state ?? null,
-        blocks: visual?.activities?.[0]?.content?.blocks?.map((block) => block.kind) ?? null,
+        surface: visual ? surfaceOf(visual) : null,
         prose: answer.content,
         dom,
         repeated: repeated(dom.pieces, answer.citations ?? []),
@@ -311,7 +339,7 @@ try {
   for (const roomId of rooms) {
     const inRoom = report.cases.filter((result) => result.room_id === roomId);
     const traces = await roomTraces(roomId, Math.max(...inRoom.map((result) => result.ask)) + 1);
-    for (const result of inRoom) Object.assign(result, { turns: traces[result.ask]?.turns ?? null, answer_input_tokens: traces[result.ask]?.input_tokens ?? null });
+    for (const result of inRoom) Object.assign(result, { turns: traces[result.ask]?.turns ?? null, visual_calls: traces[result.ask]?.visual_calls ?? null, answer_input_tokens: traces[result.ask]?.input_tokens ?? null });
   }
   if (!process.argv.includes("--no-judge")) {
     for (let at = 0; at < report.cases.length; at += 4) {

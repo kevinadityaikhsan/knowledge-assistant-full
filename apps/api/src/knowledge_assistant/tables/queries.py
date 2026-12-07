@@ -152,13 +152,18 @@ def _readable(value: object, places: int | None = None) -> object:
     return shown or round(value, number_formats.places(value))
 
 
-def _spelled(value: object, column: dict, language: str) -> object:
-    """A measured value as the answer writes it, while years and other labels stay as they are."""
+def _spelled(value: object, column: dict) -> object:
+    """A measured value in English notation, while years and other labels stay as they are."""
     if column["role"] != "value" or not _is_numeric(value):
         return value
-    number = _readable(value, column["places"])
+    # A mixed column's rows hold different measures, so no one count of decimals fits them all.
+    places = None if column.get("type") == "mixed" else column["places"]
+    number = _readable(value, places)
+    # A value read at its column's decimals keeps them, so 4.0 is not written 4.
+    if places and number == round(value, places):
+        return notation.spelled(number, places)
     whole = isinstance(number, float) and number.is_integer()
-    return notation.spelled(int(number) if whole else number, language)
+    return notation.spelled(int(number) if whole else number)
 
 
 def typed(document: dict, card: dict, result: dict, row_meta: dict[str, dict]) -> dict:
@@ -381,9 +386,7 @@ class TableSession:
             for literal, near in _unmatched(found["sql"], labels).items()
         )
 
-    async def run_sql(
-        self, args: dict, results: dict[str, dict], sources: list[dict], language: str = "en"
-    ) -> str:
+    async def run_sql(self, args: dict, results: dict[str, dict], sources: list[dict]) -> str:
         """Execute one read-only DuckDB SELECT for the model and reply with its rows and source."""
         try:
             sql = RunSql.model_validate(args).sql
@@ -398,11 +401,12 @@ class TableSession:
             return f"Error: {UNAVAILABLE} ({type(error).__name__})"
         columns = found["columns"]
         reply = {
+            "key": found["key"],
             "source": found["source"],
             "mode": found["mode"],
             "columns": [column["name"] for column in columns],
             "rows": [
-                [_spelled(v, column, language) for v, column in zip(row, columns, strict=True)]
+                [_spelled(v, column) for v, column in zip(row, columns, strict=True)]
                 for row in found["rows"]
             ],
             "truncated": found["truncated"],

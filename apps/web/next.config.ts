@@ -18,8 +18,7 @@ const nextConfig: NextConfig = {
   },
   turbopack: {
     resolveAlias: {
-      "@jetbrains/websandbox": "./src/lib/generative-ui/sandbox.ts",
-      "websandbox-native": "./node_modules/@jetbrains/websandbox/dist/websandbox.js",
+      "maplibre-gl": "./src/lib/generative-ui/no-map.ts",
     },
     rules: {
       "*.css": {

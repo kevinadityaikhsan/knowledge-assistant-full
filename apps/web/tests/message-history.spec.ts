@@ -81,10 +81,10 @@ for (const count of [50, 150, 300]) {
     await page.goto(`/chat/${roomId}`);
     await expect(page.getByText(`Answer ${count - 1}`, { exact: true })).toBeVisible();
     const profiler = await page.context().newCDPSession(page);
-    const samples: { phase: string; javascriptHeap: { usedSize: number }; dom: { documents: number; nodes: number }; frames: number }[] = [];
+    const samples: { phase: string; javascriptHeap: { usedSize: number }; dom: { documents: number; nodes: number }; visuals: number }[] = [];
     async function sample(phase: string) {
       await profiler.send("HeapProfiler.collectGarbage");
-      samples.push({ phase, javascriptHeap: await profiler.send("Runtime.getHeapUsage"), dom: await profiler.send("Memory.getDOMCounters"), frames: await page.locator("iframe").count() });
+      samples.push({ phase, javascriptHeap: await profiler.send("Runtime.getHeapUsage"), dom: await profiler.send("Memory.getDOMCounters"), visuals: await page.locator("[data-activity-id]").count() });
     }
     await sample("initial-window");
     await loadAll(page);
@@ -104,12 +104,11 @@ for (const count of [50, 150, 300]) {
     for (const index of state.records.flatMap((message, index) => message.visualization_id ? [index] : [])) {
       const response = page.locator(`#message-${state.records[index].id}`);
       await response.evaluate(element => element.scrollIntoView({ block: "center" }));
-      await expect(response.frameLocator("iframe").locator("output")).toHaveText("1200 USD");
+      await expect(response.getByText("Revenue by year", { exact: true })).toBeVisible();
     }
-    await expect.poll(() => page.locator("iframe").count()).toBeLessThanOrEqual(4);
     await sample("loaded-and-visited");
     await page.getByRole("link", { name: "Documents", exact: true }).click();
-    await expect(page.locator("iframe")).toHaveCount(0);
+    await expect(page.locator("[data-activity-id]")).toHaveCount(0);
     await sample("left-room");
     expect(samples.at(-1)!.dom.documents).toBe(1);
     await testInfo.attach("history-measurements", { body: JSON.stringify({ count, completionReads: state.reads.slice(reads), completionParses, samples }), contentType: "application/json" });

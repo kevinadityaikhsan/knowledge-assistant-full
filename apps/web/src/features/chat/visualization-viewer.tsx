@@ -7,11 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { QueryError } from "@/components/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useViewState } from "@/features/chat/chat-runtime";
 import { SourceContext } from "@/features/chat/source-panel";
-import { NativeVisualization } from "@/features/chat/native-visualization";
-import { VisualCard } from "@/features/chat/visual-card";
-import { isFigure } from "@/lib/figures";
+import { SurfaceView } from "@/features/chat/surface-view";
 import { api } from "@/lib/api";
 import { CitationNumbers, useNumbering } from "@/lib/citation-numbers";
 import { formatDate } from "@/lib/format";
@@ -24,7 +21,6 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
 }) {
   const [id, setId] = useState(initialId);
   const [activityId, setActivityId] = useState("");
-  const controls = useViewState();
   const history = useQuery({
     queryKey: queryKeys.visualizations.versions(roomId, initialId),
     queryFn: ({ signal }) => api<VisualizationVersionPage>(`/messages/${initialId}/visualization/versions`, { signal }),
@@ -43,19 +39,6 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
   // Only a view of this chat is shown, even when the chat already holds its detail.
   const visual = here && family?.length ? detail.data : undefined;
   const active = visual?.activities.find((item) => item.id === activityId) ?? visual?.activities[0];
-  useEffect(() => { if (visual) controls.register(visual); }, [controls, visual]);
-  // The chat's own copies of the views seen here start again on close, so they show what changed.
-  const seen = useRef(new Set<string>());
-  useEffect(() => { for (const item of visual?.activities ?? []) seen.current.add(item.id); }, [visual]);
-  useEffect(() => {
-    const ids = seen.current;
-    return () => { for (const item of ids) controls.show(item); };
-  }, [controls]);
-  const bindBody = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    element.addEventListener("visualization-escape", onClose);
-    return () => element.removeEventListener("visualization-escape", onClose);
-  }, [onClose]);
   const current = family?.[0]?.id === id;
   // The opened version, when older than the listed ones, stays selectable under its own name.
   const numbers = useNumbering((visual?.citations ?? []).map((citation) => citation.n));
@@ -83,17 +66,15 @@ export function VisualizationViewer({ roomId, initialId, onClose, onAdjust }: {
           </label>}
         </div>
       </header>
-      <div ref={bindBody} className="min-h-0 flex-1 overflow-y-auto bg-background">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-background">
         <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
           {(history.isPending || detail.isLoading) && <Skeleton className="h-64 w-full" />}
           {history.error && <QueryError error={history.error} retry={() => void history.refetch()} />}
           {here && !!family?.length && detail.error && <QueryError error={detail.error} retry={() => void detail.refetch()} />}
           {history.isSuccess && !family?.length && <p role="status">This visualization is unavailable in this chat.</p>}
           {visual?.read_only && <p role="status" className="text-muted-foreground">The source documents for this version are no longer active.</p>}
-          {active && <CitationNumbers value={numbers}>{isFigure(active)
-            ? <VisualCard key={`${id}:${active.id}`} activity={active} expanded onFocus={current ? () => onAdjust(id, active.id) : undefined} />
-            : <NativeVisualization key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
-              onFocus={current ? () => onAdjust(id, active.id) : undefined} />}</CitationNumbers>}
+          {active && <CitationNumbers value={numbers}><SurfaceView key={`${id}:${active.id}`} activity={active} title={visual?.title || "Visualization"}
+            onAdjust={current ? () => onAdjust(id, active.id) : undefined} /></CitationNumbers>}
         </div>
       </div>
     </DialogContent>

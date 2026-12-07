@@ -14,7 +14,6 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { Textarea } from "@/components/ui/textarea";
 import { api, post, remove } from "@/lib/api";
 import { CitationNumbers, type Shown, shownBy, useNumbering, withShownNumbers } from "@/lib/citation-numbers";
-import { figureSources, figureText, isFigure, type FigureContent } from "@/lib/figures";
 import { citationLocation, formatDuration, formatUsd } from "@/lib/format";
 import type { Citation, FeedbackReason, Message, MessagePage, ReasoningEffort } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -193,9 +192,6 @@ function Details({ message }: { message: Message }) {
 function plainText(message: Message, shown: Shown, visual?: Visualization): string {
   let content = withShownNumbers(message.visualization_error || message.content, shown);
   if (!content && visual) content = visual.title;
-  // A figure's rows go with the answer, so a copied figure-only answer keeps its values.
-  const drawn = (visual?.activities ?? []).filter(isFigure).map((item) => figureText(item.content as FigureContent, shown)).filter(Boolean);
-  if (drawn.length) content = [content, ...drawn].join("\n\n");
   const sources = [...(visual?.citations ?? message.citations ?? [])].sort((a, b) => shown(a.n) - shown(b.n)).map(
     (citation) => `[${shown(citation.n)}] ${citation.filename}, ${citationLocation(citation)}`,
   );
@@ -219,12 +215,12 @@ export function AssistantMessage({ message, question, latest = false, entities =
   const suggestions = latest && completed && onAsk ? (message.suggestions ?? []) : [];
   const cache = useQueryClient();
   const visual = completed && !!(message.visualization_id || message.visualization_error);
-  // Reads the view that MessageVisualization loads, so a figure's sources, or a source summary's, join the list.
+  // Reads the view that MessageVisualization loads, so the sources a visual draws, or a source summary's, join the list.
   const drawn = useQuery({
     queryKey: queryKeys.visualizations.detail(message.visualization_id ?? ""),
     queryFn: () => api<Visualization>(`/messages/${message.visualization_id}/visualization`),
     enabled: false,
-    select: (data) => data.read_only ? data.citations.map((citation) => citation.n) : figureSources(data.activities),
+    select: (data) => data.read_only ? data.citations.map((citation) => citation.n) : data.sources,
   }).data;
 
   async function copy() {
