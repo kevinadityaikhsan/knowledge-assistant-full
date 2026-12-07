@@ -379,3 +379,17 @@ test("a view that failed to load in another chat shows no error or retry here", 
   await expect(viewer.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 
+
+test("a headline figure bound to one row's value shows that value", async ({ page }) => {
+  const { visual } = await savedView(page);
+  const create = (visual.activities[0].content.operations as { createSurface: { components: Record<string, unknown>[] } }[])[0].createSurface;
+  create.components = [
+    { id: "root", component: "Card", children: ["label", "value"] },
+    { id: "label", component: "Caption", text: "Revenue, 2024 (USD)" },
+    { id: "value", component: "Title", text: { "@path": "/q1/1/revenue" } },
+  ];
+  await page.goto(`/chat/${roomId}`);
+  const figure = page.locator("[data-activity-id]");
+  await expect(figure.getByText("Revenue, 2024 (USD)", { exact: true })).toBeVisible();
+  await expect(figure.getByText("1400", { exact: true })).toBeVisible();
+});

@@ -1,12 +1,12 @@
 import { standardUI } from "@copilotkit/react-core/v2/generative-ui";
 import type { GenerativeUITheme } from "@copilotkit/react-core/v2/generative-ui";
 
-/** The standard components a visual answer may use: layout, text, tables, charts and calculator inputs. */
+/** The standard components a visual answer may use: layout, text, tables, charts, drawings and calculator inputs. */
 export const visualUI = standardUI.omit([
   "Flow", "FlowItem", "Carousel", "CarouselItem", "CarouselMediaItem", "Spacer",
   "Underline", "Strikethrough", "Blockquote", "Code", "Markdown", "ShimmerText", "Link", "Tooltip",
   "Button", "Pressable", "Form", "TextArea", "CheckBox", "ChoicePicker", "DateTimeInput",
-  "Map", "Image", "Icon", "Favicon", "Svg", "Video", "AudioPlayer", "HtmlView",
+  "Map", "Image", "Icon", "Favicon", "Video", "AudioPlayer", "HtmlView",
   "PulseIndicator", "FlashcardFlip", "Popover", "PopoverTrigger", "PopoverContent", "Modal",
   "LinkCard", "Citation", "FollowUp", "EntityCard", "ImageGrid",
 ]);

@@ -58,7 +58,6 @@ for rating in ("up", "down"):
     CHAT_FEEDBACK.labels(rating)
 for purpose in (
     "chat",
-    "visualize",
     "analyze",
     "decide",
     "ocr",

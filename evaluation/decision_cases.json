@@ -349,6 +349,72 @@
         "language": "id",
         "intent": "knowledge"
       }
+    },
+    {
+      "id": "visual-calculator",
+      "question": "Can I check our school's absence rate myself? Give me something to put our session counts into.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "visual": true
+      }
+    },
+    {
+      "id": "visual-calculator-id",
+      "question": "Saya mau hitung tingkat absen persisten sekolah saya sendiri dengan data kami.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "visual": true
+      }
+    },
+    {
+      "id": "visual-trend",
+      "question": "Show how unauthorised absence changed between 2014/15 and 2018/19.",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "visual": true
+      }
+    },
+    {
+      "id": "visual-one-figure",
+      "question": "What was the unauthorised absence rate in 2018/19?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "visual": false
+      }
+    },
+    {
+      "id": "visual-given-numbers",
+      "question": "Our school recorded 1,900 absent sessions out of 38,000. What rate is that?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "visual": false
+      }
+    },
+    {
+      "id": "visual-formula",
+      "question": "What formula gives the unauthorised absence rate?",
+      "space_ids": [
+        "school-operations"
+      ],
+      "expected": {
+        "in_scope": true,
+        "visual": false
+      }
     }
   ],
   "merge": [

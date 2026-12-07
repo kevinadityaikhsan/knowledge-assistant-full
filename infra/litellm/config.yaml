@@ -35,9 +35,6 @@ model_list:
   # Answers stream for up to the API's 180-second answer deadline.
   - model_name: chat
     litellm_params: { <<: *luna, reasoning_effort: low, timeout: 180 }
-  - model_name: visualize
-    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 180 }
-    model_info: *terra-price
   - model_name: analyze
     litellm_params: { <<: *luna, reasoning_effort: none }
   # Indexing and answer coverage run in the background, where no one waits on the reply.

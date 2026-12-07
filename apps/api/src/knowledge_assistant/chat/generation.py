@@ -38,12 +38,13 @@ class ShowVisual(BaseModel):
 
 VISUAL_GUIDANCE = """## Visual answers (ShowVisual)
 ShowVisual has the visual agent draw one visual, such as a chart, a table, a side-by-side
-comparison of rules or a calculator, from the queries and passages you name. Use it when
-visualization_requested is true, when the question asks for a visual in any words, or when
+comparison of rules, a flowchart or a calculator, from the queries and passages you name. Use it
+when visualization_requested is true, when the question asks for a visual in any words, or when
 visual_expected is true and the evidence holds what a visual would show. Otherwise answer in prose.
-Write the answer in one or two sentences first, then call ShowVisual, then write only what the
-visual leaves out, such as a caveat or a definition the reader needs. Never describe the visual,
-repeat the values it shows beyond the key one, or say where it is.
+Write the answer in one or two sentences first, with its key value and no others, as the visual
+shows the rest; then call ShowVisual, then write only what the visual leaves out, such as a caveat
+or a definition the reader needs. Never describe the visual, repeat the values it shows beyond the
+key one, or say where it is.
 For figures from tables, query them with RunSql first and pass the query keys; for rules or steps
 from passages, pass their source numbers. A visual that cannot be shown returns its reason: go on
 in prose, and when the user asked for a visual, say in one sentence that it could not be drawn.
@@ -57,12 +58,14 @@ UNAVAILABLE = (
 )
 REMINDER = (
     "The user asked for a visual, and none was shown: call ShowVisual for the point of your "
-    "answer, then write only what the visual leaves out."
+    "answer now. What you wrote stays in the answer, so never write it again; after the visual, "
+    "write only what both leave out."
 )
 EXPECTED_REMINDER = (
     "visual_expected is true, and no visual was shown: if the evidence holds what a visual would "
-    "show, call ShowVisual for the point of your answer and then write only what it leaves out. "
-    "Otherwise reply with nothing more."
+    "show, call ShowVisual for the point of your answer now. What you wrote stays in the answer, "
+    "so never write it again; after the visual, write only what both leave out. Otherwise reply "
+    "with nothing more."
 )
 NOTHING_TO_SHOW = (
     "\nThe user requested a visual answer, but no passage or table in scope holds what it would "
@@ -149,6 +152,8 @@ class Loop:
         self.visual_tried = False
         self.reminded = False
         self.calls = 0
+        # Whether the answer's text has begun, which a visual follows.
+        self.answered = False
 
     def reminder(self, tools: list) -> HumanMessage | None:
         """One reminder when a visual was asked for or expected and the answer ended without one."""
@@ -200,6 +205,9 @@ class Loop:
             brief = ShowVisual.model_validate(args)
         except ValidationError as error:
             return f"Error: invalid arguments: {error.errors()[0]['msg']}"
+        # The reader sees the answer's sentence before its visual, whatever order the model chose.
+        if not self.answered:
+            return "Not shown yet: write the answer in one or two sentences, then call ShowVisual."
         self.visual_tried = True
         try:
             drawn = await visual_agent.draw(
@@ -236,8 +244,7 @@ class Loop:
 
 
 def _visual_title(drawn: visual_agent.Drawn, state: dict) -> str:
-    operations = drawn.activity["content"]["operations"]
-    nodes = [n for op in operations for n in (op.get("createSurface") or {}).get("components", [])]
+    nodes = surfaces.components(drawn.activity["content"]["operations"])
     title = next((n.get("text") for n in nodes if n.get("component") == "Title"), None)
     previous = _previous(state).get("title")
     candidates = (title, previous, state["analysis"].question)
@@ -261,9 +268,7 @@ async def respond(
     """Run the answer loop and stream the prose around the visual it shows."""
     system, tools = await authoring_context(state, system)
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
-    # Terra draws reliably, while luna writes prose as well at a tenth of the price.
-    alias = "visualize" if state.get("draws") else "chat"
-    base = chat_model(alias, streaming=True, reasoning_effort=effort, timeout=180)
+    base = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
     model = base.bind_tools(tools, max_completion_tokens=16_000) if tools else base
     messages: list = [
         SystemMessage(system),
@@ -289,6 +294,7 @@ async def respond(
             # A call after the visual ends the loop, so the visual stays the answer's.
             if closed:
                 break
+            loop.answered = bool("".join(parts).strip())
             messages += [reply, *await loop.replies(reply)]
             closed = loop.visual_tried or loop.calls >= MAX_TOOL_CALLS
             model = _next_turn(base, tools, closed)

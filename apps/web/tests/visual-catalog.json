@@ -3612,6 +3612,248 @@
     "title",
     "height"
    ]
+  },
+  "Svg": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "viewBox": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string",
+      "description": "What the drawing shows, for screen readers. Leave it unset for a decorative drawing"
+     },
+     "width": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "height": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "size": {
+      "type": [
+       "number",
+       "string"
+      ]
+     },
+     "color": {
+      "type": "string",
+      "description": "Default \"prose\""
+     },
+     "fill": {
+      "type": "string",
+      "description": "Default \"currentColor\""
+     },
+     "stroke": {
+      "type": "string"
+     },
+     "strokeWidth": {
+      "type": "number"
+     },
+     "strokeLinecap": {
+      "type": "string",
+      "enum": [
+       "butt",
+       "round",
+       "square"
+      ]
+     },
+     "strokeLinejoin": {
+      "type": "string",
+      "enum": [
+       "miter",
+       "round",
+       "bevel"
+      ]
+     },
+     "preserveAspectRatio": {
+      "type": "string"
+     },
+     "paths": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "d": {
+         "type": "string"
+        },
+        "fill": {
+         "type": "string"
+        },
+        "stroke": {
+         "type": "string"
+        },
+        "strokeWidth": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "d"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "circles": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "cx": {
+         "type": "number"
+        },
+        "cy": {
+         "type": "number"
+        },
+        "r": {
+         "type": "number"
+        },
+        "fill": {
+         "type": "string"
+        },
+        "stroke": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cx",
+        "cy",
+        "r"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "rects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "width": {
+         "type": "number"
+        },
+        "height": {
+         "type": "number"
+        },
+        "rx": {
+         "type": "number"
+        },
+        "fill": {
+         "type": "string"
+        },
+        "stroke": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "x1": {
+         "type": "number"
+        },
+        "y1": {
+         "type": "number"
+        },
+        "x2": {
+         "type": "number"
+        },
+        "y2": {
+         "type": "number"
+        },
+        "stroke": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "texts": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "text": {
+         "type": "string"
+        },
+        "size": {
+         "type": "number"
+        },
+        "fill": {
+         "type": "string"
+        },
+        "anchor": {
+         "type": "string",
+         "enum": [
+          "start",
+          "middle",
+          "end"
+         ]
+        }
+       },
+       "required": [
+        "x",
+        "y",
+        "text"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "additionalProperties": false
+   },
+   "description": "A vector drawing from primitive shapes (paths, circles, rects, lines, texts). Colors take text color tokens or CSS colors.",
+   "parameterOrder": [
+    "paths",
+    "viewBox",
+    "label",
+    "fill",
+    "stroke",
+    "strokeWidth",
+    "strokeLinecap",
+    "strokeLinejoin",
+    "preserveAspectRatio",
+    "circles",
+    "rects",
+    "lines",
+    "texts",
+    "width",
+    "height",
+    "size",
+    "color"
+   ]
   }
  },
  "functions": {

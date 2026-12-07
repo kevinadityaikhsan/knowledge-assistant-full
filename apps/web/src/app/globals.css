@@ -171,6 +171,17 @@
   height: 24px;
 }
 
+/* KaTeX sets a display formula on one line, so one wider than the column scrolls inside it. */
+.a2ui-surface .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Recharts starts a rotated axis label at the plot's middle, so centring it keeps a long one inside. */
+.a2ui-surface .recharts-label[transform^="rotate(-90"] {
+  text-anchor: middle;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .document-ui svg {
     animation: none !important;

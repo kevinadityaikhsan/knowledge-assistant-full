@@ -166,6 +166,18 @@ The browser evaluation uses `evaluation/visual_answers.json` to check grounded v
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live
 ```
 
+`evaluation/visual_agent_cases.json` holds labelled briefs for the visual agent: development cases the prompt is tuned on, held-out test cases on other worksheets and documents that only measure it, and regression cases. `check_visual_agent.py` runs each brief's SQL on its real worksheet table and reads its passages from the index, draws it with the app's own `draw()` and its correction round, and reports per case whether it was drawn, on the first surface, in a form its label allows, the refusals and the time taken. CopilotKit's guide, catalog and render tool come from `apps/web/tests`, which the generative UI browser test keeps current. `--dry` reads the evidence without a model, `--alias` and `--effort` try another model than the one `draw()` uses, and `--set`, `--case` and `--repeat` choose what runs; the drawn surfaces in the report can be rendered for review:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -v "${PWD}/apps/web/tests:/web-tests:ro" --entrypoint python api /evaluation/check_visual_agent.py --live --set test
+```
+
+`check_visual_answers.py` asks the questions of `evaluation/visual_answers.json` through the app's own chat graph, with retrieval, Jev's decisions, table queries and the visual agent, a follow-up after the answer it follows. It reports per case whether a visual was shown when one was expected, its form, whether the answer's sentence came before it, the facts the answer left out, the visual agent's refusals, the prose around the visual and the time taken. The cases come in development, test and regression sets like the visual agent's; `--alias` answers with another alias than the loop's own, and `--effort` sets every answer's reasoning effort as a reader can:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -v "${PWD}/apps/web/tests:/web-tests:ro" --entrypoint python api /evaluation/check_visual_answers.py --live --set test
+```
+
 `check_suggestions.py` asks the first and the middle suggested question of every active document, in English and in Indonesian, through the running API as its own evaluation account. It reports how many are answered in full, cite their own document, are judged alike in both languages, record no knowledge gap and are answered in their own language, and the answer language an English question gets after an Indonesian answer. It deletes its chats and switches its account off afterwards. A run over 13 documents asks 54 questions for about USD 0.15:
 
 ```sh

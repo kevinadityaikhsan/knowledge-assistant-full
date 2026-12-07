@@ -6,6 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Self
 
+import httpx
+import openai
 import pytest
 from ag_ui.core import RunAgentInput
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
@@ -61,6 +63,8 @@ class Drawer:
     async def ainvoke(self, messages: list) -> AIMessage:
         self.prompts.append(list(messages))
         call = {"name": "render_ui", "id": f"c{len(self.prompts)}", "args": next(self.calls)}
+        if isinstance(call["args"], str):
+            return AIMessage(content="", invalid_tool_calls=[call | {"error": "not JSON"}])
         return AIMessage(content="", tool_calls=[call])
 
 
@@ -79,8 +83,42 @@ async def test_a_refused_surface_gets_one_correction_and_is_drawn_with_its_data(
     assert isinstance(refusal, ToolMessage) and "set yAxis.min to 0" in refusal.content
     assert UI["guide"] in drawer.prompts[0][0].content
     model = drawn.activity["content"]["operations"][0]["createSurface"]["dataModel"]
-    assert model["q1"] == [{"site": "North", "rate": "10.1"}, {"site": "South", "rate": "5.5"}]
+    assert model["q1"] == [{"site": "North", "rate": 10.1}, {"site": "South", "rate": 5.5}]
     assert drawn.sources == [2, 3] and "bar chart of q1" in drawn.shown
+
+
+async def test_a_surface_whose_arguments_are_not_json_gets_a_correction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drawer = Drawer(['{"target":"chat","operations":[}', bars()])
+    monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
+    brief = {"point": "Rates", "queries": ["q1"], "sources": []}
+    drawn = await visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Rates?", "en", None)
+    refusal = drawer.prompts[1][-1]
+    assert isinstance(refusal, ToolMessage) and "not valid JSON" in refusal.content
+    assert refusal.tool_call_id == "c1" and "bar chart of q1" in drawn.shown
+
+
+@pytest.mark.parametrize("stalls", [1, 2])
+async def test_a_stalled_call_is_asked_again_once_before_the_answer_goes_on_in_prose(
+    monkeypatch: pytest.MonkeyPatch, stalls: int
+) -> None:
+    class Stalling(Drawer):
+        async def ainvoke(self, messages: list) -> AIMessage:
+            if len(self.prompts) < stalls:
+                self.prompts.append(list(messages))
+                raise openai.APITimeoutError(request=httpx.Request("POST", "http://litellm"))
+            return await super().ainvoke(messages)
+
+    drawer = Stalling([bars()])
+    monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
+    brief = {"point": "Rates", "queries": ["q1"], "sources": []}
+    drawing = visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Rates?", "en", None)
+    if stalls == 2:
+        with pytest.raises(SurfaceRefused, match="too long"):
+            await drawing
+    else:
+        assert "bar chart of q1" in (await drawing).shown
 
 
 async def test_a_surface_refused_twice_is_not_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -297,7 +335,10 @@ async def test_a_visual_records_the_tables_it_read_for_a_follow_up_to_query_agai
 ) -> None:
     call = {"name": "ShowVisual", "id": "v", "args": {"point": "Rates", "queries": ["q1"]}}
     writer = Writer(
-        [AIMessageChunk(content="", tool_calls=[call]), AIMessageChunk(content="Done.")]
+        [
+            AIMessageChunk(content="Rates differ. ", tool_calls=[call]),
+            AIMessageChunk(content="Done."),
+        ]
     )
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: writer)
     activity = surfaces.activity(bars()["operations"], CATALOG["catalogId"])
@@ -319,3 +360,30 @@ async def test_a_visual_records_the_tables_it_read_for_a_follow_up_to_query_agai
     assert result["visualization"]["tables"] == tables
     follow_up = {"visualization_context": {"visualization": result["visualization"]}}
     assert carried_tables(follow_up) == tables
+
+
+async def test_a_visual_called_before_the_answer_waits_for_its_sentence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call = {"name": "ShowVisual", "id": "v", "args": {"point": "Rates", "queries": ["q1"]}}
+    again = {**call, "id": "w"}
+    writer = Writer(
+        [
+            AIMessageChunk(content="", tool_calls=[call]),
+            AIMessageChunk(content="North leads at 10.1% [2]. ", tool_calls=[again]),
+            AIMessageChunk(content="Rates are shares of sessions."),
+        ]
+    )
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: writer)
+    activity = surfaces.activity(bars()["operations"], CATALOG["catalogId"])
+
+    async def draw(*_: object) -> visual_agent.Drawn:
+        return visual_agent.Drawn(activity, "a bar chart of q1", [2])
+
+    monkeypatch.setattr(visual_agent, "draw", draw)
+    events: list[dict] = []
+    state = answer_state(ui=UI, draws=True, sources=[{"text": "Rates."}])
+    result = await generation.respond(state, "Answer.", "medium", events.append)
+    order = [e["event"] for e in events if e["event"] in ("token", "activity")]
+    assert order == ["token", "activity", "token"]
+    assert result["visualization"] is not None

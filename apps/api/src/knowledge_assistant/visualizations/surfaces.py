@@ -1,179 +1,68 @@
 """A visual answer's A2UI surface: its data filled from the answer's queries, and its checks."""
 
-import math
 import re
+from collections import Counter
 from collections.abc import Iterator
-from typing import Any
+from itertools import combinations
 
 import jsonschema
 
-from knowledge_assistant.documents import number_formats
+from knowledge_assistant.visualizations import datasets
 
 A2UI_VERSION = "1.0"
 ACTIVITY_TYPE = "generative-ui-surface"
 CHAT_TARGET = "chat"
 ROOT = "root"
+OPERATIONS = ("createSurface", "updateComponents", "updateDataModel")
 # The share of the largest value that bars from zero must span for their lengths to differ visibly.
 VISIBLE_SPREAD = 0.05
 # Parts a pie or donut shows at most, beyond which slices can't be told apart.
 MAX_SLICES = 6
+# CopilotKit's chart height and the room its axes and legend take, with each bar row's own share.
+CHART_HEIGHT = 240
+CHART_FRAME = 60
+BAR_ROW = 28
+BAR_SERIES = 14
+# Props that size or place a component, whose numbers state nothing about the data.
+GEOMETRY = {"viewBox", "d", "width", "height", "size", "preserveAspectRatio", "gap", "padding"}
+# The colours an Svg resolves: CopilotKit's text tokens, and none or currentColor.
+PAINTS = (
+    "default",
+    "prose",
+    "primary",
+    "emphasis",
+    "secondary",
+    "tertiary",
+    "success",
+    "info",
+    "warning",
+    "caution",
+    "danger",
+    "discovery",
+    "none",
+    "currentColor",
+)
+CSS_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|var)\(")
+# A drawn character's width as a share of its font size, the widest the app's font gives a label.
+CHARACTER_WIDTH = 0.5
 ENVELOPE = {"id", "component", "accessibility", "catalogId", "metadata"}
 # Inputs whose bound value the reader sets, so the number they start from is no claim.
 INPUTS = {"TextField", "Slider", "Select", "SegmentedControl", "RadioGroup"}
 NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+# Small numbers a source may spell out, in English and Indonesian, which a visual writes as digits.
+ENGLISH = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
+TEENS = "fifteen sixteen seventeen eighteen nineteen twenty"
+INDONESIAN = "nol satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas"
+NUMBER_WORDS = {
+    word: str(value)
+    for words in (f"{ENGLISH} {TEENS}", INDONESIAN)
+    for value, word in enumerate(words.split())
+}
+WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.IGNORECASE)
 
 
 class SurfaceRefused(ValueError):
     """A surface the checks refuse, with every reason the visual agent can correct."""
-
-
-def _plain(value: object, places: int | None) -> object:
-    """A value as chart data: numbers at the decimals their column shows, without grouping."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return "" if value is None else str(value)
-    if isinstance(value, float) and not math.isfinite(value):
-        return ""
-    digits = places if places is not None else number_formats.places(float(value))
-    return f"{value:.{digits}f}" if isinstance(value, float) or digits else str(value)
-
-
-def _grouped(text: object) -> str:
-    """A number's chart text grouped by thousands for a table, and any other text as it is."""
-    if not isinstance(text, str) or not re.fullmatch(r"-?\d+(?:\.\d+)?", text):
-        return str(text)
-    whole, _, decimals = text.partition(".")
-    return f"{int(whole):,}" + (f".{decimals}" if decimals else "")
-
-
-def _profile(
-    columns: list[dict], rows: list[dict], units: list[str | None] | None = None
-) -> dict[str, dict]:
-    """Each value column's range, and a mixed column's units, which choose a form and an axis."""
-    profile = {}
-    for column in columns:
-        values = [float(row[column["name"]]) for row in rows if _is_number(row[column["name"]])]
-        if column["role"] == "value" and values:
-            low, high = min(values), max(values)
-            size = max(abs(low), abs(high)) or 1.0
-            profile[column["name"]] = {
-                "smallest": low,
-                "largest": high,
-                "spread": round((high - low) / size, 4),
-                "kind": column.get("type") or "measure",
-                "unit": column.get("unit") or "",
-            }
-            if column.get("type") == "mixed" and units:
-                profile[column["name"]]["units"] = sorted({u for u in units if u})
-    return profile
-
-
-def _dataset(
-    key: str,
-    columns: list[dict],
-    rows: list[dict],
-    truncated: bool,
-    units: list[str | None] | None = None,
-) -> dict:
-    """Rows as chart data, the same rows as table text, and the profile of their values."""
-    return {
-        "key": key,
-        "columns": [
-            {
-                "name": c["name"],
-                "label": c.get("label") or c["name"],
-                "role": c["role"],
-                **({"period": c["period"]} if c.get("period") else {}),
-            }
-            for c in columns
-        ],
-        "rows": rows,
-        "table": [{name: _grouped(text) for name, text in row.items()} for row in rows],
-        "profile": _profile(columns, rows, units),
-        "truncated": truncated,
-    }
-
-
-def prepared(found: dict) -> dict:
-    """A query result as the visual agent and the surface's data model read it."""
-    columns = [c for c in found["columns"] if c["role"] not in ("row", "meta", "shown")]
-    names = [c["name"] for c in found["columns"]]
-    rows = [
-        {c["name"]: _plain(row[names.index(c["name"])], _places(c, row, names)) for c in columns}
-        for row in found["rows"]
-    ]
-    at = names.index("_row") if "_row" in names else None
-    meta = found.get("row_meta") or {}
-    units = (
-        [(meta.get(str(row[at])) or {}).get("unit") for row in found["rows"]]
-        if at is not None
-        else None
-    )
-    return _dataset(found["key"], columns, rows, bool(found.get("truncated")), units)
-
-
-def _places(column: dict, row: list, names: list[str]) -> int | None:
-    """The decimals a cell shows: its displayed text's in a mixed column, else its column's."""
-    if column.get("type") != "mixed":
-        return column.get("places")
-    shown = f"{column['name']}_shown"
-    text = row[names.index(shown)] if shown in names else None
-    if isinstance(text, str) and re.search(r"\d", text):
-        return len(re.sub(r"[^\d.]", "", text).partition(".")[2])
-    return None
-
-
-def _telling(query: dict) -> list[str]:
-    """The label columns that tell the rows apart, as one repeating a value on every row doesn't."""
-    labels = [c["name"] for c in query["columns"] if c["role"] == "label"]
-    return [n for n in labels if len({row[n] for row in query["rows"]}) > 1]
-
-
-def across(query: dict) -> dict | None:
-    """A query of one value by two labels, as a row per first label and a column per second."""
-    values = [c["name"] for c in query["columns"] if c["role"] == "value"]
-    telling = _telling(query)
-    if len(values) != 1 or len(telling) != 2:
-        return None
-    row_label, column_label = telling
-    names = list(dict.fromkeys(row[column_label] for row in query["rows"]))
-    cells = {(row[row_label], row[column_label]): row[values[0]] for row in query["rows"]}
-    if len(cells) < len(query["rows"]) or row_label in names or not all(names):
-        return None
-    labels = {c["name"]: c["label"] for c in query["columns"]}
-    columns = [{"name": row_label, "label": labels[row_label], "role": "label"}] + [
-        {"name": name, "label": name, "role": "value"} for name in names
-    ]
-    rows = [
-        {row_label: item, **{name: cells.get((item, name), "") for name in names}}
-        for item in dict.fromkeys(row[row_label] for row in query["rows"])
-    ]
-    return _dataset(f"{query['key']}_by_{column_label}", columns, rows, query["truncated"])
-
-
-def by_period(query: dict) -> dict | None:
-    """A query whose value columns are periods, turned to one row per period for a line chart."""
-    periods = [c for c in query["columns"] if c["role"] == "value" and c.get("period")]
-    if len(periods) < 2 or len({c["period"] for c in periods}) < len(periods):
-        return None
-    telling = _telling(query) or [c["name"] for c in query["columns"] if c["role"] == "label"][:1]
-    names = [" · ".join(row[n] for n in telling) for row in query["rows"]]
-    if not names or not all(names) or len(set(names)) < len(names) or "period" in names:
-        return None
-    columns = [{"name": "period", "label": "Period", "role": "label"}] + [
-        {"name": name, "label": name, "role": "value"} for name in names
-    ]
-    rows = [
-        {
-            "period": c["period"],
-            **{n: row[c["name"]] for n, row in zip(names, query["rows"], strict=True)},
-        }
-        for c in periods
-    ]
-    return _dataset(f"{query['key']}_periods", columns, rows, query["truncated"])
-
-
-def _is_number(text: object) -> bool:
-    return isinstance(text, str) and bool(re.fullmatch(r"-?\d+(?:\.\d+)?", text))
 
 
 def numbers_in(text: str) -> set[str]:
@@ -200,22 +89,69 @@ def _dynamic(value: object) -> bool:
     return isinstance(value, dict) and ("@path" in value or "@call" in value)
 
 
+def components(operations: list[dict]) -> list[dict]:
+    """The components a surface ends with, as a later operation replaces a component by its id."""
+    found: dict = {}
+    for operation in operations:
+        for key in ("createSurface", "updateComponents"):
+            found |= {
+                node.get("id"): node for node in (operation.get(key) or {}).get("components") or []
+            }
+    return list(found.values())
+
+
+def _shaped(operations: object) -> bool:
+    """Operations, their components and data model as objects, which every later check reads."""
+    if not isinstance(operations, list) or not all(isinstance(o, dict) for o in operations):
+        return False
+    bodies = [o[key] for o in operations for key in OPERATIONS if key in o]
+    if not all(isinstance(body, dict) for body in bodies):
+        return False
+    groups = [body.get("components", []) for body in bodies]
+    if not all(isinstance(group, list) for group in groups):
+        return False
+    models = [body["dataModel"] for body in bodies if "dataModel" in body]
+    return all(_component(node) for group in groups for node in group) and all(
+        isinstance(model, dict) for model in models
+    )
+
+
+def _component(node: object) -> bool:
+    """A component object with the id and the name every check reads."""
+    return isinstance(node, dict) and all(isinstance(node.get(k), str) for k in ("id", "component"))
+
+
+def _opened(operations: list[dict]) -> dict:
+    """The createSurface body, or SurfaceRefused when the operations can't be read."""
+    if not _shaped(operations):
+        raise SurfaceRefused(
+            "Write every operation, its components and dataModel as JSON objects, each component "
+            "with an id and a component name."
+        )
+    if not operations or "createSurface" not in operations[0]:
+        raise SurfaceRefused("Start with one createSurface operation.")
+    return operations[0]["createSurface"]
+
+
 def _components(operations: list[dict]) -> tuple[str, list[dict], dict, list[str]]:
     """The surface's id, its components, the data model it starts with and structural faults."""
     faults: list[str] = []
-    if not operations or "createSurface" not in operations[0]:
-        raise SurfaceRefused("Start with one createSurface operation.")
-    create = operations[0]["createSurface"]
+    create = _opened(operations)
     surface_id = create.get("surfaceId")
-    components = list(create.get("components") or [])
     model = dict(create.get("dataModel") or {})
+    groups = [
+        (operation.get(key) or {}).get("components") or []
+        for operation in operations
+        for key in ("createSurface", "updateComponents")
+    ]
+    if any(len({node.get("id") for node in group}) != len(group) for group in groups):
+        faults.append("Give every component in one operation its own id.")
     for operation in operations:
         if operation.get("version") != A2UI_VERSION:
             faults.append('Give every operation "version":"1.0".')
     for operation in operations[1:]:
         if "updateComponents" in operation:
             update = operation["updateComponents"]
-            components += update.get("components") or []
         elif "updateDataModel" in operation:
             update = operation["updateDataModel"]
             if update.get("path", "").count("/") == 1:
@@ -225,7 +161,7 @@ def _components(operations: list[dict]) -> tuple[str, list[dict], dict, list[str
             continue
         if update.get("surfaceId") != surface_id:
             faults.append("Every operation must name the surface the createSurface opened.")
-    return surface_id, components, model, faults
+    return surface_id, components(operations), model, faults
 
 
 def _catalog_faults(node: dict, entry: dict) -> list[str]:
@@ -267,7 +203,8 @@ def _chart_faults(node: dict, queries: dict[str, dict]) -> list[str]:
     data = node.get("data")
     key = data.get("@path", "")[1:] if isinstance(data, dict) else ""
     if key not in queries:
-        return ['Bind a Chart\'s data to one query: "data":{"@path":"/<query key>"}.']
+        paths = ", ".join(f"/{name}" for name in queries) or "none"
+        return [f"Bind a Chart's data to one query, by one of these paths: {paths}."]
     query = queries[key]
     names = {column["name"] for column in query["columns"]}
     series = [s if isinstance(s, str) else s.get("key") for s in node.get("series") or []]
@@ -276,6 +213,7 @@ def _chart_faults(node: dict, queries: dict[str, dict]) -> list[str]:
         for name in [node.get("xKey"), *series]
         if name and name not in names
     ]
+    faults += _repeated_labels(node, query)
     form = node.get("chartType", "bar")
     if form in ("bar", "area"):
         low = (node.get("yAxis") or {}).get("min")
@@ -291,17 +229,166 @@ def _chart_faults(node: dict, queries: dict[str, dict]) -> list[str]:
                 f"From zero, these {form}s would look alike: draw a line or scatter with a fitted "
                 "yAxis, or chart each value's difference from a reference."
             )
+    faults += _unit_faults(node, series, query["profile"])
+    if node.get("stacked") and (total := _total_series(query["rows"], series)):
+        faults.append(f"{total} is the sum of the other series: stacking it counts them twice.")
+    return faults + _part_faults(node, query)
+
+
+def _part_faults(node: dict, query: dict) -> list[str]:
+    """A pie or donut of few parts, named by a legend as its slices carry no labels."""
+    form = node.get("chartType", "bar")
+    if form not in ("pie", "donut"):
+        return []
+    faults = [f"A {form} shows up to {MAX_SLICES} parts: use a bar chart."]
+    faults = faults if len(query["rows"]) > MAX_SLICES else []
+    if node.get("showLegend") is False:
+        faults.append(f"Leave showLegend unset, as a {form} names its parts only in the legend.")
+    return faults
+
+
+def _repeated_labels(node: dict, query: dict) -> list[str]:
+    """Categories named once each, as a repeated label would draw two measures as one."""
+    label = node.get("xKey")
+    if node.get("chartType") == "scatter" or label not in {c["name"] for c in query["columns"]}:
+        return []
+    repeated = [name for name, n in Counter(row[label] for row in query["rows"]).items() if n > 1]
+    if not repeated:
+        return []
+    shown = ", ".join(map(str, repeated[:3]))
+    fault = (
+        f"The rows of {query['key']} repeat {shown}: chart a query that names each {label} once, "
+        "or its view with a column per second label."
+    )
+    return [fault]
+
+
+def _kind(queries: dict[str, dict], table: str, column: str) -> str | None:
+    query = queries.get(table.removesuffix("_table")) or {}
+    return (query.get("profile", {}).get(column) or {}).get("kind")
+
+
+def _figure_faults(nodes: list[dict], queries: dict[str, dict]) -> list[str]:
+    """Bound percentages shown with their sign, as a table cell holds the number alone."""
+    cells = [
+        value["@path"][1:].split("/")
+        for node in nodes
+        for value in _values(node)
+        if _bound(value) and str(value["@path"]).count("/") == 3
+    ]
+    percents = [column for table, _, column in cells if _kind(queries, table, column) == "percent"]
+    written = any("%" in v for node in nodes for v in _values(node) if isinstance(v, str))
+    if not percents or written:
+        return []
+    return [f"Write % beside the figure from {percents[0]}, in its label or next to it."]
+
+
+def _unit_faults(node: dict, series: list[str], profile: dict) -> list[str]:
+    """A chart's series of one unit each and together, on the scale its format reads."""
+    faults = []
     for name in series:
-        units = (query["profile"].get(name) or {}).get("units") or []
+        units = (profile.get(name) or {}).get("units") or []
         if len(units) > 1:
             faults.append(
                 f"{name} holds {' and '.join(units)} rows: chart rows of one unit, from a query "
                 "filtered on row_unit."
             )
-    if node.get("stacked") and (total := _total_series(query["rows"], series)):
-        faults.append(f"{total} is the sum of the other series: stacking it counts them twice.")
-    if form in ("pie", "donut") and len(query["rows"]) > MAX_SLICES:
-        faults.append(f"A {form} shows up to {MAX_SLICES} parts: use a bar chart.")
+    kinds = [profile.get(name) or {} for name in series]
+    measures = {_unit(kind) for kind in kinds} - {None}
+    if len(measures) > 1:
+        faults.append(
+            f"These series hold {' and '.join(sorted(' '.join(m).strip() for m in measures))} "
+            "values: chart series of one unit, and show the others in their own chart or a table."
+        )
+    counts = [k for k in kinds if k.get("kind") == "count" and k.get("largest", 0) >= 1000]
+    if counts and node.get("format") != "number":
+        faults.append(
+            'Counts of 1,000 or more are shown with thousands grouped: set "format":"number".'
+        )
+    if node.get("showValueLabels") and any(k.get("largest", 0) >= 10_000 for k in counts):
+        faults.append(
+            "Value labels shorten counts of 10,000 or more, such as 17K: leave showValueLabels "
+            "unset, as the axis and tooltips carry them."
+        )
+    if node.get("format") == "percent" and any(
+        k.get("kind") == "percent" or "percent" in k.get("units", []) for k in kinds
+    ):
+        faults.append(
+            "These percentages are already on a 0 to 100 scale, and format percent reads values "
+            "as fractions: leave format unset and put % in the axis label."
+        )
+    return faults
+
+
+def _unit(profile: dict) -> tuple[str, str] | None:
+    """A value column's kind and unit, or None when its profile doesn't settle one."""
+    kind, unit = profile.get("kind"), profile.get("unit") or ""
+    if kind in (None, "mixed") or (kind == "measure" and not unit):
+        return None
+    return kind, unit
+
+
+def _extents(node: dict) -> Iterator[tuple[str, float, float, float, float]]:
+    """Each shape and text of a drawing as its name and the box it covers."""
+    for rect in node.get("rects") or []:
+        x, y = rect["x"], rect["y"]
+        yield f"the rect at {x},{y}", x, y, x + rect["width"], y + rect["height"]
+    for circle in node.get("circles") or []:
+        x, y, r = circle["cx"], circle["cy"], circle["r"]
+        yield "a circle", x - r, y - r, x + r, y + r
+    for line in node.get("lines") or []:
+        xs, ys = (line["x1"], line["x2"]), (line["y1"], line["y2"])
+        yield "a line", min(xs), min(ys), max(xs), max(ys)
+    for text in node.get("texts") or []:
+        size = text.get("size") or 16
+        wide = len(text["text"]) * size * CHARACTER_WIDTH
+        start = {"middle": text["x"] - wide / 2, "end": text["x"] - wide}
+        left = start.get(text.get("anchor") or "start", text["x"])
+        yield f"the text '{text['text']}'", left, text["y"] - size, left + wide, text["y"]
+
+
+def _collision_faults(node: dict) -> list[str]:
+    """Boxes kept apart and labels kept apart, as overlapping ones cannot be read."""
+    found = list(_extents(node))
+    boxes = [box for box in found if box[0].startswith(("the rect", "a circle"))]
+    texts = [box for box in found if box[0].startswith("the text")]
+    pairs = [(a, b) for group in (boxes, texts) for a, b in combinations(group, 2)]
+    clashes = [f"Keep {a[0]} and {b[0]} apart." for a, b in pairs if _overlapping(a, b)]
+    return list(dict.fromkeys(clashes))[:4]
+
+
+def _overlapping(a: tuple, b: tuple) -> bool:
+    """Two boxes sharing more than a pixel each way, as an edge they share is no overlap."""
+    wide = min(a[3], b[3]) - max(a[1], b[1])
+    high = min(a[4], b[4]) - max(a[2], b[2])
+    return wide > 1 and high > 1
+
+
+def _drawing_faults(node: dict) -> list[str]:
+    """A drawing whose every shape and text lies inside its viewBox, so none is cut off."""
+    box = [float(n) for n in str(node.get("viewBox") or "").replace(",", " ").split()]
+    if len(box) != 4:
+        return ['Give an Svg a "viewBox":"0 0 <width> <height>".']
+    x0, y0, x1, y1 = box[0], box[1], box[0] + box[2], box[1] + box[3]
+    outside = [
+        name
+        for name, left, top, right, bottom in _extents(node)
+        if left < x0 or top < y0 or right > x1 or bottom > y1
+    ]
+    return [f"Keep {name} inside the viewBox." for name in dict.fromkeys(outside)][:6]
+
+
+def _paint_faults(node: dict) -> list[str]:
+    """A drawing's colours as CopilotKit resolves them, with boxes left open for their labels."""
+    shapes = [*(node.get("rects") or []), *(node.get("circles") or [])]
+    faults = ['Draw each rect and circle with "fill":"none", as a filled box hides its label.']
+    faults = faults if any(shape.get("fill") != "none" for shape in shapes) else []
+    lines = [item for key in ("texts", "lines", "paths") for item in node.get(key) or []]
+    keys = ("fill", "stroke", "color")
+    colours = {p[k] for p in [node, *shapes, *lines] for k in keys if isinstance(p.get(k), str)}
+    unknown = sorted(c for c in colours if c not in PAINTS and not CSS_COLOUR.match(c))
+    if unknown:
+        faults.append(f"{', '.join(unknown)} is not a colour: use one of {', '.join(PAINTS)}.")
     return faults
 
 
@@ -310,7 +397,7 @@ def _total_series(rows: list[dict], series: list[str]) -> str | None:
     for total in series:
         parts = [s for s in series if s != total]
         sums = [[row.get(name, "") for name in [total, *parts]] for row in rows]
-        if parts and sums and all(all(_is_number(v) for v in values) for values in sums):
+        if parts and sums and all(all(datasets.is_number(v) for v in values) for values in sums):
             # Each rounded part may be off by half its last digit.
             slack = [sum(0.5 * 10 ** -len(v.partition(".")[2]) for v in values) for values in sums]
             gaps = [abs(float(v[0]) - sum(map(float, v[1:]))) for v in sums]
@@ -328,7 +415,7 @@ def _claims(node: object, formula: bool = False) -> Iterator[str]:
     elif isinstance(node, dict):
         inside = formula or "@call" in node
         for key, value in node.items():
-            if key not in ("@path", "@call"):
+            if key not in ("@path", "@call") and key not in GEOMETRY:
                 yield from _claims(value, inside)
     elif isinstance(node, list):
         for value in node:
@@ -346,7 +433,7 @@ def _number_faults(nodes: list[dict], model: dict, allowed: set[str]) -> list[st
         n
         for node in nodes
         for key, value in node.items()
-        if key not in ENVELOPE
+        if key not in ENVELOPE | GEOMETRY
         for n in _claims(value)
     }
     written |= {n for key, value in model.items() if key not in bound for n in _claims(value, True)}
@@ -362,19 +449,32 @@ def _node_faults(nodes: list[dict], catalog: dict, queries: dict[str, dict]) -> 
     entries = catalog.get("components") or {}
     ids = [node.get("id") for node in nodes]
     faults = [] if ROOT in ids else ['Give the surface a component with id "root".']
-    if len(set(ids)) != len(ids):
-        faults.append("Give every component its own id.")
     for node in nodes:
         entry = entries.get(node.get("component"))
         if entry is None:
             faults.append(f"{node.get('component')} is not in the catalog.")
             continue
-        faults += _catalog_faults(node, entry)
+        schema = _catalog_faults(node, entry)
+        faults += schema
+        # Props of the wrong shape are reported once, before the checks that read them.
+        if schema:
+            continue
         missing = [ref for ref in _references(node, entry) if ref not in ids]
         faults += [f"{node['id']} names a missing component {ref}." for ref in missing]
         if node["component"] == "Chart":
             faults += _chart_faults(node, queries)
-    return faults
+        if node["component"] == "Svg":
+            faults += _drawing_faults(node) + _paint_faults(node) + _collision_faults(node)
+    return faults + _title_faults(nodes) + _figure_faults(nodes, queries)
+
+
+def _title_faults(nodes: list[dict]) -> list[str]:
+    """Several charts each named, as their bars alone don't tell them apart."""
+    charts = [node for node in nodes if node.get("component") == "Chart"]
+    untitled = [chart["id"] for chart in charts if len(charts) > 1 and not chart.get("title")]
+    if not untitled:
+        return []
+    return [f"Give each of several charts a title naming its measure: {', '.join(untitled)}."]
 
 
 def _roots(nodes: list[dict]) -> set[str]:
@@ -399,10 +499,31 @@ def checked(
     faults += _number_faults(nodes, own, allowed)
     if faults:
         raise SurfaceRefused(" ".join(dict.fromkeys(faults)))
-    filled = {key: queries[key]["rows"] for key in used}
+    filled = {key: datasets.chart_rows(queries[key]) for key in used}
     filled |= {f"{key}_table": queries[key]["table"] for key in used}
+    operations = [_sized(operation, queries) for operation in operations]
     create = {**operations[0]["createSurface"], "dataModel": {**own, **filled}}
     return [{**operations[0], "createSurface": create}, *operations[1:]]
+
+
+def _sized(operation: dict, queries: dict[str, dict]) -> dict:
+    """The operation with room for each row of its horizontal bars, as a fixed height squeezes."""
+    found = {}
+    for key in ("createSurface", "updateComponents"):
+        if key in operation:
+            nodes = [_bar_height(node, queries) for node in operation[key].get("components") or []]
+            found[key] = {**operation[key], "components": nodes}
+    return {**operation, **found}
+
+
+def _bar_height(node: dict, queries: dict[str, dict]) -> dict:
+    bars = node.get("component") == "Chart" and node.get("chartType", "bar") == "bar"
+    if not bars or node.get("layout") != "horizontal" or node.get("height"):
+        return node
+    rows = len(queries[node["data"]["@path"][1:]]["rows"])
+    series = 1 if node.get("stacked") else len(node.get("series") or []) or 1
+    band = BAR_ROW + BAR_SERIES * (series - 1)
+    return {**node, "height": max(CHART_HEIGHT, CHART_FRAME + band * rows)}
 
 
 def activity(operations: list[dict], catalog_id: str) -> dict:
@@ -435,31 +556,5 @@ def allowed_numbers(queries: dict[str, dict], texts: list[str]) -> set[str]:
                 found |= numbers_in(str(value))
     for text in texts:
         found |= numbers_in(text)
-    return found
-
-
-def brief(queries: dict[str, dict]) -> list[dict[str, Any]]:
-    """What the visual agent reads of each query: columns, profile and its rows as text."""
-    return [
-        {
-            "path": f"/{query['key']}",
-            "table_path": f"/{query['key']}_table",
-            "columns": query["columns"],
-            "profile": query["profile"],
-            "rows": query["table"][:30],
-            "row_count": len(query["rows"]),
-            "truncated": query["truncated"],
-        }
-        for query in queries.values()
-    ]
-
-
-def with_turns(queries: dict[str, dict]) -> dict[str, dict]:
-    """The queries, each followed by its rows turned by period or by its second label."""
-    found = {}
-    for key, query in queries.items():
-        found[key] = query
-        for turned in (by_period(query), across(query)):
-            if turned:
-                found[turned["key"]] = turned
+        found |= {NUMBER_WORDS[word.lower()] for word in WORD.findall(text)}
     return found

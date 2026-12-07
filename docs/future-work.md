@@ -52,14 +52,19 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Visual answers
 
 - Run five medium-to-high difficulty cases from `evaluation/visual_answers.json` over repeated live runs to measure how stable each answer's task, form and items are.
-- Add decision cases for the draw rule (Visualize on, a chart asked for in other words, three or more values or periods, and a single value, definition, rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
+- Add decision cases for the draw rule beyond the six in `decision_cases.json` (Visualize on, a chart asked for in other words, and a rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
 - Rate `follows_visual` against held-out conversations, and the share of follow-ups whose carried tables keep their aliases.
 - Measure how often the visual agent's first surface passes the checks and how often its one correction does, by refusal reason, and verify that the structure step marks a block combining all groups as total rows.
 - Add a judge inside the answer loop, with charts rendered on the server, if the checks miss problems the rubric judge finds in more than one case in ten.
 - Offer a one-click chart on numeric prose answers if the draw rule gives charts less often than readers want them.
-- Make a dashboard lead with headline figures and one chart rather than stacked tables, measured on the overview case.
-- Have the answer query a chart's rows in one unit when a workbook column mixes counts and rates, so a mixed table can still be charted, measured on the mixed-units case.
+- Rank each small chart of several by its own measure, as a turned view ranks its rows by its last column.
+- Keep a source's trailing zero in chart value labels and tooltips, which show chart numbers as JavaScript writes them (4.0 as 4), if CopilotKit's chart takes a number of decimals.
+- Lay out flowcharts in code from the decisions, branches and outcomes the visual agent names, as its coordinates still collide in some drawings and a correction does not always separate them.
 - Refuse a calculator whose formula adds a text field's value with `+`, which CopilotKit's `calc` joins as text, if the visual agent's rule for it fails in live cases.
+
+## Dashboards
+
+- A dashboard page with its own agent. In chat, a request for a dashboard is answered in prose without a visual, and the agent creates the dashboard with a tool, as a saved page the reader opens. Its design is still to be agreed.
 
 ## Structured business visualization
 

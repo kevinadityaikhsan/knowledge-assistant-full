@@ -8,7 +8,6 @@ STATEMENT = "Reimbursement claims are submitted within 30 days of the expense da
 OCR = f"# Mock page\n\n{STATEMENT}"
 RESPONSES: dict[str, str | dict] = {
     "chat": "This is a canned answer about the document's reimbursement deadline [1].",
-    "visualize": "This is a canned answer about the document's reimbursement deadline [1].",
     "analyze": {
         "in_scope": True,
         "language": "en",

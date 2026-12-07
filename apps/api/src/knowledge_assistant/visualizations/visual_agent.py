@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from ag_ui.core import RunAgentInput
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
-from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.visualizations import surfaces
+from knowledge_assistant.clients.llm import chat_model, error_kind
+from knowledge_assistant.visualizations import datasets, surfaces
 from knowledge_assistant.visualizations.surfaces import SurfaceRefused
 
 logger = logging.getLogger(__name__)
@@ -20,39 +20,79 @@ GUIDE = "Generative UI guide"
 MAX_GUIDE_CHARS = 80_000
 # A refused surface gets one corrected call before the answer goes on without it.
 ATTEMPTS = 2
+# A surface is written within 85 seconds, while a stalled call answers nothing in any time.
+CALL_SECONDS = 90
 
 SYSTEM = """You draw the one visual that supports an answer at work, as a generative UI surface.
 Call render_ui once, with target "chat", using only the components and functions in the guide.
-
-Show the point of the brief so the reader can use it: no decoration, one surface, short labels
-and a title, and no prose, citations or sources inside it, since the answer's text carries them.
-Write labels in the answer's language and every number in English notation.
+The answer's text states the point, cites the sources and gives the key figure; the visual makes
+that same point the most visible thing, with a short title, no decoration and no prose,
+citations or sources inside it. Write labels in the answer's language and numbers in English
+notation.
 
 Data:
-- Bind a chart to one query: "data":{"@path":"<path>"}, with xKey and series from its columns.
-  A key ending in _periods holds another query's rows by period, for a line over time, and one
-  ending in _by_<column> holds them with a column per value of that column, for stacked or
-  grouped bars and a grid.
-- Draw a table from a query's table_path, whose rows hold grouped text by column name: give the
-  Table "columns" with the labels of the columns the point needs and
-  "children":{"componentId":"<row id>","path":"<table_path>"}, and give that TableRow one
-  TableCell per column with "text":{"@path":"<column name>"}. Leave out columns that repeat one
-  value on every row, and say that value in the title instead.
-- Leave pixel sizes such as yAxis.width and height unset: the components fit them to the data,
-  while a fixed size can crowd a phone screen.
-- Never copy a value you can bind. A number you write in text or a formula must appear in the
-  queries, the passages or the question.
+- A chart binds one query by the path the brief lists for it, never a name of its own:
+  "data":{"@path":"<path>"}, with xKey and series from its columns.
+  Rows of unordered categories come ranked largest first. A key ending in _periods holds another
+  query's rows by period, and one ending in _by_<column> holds them with a column per value of
+  that column.
+- A table, or one figure, reads a query's table_path, whose rows hold grouped text by column
+  name. A table gives "columns" the labels the point needs and
+  "children":{"componentId":"<row id>","path":"<table_path>"}, with one TableCell per column whose
+  "text" is {"@path":"<column name>"}; a column of numbers is {"label":"<label>","align":"end"},
+  with "align":"end" on its cells too. Leave out columns that repeat one value on every row. One
+  figure binds one cell: {"@path":"<table_path>/<row index from 0>/<column name>"}, beside a
+  label that names its unit, as the cell holds the number alone.
+- Never copy a value you can bind: the server fills each query's path and table_path into the
+  data model. Only a calculator sets "dataModel", with each of its inputs starting as "". A
+  number you write must appear in the queries, the passages or the question; a number a passage
+  spells out may be written in digits.
+- Leave pixel sizes such as height and yAxis.width unset, as the components fit them.
 
-Form, from each value column's profile (smallest, largest, spread as a share of the largest):
-- Bars and areas compare sizes, so their axis starts at zero: set "yAxis":{"min":0}.
-- When the spread is below 0.05, bars from zero look alike: use a line or scatter with a yAxis
-  fitted to the values, or show each value's difference from a reference.
-- A line shows change over periods; a pie or donut shows up to six parts of one whole.
-- Stacked bars show parts that add up to each bar's whole: stack the parts, never their total.
-- A table serves exact values read across several columns; a few headline values can be cards.
-- A calculator serves a formula a passage states: inputs bound to the data model, and results
-  computed with calc from the passage's formula. A TextField holds text even as a number field,
-  and calc's + joins text, so multiply each TextField value by 1 where it is added: a * 1 + b * 1.
+Form, from the point and each value column's profile (smallest, largest, spread as a share of
+the largest):
+- One or two figures: a Row or List of label and value pairs. Exact values across several
+  columns: a table. Steps or rules without branches, or passages compared: a List or a table of
+  text. A List item's "value" is a short figure shown beside its label; a sentence goes in its
+  "description".
+- Comparing or ranking categories: bars from zero ("yAxis":{"min":0}), horizontal
+  ("layout":"horizontal") when labels are long or there are many bars.
+- Values whose spread is below 0.05: bars from zero would look alike, so draw a scatter or line
+  with a yAxis fitted to the values, or each value's difference from a reference.
+- Change over periods: a line, with at most about five series; for more series that each matter,
+  a Grid of small charts with the same yAxis min and max.
+- Measures of different units, such as counts and percentages, never share a chart: a table, or
+  a Grid with one small chart per unit, each binding the same query. Several charts each take a
+  "title" naming their measure.
+- Parts of a whole, also when the point is about a share of a total: stacked bars for the parts
+  of several wholes, stacking the parts and never their total, or a pie or donut for one whole of
+  up to six parts. Comparing the parts across
+  categories: grouped bars.
+- A decision that turns on conditions, such as when something must be reported or who approves
+  it, or a process that branches: a flowchart drawn with Svg, top to bottom, with a
+  "viewBox":"0 0 340 <height>" and "width":"min(100%, 340px)", at most about six boxes of short
+  labels, every box, line and label inside the viewBox, boxes with "fill":"none", strokes and
+  text in the guide's text colours, and the outcomes in "info".
+- How a figure follows from the reader's own numbers: a calculator in a Card, with inputs bound
+  to the data model, the passage's formula shown with Math and the result computed with calc,
+  in a Row beside a label that names it and its unit. A TextField holds text even as a number
+  field, and calc's + joins text, so multiply each TextField value by 1 where it is added:
+  a * 1 + b * 1. A field starts empty, and arithmetic on empty text fails, so the result is '—'
+  until every field has a value and no divisor is 0, and it is rounded to the decimals the
+  passage's figures show:
+  a == '' || b == '' || b * 1 == 0 ? '—' : round(a * 1 / (b * 1) * 100, 1).
+
+Encoding:
+- Value labels ("showValueLabels") only on bars of one series with at most about eight bars,
+  where the reader compares exact figures; lines, scatters and charts of several series leave
+  values to their tooltips and axis.
+- Counts take "format":"number", which groups thousands and shortens values from 10,000 on, so
+  value labels stay off counts that reach 10,000.
+- A legend only for two or more series, or on a pie or donut, whose parts only it names. When
+  the point is about one of two series, it takes "color":"info" and the other
+  "color":"tertiary"; with more series, leave colours unset, so each keeps a hue of its own that
+  the legend can name.
+- Percentages arrive on a 0 to 100 scale: leave "format" unset and put % in the axis label.
 
 When current_visual is given, the brief changes that visual: start from its operations, bind its
 data to the brief's queries, and give the new surface a new surfaceId."""
@@ -95,14 +135,8 @@ class Drawn:
 
 def _shown(operations: list[dict]) -> str:
     """What the surface shows, for the answer's prose to leave unsaid."""
-    nodes = [
-        node
-        for op in operations
-        for key in ("createSurface", "updateComponents")
-        for node in (op.get(key) or {}).get("components") or []
-    ]
     parts = []
-    for node in nodes:
+    for node in surfaces.components(operations):
         kind = node.get("component")
         if kind == "Chart":
             data = (node.get("data") or {}).get("@path", "")
@@ -116,6 +150,20 @@ def _shown(operations: list[dict]) -> str:
     return "; ".join(parts[:12])
 
 
+async def _reply(model: object, messages: list) -> object:
+    """The model's reply, asked once more after a call that stalled and answered nothing."""
+    for stalls in (False, True):
+        # A traced call leaves its span current, so its own task keeps that context.
+        try:
+            return await asyncio.create_task(model.ainvoke(messages))
+        except Exception as error:
+            if error_kind(error) != "timeout":
+                raise
+            if stalls:
+                # A visual not drawn in time leaves the answer to its prose, which says so if asked.
+                raise SurfaceRefused("The visual took too long to draw.") from error
+
+
 async def draw(
     brief: dict,
     ui: dict,
@@ -127,7 +175,7 @@ async def draw(
 ) -> Drawn:
     """The checked surface for the brief, or SurfaceRefused after the correction round."""
     keys = [key for key in brief.get("queries", []) if key in results]
-    queries = surfaces.with_turns({key: surfaces.prepared(results[key]) for key in keys})
+    queries = datasets.with_turns({key: datasets.prepared(results[key]) for key in keys})
     # A source's number is its place in the answer's sources, counted from one.
     cited = [{**s, "n": n} for n, s in enumerate(sources, 1) if n in brief.get("sources", [])]
     numbers = [results[key]["source"] for key in keys if results[key].get("source")]
@@ -136,7 +184,7 @@ async def draw(
         "question": question,
         "point": brief.get("point", ""),
         "language": language,
-        "queries": surfaces.brief(queries),
+        "queries": datasets.brief(queries),
         "passages": [{"n": s["n"], "text": s["text"][:6000]} for s in cited],
         "current_visual": current,
     }
@@ -145,25 +193,28 @@ async def draw(
         "description": "Render one generative UI surface with A2UI v1.0 operations.",
         "parameters": ui["tool_parameters"],
     }
-    model = chat_model("visualize", timeout=180).bind_tools([tool], tool_choice=RENDER_TOOL)
+    # Medium effort chooses a visual's form reliably, where the alias's low effort does not.
+    model = chat_model("chat", reasoning_effort="medium", timeout=CALL_SECONDS)
+    model = model.bind_tools([tool], tool_choice=RENDER_TOOL)
     messages: list = [
         SystemMessage(f"{SYSTEM}\n\n{ui['guide']}"),
         HumanMessage(json.dumps(task, ensure_ascii=False)),
     ]
     reason = "The visual agent wrote no surface."
     for _ in range(ATTEMPTS):
-        # A traced call leaves its span current, so its own task keeps that context.
-        reply = await asyncio.create_task(model.ainvoke(messages))
-        call = next(iter(reply.tool_calls), None)
+        reply = await _reply(model, messages)
+        call = next(iter([*reply.tool_calls, *reply.invalid_tool_calls]), None)
         if call is None:
             break
         try:
+            if not isinstance(call["args"], dict):
+                raise SurfaceRefused("The arguments were not valid JSON.")
             operations = surfaces.checked(
                 call["args"].get("operations") or [], ui["catalog"], queries, allowed
             )
         except SurfaceRefused as refused:
             reason = str(refused)
-            refusal = ToolMessage(f"Refused: {reason} Correct it.", tool_call_id=call["id"])
+            refusal = ToolMessage(f"Refused: {reason} Correct it.", tool_call_id=call["id"] or "")
             messages += [reply, refusal]
             continue
         activity = surfaces.activity(operations, ui["catalog_id"])

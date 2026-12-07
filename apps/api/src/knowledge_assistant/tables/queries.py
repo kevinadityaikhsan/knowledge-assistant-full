@@ -152,12 +152,21 @@ def _readable(value: object, places: int | None = None) -> object:
     return shown or round(value, number_formats.places(value))
 
 
-def _spelled(value: object, column: dict) -> object:
-    """A measured value in English notation, while years and other labels stay as they are."""
+def cell_places(column: dict, row: list, names: list[str]) -> int | None:
+    """The decimals a cell shows: its displayed text's in a mixed column, else its column's."""
+    if column.get("type") != "mixed":
+        return column.get("places")
+    shown = f"{column['name']}_shown"
+    text = row[names.index(shown)] if shown in names else None
+    if isinstance(text, str) and re.search(r"\d", text):
+        return len(re.sub(r"[^\d.]", "", text).partition(".")[2])
+    return None
+
+
+def _spelled(value: object, column: dict, places: int | None) -> object:
+    """A measured value in English notation at the decimals its cell shows, labels as they are."""
     if column["role"] != "value" or not _is_numeric(value):
         return value
-    # A mixed column's rows hold different measures, so no one count of decimals fits them all.
-    places = None if column.get("type") == "mixed" else column["places"]
     number = _readable(value, places)
     # A value read at its column's decimals keeps them, so 4.0 is not written 4.
     if places and number == round(value, places):
@@ -400,13 +409,17 @@ class TableSession:
             logger.warning("Spreadsheet query failed", exc_info=True)
             return f"Error: {UNAVAILABLE} ({type(error).__name__})"
         columns = found["columns"]
+        names = [column["name"] for column in columns]
         reply = {
             "key": found["key"],
             "source": found["source"],
             "mode": found["mode"],
             "columns": [column["name"] for column in columns],
             "rows": [
-                [_spelled(v, column) for v, column in zip(row, columns, strict=True)]
+                [
+                    _spelled(v, column, cell_places(column, row, names))
+                    for v, column in zip(row, columns, strict=True)
+                ]
                 for row in found["rows"]
             ],
             "truncated": found["truncated"],

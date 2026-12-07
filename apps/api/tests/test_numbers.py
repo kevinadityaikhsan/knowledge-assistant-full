@@ -9,7 +9,7 @@ from knowledge_assistant.chat.prompts import DECIMAL_COMMA, format_sources
 from knowledge_assistant.documents import notation, spreadsheets
 from knowledge_assistant.tables import passages, store, structure
 from knowledge_assistant.tables.layout import layout
-from knowledge_assistant.visualizations import surfaces
+from knowledge_assistant.visualizations import datasets
 
 
 def _column(sheet: spreadsheets.Sheet) -> tuple[list, list, int | None]:
@@ -130,7 +130,7 @@ def test_a_visual_draws_values_at_their_decimals_and_tables_them_in_english_nota
         {"name": "staff", "role": "value", "label": "Staff", "type": "count", "places": 0},
     ]
     rows = [["A", 16.07125, 11819], ["B", 4.02882, 6642757]]
-    found = surfaces.prepared({"key": "q1", "columns": columns, "rows": rows, "truncated": False})
+    found = datasets.prepared({"key": "q1", "columns": columns, "rows": rows, "truncated": False})
     assert found["rows"][1] == {"site": "B", "rate": "4.0", "staff": "6642757"}
     assert found["table"][1] == {"site": "B", "rate": "4.0", "staff": "6,642,757"}
 

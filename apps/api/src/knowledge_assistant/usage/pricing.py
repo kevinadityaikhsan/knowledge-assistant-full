@@ -22,7 +22,6 @@ TIER_SHARES = {"flex": 0.5}
 # The model behind each alias in infra/litellm/config.yaml, with Jev for System One tasks.
 PRICES: dict[str, Price] = {
     "chat": GPT_6_LUNA,
-    "visualize": GPT_6_1_TERRA,
     "analyze": GPT_6_LUNA,
     "ocr": GPT_6_LUNA,
     "extract": GPT_6_1_TERRA,

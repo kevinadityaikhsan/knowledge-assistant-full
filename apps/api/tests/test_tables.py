@@ -1139,10 +1139,12 @@ def test_a_query_lists_the_sheet_rows_it_read_beside_each_result_or_in_all() -> 
 def test_a_result_reaches_the_model_with_the_decimals_its_column_shows(
     value: float, places: int, written: str
 ) -> None:
-    assert queries._spelled(value, {"role": "value", "places": places}) == written
+    assert queries._spelled(value, {"role": "value", "places": places}, places) == written
 
 
 def test_a_mixed_column_writes_each_value_at_its_own_decimals() -> None:
-    column = {"role": "value", "places": 1, "type": "mixed"}
-    assert queries._spelled(21214.0, column) == "21,214"
-    assert queries._spelled(4.7, column) == "4.7"
+    column = {"name": "value", "role": "value", "places": 1, "type": "mixed"}
+    names = ["value", "value_shown"]
+    for value, shown, written in [(21214.0, "21,214", "21,214"), (5.4899, "5.5", "5.5")]:
+        places = queries.cell_places(column, [value, shown], names)
+        assert queries._spelled(value, column, places) == written

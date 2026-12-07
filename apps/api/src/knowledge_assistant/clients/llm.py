@@ -14,7 +14,6 @@ from knowledge_assistant.settings import settings
 # The aliases the API and worker call, each defined in infra/litellm/config.yaml.
 ALIASES = (
     "chat",
-    "visualize",
     "analyze",
     "ocr",
     "extract",

@@ -35,14 +35,14 @@ What each feature promises its reader, what checks that promise, and what is not
 
 | Feature | Promise | Checks | Status | Open |
 |---|---|---|---|---|
-| Routing decisions | Jev keeps an answer in scope, in the language its message asks for or is written in, at the right effort and intent, and refuses unsafe requests | `test_chat_decisions.py`, `test_decisions.py`, `test_guard.py`, `evaluation/decision_cases.json` (28 cases) with `check_decisions.py` (paid) | Measured | See [Routing decisions](#routing-decisions) |
+| Routing decisions | Jev keeps an answer in scope, in the language its message asks for or is written in, at the right effort and intent, expects a visual where one answers better than sentences, and refuses unsafe requests | `test_chat_decisions.py`, `test_decisions.py`, `test_guard.py`, `evaluation/decision_cases.json` (31 cases) with `check_decisions.py` (paid) | Measured | See [Routing decisions](#routing-decisions) |
 | Suggestion language | Every suggested question, those offered after an answer included, comes in the language the reader sets | `test_questions.py`, `account-feedback.spec.ts` | Tested | |
 | Answers and citations | An answer states only what its sources say and cites the page or cells | `test_citations.py`, `test_retrieval_fusion.py`, `test_numbers.py`, `evaluation/golden.jsonl` (21 cases) with `run.py` (paid) | Tested | The golden set is small, and its latest result is not recorded here |
 | Proof highlighting | A cited page opens with the sentences that state the claim marked | `test_proof.py`, `citations-scroll.spec.ts` | Tested | The 22 labelled sentence cases used to choose Jev at 0.5 are not in this repository |
 | Worksheet citations | A worksheet citation names its worksheet and the cells the answer read as Excel ranges, each copied with its sheet name for Go To, beside the original download | `test_cited_cells.py`, `test_tables.py`, `format.spec.ts`, `citations-scroll.spec.ts` | Tested | The cells are the rows and output columns a query read, not which of them the claim states; a join or a read over 100 rows names only the table's range |
 | Source numbers | An answer's sources read 1, 2, … in the order it cites them, everywhere they show | `citations-scroll.spec.ts`, `test_visual_answers.py` | Tested | |
 | Coverage and gaps | Each answer is judged full, partial or none, and only missing knowledge becomes a gap | `test_insight_usage.py` | Unmeasured | A labelled check of coverage judgements |
-| Visual answers | A visual shows the answer's own query values at their source's decimals and in an honest form, with no number its evidence lacks, between the answer's first sentence and its details | `test_surfaces.py`, `test_visual_answers.py`, `test_numbers.py`, `test_visualizations.py`, `generative-ui.spec.ts`, `visualizations.spec.ts`, `evaluation/visual_answers.json` (14 cases) | Tested | How often the visual agent's first surface passes the checks, and the five-case live comparison |
+| Visual answers | A visual shows the answer's own query values at their source's decimals and in an honest form, with no number its evidence lacks, between the answer's first sentence and its details | `test_surfaces.py`, `test_visual_answers.py`, `test_numbers.py`, `test_visualizations.py`, `generative-ui.spec.ts`, `visualizations.spec.ts`, `surface-fit.spec.ts`, `svg-flow.spec.ts`, `evaluation/visual_answers.json` (33 cases) with `check_visual_answers.py` (paid), `evaluation/visual_agent_cases.json` (29 briefs) with `check_visual_agent.py` (paid) | Measured | See [Visual agent](#visual-agent) and [Answers with visuals](#answers-with-visuals) |
 | Next questions | The questions offered after an answer come from its cited documents and skip those already asked | `test_questions.py`, `refinements.spec.ts` | Tested | Depends on suggested questions |
 
 ### Explore and administration
@@ -75,11 +75,32 @@ Open:
 - Questions are written from a document's facts, and a workbook's data rows are left to its tables, so a workbook's questions ask about its notes and definitions rather than its figures.
 - Jev keeps a question pair only when it judges both languages to ask the same thing (at least 0.75) and a yes or no not to answer it (below 0.3). On the 104 stored questions, good pairs scored at least 0.84 and at most 0.07, and the one mismatched pair, a yes/no question in English and a "how" question in Indonesian, scored 0.64 to 0.66 and 0.44 to 0.60 over three runs and was left out.
 
+### Visual agent
+
+`evaluation/check_visual_agent.py` draws 29 labelled briefs from real worksheet tables and passages: 10 development cases the prompt was tuned on, 10 held-out test cases on other worksheets and documents, and the 9 earlier cases as regression. A case passes when it is drawn in a form its label allows, and every drawn surface was also rendered and reviewed at phone width.
+
+Latest result, 2026-12-08, with `gpt-6-luna` at medium reasoning effort and a 90-second call limit with one retry, measured with the catalog narrowed to the 15 components a surface had used: the test cases drawn 20 of 20 in two runs, all with the first surface, 19 in an allowed form, in 10 seconds at most; the regression cases 9 of 9. That narrower guide, a third shorter, drew the development cases 30 of 30 against 28 with the full one, 29 with the first surface against 27 and 28 in an allowed form against 26, over three runs each; the app keeps the full catalog, whose components a visual may need, and its own result is still to be measured. On the development cases medium effort gave 45 of 50 allowed forms with a p90 of 12 seconds; high gave 48 of 50 at a p90 of 23 seconds with more corrections, and xhigh and max did no better in more time. A model call's time follows the text it writes, about 7 seconds a thousand tokens, rather than its prompt, and calls that timed out had stalled without writing.
+
+Open:
+- A connector line can run through a box of a flowchart, which no check covers.
+- A scatter has no x-axis title, as CopilotKit's chart labels only the value axis.
+- A zero the source writes for a group with nothing to count, such as City of London's secondary schools, is drawn as a point at zero.
+
+### Answers with visuals
+
+`evaluation/check_visual_answers.py` asks the questions of `evaluation/visual_answers.json` through the chat graph, with `gpt-6-luna` writing every answer: 10 development cases, 10 held-out test cases and the 13 earlier cases as regression, a follow-up after the answer it follows.
+
+Latest result, 2026-12-08: the test cases 10 of 10 with a visual exactly when one was expected, in an allowed form, after the answer's sentence and with their facts; the regression cases 13 of 13 for the visual and its place, 12 in an allowed form. A ShowVisual call before any answer text waits for that sentence, and the reminder keeps what was written, so no answer repeats itself.
+
+Open:
+- "Show only special schools and sort largest first", after a chart by school type, is answered with special schools' overall rate where the case expects its authorised and unauthorised parts, and the table that follows inherits it.
+- A question about periods the data lacks, such as months, may be answered with a chart of the periods it has.
+
 ### Routing decisions
 
-`evaluation/check_decisions.py` asks Jev the 25 labelled chat cases and 6 entity merges. Three cases cover the answer language: an explicit request for English in Indonesian, an explicit request for Indonesian in English, and an Indonesian question quoting an English term.
+`evaluation/check_decisions.py` asks Jev the 31 labelled chat cases and 6 entity merges. Three cases cover the answer language: an explicit request for English in Indonesian, an explicit request for Indonesian in English, and an Indonesian question quoting an English term. Six cover whether a visual is expected: a calculator asked for in English and in Indonesian, a trend, one figure, one figure worked out from numbers the message gives, and a formula.
 
-Latest result, 2026-12-05, two runs with the same decisions in each, USD 0.0015 a run: the three language cases right, merges without errors, and 21 of the 22 other cases accepted with their labels.
+Latest result, 2026-12-07, three runs with the same decisions in each, USD 0.0018 a run: the three language cases and the six visual cases right, merges without errors, and 21 of the 22 other cases accepted with their labels.
 
 Open:
 - "What should parents do when a child is unexpectedly absent?" is labelled `low` effort and judged `high` (0.64 to 0.68).

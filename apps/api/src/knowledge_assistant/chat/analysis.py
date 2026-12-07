@@ -110,18 +110,20 @@ QUESTIONS = {
     "visual": {
         "type": "noul",
         "instructions": (
-            "Does a chart, table or diagram answer latest_message better than sentences? Judge "
-            "what it asks, whatever the documents hold."
+            "Does a chart, table, diagram or calculator answer latest_message better than "
+            "sentences? Judge what it asks, whatever the documents hold."
         ),
         "criteria": {
             "true": (
-                "It asks for a visual, or for figures that develop over time, differ or rank "
-                "across several groups, places or items, or make up a total, also when yes or no "
-                "would do."
+                "It asks for a visual, for figures that develop over time, differ or rank across "
+                "several groups, places or items, or make up a total, also when yes or no would "
+                "do, or for a calculator: a formula the user wants to try or work out with their "
+                "own numbers."
             ),
             "false": (
-                "It asks for one figure or the one item that leads, a definition, a rule, a duty, "
-                "a reason in words or what to do."
+                "It asks for one figure or the one item that leads, also one worked out from "
+                "numbers it gives, a definition or formula, a rule, a duty, a reason in words or "
+                "what to do."
             ),
         },
     },

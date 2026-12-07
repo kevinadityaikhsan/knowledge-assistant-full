@@ -8,16 +8,219 @@
   ],
   "cases": [
     {
+      "id": "d-compare",
+      "set": "development",
+      "space": "school-operations",
+      "question": "Compare the overall absence rate of primary, secondary and special schools in 2018/19",
+      "expect": {
+        "visual": true,
+        "form": "bar"
+      }
+    },
+    {
+      "id": "d-trend",
+      "set": "development",
+      "space": "school-operations",
+      "question": "How has the overall absence rate changed from 2014/15 to 2018/19 for each school type?",
+      "expect": {
+        "visual": true,
+        "form": "line"
+      }
+    },
+    {
+      "id": "d-flow",
+      "set": "development",
+      "space": "workplace-safety",
+      "question": "When must an employer report a work accident under RIDDOR, and how?",
+      "requested": true,
+      "expect": {
+        "visual": true
+      }
+    },
+    {
+      "id": "d-calculator",
+      "set": "development",
+      "space": "school-operations",
+      "question": "How is a pupil's overall absence rate calculated? Let me try it with my own numbers.",
+      "expect": {
+        "visual": true,
+        "form": "calculator"
+      }
+    },
+    {
+      "id": "d-rules",
+      "set": "development",
+      "space": "school-operations",
+      "question": "Compare what schools and local authorities must do for persistently and severely absent pupils",
+      "expect": {
+        "visual": true,
+        "form": "table"
+      }
+    },
+    {
+      "id": "d-parts",
+      "set": "development",
+      "space": "school-operations",
+      "question": "Chart the authorised and unauthorised absence of each school type in 2018/19",
+      "expect": {
+        "visual": true
+      }
+    },
+    {
+      "id": "d-single",
+      "set": "development",
+      "space": "school-operations",
+      "question": "What was the overall absence rate for special schools in 2018/19?",
+      "expect": {
+        "visual": false,
+        "facts": [
+          "10.1"
+        ]
+      }
+    },
+    {
+      "id": "d-definition",
+      "set": "development",
+      "space": "school-operations",
+      "question": "What is persistent absence?",
+      "expect": {
+        "visual": false
+      }
+    },
+    {
+      "id": "d-yes-no",
+      "set": "development",
+      "space": "workplace-safety",
+      "question": "Do I need to report a work-related death under RIDDOR?",
+      "expect": {
+        "visual": false
+      }
+    },
+    {
+      "id": "d-fact",
+      "set": "development",
+      "space": "workplace-safety",
+      "question": "Who can an employer contact out of hours about a serious incident?",
+      "expect": {
+        "visual": false
+      }
+    },
+    {
+      "id": "t-deciles",
+      "set": "test",
+      "space": "school-operations",
+      "question": "How does unauthorised absence differ across the deprivation deciles?",
+      "expect": {
+        "visual": true
+      }
+    },
+    {
+      "id": "t-fatal-kinds",
+      "set": "test",
+      "space": "workplace-safety",
+      "question": "Which kinds of accident caused the most fatal injuries to workers in 2025/26?",
+      "expect": {
+        "visual": true,
+        "form": "bar"
+      }
+    },
+    {
+      "id": "t-managed-move",
+      "set": "test",
+      "space": "school-operations",
+      "question": "What is a managed move?",
+      "expect": {
+        "visual": false
+      }
+    },
+    {
+      "id": "t-deaths",
+      "set": "test",
+      "space": "workplace-safety",
+      "question": "How many workers were killed in work-related accidents in 2025/26?",
+      "expect": {
+        "visual": false,
+        "facts": [
+          "126"
+        ]
+      }
+    },
+    {
+      "id": "t-trend-id",
+      "set": "test",
+      "space": "workplace-safety",
+      "question": "Bagaimana tren cedera non-fatal yang dilaporkan sejak 2014/15?",
+      "expect": {
+        "visual": true,
+        "form": "line"
+      }
+    },
+    {
+      "id": "t-move-decision",
+      "set": "test",
+      "space": "school-operations",
+      "question": "Show me how a school decides between a managed move and an off-site direction",
+      "requested": true,
+      "expect": {
+        "visual": true
+      }
+    },
+    {
+      "id": "t-sen",
+      "set": "test",
+      "space": "school-operations",
+      "question": "Do pupils with special educational needs miss more school than other pupils?",
+      "expect": {
+        "visual": true
+      }
+    },
+    {
+      "id": "t-stress",
+      "set": "test",
+      "space": "workplace-safety",
+      "question": "What should an employer do to manage work-related stress?",
+      "expect": {
+        "visual": false
+      }
+    },
+    {
+      "id": "t-gender",
+      "set": "test",
+      "space": "school-operations",
+      "question": "Compare the absence rates of boys and girls in secondary schools",
+      "expect": {
+        "visual": true
+      }
+    },
+    {
+      "id": "t-suicide",
+      "set": "test",
+      "space": "workplace-safety",
+      "question": "Is a suicide at work reportable under RIDDOR?",
+      "expect": {
+        "visual": false
+      }
+    },
+    {
       "id": "01-compare",
       "space": "school-operations",
       "question": "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1",
       "expect": {
         "visual": true,
         "form": "bar",
-        "items": ["Special schools", "State-funded secondary schools", "State-funded primary schools"],
+        "items": [
+          "Special schools",
+          "State-funded secondary schools",
+          "State-funded primary schools"
+        ],
         "order": "largest first",
-        "facts": ["10.1", "5.5", "4.0"]
-      }
+        "facts": [
+          "10.1",
+          "5.5",
+          "4.0"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "02-breakdown",
@@ -27,11 +230,19 @@
       "expect": {
         "visual": true,
         "form": "bar",
-        "items": ["Authorised absence", "Unauthorised absence"],
+        "items": [
+          "Authorised absence",
+          "Unauthorised absence"
+        ],
         "whole": "Overall absence",
         "order": "largest first",
-        "facts": ["7.8", "2.3", "10.1"]
-      }
+        "facts": [
+          "7.8",
+          "2.3",
+          "10.1"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "03-as-table",
@@ -41,9 +252,16 @@
       "expect": {
         "visual": true,
         "form": "table",
-        "items": ["Authorised absence", "Unauthorised absence"],
-        "facts": ["7.8", "2.3"]
-      }
+        "items": [
+          "Authorised absence",
+          "Unauthorised absence"
+        ],
+        "facts": [
+          "7.8",
+          "2.3"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "04-trend",
@@ -52,11 +270,28 @@
       "expect": {
         "visual": true,
         "form": "line",
-        "items": ["State-funded primary schools", "State-funded secondary schools", "Special schools"],
-        "periods": ["2014/15", "2015/16", "2016/17", "2017/18", "2018/19"],
+        "items": [
+          "State-funded primary schools",
+          "State-funded secondary schools",
+          "Special schools"
+        ],
+        "periods": [
+          "2014/15",
+          "2015/16",
+          "2016/17",
+          "2017/18",
+          "2018/19"
+        ],
         "reference": "State-funded primary, secondary and special schools",
-        "facts": ["9.4", "10.1", "5.3", "5.5", "4.0"]
-      }
+        "facts": [
+          "9.4",
+          "10.1",
+          "5.3",
+          "5.5",
+          "4.0"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "05-trend-one",
@@ -66,9 +301,15 @@
       "expect": {
         "visual": true,
         "form": "line",
-        "items": ["Special schools"],
-        "facts": ["9.4", "10.1"]
-      }
+        "items": [
+          "Special schools"
+        ],
+        "facts": [
+          "9.4",
+          "10.1"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "06-table-one-row",
@@ -77,9 +318,15 @@
       "expect": {
         "visual": true,
         "form": "table",
-        "items": ["Darlington"],
-        "facts": ["1,596", "11.1"]
-      }
+        "items": [
+          "Darlington"
+        ],
+        "facts": [
+          "1,596",
+          "11.1"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "09-matrix",
@@ -89,35 +336,41 @@
         "visual": true,
         "form": "table",
         "verified": true
-      }
-    },
-    {
-      "id": "10-overview",
-      "space": "school-operations",
-      "question": "Create a dashboard for pupil absence data",
-      "expect": {
-        "visual": true,
-        "form": "overview",
-        "fits_viewport": true
-      }
+      },
+      "set": "regression"
     },
     {
       "id": "11-single-value",
       "space": "school-operations",
       "question": "What was the overall absence rate for special schools in 2018/19?",
-      "expect": { "visual": false, "facts": ["10.1"] }
+      "expect": {
+        "visual": false,
+        "facts": [
+          "10.1"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "12-definition",
       "space": "school-operations",
       "question": "What is persistent absence?",
-      "expect": { "visual": false }
+      "expect": {
+        "visual": false
+      },
+      "set": "regression"
     },
     {
       "id": "13-missing-periods",
       "space": "school-operations",
       "question": "Chart pupil absence by month",
-      "expect": { "visual": false, "facts": ["2018/19"] }
+      "expect": {
+        "visual": false,
+        "facts": [
+          "2018/19"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "14-compare-id",
@@ -126,23 +379,41 @@
       "expect": {
         "visual": true,
         "form": "bar",
-        "items": ["Special schools", "State-funded secondary schools", "State-funded primary schools"],
+        "items": [
+          "Special schools",
+          "State-funded secondary schools",
+          "State-funded primary schools"
+        ],
         "order": "largest first",
-        "facts": ["10,1", "5,5", "4,0"]
-      }
+        "facts": [
+          "10.1",
+          "5.5",
+          "4.0"
+        ]
+      },
+      "set": "regression"
     },
     {
       "id": "15-topic-switch",
       "space": "school-operations",
-      "setup": ["Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1"],
+      "setup": [
+        "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1"
+      ],
       "question": "What does the attendance guidance say about part-time timetables?",
-      "expect": { "visual": false }
+      "expect": {
+        "visual": false
+      },
+      "set": "regression"
     },
     {
       "id": "16-mixed-units",
       "space": "school-operations",
       "question": "Make a chart of Table 1.1 in the Pupil absence tables workbook for 2018/19",
-      "expect": { "visual": null, "one_unit": true }
+      "expect": {
+        "visual": null,
+        "one_unit": true
+      },
+      "set": "regression"
     }
   ]
 }

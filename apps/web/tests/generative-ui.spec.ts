@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { mockApi, mockRooms } from "./fixtures";
 import { activity, answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
@@ -65,8 +65,14 @@ test("the runtime offers CopilotKit's catalog and shows the visual between the a
   expect(run.tools.map((tool: { name: string }) => tool.name)).toEqual(["render_ui"]);
   expect(run.context.some((entry: { description: string }) => entry.description.startsWith("Generative UI guide"))).toBe(true);
   const catalog = run.forwardedProps.copilotkit.ui["1.0"].inlineCatalogs[0];
-  // The API's surface checks are tested against this catalog, so it must be the one the browser sends.
+  const offer = { guide: run.context.find((entry: { description: string }) => entry.description.startsWith("Generative UI guide")).value, tool_parameters: run.tools[0].parameters };
+  // The API's surface checks and the visual agent's evaluation read these files, which UPDATE_CATALOG=1 rewrites after a CopilotKit change.
+  if (process.env.UPDATE_CATALOG) {
+    await writeFile("tests/visual-catalog.json", JSON.stringify(catalog, null, 1) + "\n");
+    await writeFile("tests/visual-offer.json", JSON.stringify(offer, null, 1) + "\n");
+  }
   expect(catalog).toEqual(JSON.parse(await readFile("tests/visual-catalog.json", "utf8")));
+  expect(offer).toEqual(JSON.parse(await readFile("tests/visual-offer.json", "utf8")));
   expect(Object.keys(catalog.components)).not.toContain("HtmlView");
   expect(run.forwardedProps.visualization_requested).toBe(true);
   await expect(page.getByRole("button", { name: "Visualize", exact: true })).toHaveAttribute("aria-pressed", "false");
