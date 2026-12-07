@@ -60,6 +60,10 @@ for (const width of [390, 1440]) {
       await overflow.focus();
       await overflow.press("Enter");
       await expect(page.getByRole("button", { name: "Open source 5, p. 5" })).toBeVisible();
+      // A list opened by pressing stays open while the pointer moves elsewhere.
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(400);
+      await expect(page.getByRole("button", { name: "Open source 5, p. 5" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Open source 4, p. 4" })).toHaveCount(0);
       await page.locator('[data-slot="popover-content"]').screenshot({ path: testInfo.outputPath("source-overflow.png") });
       const panel = page.locator('[data-slot="popover-content"]');

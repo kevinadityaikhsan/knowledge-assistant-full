@@ -2,7 +2,7 @@
 
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 
 import { useDocumentViewer } from "@/components/document-viewer";
 import { SourceContext } from "@/features/chat/source-panel";
@@ -63,9 +63,12 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
   const answer = useContext(AnswerContext);
   const shown = useShownNumber();
   const [open, setOpen] = useState(false);
+  // A card the reader opened by pressing stays open until dismissed, wherever the pointer moves.
+  const pressed = useRef(false);
   const sources = [citation, ...additional];
   function openPage(source: Citation) {
     if (source.document_status === "deleted") return;
+    pressed.current = false;
     setOpen(false);
     const target = {
       documentId: source.document_id, filename: source.filename, page: source.page_start, pageEnd: source.page_end,
@@ -82,7 +85,10 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
         if (!previewOnClick && !citation.worksheet && citation.document_status !== "deleted" && details.reason === "trigger-press") {
           details.cancel();
           openPage(citation);
-        } else setOpen(next);
+        } else if (next || !pressed.current || details.reason !== "trigger-hover") {
+          pressed.current = next && details.reason !== "trigger-hover";
+          setOpen(next);
+        } else details.cancel();
       }}>
       <PopoverTrigger openOnHover delay={200} closeDelay={100}
         aria-label={label ?? `Source ${shown(citation.n)}: ${citation.filename}, ${citationLocation(citation)}${STATUS_NOTES[citation.document_status] ? `. ${STATUS_NOTES[citation.document_status]}` : ""}`}
