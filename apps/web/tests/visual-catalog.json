@@ -1,5 +1,5 @@
 {
- "catalogId": "copilotkit/standard@1",
+ "catalogId": "knowledge-assistant/visual@1",
  "protocolVersion": "1.0",
  "components": {
   "Box": {
@@ -3854,6 +3854,75 @@
     "size",
     "color"
    ]
+  },
+  "Flowchart": {
+   "props": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string",
+      "description": "What the flowchart decides, for screen readers"
+     },
+     "nodes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "start",
+          "step",
+          "decision",
+          "outcome"
+         ]
+        },
+        "label": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "kind",
+        "label"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "edges": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "origin": {
+         "type": "string"
+        },
+        "target": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "origin",
+        "target"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "label",
+     "nodes",
+     "edges"
+    ],
+    "additionalProperties": false
+   },
+   "description": "A decision as boxes and labelled branches. The server writes it from draw_flowchart, never render_ui."
   }
  },
  "functions": {

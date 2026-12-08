@@ -36,6 +36,7 @@ from knowledge_assistant.tables.layout import (
 from knowledge_assistant.tables.regions import regions as table_regions
 from knowledge_assistant.tables.store import card, workbook
 from knowledge_assistant.tables.structure import Column, Table, derived, records
+from knowledge_assistant.visualizations import datasets
 
 WORKBOOK = (
     Path(__file__).parents[3]
@@ -584,18 +585,21 @@ async def test_a_question_naming_a_row_offers_its_table_first(
     assert not discovery.mentions("What about Darlingtonshire?", table9["values"])
 
 
-async def test_tables_without_the_answer_are_left_out_unless_the_question_names_them(
+async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_row_named(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    named, close = card(0, regions(sheets)), card(1, regions(sheets))
+    table9, close = card(0, regions(sheets)), card(1, regions(sheets))
     close |= {"worksheet": "Table 1.1", "title": "Absence by school type", "values": []}
     document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
-    found = [{**document, "tables": [{**close, "embedding": [1.0]}, {**named, "embedding": [0.1]}]}]
+    found = [
+        {**document, "tables": [{**close, "embedding": [1.0]}, {**table9, "embedding": [0.1]}]}
+    ]
     monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
     monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.02, 0.02]))
-    chosen = await discovery.candidates("What must schools in Darlington do?", found)
+    # A row's name in a question about duties is no reason to offer the table of its figures.
+    assert await discovery.candidates("What must schools in Darlington do?", found) == []
+    chosen = await discovery.candidates("What does Table 9 say about Darlington?", found)
     assert [c["worksheet"] for _, c in chosen] == ["Table 9"]
-    assert await discovery.candidates("What must schools do?", found) == []
     monkeypatch.setattr(discovery, "chances", AsyncMock(side_effect=httpx.ConnectError("down")))
     with pytest.raises(httpx.ConnectError):
         await discovery.candidates("What must schools do?", found)
@@ -757,14 +761,14 @@ async def test_table_changes_need_both_originals() -> None:
     assert await compare.table_changes(previous, document) == []
 
 
-def test_label_values_skip_summaries_keep_sheet_order_and_match_at_any_length() -> None:
+def test_label_values_keep_sheet_order_and_match_at_any_length() -> None:
     long = "State funded primary secondary and special schools"
     rows = [["Area", "Pupils"], ["Zeta (2019)", 1], [long, 2], ["Total", 3], ["Alpha", 4]]
     found = layout(grid(rows))
     values = card(0, Table(found, "", "", derived(found), set(), set(), set()))["values"]
-    assert values == ["zeta 2019", long.lower(), "alpha"]
+    assert values == ["zeta 2019", long.lower(), "total", "alpha"]
     assert discovery.mentions(f"What about {long.lower()} in 2019?", values)
-    assert not discovery.mentions("What is the total?", values)
+    assert not discovery.mentions("What about Alphaville?", values)
 
 
 def test_a_documents_cards_share_one_budget_of_label_values() -> None:
@@ -1148,3 +1152,62 @@ def test_a_mixed_column_writes_each_value_at_its_own_decimals() -> None:
     for value, shown, written in [(21214.0, "21,214", "21,214"), (5.4899, "5.5", "5.5")]:
         places = queries.cell_places(column, [value, shown], names)
         assert queries._spelled(value, column, places) == written
+
+
+def test_displayed_numbers_a_computed_query_selects_are_their_value_columns() -> None:
+    def stored(name: str, period: str) -> dict:
+        return {"name": name, "type": "percent", "label": "Overall absence", "unit": "percent"} | {
+            "period": period,
+            "places": 1,
+            "header": name,
+            "letter": "C",
+            "hidden": False,
+        }
+
+    found_card = {
+        "title": "Table 1",
+        "worksheet": "1a",
+        "page": None,
+        "columns": [
+            {"name": "school_type", "type": "category", "label": "School type", "unit": ""}
+            | {"period": "", "places": None, "header": "", "letter": "A", "hidden": False},
+            stored("value_2014_15", "2014/15"),
+            stored("value_2018_19", "2018/19"),
+            stored("value_2016_17", "2016/17"),
+            stored("mixed_2016_17", "2016/17") | {"type": "mixed", "places": None},
+            stored("mixed_2018_19", "2018/19") | {"type": "mixed", "places": None},
+        ],
+    }
+    pairs = {"a1": ({"filename": "absence.xlsx"}, found_card)}
+    origins = (
+        [
+            {"table": "a1", "column": name, "aggregate": None}
+            for name in ("school_type", "value_2014_15_shown", "value_2018_19_shown")
+        ]
+        + [None]
+        + [
+            {"table": "a1", "column": f"{name}_shown", "aggregate": None}
+            for name in ("value_2016_17", "mixed_2016_17", "mixed_2018_19")
+        ]
+    )
+    result = {
+        "columns": ["school_type", "early", "late", "change", "suppressed", "agree", "differ"],
+        "rows": [
+            ["Primary", "4.0", "4.0", 0.0, "x", "4.0", "21"],
+            ["Special", "9.4", "1,010.1", 0.7, "5.0", "9.4", "9.4"],
+        ],
+        "origins": origins,
+        "truncated": False,
+        "limited": False,
+    }
+    found = queries.computed(pairs, "SELECT ...", result, {})
+    described = {c["name"]: (c["role"], c["period"], c["places"]) for c in found["columns"]}
+    assert described["early"] == ("value", "2014/15", 1) and described["late"][1] == "2018/19"
+    # Text that is not all numbers, such as a suppression mark, stays as written.
+    assert described["suppressed"][0] == "label"
+    # A mixed column's cells count as one measure only when they show the same decimals.
+    assert described["agree"] == ("value", "2016/17", 1) and described["differ"][0] == "label"
+    assert found["rows"][1][:3] == ["Special", 9.4, 1010.1] and found["rows"][0][4] == "x"
+    turned = datasets.by_period(datasets.prepared(found | {"key": "q1"}))
+    assert turned is not None
+    assert [row["period"] for row in turned["rows"]] == ["2014/15", "2018/19", "2016/17"]

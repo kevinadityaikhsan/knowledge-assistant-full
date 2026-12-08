@@ -45,6 +45,26 @@ test("the Download menu saves a readable PNG image", async ({ page }, info) => {
   expect(pixels.channels.some((channel) => channel.stdev > 5)).toBe(true);
 });
 
+test("a table wider than a phone exports whole, at the width it scrolls to", async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const { visual } = await savedView(page);
+  const create = (visual.activities[0].content.operations as { createSurface: { components: Record<string, unknown>[] } }[])[0].createSurface;
+  const columns = ["Local authority", ...["Primary", "Secondary", "Special", "All schools"].flatMap((kind) => [`${kind} (pupils)`, `${kind} (%)`])];
+  create.components = [{ id: "root", component: "Table", columns, rows: [["Darlington", "1,113", "9.0", "1,187", "13.6", "100", "24.9", "2,400", "11.1"]] }];
+  await page.goto(`/chat/${roomId}`);
+  const scroller = page.locator("[data-activity-id] .a2ui-std-table-wrap");
+  await expect(scroller).toBeVisible();
+  const [scrolls, shows] = await scroller.evaluate((node) => [node.scrollWidth, node.clientWidth]);
+  expect(scrolls).toBeGreaterThan(shows);
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "PNG", exact: true }).click()]);
+  const path = info.outputPath(file.suggestedFilename());
+  await file.saveAs(path);
+  const image = await sharp(await readFile(path)).metadata();
+  // The image is drawn at twice its width, and holds the columns a 390 px phone scrolls to.
+  expect(image.width!).toBeGreaterThan(2 * 390);
+});
+
 test("the Download menu closes after hover leaves and remains keyboard accessible", async ({ page }) => {
   await savedView(page);
   await page.goto(`/chat/${roomId}`);
@@ -386,10 +406,10 @@ test("a headline figure bound to one row's value shows that value", async ({ pag
   create.components = [
     { id: "root", component: "Card", children: ["label", "value"] },
     { id: "label", component: "Caption", text: "Revenue, 2024 (USD)" },
-    { id: "value", component: "Title", text: { "@path": "/q1/1/revenue" } },
+    { id: "value", component: "Title", text: { "@path": "/q1_table/1/revenue" } },
   ];
   await page.goto(`/chat/${roomId}`);
   const figure = page.locator("[data-activity-id]");
   await expect(figure.getByText("Revenue, 2024 (USD)", { exact: true })).toBeVisible();
-  await expect(figure.getByText("1400", { exact: true })).toBeVisible();
+  await expect(figure.getByText("1,400", { exact: true })).toBeVisible();
 });

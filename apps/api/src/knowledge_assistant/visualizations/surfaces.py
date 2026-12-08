@@ -7,7 +7,7 @@ from itertools import combinations
 
 import jsonschema
 
-from knowledge_assistant.visualizations import datasets
+from knowledge_assistant.visualizations import datasets, sizing
 
 A2UI_VERSION = "1.0"
 ACTIVITY_TYPE = "generative-ui-surface"
@@ -18,11 +18,6 @@ OPERATIONS = ("createSurface", "updateComponents", "updateDataModel")
 VISIBLE_SPREAD = 0.05
 # Parts a pie or donut shows at most, beyond which slices can't be told apart.
 MAX_SLICES = 6
-# CopilotKit's chart height and the room its axes and legend take, with each bar row's own share.
-CHART_HEIGHT = 240
-CHART_FRAME = 60
-BAR_ROW = 28
-BAR_SERIES = 14
 # Props that size or place a component, whose numbers state nothing about the data.
 GEOMETRY = {"viewBox", "d", "width", "height", "size", "preserveAspectRatio", "gap", "padding"}
 # The colours an Svg resolves: CopilotKit's text tokens, and none or currentColor.
@@ -48,7 +43,8 @@ CHARACTER_WIDTH = 0.5
 ENVELOPE = {"id", "component", "accessibility", "catalogId", "metadata"}
 # Inputs whose bound value the reader sets, so the number they start from is no claim.
 INPUTS = {"TextField", "Slider", "Select", "SegmentedControl", "RadioGroup"}
-NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+# A minus sign after a letter or digit is a dash between two numbers, as in a range of years.
+NUMBER = re.compile(r"(?:(?<!\w)-)?\d[\d,]*(?:\.\d+)?")
 # Small numbers a source may spell out, in English and Indonesian, which a visual writes as digits.
 ENGLISH = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
 TEENS = "fifteen sixteen seventeen eighteen nineteen twenty"
@@ -139,13 +135,6 @@ def _components(operations: list[dict]) -> tuple[str, list[dict], dict, list[str
     create = _opened(operations)
     surface_id = create.get("surfaceId")
     model = dict(create.get("dataModel") or {})
-    groups = [
-        (operation.get(key) or {}).get("components") or []
-        for operation in operations
-        for key in ("createSurface", "updateComponents")
-    ]
-    if any(len({node.get("id") for node in group}) != len(group) for group in groups):
-        faults.append("Give every component in one operation its own id.")
     for operation in operations:
         if operation.get("version") != A2UI_VERSION:
             faults.append('Give every operation "version":"1.0".')
@@ -207,7 +196,7 @@ def _chart_faults(node: dict, queries: dict[str, dict]) -> list[str]:
         return [f"Bind a Chart's data to one query, by one of these paths: {paths}."]
     query = queries[key]
     names = {column["name"] for column in query["columns"]}
-    series = [s if isinstance(s, str) else s.get("key") for s in node.get("series") or []]
+    series = sizing.series_keys(node)
     faults = [
         f"The query {key} has no column {name}."
         for name in [node.get("xKey"), *series]
@@ -229,10 +218,27 @@ def _chart_faults(node: dict, queries: dict[str, dict]) -> list[str]:
                 f"From zero, these {form}s would look alike: draw a line or scatter with a fitted "
                 "yAxis, or chart each value's difference from a reference."
             )
-    faults += _unit_faults(node, series, query["profile"])
+    faults += _unit_faults(node, series, query["profile"]) + _range_faults(node, query, series)
     if node.get("stacked") and (total := _total_series(query["rows"], series)):
         faults.append(f"{total} is the sum of the other series: stacking it counts them twice.")
     return faults + _part_faults(node, query)
+
+
+def _range_faults(node: dict, query: dict, series: list[str]) -> list[str]:
+    """A value axis that holds every plotted value, as a range set too narrow cuts some off."""
+    axis = node.get("yAxis") or {}
+    low, high = axis.get("min"), axis.get("max")
+    values = sizing.plotted(query, series, bool(node.get("stacked")))
+    if node.get("chartType") in ("pie", "donut") or not values:
+        return []
+    cut = [v for v in values if (low is not None and v < low) or (high is not None and v > high)]
+    if not cut:
+        return []
+    fault = (
+        f"yAxis from {low} to {high} cuts off values, which run from {min(values):g} to "
+        f"{max(values):g}: leave min and max unset to fit them, or set a range that holds them."
+    )
+    return [fault]
 
 
 def _part_faults(node: dict, query: dict) -> list[str]:
@@ -294,7 +300,7 @@ def _unit_faults(node: dict, series: list[str], profile: dict) -> list[str]:
                 "filtered on row_unit."
             )
     kinds = [profile.get(name) or {} for name in series]
-    measures = {_unit(kind) for kind in kinds} - {None}
+    measures = {sizing.unit_of(kind) for kind in kinds} - {None}
     if len(measures) > 1:
         faults.append(
             f"These series hold {' and '.join(sorted(' '.join(m).strip() for m in measures))} "
@@ -318,14 +324,6 @@ def _unit_faults(node: dict, series: list[str], profile: dict) -> list[str]:
             "as fractions: leave format unset and put % in the axis label."
         )
     return faults
-
-
-def _unit(profile: dict) -> tuple[str, str] | None:
-    """A value column's kind and unit, or None when its profile doesn't settle one."""
-    kind, unit = profile.get("kind"), profile.get("unit") or ""
-    if kind in (None, "mixed") or (kind == "measure" and not unit):
-        return None
-    return kind, unit
 
 
 def _extents(node: dict) -> Iterator[tuple[str, float, float, float, float]]:
@@ -501,29 +499,14 @@ def checked(
         raise SurfaceRefused(" ".join(dict.fromkeys(faults)))
     filled = {key: datasets.chart_rows(queries[key]) for key in used}
     filled |= {f"{key}_table": queries[key]["table"] for key in used}
-    operations = [_sized(operation, queries) for operation in operations]
+    entries = catalog.get("components") or {}
+
+    def children(node: dict) -> list[str]:
+        return _references(node, entries.get(node["component"]) or {})
+
+    operations = sizing.sized(operations, nodes, queries, children)
     create = {**operations[0]["createSurface"], "dataModel": {**own, **filled}}
     return [{**operations[0], "createSurface": create}, *operations[1:]]
-
-
-def _sized(operation: dict, queries: dict[str, dict]) -> dict:
-    """The operation with room for each row of its horizontal bars, as a fixed height squeezes."""
-    found = {}
-    for key in ("createSurface", "updateComponents"):
-        if key in operation:
-            nodes = [_bar_height(node, queries) for node in operation[key].get("components") or []]
-            found[key] = {**operation[key], "components": nodes}
-    return {**operation, **found}
-
-
-def _bar_height(node: dict, queries: dict[str, dict]) -> dict:
-    bars = node.get("component") == "Chart" and node.get("chartType", "bar") == "bar"
-    if not bars or node.get("layout") != "horizontal" or node.get("height"):
-        return node
-    rows = len(queries[node["data"]["@path"][1:]]["rows"])
-    series = 1 if node.get("stacked") else len(node.get("series") or []) or 1
-    band = BAR_ROW + BAR_SERIES * (series - 1)
-    return {**node, "height": max(CHART_HEIGHT, CHART_FRAME + band * rows)}
 
 
 def activity(operations: list[dict], catalog_id: str) -> dict:

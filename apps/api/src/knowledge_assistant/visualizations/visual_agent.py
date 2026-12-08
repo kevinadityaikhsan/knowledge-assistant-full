@@ -4,17 +4,20 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
+from uuid import uuid4
 
 from ag_ui.core import RunAgentInput
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from pydantic import ValidationError
 
 from knowledge_assistant.clients.llm import chat_model, error_kind
-from knowledge_assistant.visualizations import datasets, surfaces
+from knowledge_assistant.visualizations import datasets, flowchart, surfaces
 from knowledge_assistant.visualizations.surfaces import SurfaceRefused
 
 logger = logging.getLogger(__name__)
 
 RENDER_TOOL = "render_ui"
+FLOWCHART_TOOL = "draw_flowchart"
 # CopilotKit names its guide's context entry so, and the guide lists the catalog's components.
 GUIDE = "Generative UI guide"
 MAX_GUIDE_CHARS = 80_000
@@ -24,7 +27,8 @@ ATTEMPTS = 2
 CALL_SECONDS = 90
 
 SYSTEM = """You draw the one visual that supports an answer at work, as a generative UI surface.
-Call render_ui once, with target "chat", using only the components and functions in the guide.
+Call render_ui once, with target "chat", using only the components and functions in the guide,
+or draw_flowchart for a decision.
 The answer's text states the point, cites the sources and gives the key figure; the visual makes
 that same point the most visible thing, with a short title, no decoration and no prose,
 citations or sources inside it. Write labels in the answer's language and numbers in English
@@ -58,9 +62,10 @@ the largest):
 - Comparing or ranking categories: bars from zero ("yAxis":{"min":0}), horizontal
   ("layout":"horizontal") when labels are long or there are many bars.
 - Values whose spread is below 0.05: bars from zero would look alike, so draw a scatter or line
-  with a yAxis fitted to the values, or each value's difference from a reference.
+  with yAxis min and max unset, which the chart fits to the values, or each value's difference
+  from a reference.
 - Change over periods: a line, with at most about five series; for more series that each matter,
-  a Grid of small charts with the same yAxis min and max.
+  a Grid of small charts, to which the server gives one value range when they share a unit.
 - Measures of different units, such as counts and percentages, never share a chart: a table, or
   a Grid with one small chart per unit, each binding the same query. Several charts each take a
   "title" naming their measure.
@@ -69,10 +74,8 @@ the largest):
   up to six parts. Comparing the parts across
   categories: grouped bars.
 - A decision that turns on conditions, such as when something must be reported or who approves
-  it, or a process that branches: a flowchart drawn with Svg, top to bottom, with a
-  "viewBox":"0 0 340 <height>" and "width":"min(100%, 340px)", at most about six boxes of short
-  labels, every box, line and label inside the viewBox, boxes with "fill":"none", strokes and
-  text in the guide's text colours, and the outcomes in "info".
+  it, or a process that branches: call draw_flowchart instead of render_ui, and the server lays
+  it out.
 - How a figure follows from the reader's own numbers: a calculator in a Card, with inputs bound
   to the data model, the passage's formula shown with Math and the result computed with calc,
   in a Row beside a label that names it and its unit. A TextField holds text even as a number
@@ -164,6 +167,27 @@ async def _reply(model: object, messages: list) -> object:
                 raise SurfaceRefused("The visual took too long to draw.") from error
 
 
+def _operations(call: dict, ui: dict, queries: dict, allowed: set[str]) -> list[dict]:
+    """The checked operations a call writes: a surface, or a flowchart that code draws."""
+    if not isinstance(call["args"], dict):
+        raise SurfaceRefused("The arguments were not valid JSON.")
+    operations = call["args"].get("operations") or []
+    if call.get("name") == FLOWCHART_TOOL:
+        try:
+            chart = flowchart.Flowchart.model_validate(call["args"])
+        except ValidationError as error:
+            reasons = [
+                f"The flowchart's {'.'.join(str(part) for part in found['loc'])}: {found['msg']}."
+                for found in error.errors()
+            ]
+            raise SurfaceRefused(" ".join(reasons)) from error
+        operations = flowchart.surface(chart, f"flow-{uuid4().hex[:8]}")
+    elif any(node.get("component") == "Flowchart" for node in surfaces.components(operations)):
+        # A flowchart written by hand would skip the rules its graph is checked against.
+        raise SurfaceRefused("Call draw_flowchart for a decision, never a Flowchart in render_ui.")
+    return surfaces.checked(operations, ui["catalog"], queries, allowed)
+
+
 async def draw(
     brief: dict,
     ui: dict,
@@ -188,14 +212,22 @@ async def draw(
         "passages": [{"n": s["n"], "text": s["text"][:6000]} for s in cited],
         "current_visual": current,
     }
-    tool = {
-        "name": RENDER_TOOL,
-        "description": "Render one generative UI surface with A2UI v1.0 operations.",
-        "parameters": ui["tool_parameters"],
-    }
+    tools = [
+        {
+            "name": RENDER_TOOL,
+            "description": "Render one generative UI surface with A2UI v1.0 operations.",
+            "parameters": ui["tool_parameters"],
+        },
+        {
+            "name": FLOWCHART_TOOL,
+            "description": "Draw a decision as a flowchart, which the server lays out: its "
+            "start, steps, questions with their labelled branches, and outcomes.",
+            "parameters": flowchart.Flowchart.model_json_schema(),
+        },
+    ]
     # Medium effort chooses a visual's form reliably, where the alias's low effort does not.
     model = chat_model("chat", reasoning_effort="medium", timeout=CALL_SECONDS)
-    model = model.bind_tools([tool], tool_choice=RENDER_TOOL)
+    model = model.bind_tools(tools, tool_choice="any")
     messages: list = [
         SystemMessage(f"{SYSTEM}\n\n{ui['guide']}"),
         HumanMessage(json.dumps(task, ensure_ascii=False)),
@@ -207,11 +239,7 @@ async def draw(
         if call is None:
             break
         try:
-            if not isinstance(call["args"], dict):
-                raise SurfaceRefused("The arguments were not valid JSON.")
-            operations = surfaces.checked(
-                call["args"].get("operations") or [], ui["catalog"], queries, allowed
-            )
+            operations = _operations(call, ui, queries, allowed)
         except SurfaceRefused as refused:
             reason = str(refused)
             refusal = ToolMessage(f"Refused: {reason} Correct it.", tool_call_id=call["id"] or "")

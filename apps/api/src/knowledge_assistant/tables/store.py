@@ -19,19 +19,6 @@ CARD_TEXT_CHARS = 4000
 LABEL_VALUES = 1000
 # Label values across a document's cards, which keeps the document within MongoDB's 16 MB.
 DOCUMENT_VALUES = 20_000
-# Labels that summarize rows rather than name one, which many tables share.
-SUMMARY_WORDS = {
-    "all",
-    "grand total",
-    "none",
-    "other",
-    "others",
-    "subtotal",
-    "total",
-    "totals",
-    "unclassified",
-    "unknown",
-}
 # Parameters of one insert statement.
 INSERT_VALUES = 5000
 # Characters of a label value worth matching: shorter ones match too much, longer ones are text.
@@ -130,7 +117,7 @@ def _values(table: Table, found: list[dict], limit: int) -> list[str]:
     """The table's distinct label and group values as phrases, in the order the sheet has them."""
     names = [column.name for column in table.columns if column.kind == "label"] + ["row_group"]
     phrases = dict.fromkeys(phrase(row[name]) for row in found for name in names if row.get(name))
-    kept = [v for v in phrases if len(v) in VALUE_CHARS and v not in SUMMARY_WORDS]
+    kept = [v for v in phrases if len(v) in VALUE_CHARS]
     return kept[:limit]
 
 

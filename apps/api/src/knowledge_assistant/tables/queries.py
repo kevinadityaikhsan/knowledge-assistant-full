@@ -27,6 +27,8 @@ META = {"row_kind", "row_hidden", "row_unit"}
 LABEL_TYPES = ("category", "ordinal", "period", "text")
 ROW_KINDS = {"data", "subtotal", "total"}
 TEXT_LITERAL = re.compile(r"'((?:[^']|'')*)'")
+# A displayed number: digits, grouped by thousands or not, with any decimals.
+SHOWN_NUMBER = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 LEFT_OUT = (
     "LIMIT left rows out: these are the first by this order alone. Rank by another column in a "
     "query of its own before naming its highest or lowest."
@@ -47,8 +49,9 @@ read-only DuckDB SELECT to look up or compute a value, and returns a numbered so
 - Select `_row`, label columns and stored value columns directly, without expressions, so each
   value keeps its cell and displayed text.
 - Match labels with ILIKE '%name%', as a sheet may add footnote marks: 'ENGLAND (5)'.
-- Compute aggregates, joins and ratios, as percentages, in SQL, leaving out subtotal and total rows
-  (`row_kind = 'data'`) unless the question asks for them.
+- Compute aggregates, joins, ratios and every difference the answer states, as percentages or
+  percentage points, in SQL, leaving out subtotal and total rows (`row_kind = 'data'`) unless the
+  question asks for them.
 - Never state a table number that no query or passage returned."""
 
 
@@ -211,18 +214,42 @@ def _origin_column(origin: dict | None, cards: dict[str, dict]) -> dict:
     return found[0] if len(found) == 1 else {}
 
 
+def _displayed_value(origin: dict | None, cards: dict[str, dict], texts: list) -> dict:
+    """The stored value column whose displayed text an output selects, when all of it is numbers."""
+    name = (origin or {}).get("column") or ""
+    if not name.endswith("_shown") or (origin or {}).get("aggregate"):
+        return {}
+    column = _origin_column({**(origin or {}), "column": name[:-6]}, cards)
+    shown = [text for text in texts if text is not None]
+    if column.get("type") not in VALUE_TYPES or not shown:
+        return {}
+    if not all(isinstance(text, str) and SHOWN_NUMBER.fullmatch(text) for text in shown):
+        return {}
+    if column["type"] != "mixed":
+        return column
+    # A mixed column's cells show their own decimals, which one column carries only when they agree.
+    places = {len(text.partition(".")[2]) for text in shown}
+    return {**column, "type": "measure", "places": places.pop()} if len(places) == 1 else {}
+
+
 def computed(
     pairs: dict[str, tuple[dict, dict]], sql: str, result: dict, types: dict[str, str]
 ) -> dict:
     """A SQL aggregate or expression result, typed from its origins or the call's declared types."""
     cards = {alias: card for alias, (_, card) in pairs.items()}
     origins = result.get("origins") or [None] * len(result["columns"])
+    rows = [list(row) for row in result["rows"]]
     described = []
     for index, name in enumerate(result["columns"]):
-        values = [row[index] for row in result["rows"] if row[index] is not None]
-        numeric = bool(values) and all(_is_numeric(value) for value in values)
         origin = origins[index] if index < len(origins) else None
         column = _origin_column(origin, cards)
+        # Displayed text that is all numbers is its value column's, read at that column's decimals.
+        if not column and (column := _displayed_value(origin, cards, [r[index] for r in rows])):
+            for row in rows:
+                if row[index] is not None:
+                    row[index] = float(row[index].replace(",", ""))
+        values = [row[index] for row in rows if row[index] is not None]
+        numeric = bool(values) and all(_is_numeric(value) for value in values)
         aggregate = (origin or {}).get("aggregate")
         if aggregate == "count" or (aggregate == "count_star"):
             column = {"type": "count", "label": name.replace("_", " ").capitalize()}
@@ -244,7 +271,7 @@ def computed(
         "title": next((card["title"] for _, card in pairs.values()), ""),
         "page": next((card.get("page") for _, card in pairs.values()), None),
         "columns": described,
-        "rows": result["rows"],
+        "rows": rows,
         "truncated": result["truncated"],
         "limited": result["limited"],
         "limit": None,

@@ -7,12 +7,13 @@ export const answerId = "222222222222222222222222";
 export const date = "2026-11-13T00:00:00Z";
 export const room = { id: roomId, title: "Revenue explorer", section_id: null, space_ids: ["finance"], documents: [], created_at: date, updated_at: date, last_message_at: date, usage: { cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
 const chart = { id: "root", component: "Chart", title: "Revenue by year", chartType: "bar", data: { "@path": "/q1" }, xKey: "period", series: [{ key: "revenue", label: "Revenue (USD)" }], yAxis: { min: 0 }, showValueLabels: true };
-const rows = [{ period: "2023", revenue: "1200" }, { period: "2024", revenue: "1400" }];
+const rows = [{ period: "2023", revenue: 1200, revenue_shown: "1,200" }, { period: "2024", revenue: 1400, revenue_shown: "1,400" }];
+const table = [{ period: "2023", revenue: "1,200" }, { period: "2024", revenue: "1,400" }];
 /** A checked surface as the server emits it: one bar chart drawn from a query's rows. */
 export const activity: ActivityMessage = {
   id: "genui:revenue", role: "activity", activityType: "generative-ui-surface",
-  content: { surfaceId: "revenue", target: "chat", catalogId: "copilotkit/standard@1", status: "ready", rejected: [],
-    operations: [{ version: "1.0", createSurface: { surfaceId: "revenue", catalogId: "copilotkit/standard@1", dataModel: { q1: rows }, components: [chart] } }] },
+  content: { surfaceId: "revenue", target: "chat", catalogId: "knowledge-assistant/visual@1", status: "ready", rejected: [],
+    operations: [{ version: "1.0", createSurface: { surfaceId: "revenue", catalogId: "knowledge-assistant/visual@1", dataModel: { q1: rows, q1_table: table }, components: [chart] } }] },
 };
 export function visualization(): Visualization {
   return { id: answerId, title: "Revenue", activities: [structuredClone(activity)], updated_at: date, read_only: false, sources: [1],

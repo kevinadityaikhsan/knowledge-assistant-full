@@ -58,9 +58,15 @@ This file contains pending work. Remove an item when its implementation and veri
 - Add a judge inside the answer loop, with charts rendered on the server, if the checks miss problems the rubric judge finds in more than one case in ten.
 - Offer a one-click chart on numeric prose answers if the draw rule gives charts less often than readers want them.
 - Rank each small chart of several by its own measure, as a turned view ranks its rows by its last column.
-- Keep a source's trailing zero in chart value labels and tooltips, which show chart numbers as JavaScript writes them (4.0 as 4), if CopilotKit's chart takes a number of decimals.
-- Lay out flowcharts in code from the decisions, branches and outcomes the visual agent names, as its coordinates still collide in some drawings and a correction does not always separate them.
 - Refuse a calculator whose formula adds a text field's value with `+`, which CopilotKit's `calc` joins as text, if the visual agent's rule for it fails in live cases.
+
+## CopilotKit 2.0
+
+Upgrade from 1.91 once 2.0 is released rather than a release candidate:
+- import from the package roots instead of `/v2`, and use `CopilotKitRuntime` and `createCopilotKitRuntimeHandler`;
+- give `Math` a KaTeX renderer through `overrides`, as 2.0's own shows a formula's TeX source;
+- check nested props such as `yAxis`, series, drawing shapes and table columns strictly in `surfaces.py`, as 2.0's catalog schemas allow keys they do not name;
+- capture the catalog and guide again with `UPDATE_CATALOG=1`, then run the browser suite and both visual runners.
 
 ## Dashboards
 

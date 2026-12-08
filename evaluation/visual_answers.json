@@ -24,7 +24,14 @@
       "question": "How has the overall absence rate changed from 2014/15 to 2018/19 for each school type?",
       "expect": {
         "visual": true,
-        "form": "line"
+        "form": "line",
+        "periods": [
+          "2014/15",
+          "2015/16",
+          "2016/17",
+          "2017/18",
+          "2018/19"
+        ]
       }
     },
     {
@@ -34,7 +41,8 @@
       "question": "When must an employer report a work accident under RIDDOR, and how?",
       "requested": true,
       "expect": {
-        "visual": true
+        "visual": true,
+        "form": "flowchart"
       }
     },
     {
@@ -63,7 +71,11 @@
       "space": "school-operations",
       "question": "Chart the authorised and unauthorised absence of each school type in 2018/19",
       "expect": {
-        "visual": true
+        "visual": true,
+        "form": [
+          "bar-stacked",
+          "bar-grouped"
+        ]
       }
     },
     {

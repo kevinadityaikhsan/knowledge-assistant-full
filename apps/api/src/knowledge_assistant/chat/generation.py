@@ -5,10 +5,16 @@ import json
 import logging
 from collections.abc import Callable
 
-from langchain_core.messages import AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessageChunk,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from pydantic import BaseModel, Field, ValidationError
 
 from knowledge_assistant import tracing
+from knowledge_assistant.chat import grounding
 from knowledge_assistant.chat.analysis import visual_summary
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE
 from knowledge_assistant.clients.llm import chat_model
@@ -301,6 +307,11 @@ async def respond(
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
         await loop.session.close()
+    evidence = grounding.allowed(messages[1].content, loop.results)
+    if missing := grounding.unsupported("".join(parts), evidence):
+        # The reader sees the answer as written, and its trace keeps what no evidence holds.
+        logger.info("An answer states numbers its evidence lacks: %s", ", ".join(missing))
+        tracing.tag_trace({"untraced_numbers": " ".join(missing)})
     visualization = None
     if loop.built is not None:
         visualization = {

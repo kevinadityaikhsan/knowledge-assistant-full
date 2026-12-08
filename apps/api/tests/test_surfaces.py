@@ -69,7 +69,9 @@ def test_a_bar_chart_from_zero_is_filled_with_the_querys_rows() -> None:
     model = operations[0]["createSurface"]["dataModel"]
     # Charts read numbers, as a pie sums them and a scatter places them on a scale.
     assert model == {"q1": datasets.chart_rows(ABSENCE), "q1_table": ABSENCE["table"]}
-    assert model["q1"][0] == {"school_type": "Special", "rate": 10.1}
+    # Each number keeps its source text beside it, so a chart writes 4.0 where the source does.
+    assert model["q1"][0] == {"school_type": "Special", "rate": 10.1, "rate_shown": "10.1"}
+    assert model["q1"][2] == {"school_type": "Primary", "rate": 4.0, "rate_shown": "4.0"}
     activity = surfaces.activity(operations, "copilotkit/standard@1")
     assert activity["id"] == "genui:absence" and activity["activityType"] == "generative-ui-surface"
     assert activity["content"]["status"] == "ready" and activity["content"]["target"] == "chat"
@@ -389,9 +391,12 @@ def test_a_later_operation_replaces_a_component_by_its_id() -> None:
         {"version": "1.0", "updateComponents": update},
     ]
     assert [n["id"] for n in surfaces.components(check(streamed))] == ["root", "title", "plot"]
-    update["components"] = [root, title, title, plot]
-    with pytest.raises(SurfaceRefused, match="its own id"):
-        check(streamed)
+    # A component named twice in one operation is replaced, as A2UI adds or replaces by id.
+    retitled = {**title, "text": "Absence rates by school type"}
+    update["components"] = [root, title, plot, retitled]
+    nodes = surfaces.components(check(streamed))
+    assert [n["id"] for n in nodes] == ["root", "title", "plot"]
+    assert nodes[1]["text"] == "Absence rates by school type"
 
 
 def test_a_chart_draws_series_of_one_unit_also_from_a_mixed_columns_turned_view() -> None:
@@ -541,3 +546,8 @@ def test_a_drawing_keeps_its_boxes_and_labels_apart() -> None:
         check(drawing(second_x=60, label_x=246))
     with pytest.raises(SurfaceRefused, match="the text 'No' apart"):
         check(drawing(second_x=245, label_x=114))
+
+
+def test_a_dash_between_numbers_is_no_minus_sign() -> None:
+    text = "From 2014-2018 it fell by -0.4 points, as COVID-19 closed schools (−1 not counted)."
+    assert surfaces.numbers_in(text) == {"2014", "2018", "-0.4", "19", "1"}

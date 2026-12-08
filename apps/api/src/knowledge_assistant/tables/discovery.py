@@ -77,7 +77,7 @@ async def _relevance(question: str, cards: list[dict]) -> list[float]:
 
 
 async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]]:
-    """Up to MAX_TABLES tables: named ones, those with a named row, then the most relevant."""
+    """Up to MAX_TABLES tables: named ones, then those Jev judges to hold the answer."""
     pairs = [(document, card) for document in found for card in document.get("tables", [])]
     if not pairs:
         return []
@@ -89,11 +89,11 @@ async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]
         ranked.append(((named, mentions(question, card["values"])), close, document, card))
     ranked = sorted(ranked, key=lambda item: item[:2], reverse=True)[:JUDGED_TABLES]
     scores = await _relevance(question, [card for *_, card in ranked])
-    # Tables judged about equally relevant keep the order of their closeness to the question.
+    # A named table always counts, and a named row only orders tables Jev judges about equally.
     kept = [
-        ((*exact, round(score, 1), close), (document, card))
-        for score, (exact, close, document, card) in zip(scores, ranked, strict=True)
-        if any(exact) or score >= RELEVANT
+        ((named, round(score, 1), mentioned, close), (document, card))
+        for score, ((named, mentioned), close, document, card) in zip(scores, ranked, strict=True)
+        if named or score >= RELEVANT
     ]
     kept.sort(key=lambda item: item[0], reverse=True)
     return [pair for _, pair in kept[:MAX_TABLES]]

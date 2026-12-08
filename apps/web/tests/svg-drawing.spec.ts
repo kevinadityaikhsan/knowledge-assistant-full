@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mockApi, mockRooms } from "./fixtures";
 import { answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
-// A reporting decision flow, drawn as the visual agent would write it with Svg primitives.
+// A drawing as the visual agent writes it with Svg primitives: boxes, labels and connectors.
 const box = (y: number, _text: string, accent = false) => ({ x: 60, y, width: 220, height: 44, rx: 8, fill: "none", stroke: accent ? "info" : "tertiary" });
 const label = (y: number, text: string, accent = false) => ({ x: 170, y: y + 27, text, size: 13, anchor: "middle", fill: accent ? "info" : "default" });
 const steps: [number, string, boolean][] = [[10, "Accident at work", false], [90, "Death or specified injury?", false], [170, "Over 7 days off work?", false], [250, "Report online", true]];
@@ -15,7 +15,7 @@ const svg = {
 };
 
 for (const [width, scheme] of [[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"]] as const) {
-  test(`a flowchart drawn with Svg fits the column and reads at ${width}px ${scheme}`, async ({ page }) => {
+  test(`a drawing with Svg fits the column and reads at ${width}px ${scheme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: scheme });
     await mockApi(page);
@@ -35,6 +35,5 @@ for (const [width, scheme] of [[1440, "light"], [1440, "dark"], [390, "light"], 
     const label = await figure.getByText("Report online").evaluate((node) => getComputedStyle(node).fill);
     const box = await figure.locator("svg rect").first().evaluate((node) => getComputedStyle(node).fill);
     expect(label).not.toBe(box);
-    await figure.screenshot({ path: `../../.work/svg-flow-${width}-${scheme}.png` });
-  });
+      });
 }

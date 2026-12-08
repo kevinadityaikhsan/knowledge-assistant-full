@@ -18,6 +18,20 @@ const FORMATS: { format: DownloadFormat; label: string; icon: ReactNode }[] = [
 /** Figures reach past the text column while the chat has the page to itself. */
 export const FIGURE_WIDTH = "xl:group-data-alone/chat:-mx-14";
 
+// Elements that scroll sideways on a phone: the app's own, CopilotKit's tables and display formulas.
+const SCROLLERS = ".overflow-x-auto, .a2ui-std-table-wrap, .katex-display";
+
+/** Resolves once no chart or flowchart in the node is still loading, or after ten seconds. */
+function settled(node: HTMLElement): Promise<void> {
+  return new Promise((resolve) => {
+    if (!node.querySelector("[data-chart-pending]")) return resolve();
+    const observer = new MutationObserver(() => { if (!node.querySelector("[data-chart-pending]")) finish(); });
+    const timer = setTimeout(() => finish(), 10_000);
+    function finish() { observer.disconnect(); clearTimeout(timer); resolve(); }
+    observer.observe(node, { childList: true, subtree: true });
+  });
+}
+
 /** A host element captured as an image for the PDF, PNG and Word encoders, one download at a time. */
 export function useSnapshotDownload<T extends HTMLElement>(title: string) {
   const captured = useRef<T>(null);
@@ -28,9 +42,10 @@ export function useSnapshotDownload<T extends HTMLElement>(title: string) {
     try {
       const [{ toJpeg, toPng }, { downloadSnapshot }] = await Promise.all([import("html-to-image"), import("@/lib/generative-ui/download")]);
       const node = captured.current;
+      await settled(node);
       node.dataset.exporting = "true";
       // A table scrolled sideways on a phone exports whole, at the width its widest scroller needs.
-      const width = Math.max(node.offsetWidth, ...[...node.querySelectorAll<HTMLElement>(".overflow-x-auto")]
+      const width = Math.max(node.offsetWidth, ...[...node.querySelectorAll<HTMLElement>(SCROLLERS)]
         .map((scroller) => node.offsetWidth + scroller.scrollWidth - scroller.clientWidth));
       const height = node.offsetHeight;
       // Browsers refuse canvases much beyond 12 megapixels, so a tall visual exports at a lower ratio.

@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import re
 import time
 import traceback
 from pathlib import Path
@@ -11,12 +12,13 @@ from bson import ObjectId
 
 from check_visual_agent import form, offered_ui
 from corpus import MANIFEST
-from knowledge_assistant.chat import generation
+from knowledge_assistant.chat import generation, grounding
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.memory import context_message
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.settings import settings
 from knowledge_assistant.spaces.catalog import space_catalog
+from knowledge_assistant.visualizations import datasets, surfaces
 from knowledge_assistant.visualizations.surfaces import SurfaceRefused
 
 CASES = Path(__file__).with_name("visual_answers.json")
@@ -33,21 +35,21 @@ def chosen_cases(chosen: str, ids: list[str]) -> list[dict]:
     return [case for case in cases if not ids or case["id"] in wanted]
 
 
-REFUSALS: list[str] = []
+REFUSALS: list[dict] = []
 
 
 def recording_refusals() -> None:
-    """Each visual the visual agent could not draw, with its reason, for the answer's report."""
-    draw = generation.visual_agent.draw
+    """Each call the visual agent had refused, with its reason and arguments, for the report."""
+    operations = generation.visual_agent._operations
 
-    async def recorded(*args: object, **kwargs: object) -> object:
+    def recorded(call: dict, *args: object) -> list[dict]:
         try:
-            return await draw(*args, **kwargs)
+            return operations(call, *args)
         except SurfaceRefused as reason:
-            REFUSALS.append(str(reason))
+            REFUSALS.append({"reason": str(reason), "arguments": call["args"]})
             raise
 
-    generation.visual_agent.draw = recorded
+    generation.visual_agent._operations = recorded
 
 
 def answering_model(alias: str | None) -> None:
@@ -95,9 +97,17 @@ async def answer(
     reply = {"_id": ObjectId(), "role": "assistant", "content": text, "citations": []}
     reply["visualization"] = visualization
     asked = context_message({"role": "user", "content": case["question"]})
+    queries = {
+        key: datasets.prepared(found) for key, found in final.get("query_results", {}).items()
+    }
+    sources = final.get("sources", [])
+    # A source's document title, such as its edition year, is evidence the prose may cite.
+    texts = [case["question"], *(f"{s.get('filename', '')} {s.get('text', '')}" for s in sources)]
+    allowed = surfaces.allowed_numbers(datasets.with_turns(queries), texts)
     return {
         "status": final.get("status"),
         "effort": final.get("reasoning_effort"),
+        "untraced_numbers": grounding.unsupported(text, allowed),
         "before": parts[0],
         "after": "".join(parts[1:]),
         "visualization": visualization,
@@ -106,19 +116,55 @@ async def answer(
     }
 
 
+def largest_first(operations: list[dict]) -> bool:
+    """Whether each chart's rows run from its largest first value down."""
+    model = (operations[0].get("createSurface") or {}).get("dataModel") or {}
+    for chart in [n for n in surfaces.components(operations) if n.get("component") == "Chart"]:
+        rows = model.get(str((chart.get("data") or {}).get("@path", "")).lstrip("/")) or []
+        series = chart.get("series") or []
+        key = series[0].get("key") if series and isinstance(series[0], dict) else None
+        values = [row.get(key) for row in rows if isinstance(row.get(key), int | float)]
+        if values != sorted(values, reverse=True):
+            return False
+    return True
+
+
+def repeated(text: str) -> list[str]:
+    """The sentences an answer writes more than once, compared without citations and spacing."""
+    plain = [
+        " ".join(re.sub(r"\[\d+\]", "", sentence).split()).lower()
+        for sentence in re.split(r"(?<=[.!?])\s+", text)
+    ]
+    return [s for at, s in enumerate(plain) if s and s in plain[:at]]
+
+
 def scored(case: dict, found: dict) -> dict:
-    """The answer against its case: drawn when expected, in its form, with its facts."""
+    """The answer against its case: drawn when expected, in its form, with its items and facts."""
     expect = case["expect"]
     visual = found["visualization"]
     operations = visual["activities"][0]["content"]["operations"] if visual else []
     shown = form(operations) if visual else None
-    text = found["before"] + found["after"] + json.dumps(operations, ensure_ascii=False)
+    drawn = json.dumps(operations, ensure_ascii=False)
+    text = found["before"] + found["after"] + drawn
+    forms = expect["form"] if isinstance(expect.get("form"), list) else [expect.get("form")]
     return {
         "drawn": visual is not None,
         "form": shown,
         "visual_ok": expect.get("visual") is None or expect["visual"] == (visual is not None),
-        "form_ok": not visual or "form" not in expect or expect["form"] == shown,
+        # A visual where none was wanted is in no form the case allows.
+        "form_ok": not visual
+        if expect.get("visual") is False
+        else not visual or "form" not in expect or shown in forms,
+        "items_missing": [
+            item
+            for item in [*expect.get("items", []), *expect.get("periods", [])]
+            if visual and item not in drawn
+        ],
+        "order_ok": not visual
+        or expect.get("order") != "largest first"
+        or largest_first(operations),
         "facts_missing": [fact for fact in expect.get("facts", []) if fact not in text],
+        "repeated": repeated(found["before"] + found["after"]),
         "answer_first": not visual or bool(found["before"].strip()),
     }
 
@@ -142,11 +188,14 @@ async def check(cases: list[dict], repeat: int, ui: dict, effort: str | None) ->
             report["seconds"] = round(time.perf_counter() - started, 1)
             answered[case["id"]] = found
             runs.append({key: value for key, value in report.items() if key != "turns"})
-    keys = ("visual_ok", "form_ok", "answer_first")
+    keys = ("visual_ok", "form_ok", "order_ok", "answer_first")
     return {
         "cases": len(runs),
         **{key: sum(bool(run.get(key)) for run in runs) for key in keys},
+        "items_missing": sum(bool(run.get("items_missing")) for run in runs),
         "facts_missing": sum(bool(run.get("facts_missing")) for run in runs),
+        "repeated": sum(bool(run.get("repeated")) for run in runs),
+        "untraced_numbers": sum(bool(run.get("untraced_numbers")) for run in runs),
         "results": runs,
     }
 

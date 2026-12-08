@@ -56,13 +56,15 @@ class Drawer:
         self.prompts: list[list] = []
 
     def bind_tools(self, tools: list, **options: object) -> Self:
-        assert [tool["name"] for tool in tools] == ["render_ui"]
-        assert options["tool_choice"] == "render_ui"
+        assert [tool["name"] for tool in tools] == ["render_ui", "draw_flowchart"]
+        assert options["tool_choice"] == "any"
         return self
 
     async def ainvoke(self, messages: list) -> AIMessage:
         self.prompts.append(list(messages))
-        call = {"name": "render_ui", "id": f"c{len(self.prompts)}", "args": next(self.calls)}
+        args = next(self.calls)
+        name = "draw_flowchart" if isinstance(args, dict) and "nodes" in args else "render_ui"
+        call = {"name": name, "id": f"c{len(self.prompts)}", "args": args}
         if isinstance(call["args"], str):
             return AIMessage(content="", invalid_tool_calls=[call | {"error": "not JSON"}])
         return AIMessage(content="", tool_calls=[call])
@@ -83,7 +85,10 @@ async def test_a_refused_surface_gets_one_correction_and_is_drawn_with_its_data(
     assert isinstance(refusal, ToolMessage) and "set yAxis.min to 0" in refusal.content
     assert UI["guide"] in drawer.prompts[0][0].content
     model = drawn.activity["content"]["operations"][0]["createSurface"]["dataModel"]
-    assert model["q1"] == [{"site": "North", "rate": 10.1}, {"site": "South", "rate": 5.5}]
+    assert model["q1"] == [
+        {"site": "North", "rate": 10.1, "rate_shown": "10.1"},
+        {"site": "South", "rate": 5.5, "rate_shown": "5.5"},
+    ]
     assert drawn.sources == [2, 3] and "bar chart of q1" in drawn.shown
 
 
@@ -189,9 +194,8 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     assert result["answer"] == "North leads at 10.1% [2]. Rates count authorised absence too."
     # A turn's first word never touches the last turn's marker.
     loose = AIMessageChunk(content="Check it [1].")
-    assert (await generation._stream_turn(Writer([loose]), [], lambda _: None, "A [2]."))[
-        1
-    ] == " Check it [1]."
+    turn = generation._stream_turn(Writer([loose]), [], lambda _: None, "A [2].")
+    assert (await turn)[1] == " Check it [1]."
 
 
 @pytest.mark.parametrize(
@@ -253,7 +257,7 @@ def test_a_client_offers_its_guide_catalog_and_render_tool_or_nothing() -> None:
     assert offered == {
         "guide": "Use Chart.",
         "catalog": CATALOG,
-        "catalog_id": "copilotkit/standard@1",
+        "catalog_id": CATALOG["catalogId"],
         "tool_parameters": {"type": "object"},
     }
     assert visual_agent.offered_ui(run([], [], {})) is None
@@ -382,8 +386,43 @@ async def test_a_visual_called_before_the_answer_waits_for_its_sentence(
 
     monkeypatch.setattr(visual_agent, "draw", draw)
     events: list[dict] = []
-    state = answer_state(ui=UI, draws=True, sources=[{"text": "Rates."}])
+    state = answer_state(
+        ui=UI, draws=True, sources=[{"text": "Rates."}], query_results={"q1": RESULT}
+    )
     result = await generation.respond(state, "Answer.", "medium", events.append)
     order = [e["event"] for e in events if e["event"] in ("token", "activity")]
     assert order == ["token", "activity", "token"]
     assert result["visualization"] is not None
+
+
+FLOW = {
+    "title": "When to report",
+    "nodes": [
+        {"id": "start", "kind": "start", "label": "An accident at work"},
+        {"id": "ask", "kind": "decision", "label": "Was someone injured?"},
+        {"id": "yes", "kind": "outcome", "label": "Report it"},
+        {"id": "no", "kind": "outcome", "label": "Record it"},
+    ],
+    "edges": [
+        {"origin": "start", "target": "ask"},
+        {"origin": "ask", "target": "yes", "label": "Yes"},
+        {"origin": "ask", "target": "no", "label": "No"},
+    ],
+}
+
+
+async def test_a_decision_is_sent_as_its_graph_after_one_correction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    unlabelled = {**FLOW, "edges": [{**edge, "label": ""} for edge in FLOW["edges"]]}
+    drawer = Drawer([unlabelled, FLOW])
+    monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
+    brief = {"point": "When to report", "queries": [], "sources": [1]}
+    sources = [{"text": "Report an injury, and record every accident."}]
+    drawn = await visual_agent.draw(brief, UI, {}, sources, "When?", "en", None)
+    refusal = drawer.prompts[1][-1]
+    assert isinstance(refusal, ToolMessage) and "labelled apart" in refusal.content
+    nodes = surfaces.components(drawn.activity["content"]["operations"])
+    drawing = next(node for node in nodes if node["component"] == "Flowchart")
+    assert [edge["label"] for edge in drawing["edges"]] == ["", "Yes", "No"]
+    assert {node["label"] for node in drawing["nodes"]} >= {"Report it", "Record it"}

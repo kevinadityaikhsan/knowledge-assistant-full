@@ -60,7 +60,7 @@ How the visual agent turns a point and its data into a visual, each rule with it
 | Parts of one whole | Stacked bars for the parts of several wholes; a pie or donut for one whole of a few parts | Flourish after the FT Vocabulary; Talbot et al.: only the bottom segment of a stack shares a baseline, so stacking suits the whole, and grouped bars suit comparing the parts. |
 | Comparing the parts across categories | Grouped bars on one baseline | Talbot et al. and Cleveland and McGill: aligned bars are read far more accurately than stacked ones. |
 | Steps or rules without branches, or a comparison of passages | A list or a table of text | Few: text and tables carry what has no quantity. |
-| A process that branches on conditions | A flowchart drawn with `Svg`: boxes top to bottom, the outcomes in `info`, at most about six boxes of short labels | FT Visual Vocabulary's flow category; CopilotKit's `Svg` draws boxes, lines and labels with theme colours. |
+| A process that branches on conditions | A flowchart: the agent names its boxes and branches through `draw_flowchart`, and the web lays them out top to bottom with ELK | FT Visual Vocabulary's flow category; ELK's layered algorithm keeps each branch on its own line. |
 | Several series that each matter, more than about four to six | Small multiples: a `Grid` of small Charts with the same axis range | Tufte and the CDC and EU guides: one chart per series keeps each readable where one chart would tangle them. |
 | A few key figures with their labels | Label and value pairs: a `Row` of a Caption and a value, or a `List` of key-value rows | CopilotKit's guide recommends these for label and value pairs; Few on numbers as text. |
 | How a figure is computed from the reader's own numbers | A calculator: inputs bound to the data model, the formula shown with `Math`, the result computed with `calc` | CopilotKit's `Math` typesets the formula the passage states, so the reader can check the result. |
@@ -149,9 +149,8 @@ flowchart LR
 
 A decision an employee needs to follow, such as when to report an accident, is a flowchart, and its layout is computable.
 
-- The content stage writes a decision graph: one start, decisions with labelled branches, outcomes, and the passage each node rests on.
-- Code checks it: one start, every node reachable, every decision with at least two branches, labels short enough to wrap.
-- Code lays it out top to bottom with right-angled connectors, branch labels on their edges and text wrapped at measured character widths, and emits the catalog's `Svg` primitives. The layout library is chosen by measurement.
+- Built: the visual agent writes a decision graph through `draw_flowchart`, `visualizations/flowchart.py` checks it, and the web's `Flowchart` lays it out with ELK, as `docs/architecture.md` describes.
+- Each node names the passage it rests on.
 - Its own cases, ten for development and ten held out, come from decisions in the corpus, such as RIDDOR reporting, first aid, behaviour, the medical conditions process and attendance escalation, with each graph scored against a written one.
 
 ### Follow-ups

@@ -40,7 +40,7 @@ def form(operations: list[dict]) -> str:
     charts = [node for node in nodes if node.get("component") == "Chart"]
     if "TextField" in kinds and "calc" in json.dumps(nodes):
         return "calculator"
-    if "Svg" in kinds:
+    if "Flowchart" in kinds or "Svg" in kinds:
         return "flowchart"
     if len(charts) > 1:
         return "charts"
@@ -103,15 +103,15 @@ async def evidence(case: dict) -> tuple[dict, list[dict]]:
     return results, sources
 
 
-def refusals(replies: list, queries: dict, allowed: set[str], catalog: dict) -> list[dict]:
-    """Each refused reply's surface and reason, checked again as draw() checked it."""
+def refusals(replies: list, queries: dict, allowed: set[str], ui: dict) -> list[dict]:
+    """Each refused reply's call and reason, checked again as draw() checked it."""
     found = []
     for reply in replies:
         call = next(iter([*reply.tool_calls, *reply.invalid_tool_calls]), None)
         try:
-            if call is None or not isinstance(call["args"], dict):
-                raise surfaces.SurfaceRefused("The arguments were not valid JSON.")
-            surfaces.checked(call["args"].get("operations") or [], catalog, queries, allowed)
+            if call is None:
+                raise surfaces.SurfaceRefused("The visual agent wrote no call.")
+            visual_agent._operations(call, ui, queries, allowed)
         except surfaces.SurfaceRefused as reason:
             found.append({"reason": str(reason), "arguments": call["args"] if call else None})
     return found
@@ -142,13 +142,15 @@ async def draw(
         operations = made.activity["content"]["operations"]
         report |= {"status": "drawn", "form": form(operations), "shown": made.shown}
         report |= {"activity": made.activity, "operations": operations}
+        # The drawn call's arguments keep a flowchart's graph, which its drawing no longer names.
+        report["arguments"] = replies[-1].tool_calls[0]["args"] if replies[-1].tool_calls else None
     except surfaces.SurfaceRefused as reason:
         report |= {"status": "refused", "form": None, "reason": str(reason)}
     queries = datasets.with_turns({key: datasets.prepared(results[key]) for key in results})
     texts = [case["question"], *(s["text"] for s in sources)]
     allowed = surfaces.allowed_numbers(queries, texts)
     report["attempts"] = len(replies)
-    report["refusals"] = refusals(replies, queries, allowed, ui["catalog"])
+    report["refusals"] = refusals(replies, queries, allowed, ui)
     report["form_ok"] = report["form"] in case["expected"]
     return report
 

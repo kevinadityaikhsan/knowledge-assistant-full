@@ -19,10 +19,11 @@ def _plain(value: object, places: int | None) -> object:
 
 
 def chart_rows(query: dict) -> list[dict]:
-    """A query's chart rows with its values as numbers, which pies sum and scatters place."""
+    """A query's chart rows: values as numbers to plot, each beside its source text as `_shown`."""
     values = {column["name"] for column in query["columns"] if column["role"] == "value"}
     return [
         {name: _number(text) if name in values else text for name, text in row.items()}
+        | {f"{name}_shown": _grouped(text) for name, text in row.items() if name in values}
         for row in query["rows"]
     ]
 
