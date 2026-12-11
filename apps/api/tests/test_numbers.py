@@ -1,13 +1,15 @@
 """Every number's way from its source to the exact value queries use and the text readers see."""
 
 import io
+import json
 
+import duckdb
 import openpyxl
 import pytest
 
 from knowledge_assistant.chat.prompts import DECIMAL_COMMA, format_sources
 from knowledge_assistant.documents import notation, spreadsheets
-from knowledge_assistant.tables import passages, store, structure
+from knowledge_assistant.tables import passages, sandbox, store, structure
 from knowledge_assistant.tables.layout import layout
 from knowledge_assistant.visualizations import datasets
 
@@ -121,6 +123,27 @@ def test_a_query_result_reaches_the_model_in_english_notation(
     value: float, places: int | None, english: str
 ) -> None:
     assert notation.spelled(value, places) == english
+
+
+@pytest.mark.parametrize(
+    ("expression", "kept"),
+    [
+        (
+            "max(CASE WHEN p = 'b' THEN CAST(v AS DOUBLE) END) - max(CASE WHEN p = 'a' THEN v END)",
+            True,
+        ),
+        ("sum(v) + 1", True),
+        ("max(v) / min(v)", False),
+        ("round(v, 2)", False),
+    ],
+)
+def test_a_sum_or_difference_of_cells_keeps_their_decimals_and_a_ratio_does_not(
+    expression: str, kept: bool
+) -> None:
+    sql = f"SELECT {expression} FROM t"
+    tree = duckdb.connect().execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0]
+    (origin,) = sandbox.origins(json.loads(tree))
+    assert bool(origin and origin.get("operands")) is kept
 
 
 def test_a_visual_draws_values_at_their_decimals_and_tables_them_in_english_notation() -> None:

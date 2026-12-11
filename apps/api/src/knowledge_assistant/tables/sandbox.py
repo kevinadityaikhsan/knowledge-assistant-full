@@ -114,6 +114,8 @@ def reading(tree: dict, each: bool, columns: list[str]) -> tuple[str, dict] | No
 
 
 AGGREGATES = {"sum", "avg", "min", "max", "count", "count_star"}
+# Operations whose result keeps its operands' unit and decimals: adding, subtracting and picking.
+SAME_UNIT = {"+", "-", "sum", "avg", "min", "max", "abs", "coalesce"}
 
 
 def _tables(source: dict) -> dict[str, str]:
@@ -134,6 +136,31 @@ def _reference(item: dict, names: dict[str, str]) -> tuple[str | None, str] | No
         return (names[parts[0]], parts[1]) if parts[0] in names else None
     tables = set(names.values())
     return (tables.pop() if len(tables) == 1 else None, parts[0])
+
+
+def _operands(node: dict, names: dict[str, str]) -> list[tuple[str | None, str]] | None:
+    """The stored columns an expression adds, subtracts or picks among, or None for any other."""
+    kind = node.get("class")
+    if kind == "COLUMN_REF":
+        found = _reference(node, names)
+        return [found] if found else None
+    if kind == "CONSTANT":
+        return []
+    if kind == "CAST":
+        parts = [node["child"]]
+    elif kind == "CASE":
+        parts = [check["then_expr"] for check in node["case_checks"]] + [node["else_expr"]]
+    elif kind == "FUNCTION" and node.get("function_name") in SAME_UNIT:
+        parts = [a.get("expression", a) for a in node.get("arguments", node.get("children", []))]
+    else:
+        return None
+    found: list[tuple[str | None, str]] = []
+    for part in parts:
+        inner = _operands(part, names)
+        if inner is None:
+            return None
+        found += inner
+    return found
 
 
 def origins(tree: dict) -> list[dict | None]:
@@ -160,6 +187,8 @@ def origins(tree: dict) -> list[dict | None]:
             found.append({"table": None, "column": None, "aggregate": "count"})
         elif item.get("class") == "FUNCTION" and name in AGGREGATES and inner:
             found.append({"table": inner[0], "column": inner[1], "aggregate": name})
+        elif operands := _operands(item, names):
+            found.append({"table": None, "column": None, "aggregate": None, "operands": operands})
         else:
             found.append(None)
     return found
@@ -325,6 +354,22 @@ class Workspace:
                 [rows],
             ).fetchall()
         return {str(row): {"kind": kind, "unit": unit} for row, kind, unit in found}
+
+    def shown_places(self, alias: str, columns: list[str], rows: list[int]) -> set[int]:
+        """The decimals the cells of value columns show in these rows."""
+        shown = " UNION ".join(
+            f'SELECT "{name}_shown" AS text FROM "{alias}" WHERE list_contains(?, _row)'
+            for name in columns
+        )
+        with self.lock:
+            if self.closed:
+                raise QueryError("The tables are closed.")
+            found = self.connection.execute(
+                f"SELECT DISTINCT length(regexp_extract(text, '\\.(\\d+)', 1)) FROM ({shown}) "
+                "WHERE regexp_matches(text, '\\d')",
+                [rows] * len(columns),
+            ).fetchall()
+        return {places for (places,) in found}
 
     def labels(self, alias: str, column: str) -> list[str]:
         """Every distinct text of a table's label column."""

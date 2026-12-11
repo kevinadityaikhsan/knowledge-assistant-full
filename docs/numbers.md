@@ -24,6 +24,7 @@ flowchart LR
 |---|---|---|
 | Cell with a number format | the value on the scale it shows: `0.1607125` in percent is 16.07125, and `1500000` in millions is 1.5 | as the sheet shows it: 16.1% |
 | Cell or text without a format | as written | as written: 0.1234, 1.0832, 5.75 |
+| Sum or difference of cells, worked out in SQL | exactly: 47.3704 − 44.94265 is 2.42775 | at the decimals the cells show: 2.4 |
 | Long calculation without a format | exactly | with three digits and at least one decimal: 0.161, 16.1 |
 | `1.250.000`, `12,5`, `1,250.50` | in the only notation that fits | in English notation: 1,250,000, 12.5, 1,250.50 |
 | `1.250` with nothing around it that proves its notation | text, which is quoted and never calculated with | as written |

@@ -39,6 +39,11 @@ UNREAD = (
     "These are the first {read} of {held} rows, and a visual of this query draws them all. Compute "
     "in SQL what you state of the rest."
 )
+ROUNDED = (
+    "Values are shown at the decimals the sheet shows, rounded from the exact values the table "
+    "holds: work out any difference, sum or ratio of them in SQL, as rounded values can give "
+    "another result."
+)
 UNDRAWN = (
     f"The query returns more than {MAX_RESULT_ROWS} rows, which no visual can draw. Aggregate, "
     "filter or rank them in SQL before showing them."
@@ -387,6 +392,20 @@ def _skipped(found: dict, cards: list[dict], results: dict[str, dict]) -> str:
     return ""
 
 
+def _rounded(found: dict) -> str:
+    """A note when a reply shows stored values rounded from the values the table holds."""
+    names = [column["name"] for column in found["columns"]]
+    rounded = found["mode"] == "stored" and any(
+        column["role"] == "value"
+        and _is_numeric(value)
+        and (places := cell_places(column, row, names)) is not None
+        and round(value, places) != value
+        for row in found["rows"][:READ_ROWS]
+        for value, column in zip(row, found["columns"], strict=True)
+    )
+    return ROUNDED if rounded else ""
+
+
 def _left_out(found: dict) -> str:
     """Which rows of a result its model does not read, and what it can do about them."""
     if found["truncated"]:
@@ -443,6 +462,19 @@ class TableSession:
             result = await asyncio.to_thread(workspace.beside, sql, names) or result
         return result, await _typed(result, self.offered, workspace)
 
+    async def _kept_places(self, found: dict, result: dict, alias: str) -> None:
+        """Gives a sum or difference of stored values the decimals their cells show."""
+        values = {c["name"] for c in self.offered[alias][1]["columns"] if c["type"] in VALUE_TYPES}
+        rows = [row for row, _ in result.get("read_rows") or []]
+        workspace = await self._workspace_ready()
+        for column, origin in zip(found["columns"], result.get("origins") or [], strict=False):
+            read = {name for _, name in (origin or {}).get("operands") or []}
+            if column["role"] != "value" or not rows or not read or not read <= values:
+                continue
+            places = await asyncio.to_thread(workspace.shown_places, alias, sorted(read), rows)
+            if len(places) == 1:
+                column["places"] = places.pop()
+
     async def query(self, sql: str, results: dict[str, dict], sources: list[dict]) -> dict:
         """One SELECT's typed result, registered under a new source or the passages it reads."""
         workspace = await self._workspace_ready()
@@ -466,6 +498,8 @@ class TableSession:
                     result, found = grouped, named
         if found is None:
             found = computed({alias: self.offered[alias][1] for alias in aliases}, result)
+            if len(aliases) == 1:
+                await self._kept_places(found, result, aliases[0])
         # A query names cells only where it read one worksheet table.
         cells = _cells(result, self.offered[books[0]][1]) if len(aliases) == 1 == len(books) else []
         numbers = [_cite(*self.offered[a], sql, result, cells, sources) for a in books]
@@ -483,9 +517,12 @@ class TableSession:
         """What the tables call the values a query filters on that name none of their rows."""
         workspace, labels = await self._workspace_ready(), []
         for alias in found["tables"]:
-            for column in self.offered[alias][1]["columns"]:
-                if column["type"] in LABEL_TYPES and column["name"] in found["sql"]:
-                    labels += await asyncio.to_thread(workspace.labels, alias, column["name"])
+            columns = self.offered[alias][1]["columns"]
+            names = [column["name"] for column in columns if column["type"] in LABEL_TYPES]
+            # Every table also holds each row's group, which a query can filter on.
+            for name in [*names, "row_group"]:
+                if name in found["sql"]:
+                    labels += await asyncio.to_thread(workspace.labels, alias, name)
         return "; ".join(
             f"no row is labelled '{literal}', but {' and '.join(repr(n) for n in near)} exist"
             for literal, near in _unmatched(found["sql"], labels).items()
@@ -521,7 +558,8 @@ class TableSession:
             ],
             "truncated": len(found["rows"]) > READ_ROWS,
         }
-        if notes := [note for note in (_left_out(found), spelled, skipped) if note]:
+        notes = [_left_out(found), _rounded(found), spelled, skipped]
+        if notes := [note for note in notes if note]:
             reply["note"] = " ".join(notes)
         return json.dumps(reply, ensure_ascii=False, default=str)
 

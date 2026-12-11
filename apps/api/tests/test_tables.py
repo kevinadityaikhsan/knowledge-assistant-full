@@ -261,8 +261,19 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         )
         assert '"mode": "computed"' in reply and '"source": 1' in reply
         top = {"sql": f'SELECT "{pct}" FROM a1 ORDER BY 1 DESC LIMIT 3'}
-        assert "LIMIT left rows out" in await session.run_sql(top, results, [])
+        listing = await session.run_sql(top, results, [])
+        assert "LIMIT left rows out" in listing
         assert "LIMIT left rows out" not in reply
+        # Values shown rounded are worked with in SQL, which a computed result already is.
+        assert queries.ROUNDED in listing and queries.ROUNDED not in reply
+        # Rates between 10 and 12 differ by under 2, where three digits would show two decimals.
+        near = f'FROM a1 WHERE "{pct}" BETWEEN 10 AND 12'
+        spread = f'SELECT max("{pct}") - min(CAST("{pct}" AS DOUBLE)) AS spread {near}'
+        ratio = f'SELECT max("{pct}") / min("{pct}") AS ratio {near}'
+        ((shown,),) = json.loads(await session.run_sql({"sql": spread}, results, []))["rows"]
+        ((times,),) = json.loads(await session.run_sql({"sql": ratio}, results, []))["rows"]
+        assert len(shown.partition(".")[2]) == 1 and len(times.partition(".")[2]) != 1
+        assert not grounding.unsupported(shown, grounding.allowed("", results))
         # The model reads the value as the sheet shows it.
         assert json.loads(reply)["rows"] == [["16.1"]]
         assert [s.get("worksheet") for s in added] == ["Table 9"]
@@ -298,7 +309,10 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
 
 async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> None:
     labels = [*(f"Council {n}" for n in range(150)), "2024/25r", "2025/26p", "Construction"]
-    rows = [{"_row": n, "label": label, "deaths": n} for n, label in enumerate(labels, 1)]
+    rows = [
+        {"_row": n, "row_group": "Construction work", "label": label, "deaths": n}
+        for n, label in enumerate(labels, 1)
+    ]
     texts = {"header": "", "unit": "", "period": "", "label": ""}
     columns = [
         {**texts, "name": "label", "type": "category"},
@@ -320,6 +334,7 @@ async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> N
             "label ILIKE '%2025/26%'",
             "label = 'Council 149' AND row_kind = 'data'",
             "label = 'Something else entirely'",
+            "label = 'Council 1' AND row_group = 'Construction work'",
         ):
             assert await note(matched) == ""
     finally:
