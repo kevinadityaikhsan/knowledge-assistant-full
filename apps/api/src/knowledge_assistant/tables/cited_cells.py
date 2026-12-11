@@ -4,11 +4,16 @@
 REFERENCE_ROWS = 100
 
 
-def query_cells(rows: list[int] | None, letters: list[str]) -> list[str]:
+def query_cells(read: list[tuple] | None, columns: list[dict]) -> list[str]:
     """The cells of the columns a query read in the rows it read, none when it read too many."""
-    if not rows or not letters or len(rows) > REFERENCE_ROWS:
+    if not read or len(read) > REFERENCE_ROWS:
         return []
-    return [f"{letter}{row}" for row in dict.fromkeys(rows) for letter in letters]
+    cells = []
+    for row, period in read:
+        # A measure with a row per period lies in a worksheet column of its own for each.
+        letters = [c["letters"].get(period) if c.get("letters") else c["letter"] for c in columns]
+        cells += [f"{letter}{row}" for letter in letters if letter]
+    return list(dict.fromkeys(cells))
 
 
 def sheet_fields(source: dict) -> dict:

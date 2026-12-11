@@ -20,7 +20,6 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Generated document apps
 
-- Evaluate A2UI catalogs when a second client or agent needs the same native surfaces; the one web client draws the server-bound figure kinds through its own renderer.
 - Generate the web app's API types from FastAPI's OpenAPI schema once JSON responses are response models; one of 52 is, so `src/lib/types.ts` remains the contract module and Postman the runnable contract.
 - Measure factual accuracy on dense, overlapping policies and total browser memory during extended conversations.
 - Resume interrupted generation across API restarts with idempotent model/tool execution.
@@ -34,7 +33,8 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Agent prompt quality
 
-- Extend held-out English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
+- Extend English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
+- State the table structure prompt's marks, column names and labels, and the visual agent's flowchart decisions, by their concepts instead of examples taken from the corpus's workbooks and cases, and measure table structure on a labelled set before and after.
 - Assert the assembled requests of search refinement, visual effort, issue detection, OCR, table structure confirmation, visual-edit generation and the graph evaluation judges in the prompt contract tests.
 
 ## Spreadsheet analysis tools
@@ -45,19 +45,17 @@ This file contains pending work. Remove an item when its implementation and veri
   - CPU, memory, process, time and output limits, preferably under a gVisor runtime
   - a pool of sandboxes for concurrency.
   Documents are admin-reviewed, so the isolation guards against mistakes in model-written code.
-- Measure the table queries on held-out spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
-- Cite the rows a query read, from DuckDB's result lineage, rather than the table's whole range.
-- Calibrate the `table_data` routing threshold and the 40-character text rule on held-out workbooks with mixed prose and figures.
+- Measure the table queries on spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
+- Calibrate the 40-character text rule on workbooks with mixed prose and figures.
 
 ## Visual answers
 
-- Run five medium-to-high difficulty cases from `evaluation/visual_answers.json` over repeated live runs to measure how stable each answer's task, form and items are.
-- Add decision cases for the draw rule beyond the six in `decision_cases.json` (Visualize on, a chart asked for in other words, and a rule or yes-or-no answer that stays prose), for `follows_visual` in English and Indonesian (an edit, a question about the drawn values and a topic switch), for the clarifying question between two readings, and for `measure` when the y columns are periods.
-- Rate `follows_visual` against held-out conversations, and the share of follow-ups whose carried tables keep their aliases.
-- Measure how often the visual agent's first surface passes the checks and how often its one correction does, by refusal reason, and verify that the structure step marks a block combining all groups as total rows.
-- Add a judge inside the answer loop, with charts rendered on the server, if the checks miss problems the rubric judge finds in more than one case in ten.
+- Rate `follows_visual` against conversations from real use, and the share of follow-ups whose carried tables keep their aliases.
+- Measure how often the visual agent's first surface passes the checks and how often its one correction does, by refusal reason.
+- Add a judge inside the answer loop, with charts rendered on the server, if the checks miss problems a review of rendered answers finds in more than one case in ten.
 - Offer a one-click chart on numeric prose answers if the draw rule gives charts less often than readers want them.
-- Rank each small chart of several by its own measure, as a turned view ranks its rows by its last column.
+- Rank each small chart of several by its own measure, as a turned view ranks its rows by its first value column.
+- Highlight the categories a chart's point is about, such as one authority in the middle of a ranking, if readers ask how one item compares with others: a chart without it draws that item like every other bar.
 - Refuse a calculator whose formula adds a text field's value with `+`, which CopilotKit's `calc` joins as text, if the visual agent's rule for it fails in live cases.
 
 ## CopilotKit 2.0
@@ -78,12 +76,12 @@ Upgrade from 1.91 once 2.0 is released rather than a release candidate:
 
 ## Document evidence quality
 
-- Verify native-table visualization creation and edits on held-out English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
+- Verify native-table visualization creation and edits on English and Indonesian requests, including calculation provenance and long worksheet/cell labels.
 - Run the policy-matrix meaning cases live in English and Indonesian: a wrong paraphrase of a correct quotation, *must* in place of *should*, a dropped condition, an exception such as "unless approved", two documents and missing evidence.
 - Keep react-markdown for answers: a streamed comparison table measured a layout-shift total of 0.0001 over three runs (`streaming-layout.spec.ts`), so Streamdown has no shift to remove, and its raw-HTML rendering would need its own image rule. Revisit when streamed code blocks or long documents show visible jumps.
 - Measure over repeated live runs how many of a cell's points a policy matrix quotes, in English and Indonesian, against the duties its passages state.
 - Index and verify the remaining school behaviour and medical guidance and the HSE guide *Managing for health and safety* in individually costed batches.
-- Extend grounded-answer, citation and abstention checks to the remaining corpus and held-out English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
+- Extend grounded-answer, citation and abstention checks to the remaining corpus and English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
 - **Retrieval at scale:** measure evidence recall among the fused candidates with facts and entities indexed and in a space of several hundred documents, and raise `CANDIDATES` if labelled evidence falls outside them. Measure the relevance judgment's cost and latency there.
 - Flag malformed Unicode and obscured source passages for review against the PDF. Preserve the source and regenerate affected evidence after confirmed corrections.

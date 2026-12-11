@@ -17,8 +17,9 @@ from knowledge_assistant.chat import generation, grounding
         "Steps:\n1. Report it online.\n2. Keep a record.",
         "It lasts more than 7 days.",
         "It fell by -0.4 points.",
+        "It fell by 0.4 points.",
     ],
-    ids=["citation", "list numbers", "number word", "negative"],
+    ids=["citation", "list numbers", "number word", "negative", "fall without its sign"],
 )
 def test_markup_and_numbers_the_evidence_states_are_supported(text: str) -> None:
     evidence = grounding.allowed("Absence of 10.1%; over seven days; -0.4", {})
@@ -28,6 +29,8 @@ def test_markup_and_numbers_the_evidence_states_are_supported(text: str) -> None
 def test_a_number_the_evidence_lacks_is_reported() -> None:
     text = "Special is 10.1% and primary 4.0%. The gap is 6.1 points."
     assert grounding.unsupported(text, {"10.1", "4.0"}) == ["6.1"]
+    # A rise in the evidence supports no fall.
+    assert grounding.unsupported("It moved by -0.4 points.", {"0.4"}) == ["-0.4"]
 
 
 class Writer:

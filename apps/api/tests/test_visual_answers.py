@@ -86,10 +86,36 @@ async def test_a_refused_surface_gets_one_correction_and_is_drawn_with_its_data(
     assert UI["guide"] in drawer.prompts[0][0].content
     model = drawn.activity["content"]["operations"][0]["createSurface"]["dataModel"]
     assert model["q1"] == [
-        {"site": "North", "rate": 10.1, "rate_shown": "10.1"},
-        {"site": "South", "rate": 5.5, "rate_shown": "5.5"},
+        {"site": "North", "rate": 10.1, "rate_shown": "10.1", "_name": "North"}
+        | {"_labels": {"site": "Site", "rate": "Rate (%)"}},
+        {"site": "South", "rate": 5.5, "rate_shown": "5.5", "_name": "South"},
     ]
     assert drawn.sources == [2, 3] and "bar chart of q1" in drawn.shown
+
+
+async def test_an_edit_reads_the_visual_it_changes_without_its_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    drawer = Drawer([bars(), bars()])
+    monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
+    brief = {"point": "Rates", "queries": ["q1"], "sources": []}
+    drawn = await visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Rates?", "en", None)
+    state = {"visualization_context": {"visualization": {"activities": [drawn.activity]}}}
+    current = generation._current_surface(state)
+    await visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Only the north", "en", current)
+    [operation] = json.loads(drawer.prompts[1][1].content)["current_visual"]
+    chart = bars()["operations"][0]["createSurface"]["components"]
+    assert operation["createSurface"]["components"] == chart
+    assert operation["createSurface"]["dataModel"] == {}
+    # The reader's saved visual keeps the rows it draws.
+    assert drawn.activity["content"]["operations"][0]["createSurface"]["dataModel"]["q1"]
+
+
+async def test_a_query_of_more_rows_than_a_visual_holds_is_not_drawn_in_part() -> None:
+    brief = {"point": "Rates", "queries": ["q1"], "sources": []}
+    results = {"q1": RESULT | {"truncated": True}}
+    with pytest.raises(SurfaceRefused, match="more rows than a visual can draw"):
+        await visual_agent.draw(brief, UI, results, [], "Rates?", "en", None)
 
 
 async def test_a_surface_whose_arguments_are_not_json_gets_a_correction(
@@ -124,6 +150,25 @@ async def test_a_stalled_call_is_asked_again_once_before_the_answer_goes_on_in_p
             await drawing
     else:
         assert "bar chart of q1" in (await drawing).shown
+
+
+@pytest.mark.parametrize("sheet", ["Rates by site, 2018/19.", "Rates by site."])
+async def test_a_number_the_querys_own_source_holds_may_be_written(
+    monkeypatch: pytest.MonkeyPatch, sheet: str
+) -> None:
+    titled = bars()
+    titled["operations"][0]["createSurface"]["components"][0]["title"] = "Rates, 2018/19"
+    drawer = Drawer([titled, titled])
+    monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
+    brief = {"point": "Rates in 2018/19", "queries": ["q1"], "sources": []}
+    # The query's source is the second one, the worksheet whose title names the year.
+    sources = [{"text": "Site list."}, {"text": sheet}]
+    drawing = visual_agent.draw(brief, UI, {"q1": RESULT}, sources, "Rates?", "en", None)
+    if "2018/19" in sheet:
+        assert "bar chart of q1" in (await drawing).shown
+    else:
+        with pytest.raises(SurfaceRefused, match="lack: 19, 2018"):
+            await drawing
 
 
 async def test_a_surface_refused_twice_is_not_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -393,6 +438,51 @@ async def test_a_visual_called_before_the_answer_waits_for_its_sentence(
     order = [e["event"] for e in events if e["event"] in ("token", "activity")]
     assert order == ["token", "activity", "token"]
     assert result["visualization"] is not None
+
+
+async def test_the_visual_stays_possible_once_the_table_calls_are_spent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queries = [{"name": "RunSql", "id": f"s{n}", "args": {"sql": "SELECT 1"}} for n in range(9)]
+    call = {"name": "ShowVisual", "id": "v", "args": {"point": "Rates", "queries": ["q1"]}}
+    writer = Writer(
+        [
+            AIMessageChunk(content="", tool_calls=queries),
+            AIMessageChunk(content="Rates differ. ", tool_calls=[call, {**call, "id": "w"}]),
+            AIMessageChunk(content="Done."),
+        ]
+    )
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: writer)
+    replies: list[str] = []
+    answered = generation.Loop.call
+
+    async def call_once(loop: generation.Loop, tool: dict) -> str:
+        if tool["name"] == "ShowVisual":
+            return await answered(loop, tool)
+        replies.append("ran")
+        return "ran"
+
+    monkeypatch.setattr(generation.Loop, "call", call_once)
+    activity = surfaces.activity(bars()["operations"], CATALOG["catalogId"])
+    drawn: list[dict] = []
+
+    async def draw(brief: dict, *_: object) -> visual_agent.Drawn:
+        drawn.append(brief)
+        return visual_agent.Drawn(activity, "a bar chart of q1", [2])
+
+    monkeypatch.setattr(visual_agent, "draw", draw)
+    document = {"_id": "d1", "filename": "Absence.xlsx"}
+    state = answer_state(
+        ui=UI,
+        draws=True,
+        table_candidates={"a1": (document, {"table": "Table 1.1"})},
+        query_results={"q1": RESULT},
+    )
+    result = await generation.respond(state, "Answer.", "medium", lambda _: None)
+    # Eight queries run, the ninth is refused and the visual still has its own call.
+    assert len(replies) == generation.MAX_QUERIES
+    assert writer.bound == [["DescribeTable", "RunSql", "ShowVisual"], ["ShowVisual"], []]
+    assert len(drawn) == 1 and result["visualization"]["activities"] == [activity]
 
 
 FLOW = {

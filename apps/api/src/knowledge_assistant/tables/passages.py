@@ -3,7 +3,7 @@
 import re
 
 from knowledge_assistant.documents import notation
-from knowledge_assistant.tables.structure import Column, phrase, plain, slug
+from knowledge_assistant.tables.structure import Column, plain, slug
 
 SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
@@ -11,8 +11,6 @@ DECORATION = re.compile(r"[*_`]")
 MISSING = {"", "-", "–", "—"}
 CODE_HEADER = re.compile(rf"\b(?:{notation.CODES})\b|[$€£¥]|\bRp\b")
 PERIOD = re.compile(r"\b(?:19|20)\d{2}(?:\s?[/-]\s?\d{2,4})?\b")
-# First words of a row label that make the row a total.
-TOTAL_WORDS = {"total", "totals", "jumlah", "all", "semua", "grand", "keseluruhan"}
 # Passage tables a question's workspace holds, from the best-ranked passages first.
 MAX_TABLES = 6
 MAX_ROWS = 100
@@ -94,10 +92,9 @@ def read(
         return None
     found = []
     for number, row in enumerate(grid, 1):
-        words = phrase(row[0]).split()
         record: dict = {
             "_row": number,
-            "row_kind": "total" if words and words[0] in TOTAL_WORDS else "data",
+            "row_kind": "data",
             "row_group": None,
             "row_hidden": False,
             "row_unit": None,

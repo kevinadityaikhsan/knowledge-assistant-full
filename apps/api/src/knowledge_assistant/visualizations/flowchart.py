@@ -1,4 +1,4 @@
-"""A decision the visual agent describes as a graph, checked here and laid out by the web client."""
+"""A decision the visual agent describes as a graph, checked here and drawn by the web client."""
 
 from collections import defaultdict
 from typing import Literal

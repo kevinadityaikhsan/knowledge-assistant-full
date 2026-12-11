@@ -11,7 +11,15 @@ from unittest.mock import patch
 import httpx
 
 from corpus import resolve_spaces
-from run import _cited, _precision, ask, cites_expected_pages, evaluation_user, wait_until_indexed
+from run import (
+    _cited,
+    _precision,
+    ask,
+    cites_expected_pages,
+    dataset,
+    evaluation_user,
+    wait_until_indexed,
+)
 
 
 class CitationTests(unittest.TestCase):
@@ -220,6 +228,17 @@ class IndexingTests(unittest.TestCase):
         ):
             clock.time.side_effect = [0, 0, 901]
             wait_until_indexed(client, ["document"])
+
+
+class DatasetTests(unittest.TestCase):
+    def test_named_cases_run_alone_and_carry_their_id(self) -> None:
+        records = dataset(["lung-problems-period"])
+        self.assertEqual([r["expectations"]["case"] for r in records], ["lung-problems-period"])
+        self.assertEqual(len(dataset(None)), 10)
+
+    def test_an_unknown_case_stops_the_run(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "no-such-case"):
+            dataset(["lung-problems-period", "no-such-case"])
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ from knowledge_assistant.usage.pricing import PRICES, cost_usd
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 15
+EXPERIMENT = "knowledge-assistant"
 
 enabled = False
 
@@ -62,21 +63,21 @@ def price_span(span: LiveSpan) -> None:
     )
 
 
-def _reachable(uri: str) -> bool:
+def reachable(uri: str) -> bool:
     try:
         return httpx.get(f"{uri}/health", timeout=2).is_success
     except httpx.HTTPError:
         return False
 
 
-def connect(uri: str) -> None:
+def connect(uri: str, experiment: str = EXPERIMENT) -> None:
     """Turns tracing on once the tracking server answers, which may be after startup."""
     global enabled
     while True:
         try:
-            if _reachable(uri):
+            if reachable(uri):
                 mlflow.set_tracking_uri(uri)
-                mlflow.set_experiment("knowledge-assistant")
+                mlflow.set_experiment(experiment)
                 # Inline tracing keeps the context, so spans opened inside a runnable nest under it.
                 mlflow.langchain.autolog(run_tracer_inline=True)
                 mlflow.tracing.configure(span_processors=[price_span, slim_span])

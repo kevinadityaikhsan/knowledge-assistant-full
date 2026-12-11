@@ -32,6 +32,9 @@ export type ChartProps = {
 
 export type Series = { key: string; label: string; color: string };
 
+/** The columns' names for their reader, which the server sends in the first row. */
+export const labelsOf = (props: ChartProps) => (props.data?.[0]?._labels ?? {}) as Record<string, string | undefined>;
+
 const TEXT_TOKENS = ["default", "prose", "primary", "emphasis", "secondary", "tertiary", "success", "info", "warning", "caution", "danger", "discovery"];
 const colorOf = (value: string | undefined, index: number) =>
   value === undefined ? `var(--a2ui-chart-${(index % 6) + 1})` : TEXT_TOKENS.includes(value) ? `var(--a2ui-color-text-${value})` : value;
@@ -40,10 +43,11 @@ const colorOf = (value: string | undefined, index: number) =>
 export function seriesOf(props: ChartProps): Series[] {
   const data = props.data ?? [];
   const first = data[0];
+  const labels = labelsOf(props);
   const listed = props.series?.length ? props.series : first ? Object.keys(first).filter((key) => key !== props.xKey && typeof first[key] === "number") : [];
   return listed.map((item, index) => {
     const entry = typeof item === "string" ? { key: item } : item;
-    return { key: entry.key, label: ("label" in entry && entry.label) || entry.key, color: colorOf("color" in entry ? entry.color : undefined, index) };
+    return { key: entry.key, label: ("label" in entry && entry.label) || labels[entry.key] || entry.key, color: colorOf("color" in entry ? entry.color : undefined, index) };
   });
 }
 
@@ -70,12 +74,12 @@ function ReaderTable({ props, series }: { props: ChartProps; series: Series[] })
   return (
     <table className="sr-only">
       <thead>
-        <tr>{props.xKey ? <td /> : null}{series.map((item) => <th key={item.key} scope="col">{item.label}</th>)}</tr>
+        <tr>{props.xKey ? <th scope="col">{labelsOf(props)[props.xKey] ?? ""}</th> : null}{series.map((item) => <th key={item.key} scope="col">{item.label}</th>)}</tr>
       </thead>
       <tbody>
         {data.map((row, index) => (
           <tr key={index}>
-            {props.xKey ? <th scope="row">{String(row[props.xKey] ?? "")}</th> : null}
+            {props.xKey ? <th scope="row">{[typeof row[props.xKey] === "number" && row._name, shownValue(props, row, props.xKey, row[props.xKey])].filter(Boolean).join(": ")}</th> : null}
             {series.map((item) => <td key={item.key}>{shownValue(props, row, item.key, row[item.key])}</td>)}
           </tr>
         ))}

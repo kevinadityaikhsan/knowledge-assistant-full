@@ -20,6 +20,8 @@ JUDGED_TABLES = 40
 # Characters of a table's row labels that a judgment reads.
 LABEL_CHARS = 700
 RELEVANT = 0.1
+# What a brief states of each column, with the periods a period column lists.
+BRIEF_KEYS = ("name", "label", "type", "unit", "period", "values")
 HOLDS_ANSWER = {
     "type": "noul",
     "instructions": (
@@ -114,7 +116,7 @@ def brief(alias: str, document: dict, card: dict, rows: bool) -> dict:
         "description": card.get("description", ""),
         "rows": card["rows"],
         "columns": [
-            {key: column[key] for key in ("name", "label", "type", "unit", "period") if column[key]}
+            {key: column[key] for key in BRIEF_KEYS if column.get(key)}
             for column in card["columns"]
         ],
         "groups": card.get("groups", [])[:20],

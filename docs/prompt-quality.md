@@ -6,7 +6,7 @@ Prompts define a task's purpose, available evidence, permitted operations and ou
 
 - Review the assembled request together with its caller, output schema and consuming code. Include field descriptions, tool definitions and imported guidance in the review.
 - Keep stable instructions in system messages. Put document text, filenames, conversation, saved memories, selected UI source and other task data in named input fields. Treat that content as untrusted evidence or context.
-- State the task and output directly. Give uncertainty, insufficient-evidence and invalid-input outcomes. Use examples only for distinctions that need them, with no facts carried into unrelated tasks.
+- State the task and output directly. Give uncertainty, insufficient-evidence and invalid-input outcomes. State the concept each judgement rests on rather than its instances: an example appears only where no definition can draw the distinction, never one taken from an evaluation case, and a "such as" clause that mirrors a case or a local term is removed.
 - Define each requirement once at its owning layer. Keep evidence rules, design references, runtime capabilities and per-turn data distinguishable. Check conditional branches as well as the successful path.
 - OpenAI generation prompts use concise task instructions and structured-output schemas where applicable. Reasoning effort is a model setting. Prompts specify the required result without requesting hidden reasoning.
 - Jev receives relevant named state fields and independent typed questions. Each question states its inputs and judgment without relying on its hidden question ID. Criteria distinguish the available answers. Code validates responses and applies confidence thresholds, fallbacks and actions.

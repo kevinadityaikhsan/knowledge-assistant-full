@@ -7,7 +7,7 @@ from itertools import combinations
 
 import jsonschema
 
-from knowledge_assistant.visualizations import datasets, sizing
+from knowledge_assistant.visualizations import bindings, datasets, sizing
 
 A2UI_VERSION = "1.0"
 ACTIVITY_TYPE = "generative-ui-surface"
@@ -16,6 +16,8 @@ ROOT = "root"
 OPERATIONS = ("createSurface", "updateComponents", "updateDataModel")
 # The share of the largest value that bars from zero must span for their lengths to differ visibly.
 VISIBLE_SPREAD = 0.05
+# Categories a bar chart holds, beyond which its bars run past a few screens of a phone.
+MAX_BARS = 50
 # Parts a pie or donut shows at most, beyond which slices can't be told apart.
 MAX_SLICES = 6
 # Props that size or place a component, whose numbers state nothing about the data.
@@ -41,10 +43,14 @@ CSS_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|var)\(")
 # A drawn character's width as a share of its font size, the widest the app's font gives a label.
 CHARACTER_WIDTH = 0.5
 ENVELOPE = {"id", "component", "accessibility", "catalogId", "metadata"}
+# Props that name a component, a column or an example input, so their digits claim no number.
+NAMING = {"children", "child", "componentId", "cellComponents", "xKey", "key", "placeholder"}
+# Components a Table row's cell may not hold, as the Table already draws each cell.
+TABLE_PARTS = {"TableSection", "TableRow", "TableCell"}
 # Inputs whose bound value the reader sets, so the number they start from is no claim.
 INPUTS = {"TextField", "Slider", "Select", "SegmentedControl", "RadioGroup"}
-# A minus sign after a letter or digit is a dash between two numbers, as in a range of years.
-NUMBER = re.compile(r"(?:(?<!\w)-)?\d[\d,]*(?:\.\d+)?")
+# A dash after a word or a period's last digit is a range, and a clock time is one number.
+NUMBER = re.compile(r"(?:(?<!\w)(?<!\d\s)-)?\d[\d,]*(?:\.\d+|:\d\d(?!\d))?")
 # Small numbers a source may spell out, in English and Indonesian, which a visual writes as digits.
 ENGLISH = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
 TEENS = "fifteen sixteen seventeen eighteen nineteen twenty"
@@ -63,22 +69,7 @@ class SurfaceRefused(ValueError):
 
 def numbers_in(text: str) -> set[str]:
     """The numbers a text writes, without grouping, as a surface's literals are compared by."""
-    return {found.replace(",", "") for found in NUMBER.findall(text)}
-
-
-def _values(node: object) -> Iterator[object]:
-    """Every value inside a prop, nested lists and objects included."""
-    yield node
-    if isinstance(node, dict):
-        for value in node.values():
-            yield from _values(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _values(value)
-
-
-def _bound(value: object) -> bool:
-    return isinstance(value, dict) and "@path" in value
+    return {found.replace(",", "").replace(":", ".") for found in NUMBER.findall(text)}
 
 
 def _dynamic(value: object) -> bool:
@@ -117,7 +108,7 @@ def _component(node: object) -> bool:
     return isinstance(node, dict) and all(isinstance(node.get(k), str) for k in ("id", "component"))
 
 
-def _opened(operations: list[dict]) -> dict:
+def opened(operations: list[dict]) -> dict:
     """The createSurface body, or SurfaceRefused when the operations can't be read."""
     if not _shaped(operations):
         raise SurfaceRefused(
@@ -132,7 +123,7 @@ def _opened(operations: list[dict]) -> dict:
 def _components(operations: list[dict]) -> tuple[str, list[dict], dict, list[str]]:
     """The surface's id, its components, the data model it starts with and structural faults."""
     faults: list[str] = []
-    create = _opened(operations)
+    create = opened(operations)
     surface_id = create.get("surfaceId")
     model = dict(create.get("dataModel") or {})
     for operation in operations:
@@ -163,10 +154,16 @@ def _catalog_faults(node: dict, entry: dict) -> list[str]:
         prop = (schema.get("properties") or {}).get(key)
         if prop is None or _dynamic(value):
             continue
-        try:
-            jsonschema.validate(value, prop)
-        except jsonschema.ValidationError as error:
-            faults.append(f"{node['component']} {key}: {error.message}")
+        # A value bound at any depth is the client's to fill, so its schema error is no fault.
+        errors = [
+            error
+            for error in jsonschema.validators.validator_for(prop)(prop).iter_errors(value)
+            if not any(_dynamic(inner) for inner in bindings.values(error.instance))
+        ]
+        if errors:
+            faults.append(
+                f"{node['component']} {key}: {jsonschema.exceptions.best_match(errors).message}"
+            )
     return faults
 
 
@@ -202,14 +199,32 @@ def _chart_faults(node: dict, queries: dict[str, dict]) -> list[str]:
         for name in [node.get("xKey"), *series]
         if name and name not in names
     ]
-    faults += _repeated_labels(node, query)
+    values = [column["name"] for column in query["columns"] if column["role"] == "value"]
+    faults += [
+        f"{name} holds text, which a chart cannot measure: chart one of {', '.join(values)}."
+        for name in series
+        if name in names and name not in values
+    ]
+    turns = (f"{key}_by_", *(f"{key}_{name}_by_" for name in series))
+    faults += _repeated_labels(node, query, [k for k in queries if k.startswith(turns)])
+    if len(query["rows"]) < 2:
+        faults.append(
+            "A chart of one row compares nothing: write its figure beside its label, or query "
+            "the rows it compares."
+        )
     form = node.get("chartType", "bar")
+    if form == "bar" and len(query["rows"]) > MAX_BARS:
+        faults.append(
+            f"{len(query['rows'])} rows make too many bars to read: draw a line over periods, or a "
+            "scatter, with a value column as its xKey where the query has two."
+        )
     if form in ("bar", "area"):
+        # The app's chart puts zero on a bar or area axis whose minimum is unset.
         low = (node.get("yAxis") or {}).get("min")
-        if low is None or low > 0:
+        if low is not None and low > 0:
             faults.append(
-                f"A {form} chart's length is its value: set yAxis.min to 0, or show values that "
-                "differ little as a line or scatter with a fitted axis."
+                f"A {form} chart's length is its value: set yAxis.min to 0 or leave it unset, or "
+                "show values that differ little as a line or scatter with a fitted axis."
             )
         spreads = [query["profile"][s]["spread"] for s in series if s in query["profile"]]
         # Equal values look alike because they are, so only a small difference is refused.
@@ -253,37 +268,43 @@ def _part_faults(node: dict, query: dict) -> list[str]:
     return faults
 
 
-def _repeated_labels(node: dict, query: dict) -> list[str]:
+def _repeated_labels(node: dict, query: dict, views: list[str]) -> list[str]:
     """Categories named once each, as a repeated label would draw two measures as one."""
     label = node.get("xKey")
     if node.get("chartType") == "scatter" or label not in {c["name"] for c in query["columns"]}:
         return []
-    repeated = [name for name, n in Counter(row[label] for row in query["rows"]).items() if n > 1]
+    names = [row[label] for row in query["rows"]]
+    if unnamed := sum(1 for name in names if name in (None, "")):
+        fault = f"{unnamed} rows of {query['key']} have no {label}, so a chart cannot name them"
+        return [f"{fault}: show the rows in a table."]
+    repeated = [name for name, n in Counter(names).items() if n > 1]
     if not repeated:
         return []
     shown = ", ".join(map(str, repeated[:3]))
-    fault = (
-        f"The rows of {query['key']} repeat {shown}: chart a query that names each {label} once, "
-        "or its view with a column per second label."
-    )
-    return [fault]
+    other = f"its view /{views[0]}" if views else "a scatter of two value columns, or a table"
+    fault = f"The rows of {query['key']} repeat {shown}: chart a query that names each {label} once"
+    return [f"{fault}, or {other}."]
 
 
-def _kind(queries: dict[str, dict], table: str, column: str) -> str | None:
+def _percent(queries: dict[str, dict], table: str, row: str, column: str) -> bool:
+    """Whether a bound cell holds a percentage, by its column's kind or its mixed row's unit."""
     query = queries.get(table.removesuffix("_table")) or {}
-    return (query.get("profile", {}).get(column) or {}).get("kind")
+    kind = (query.get("profile", {}).get(column) or {}).get("kind")
+    units = query.get("units") or []
+    at = int(row) if row.isdigit() else len(units)
+    return kind == "percent" or (kind == "mixed" and at < len(units) and units[at] == "percent")
 
 
 def _figure_faults(nodes: list[dict], queries: dict[str, dict]) -> list[str]:
     """Bound percentages shown with their sign, as a table cell holds the number alone."""
     cells = [
-        value["@path"][1:].split("/")
+        path[1:].split("/")
         for node in nodes
-        for value in _values(node)
-        if _bound(value) and str(value["@path"]).count("/") == 3
+        for path in bindings.paths(node)
+        if path.startswith("/") and path.count("/") == 3
     ]
-    percents = [column for table, _, column in cells if _kind(queries, table, column) == "percent"]
-    written = any("%" in v for node in nodes for v in _values(node) if isinstance(v, str))
+    percents = [column for table, row, column in cells if _percent(queries, table, row, column)]
+    written = any("%" in v for node in nodes for v in bindings.values(node) if isinstance(v, str))
     if not percents or written:
         return []
     return [f"Write % beside the figure from {percents[0]}, in its label or next to it."]
@@ -296,8 +317,8 @@ def _unit_faults(node: dict, series: list[str], profile: dict) -> list[str]:
         units = (profile.get(name) or {}).get("units") or []
         if len(units) > 1:
             faults.append(
-                f"{name} holds {' and '.join(units)} rows: chart rows of one unit, from a query "
-                "filtered on row_unit."
+                f"{name} holds {' and '.join(units)} rows: chart rows of one unit, from a path "
+                f"with _{' or _'.join(units)} after the query's key."
             )
     kinds = [profile.get(name) or {} for name in series]
     measures = {sizing.unit_of(kind) for kind in kinds} - {None}
@@ -404,20 +425,20 @@ def _total_series(rows: list[dict], series: list[str]) -> str | None:
     return None
 
 
-def _claims(node: object, formula: bool = False) -> Iterator[str]:
+def _claims(node: object, formula: bool = False, names: frozenset = frozenset()) -> Iterator[str]:
     """The numbers a value states: those in its text and a formula's constants, not its sizes."""
     if isinstance(node, str) and not node.startswith("/"):
-        yield from numbers_in(node)
+        yield from numbers_in(bindings.TEMPLATE.sub("", node))
     elif isinstance(node, int | float) and not isinstance(node, bool) and formula:
         yield f"{node:g}"
     elif isinstance(node, dict):
         inside = formula or "@call" in node
         for key, value in node.items():
-            if key not in ("@path", "@call") and key not in GEOMETRY:
-                yield from _claims(value, inside)
+            if key not in ("@path", "@call", *names) and key not in GEOMETRY:
+                yield from _claims(value, inside, names)
     elif isinstance(node, list):
         for value in node:
-            yield from _claims(value, formula)
+            yield from _claims(value, formula, names)
 
 
 def _number_faults(nodes: list[dict], model: dict, allowed: set[str]) -> list[str]:
@@ -425,14 +446,14 @@ def _number_faults(nodes: list[dict], model: dict, allowed: set[str]) -> list[st
     bound = {
         node["value"]["@path"][1:]
         for node in nodes
-        if node["component"] in INPUTS and _bound(node.get("value"))
+        if node["component"] in INPUTS and bindings.bound(node.get("value"))
     }
     written = {
         n
         for node in nodes
         for key, value in node.items()
-        if key not in ENVELOPE | GEOMETRY
-        for n in _claims(value)
+        if key not in ENVELOPE | GEOMETRY | NAMING
+        for n in _claims(value, names=frozenset(NAMING))
     }
     written |= {n for key, value in model.items() if key not in bound for n in _claims(value, True)}
     # A power of ten scales a formula's result, as percent and rounding do.
@@ -463,7 +484,31 @@ def _node_faults(nodes: list[dict], catalog: dict, queries: dict[str, dict]) -> 
             faults += _chart_faults(node, queries)
         if node["component"] == "Svg":
             faults += _drawing_faults(node) + _paint_faults(node) + _collision_faults(node)
+        if node["component"] == "Table":
+            faults += _cell_faults(node, nodes)
     return faults + _title_faults(nodes) + _figure_faults(nodes, queries)
+
+
+def _cell_faults(table: dict, nodes: list[dict]) -> list[str]:
+    """A Table's cells as text, numbers or inline components, as the Table draws each cell."""
+    kinds = {node.get("id"): node.get("component") for node in nodes}
+    named = [*(table.get("cellComponents") or [])]
+    named += [
+        cell["componentId"]
+        for row in table.get("rows") or []
+        if isinstance(row, list)
+        for cell in row
+        if isinstance(cell, dict) and "componentId" in cell
+    ]
+    parts = sorted({ref for ref in named if kinds.get(ref) in TABLE_PARTS})
+    if not parts:
+        return []
+    return [
+        (
+            f"A Table's rows hold text, numbers or inline components, never {', '.join(parts)}: "
+            "write the cell's text in the row, or build the table from TableRow children."
+        )
+    ]
 
 
 def _title_faults(nodes: list[dict]) -> list[str]:
@@ -475,28 +520,18 @@ def _title_faults(nodes: list[dict]) -> list[str]:
     return [f"Give each of several charts a title naming its measure: {', '.join(untitled)}."]
 
 
-def _roots(nodes: list[dict]) -> set[str]:
-    """The top-level data model keys the surface binds or repeats a template over."""
-    values = [v for node in nodes for v in _values(node) if isinstance(v, dict)]
-    paths = [v["@path"] for v in values if _bound(v)]
-    paths += [v["path"] for v in values if "componentId" in v and "path" in v]
-    return {p[1:].split("/")[0] for p in paths if isinstance(p, str) and p.startswith("/")}
-
-
 def checked(
     operations: list[dict], catalog: dict, queries: dict[str, dict], allowed: set[str]
 ) -> list[dict]:
     """The operations with the queries' data filled in, or SurfaceRefused with every fault."""
     _, nodes, model, faults = _components(operations)
     faults += _node_faults(nodes, catalog, queries)
-    roots = _roots(nodes)
+    roots = bindings.roots(nodes)
     used = {root.removesuffix("_table") for root in roots} & set(queries)
     own = {k: v for k, v in model.items() if k.removesuffix("_table") not in queries}
     unset = sorted(r for r in roots if r.removesuffix("_table") not in queries and r not in own)
     faults += [f"/{root} is bound but neither a query nor set in dataModel." for root in unset]
     faults += _number_faults(nodes, own, allowed)
-    if faults:
-        raise SurfaceRefused(" ".join(dict.fromkeys(faults)))
     filled = {key: datasets.chart_rows(queries[key]) for key in used}
     filled |= {f"{key}_table": queries[key]["table"] for key in used}
     entries = catalog.get("components") or {}
@@ -504,9 +539,24 @@ def checked(
     def children(node: dict) -> list[str]:
         return _references(node, entries.get(node["component"]) or {})
 
+    # A slot of the wrong shape is a fault already, which a search below it cannot read.
+    if not faults and (blank := bindings.blank(nodes, filled, children)):
+        faults.append(
+            f"{', '.join(blank[:6])} holds no value, so a reader would see nothing there: bind a "
+            "row and column that the query's table_path holds."
+        )
+    if faults:
+        raise SurfaceRefused(" ".join(dict.fromkeys(faults)))
     operations = sizing.sized(operations, nodes, queries, children)
     create = {**operations[0]["createSurface"], "dataModel": {**own, **filled}}
     return [{**operations[0], "createSurface": create}, *operations[1:]]
+
+
+def unfilled(operations: list[dict]) -> list[dict]:
+    """The operations as the visual agent wrote them, without the rows `checked` filled in."""
+    create = operations[0]["createSurface"]
+    own = {k: v for k, v in (create.get("dataModel") or {}).items() if not isinstance(v, list)}
+    return [{**operations[0], "createSurface": {**create, "dataModel": own}}, *operations[1:]]
 
 
 def activity(operations: list[dict], catalog_id: str) -> dict:

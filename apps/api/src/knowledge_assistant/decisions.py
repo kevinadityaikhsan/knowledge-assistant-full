@@ -1,9 +1,12 @@
 """Typed System One decisions from TypeSafe's Jev, through LiteLLM's /v1/systemone route."""
 
 import asyncio
+import hashlib
+import json
 import logging
 import time
 from collections.abc import Iterator
+from contextlib import suppress
 from typing import Annotated, Literal, Self, cast
 
 import httpx
@@ -15,6 +18,7 @@ from redis.exceptions import RedisError
 from knowledge_assistant import tracing
 from knowledge_assistant.clients import decision_queue
 from knowledge_assistant.clients.llm import error_kind, gather_calls, http_client
+from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
@@ -27,6 +31,8 @@ JUDGED_CHARS = 30_000
 # Seconds before a failed call asks again, after which its failure counts.
 RETRY_SECONDS = (0.5, 1, 2, 4)
 CALL_SECONDS = 5
+# shortcut: a new model behind an alias waits this long unless the saved keys are deleted.
+SAVED_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +69,33 @@ class ChoiceAnswer(BaseModel):
         return self
 
 
+class ScoreAnswer(BaseModel):
+    """A position on an ordered scale whose levels are numbered from 0, lowest first."""
+
+    type: Literal["score"]
+    score: float = Field(ge=0, allow_inf_nan=False, strict=True)
+    probabilities: dict[str, Probability] = Field(min_length=2)
+    confidence: Probability
+
+    @model_validator(mode="after")
+    def valid_distribution(self) -> Self:
+        if set(self.probabilities) != {str(level) for level in range(len(self.probabilities))}:
+            raise ValueError("Score levels must be numbered from 0")
+        tolerance = 0.005 * len(self.probabilities) + 1e-9
+        if abs(sum(self.probabilities.values()) - 1) > tolerance:
+            raise ValueError("Score probabilities must sum to one")
+        # The score is the probability-weighted mean level, and the probabilities may be rounded.
+        mean = sum(int(level) * chance for level, chance in self.probabilities.items())
+        if abs(self.score - mean) > tolerance * len(self.probabilities):
+            raise ValueError("Score does not match its probabilities")
+        return self
+
+    @property
+    def level(self) -> int:
+        """The nearest level, a score midway between two taking the higher."""
+        return int(self.score + 0.5)
+
+
 class Usage(BaseModel):
     input_tokens: int = Field(ge=0, strict=True)
     output_tokens: int = Field(ge=0, strict=True)
@@ -70,7 +103,9 @@ class Usage(BaseModel):
 
 class DecisionResult(BaseModel):
     model: str = Field(min_length=1)
-    answers: dict[str, Annotated[NoulAnswer | ChoiceAnswer, Field(discriminator="type")]]
+    answers: dict[
+        str, Annotated[NoulAnswer | ChoiceAnswer | ScoreAnswer, Field(discriminator="type")]
+    ]
     usage: Usage
 
     def check_questions(self, questions: dict) -> None:
@@ -85,6 +120,10 @@ class DecisionResult(BaseModel):
                 and answer.probabilities.keys() != question["criteria"].keys()
             ):
                 raise ValueError("System One choice options do not match the question")
+            if isinstance(answer, ScoreAnswer) and len(answer.probabilities) != len(
+                question["criteria"]
+            ):
+                raise ValueError("System One score levels do not match the question")
 
 
 async def _request(payload: dict) -> dict:
@@ -150,12 +189,13 @@ def _temporary(error: Exception) -> bool:
     return error_kind(error) in ("rate_limit", "timeout", "server")
 
 
-@chain
-async def decide(payload: dict) -> DecisionResult:
-    """Answers to typed questions, which a failed call asks again from its place in line."""
+def _saved_key(payload: dict) -> str:
+    return "jev-answers:" + hashlib.sha256(json.dumps(payload).encode()).hexdigest()
+
+
+async def _asked(payload: dict) -> DecisionResult:
+    """One call's answers, which asks again from its place in line while it fails."""
     purpose = payload["model"]
-    if purpose not in TASKS:
-        raise ValueError("Unknown System One task")
     queued = settings.llm_mode == "live"
     place: decision_queue.Place | None = None
 
@@ -177,6 +217,23 @@ async def decide(payload: dict) -> DecisionResult:
                 await decision_queue.pause(delay)
         await asyncio.sleep(delay)
     return await attempt()
+
+
+@chain
+async def decide(payload: dict) -> DecisionResult:
+    """Answers to typed questions, with the same request asked once a day."""
+    if payload["model"] not in TASKS:
+        raise ValueError("Unknown System One task")
+    if settings.llm_mode != "live":
+        return await _asked(payload)
+    key = _saved_key(payload)
+    with suppress(RedisError, ValueError):
+        if saved := await redis.get(key):
+            return DecisionResult.model_validate_json(saved)
+    result = await _asked(payload)
+    with suppress(RedisError):
+        await redis.set(key, result.model_dump_json(), ex=SAVED_SECONDS)
+    return result
 
 
 def _together(items: list[dict]) -> Iterator[list[dict]]:

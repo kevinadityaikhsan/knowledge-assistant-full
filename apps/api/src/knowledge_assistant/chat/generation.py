@@ -24,7 +24,8 @@ from knowledge_assistant.visualizations.surfaces import SurfaceRefused
 
 logger = logging.getLogger(__name__)
 
-MAX_TOOL_CALLS = 8
+# Table calls an answer may make, apart from its one visual, which needs a call of its own.
+MAX_QUERIES = 8
 
 
 class ShowVisual(BaseModel):
@@ -50,9 +51,11 @@ visual_expected is true and the evidence holds what a visual would show. Otherwi
 Write the answer in one or two sentences first, with its key value and no others, as the visual
 shows the rest; then call ShowVisual, then write only what the visual leaves out, such as a caveat
 or a definition the reader needs. Never describe the visual, repeat the values it shows beyond the
-key one, or say where it is.
+key one, or point to it, as in "shown below".
 For figures from tables, query them with RunSql first and pass the query keys; for rules or steps
-from passages, pass their source numbers. A visual that cannot be shown returns its reason: go on
+from passages, pass their source numbers. A visual of a change between two periods shows every
+period between them, as the path is part of the change: query them all and make that path the
+point. A visual that cannot be shown returns its reason: go on
 in prose, and when the user asked for a visual, say in one sentence that it could not be drawn.
 The prose never mentions tools or calls.
 When current_visual is present, the latest message changes that visual: query its tables again
@@ -84,10 +87,10 @@ def _previous(state: dict) -> dict:
 
 
 def _current_surface(state: dict) -> list[dict] | None:
-    """The operations of the visual the latest message may change."""
+    """The operations of the visual the latest message may change, without its queries' rows."""
     activities = _previous(state).get("activities", [])
     found = next((a for a in activities if a.get("activityType") == surfaces.ACTIVITY_TYPE), None)
-    return found["content"]["operations"] if found else None
+    return surfaces.unfilled(found["content"]["operations"]) if found else None
 
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list]:
@@ -169,7 +172,6 @@ class Loop:
             or self.visual_tried
             or ShowVisual not in tools
             or not (asked or self.state.get("draws"))
-            or self.calls >= MAX_TOOL_CALLS
         ):
             return None
         self.reminded = True
@@ -179,10 +181,11 @@ class Loop:
         """The messages answering one turn's tool calls, each run within the call budget."""
         found = []
         for call in reply.tool_calls:
-            self.calls += 1
+            visual = call["name"] == ShowVisual.__name__
+            self.calls += not visual
             with tracing.tool_trace(call["name"], call.get("args")) as span:
                 text = "Error: no calls left."
-                if self.calls <= MAX_TOOL_CALLS:
+                if visual or self.calls <= MAX_QUERIES:
                     text = await self.call(call)
                 if span is not None:
                     span.set_outputs(text)
@@ -206,7 +209,15 @@ class Loop:
             return await self._show(args)
         return f"Error: unknown tool '{name}'."
 
+    def left(self, tools: list) -> list:
+        """The tools the next turn may call: the visual alone once the queries are spent."""
+        if self.visual_tried:
+            return []
+        return [ShowVisual] if self.calls >= MAX_QUERIES and ShowVisual in tools else tools
+
     async def _show(self, args: dict) -> str:
+        if self.visual_tried:
+            return "Error: an answer holds one visual."
         try:
             brief = ShowVisual.model_validate(args)
         except ValidationError as error:
@@ -235,7 +246,11 @@ class Loop:
         self.tables = self._tables(brief.queries)
         # The reader sees the visual now, between the answer sentence and the details.
         self.write({"event": "activity", "data": drawn.activity})
-        return f"Shown to the reader: {drawn.shown}. Write only what it leaves out."
+        return (
+            f"Shown to the reader: {drawn.shown}, after the sentences you wrote, which stay. "
+            "Continue the answer from where it stops, without writing them again, with only what "
+            "the sentences and the visual leave out."
+        )
 
     def _tables(self, keys: list[str]) -> list[dict]:
         aliases = dict.fromkeys(
@@ -257,9 +272,9 @@ def _visual_title(drawn: visual_agent.Drawn, state: dict) -> str:
     return next(t.strip()[:160] for t in candidates if isinstance(t, str) and t.strip())
 
 
-def _next_turn(base: object, tools: list, closed: bool) -> object:
-    """The model for the next turn, without tools once closed, as a model may ignore a choice."""
-    if closed:
+def _next_turn(base: object, tools: list) -> object:
+    """The model for the next turn, unbound once no tool is left, as it may ignore a choice."""
+    if not tools:
         return base.bind(max_completion_tokens=16_000)
     return base.bind_tools(tools, max_completion_tokens=16_000)
 
@@ -302,8 +317,9 @@ async def respond(
                 break
             loop.answered = bool("".join(parts).strip())
             messages += [reply, *await loop.replies(reply)]
-            closed = loop.visual_tried or loop.calls >= MAX_TOOL_CALLS
-            model = _next_turn(base, tools, closed)
+            left = loop.left(tools)
+            closed = not left
+            model = _next_turn(base, left)
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
         await loop.session.close()

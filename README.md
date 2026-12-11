@@ -147,36 +147,30 @@ With observability and analytics running, `docker compose --profile analytics ru
 ```sh
 uv run evaluation/run.py                # routed effort, with the app and the observability profile up
 uv run evaluation/run.py --effort high  # every answer at one effort: low, medium or high
+uv run evaluation/run.py --case lung-problems-period  # only the named cases, repeatable
 uv run evaluation/run.py --reindex      # delete and upload the public corpus
 uv run evaluation/kg_eval.py            # the knowledge graph of the public corpus
-node apps/web/scripts/evaluate-visualizations.mjs --live  # billable browser checks against Compose
 ```
 
 `--reindex` deletes matching queued and indexed samples before upload. Processing samples must finish first; interruption can leave samples unavailable. Activate inactive samples before evaluation. The runner renews expired sessions during setup and prediction.
 
-The runner creates the named spaces in `evaluation/corpus.json`, indexes its public source files and asks the questions in `evaluation/golden.jsonl` through the API. The corpus contains England school guidance, DOCX healthcare templates, attendance statistics in PDF/XLSX and a financial-report excerpt. The manifest records editions, licensing, checksums and physical page counts; [source notes](evaluation/README.md) describe attribution and evidence numbering. Indexing and judges make paid model calls; estimate the selected batch before running a full evaluation.
+The runner creates the named spaces in `evaluation/corpus.json`, indexes its public source files and asks the questions in `evaluation/golden.jsonl` through the API. The corpus contains England school guidance, DOCX healthcare templates, attendance statistics in PDF/XLSX, and Great Britain's workplace health and safety guidance, example risk assessments and injury statistics. The manifest records editions, licensing, checksums and physical page counts; [source notes](evaluation/README.md) describe attribution and evidence numbering. Indexing and judges make paid model calls; estimate the selected batch before running a full evaluation.
 
 `kg_eval.py` scores graph fact recall, grounded precision, entity merges and cross-document links against `evaluation/kg_golden.json` in the `knowledge-assistant-kg` experiment. MLflow records the model configuration, scores, latency and cost for each run.
 
-The browser evaluation uses `evaluation/visual_answers.json` to check grounded visual answers, selected-view edits, topic switching and unsupported requests at desktop and phone widths. It requires the public documents to be indexed. Results and screenshots stay in `.work/visualization-evaluation`; its chats are deleted and its dedicated account is disabled after the run.
-
-`evaluation/decision_cases.json` holds labelled English and Indonesian cases for Jev's routing, language, effort, guard and entity identity. The check calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong accepted labels, merge results, latency and usage:
+`evaluation/decision_cases.json` holds 5 labelled English and Indonesian messages for each decision of Jev's analysis, one set per decision scored on that decision alone, and 5 pairs of names for entity identity in its `merge` set. The check runs the routing sets, `--decision` only the named ones, or the merge set, calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong labels, latency and usage:
 
 ```sh
-docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live --set routing
 ```
 
-`evaluation/visual_agent_cases.json` holds labelled briefs for the visual agent: development cases the prompt is tuned on, held-out test cases on other worksheets and documents that only measure it, and regression cases. `check_visual_agent.py` runs each brief's SQL on its real worksheet table and reads its passages from the index, draws it with the app's own `draw()` and its correction round, and reports per case whether it was drawn, on the first surface, in a form its label allows, the refusals and the time taken. CopilotKit's guide, catalog and render tool come from `apps/web/tests`, which the generative UI browser test keeps current. `--dry` reads the evidence without a model, `--alias` and `--effort` try another model than the one `draw()` uses, and `--set`, `--case` and `--repeat` choose what runs; the drawn surfaces in the report can be rendered for review:
+`check_visual_answers.py` asks the questions of `evaluation/visual_answers.json` through the app's own chat graph, with retrieval, Jev's decisions, table queries and the visual agent, a follow-up after the answer it follows, and traces each answer in MLflow's `knowledge-assistant-evaluation` experiment, apart from the app's own traces that the online judges score. The `visuals` set holds 10 questions, one form each, and the `flowcharts` set 5 decisions, each with the flowchart a reader should follow and situations with their expected outcome. It reports per case whether a visual was shown when one was expected, its form, whether it holds the case's items and periods and runs largest first where the case asks, whether the answer's sentence came before it, the visual agent's refusals and requests, the trace and the time taken. A flowchart is scored by walking each situation through it, Jev choosing each branch and naming the outcome reached; `--written` walks the situations through the written flowcharts, which checks the scorer. `--alias` answers with another alias than the loop's own, and `--effort` sets every answer's reasoning effort as a reader can. CopilotKit's guide, catalog and render tool come from `apps/web/tests`, which the generative UI browser test keeps current:
 
 ```sh
-docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -v "${PWD}/apps/web/tests:/web-tests:ro" --entrypoint python api /evaluation/check_visual_agent.py --live --set test
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -v "${PWD}/apps/web/tests:/web-tests:ro" -w /evaluation --entrypoint python api check_visual_answers.py --live --set flowcharts > report.json
 ```
 
-`check_visual_answers.py` asks the questions of `evaluation/visual_answers.json` through the app's own chat graph, with retrieval, Jev's decisions, table queries and the visual agent, a follow-up after the answer it follows. It reports per case whether a visual was shown when one was expected, its form, whether it holds the case's items and periods and runs largest first where the case asks, whether the answer's sentence came before it, the facts the answer left out, any sentence it wrote twice, the visual agent's refusals, the prose around the visual and the time taken. The cases come in development, test and regression sets like the visual agent's; `--alias` answers with another alias than the loop's own, and `--effort` sets every answer's reasoning effort as a reader can:
-
-```sh
-docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -v "${PWD}/apps/web/tests:/web-tests:ro" --entrypoint python api /evaluation/check_visual_answers.py --live --set test
-```
+`check_visual_agent.py report.json <case> --live` gives one recorded request of a report to the visual agent alone, with `--alias` or `--effort` to try another model, which tells a drawing fault from an answer fault. `REPORT=<report path> npx playwright test visual-report` in `apps/web` draws each visual of a report in the chat page at 1440 px in light mode and 390 px in dark mode, saving a screenshot and the text it cuts, the content scrolled out of sight and any column name shown, beside the report.
 
 `check_suggestions.py` asks the first and the middle suggested question of every active document, in English and in Indonesian, through the running API as its own evaluation account. It reports how many are answered in full, cite their own document, are judged alike in both languages, record no knowledge gap and are answered in their own language, and the answer language an English question gets after an Indonesian answer. It deletes its chats and switches its account off afterwards. A run over 13 documents asks 54 questions for about USD 0.15:
 

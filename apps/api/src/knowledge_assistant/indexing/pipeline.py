@@ -177,6 +177,7 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
             return await run_stage(document, "ocr", document["page_count"], ocr), None
 
     layouts: list[Layout] = []
+    notes: list[str] = []
 
     async def parse(_: UsageTracker, __: Progress) -> list[dict]:
         if not document.get("original_available"):
@@ -187,7 +188,16 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
             document["source_format"],
         )
         slices = await asyncio.to_thread(lambda: [part for s in parsed for part in regions(s)])
-        layouts.extend(await asyncio.to_thread(lambda: [f for s in slices if (f := layout(s))]))
+        found = await asyncio.to_thread(lambda: [(s, layout(s)) for s in slices])
+        layouts.extend(f for _, f in found if f)
+        # The parts of sheets without a table, such as notes and contents, explain table marks.
+        notes.extend(
+            " | ".join(cell.text for cell in row if cell.text)
+            for sheet, table in found
+            if not table
+            for row in sheet.rows
+            if any(cell.text for cell in row)
+        )
         # Table rows are queried with SQL, and search reads each text column value once in its row.
         tables = {(found.worksheet, found.region): search_inputs(found) for found in layouts}
         return await asyncio.to_thread(spreadsheets.chunks, slices, tables)
@@ -195,7 +205,7 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
     prepared = await run_stage(document, "parse", None, parse)
 
     async def tables(tracker: UsageTracker, _: Progress) -> int:
-        return await index_tables(document, layouts, tracker)
+        return await index_tables(document, layouts, "\n".join(notes), tracker)
 
     await run_stage(document, "tables", None, tables)
     openings: dict[str, str] = {}

@@ -7,6 +7,9 @@ test.afterEach(async ({ request }) => {
   await request.post("/api/copilotkit", { headers: { Authorization: "Bearer fixture" }, data: { method: "agent/stop", params: { agentId: "default", threadId: roomId } } });
 });
 
+// The server's first chat request loads CopilotKit's runtime, which takes seconds.
+test.beforeAll(({ request }) => request.post("/api/copilotkit"));
+
 test("native compaction progress precedes the answer without a separate saved turn", async ({ page, request }) => {
   await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", activity, compacting: true } });
   await mockApi(page);

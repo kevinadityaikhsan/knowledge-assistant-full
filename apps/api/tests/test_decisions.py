@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from langchain_core.runnables import RunnableLambda
+from redis.exceptions import ConnectionError as RedisDown
 
 from knowledge_assistant import decisions
 from knowledge_assistant.clients.llm import is_budget_error
@@ -45,6 +46,51 @@ def test_rounded_provider_distributions_are_valid() -> None:
         confidence=0.34,
     )
     assert answer.choice == "low"
+
+
+def test_a_score_is_its_probability_weighted_level_read_as_the_nearest() -> None:
+    answer = decisions.ScoreAnswer(
+        type="score", score=1.48, probabilities={"0": 0.0, "1": 0.52, "2": 0.48}, confidence=0.28
+    )
+    assert answer.level == 1
+    midway = {"0": 0.0, "1": 0.5, "2": 0.5}
+    assert (
+        decisions.ScoreAnswer(type="score", score=1.5, probabilities=midway, confidence=0.0).level
+        == 2
+    )
+
+
+@pytest.mark.parametrize(
+    ("score", "probabilities"),
+    [(0.2, {"0": 0.0, "1": 0.52, "2": 0.48}), (1.0, {"1": 0.5, "2": 0.5}), (1.0, {"0": 0.9})],
+)
+def test_a_score_off_its_probabilities_or_levels_is_refused(
+    score: float, probabilities: dict[str, float]
+) -> None:
+    with pytest.raises(ValueError):
+        decisions.ScoreAnswer(
+            type="score", score=score, probabilities=probabilities, confidence=0.5
+        )
+
+
+def test_a_score_with_other_levels_than_its_question_is_refused() -> None:
+    result = decisions.DecisionResult.model_validate(
+        {
+            "model": "jev-1.14.0",
+            "answers": {
+                "effort": {
+                    "type": "score",
+                    "score": 1.0,
+                    "probabilities": {"0": 0.0, "1": 1.0},
+                    "confidence": 1.0,
+                }
+            },
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
+    )
+    question = {"type": "score", "instructions": "How much?", "criteria": ["a", "b", "c"]}
+    with pytest.raises(ValueError, match="score levels"):
+        result.check_questions({"effort": question})
 
 
 async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -242,9 +288,64 @@ async def test_a_call_that_fails_asks_again_from_its_place_and_holds_the_others_
         pause=AsyncMock(side_effect=pauses.append),
     )
     monkeypatch.setattr(decisions, "decision_queue", queue)
+    monkeypatch.setattr(decisions, "redis", AsyncMock(get=AsyncMock(return_value=None)))
     monkeypatch.setattr(decisions.settings, "llm_mode", "live")
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: next(replies))) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         await decisions.decide.ainvoke(PAYLOAD)
     queue.join.assert_awaited_once_with("decide")
     assert places == ["place 7", "place 7"] and pauses == [0]
+
+
+def _live(monkeypatch: pytest.MonkeyPatch, redis: object, asked: list, reply: object) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        asked.append(payload)
+        return reply(payload)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    monkeypatch.setattr(decisions, "http_client", lambda _: client)
+    monkeypatch.setattr(decisions, "decision_queue", AsyncMock())
+    monkeypatch.setattr(decisions, "redis", redis)
+    monkeypatch.setattr(decisions.settings, "llm_mode", "live")
+
+
+def _store() -> tuple[dict, AsyncMock]:
+    kept: dict[str, str] = {}
+
+    async def keep(key: str, value: str, ex: int) -> None:
+        assert ex == decisions.SAVED_SECONDS
+        kept[key] = value
+
+    return kept, AsyncMock(get=AsyncMock(side_effect=kept.get), set=AsyncMock(side_effect=keep))
+
+
+async def test_the_same_decision_is_asked_and_billed_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[dict] = []
+    _, redis = _store()
+    _live(monkeypatch, redis, asked, decision_response)
+    first = await decisions.decide.ainvoke(PAYLOAD)
+    tracker = UsageTracker()
+    again = await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
+    assert again == first and len(asked) == 1 and tracker.cost == 0
+    changed = copy.deepcopy(PAYLOAD)
+    changed["questions"]["intent"]["instructions"] = "Choose another way."
+    await decisions.decide.ainvoke(changed)
+    assert len(asked) == 2
+
+
+async def test_an_invalid_answer_is_never_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    kept, redis = _store()
+    _live(monkeypatch, redis, [], lambda _: httpx.Response(200, json={"answers": {}}))
+    with pytest.raises((KeyError, ValueError)):
+        await decisions.decide.ainvoke(PAYLOAD)
+    assert kept == {}
+
+
+async def test_a_decision_is_answered_without_its_saved_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    down = AsyncMock(side_effect=RedisDown("down"))
+    _live(monkeypatch, AsyncMock(get=down, set=down), [], decision_response)
+    result = await decisions.decide.ainvoke(PAYLOAD)
+    assert result.answers["intent"].choice == "knowledge"

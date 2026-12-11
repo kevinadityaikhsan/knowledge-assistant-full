@@ -237,6 +237,19 @@ def _label_header(grid: dict, origin: dict, header_rows: list[int], column: int)
     return " / ".join(dict.fromkeys(c.text.strip() for c in cells if c and c.text.strip()))
 
 
+def _spacer_cells(
+    grid: dict, origin: dict, header_rows: list[int], columns: list[int], span: range
+) -> set[tuple[int, int]]:
+    """The cells of value columns that hold only zeros under no header of their own."""
+    found: set[tuple[int, int]] = set()
+    for column in columns if header_rows else []:
+        keys = {(row, column) for row in span if (row, column) in grid}
+        zeros = all(is_number(grid[key]) and not grid[key].value for key in keys)
+        if zeros and not _label_header(grid, origin, header_rows, column):
+            found |= keys
+    return found
+
+
 def layout(sheet: Sheet) -> Layout | None:
     """The sheet's table, or None when no column holds mostly numbers."""
     grid = {position(cell): cell for row in sheet.rows for cell in row}
@@ -266,6 +279,10 @@ def layout(sheet: Sheet) -> Layout | None:
     # Without header rows, a label column's name is read from the row just above the table.
     origin_top = top if header_rows else max(1, top - 1)
     origin = _merged_origin(sheet, range(origin_top, last + 1), {*label_columns, *value_columns})
+    table_rows = range(after_header, last + 1)
+    if spacers := _spacer_cells(grid, origin, header_rows, value_columns, table_rows):
+        cells = [[c for c in row if position(c) not in spacers] for row in sheet.rows]
+        return layout(replace(sheet, rows=cells))
     title = [grid[key].text.strip() for key in sorted(texted) if key[0] < top]
     # A label column without a header row takes the name written just above the table.
     labels = {
@@ -276,7 +293,7 @@ def layout(sheet: Sheet) -> Layout | None:
         get_column_letter(column): _header_path(grid, origin, header_rows, column, first_value)
         for column in value_columns
     }
-    rows, headings = _rows(grid, origin, range(after_header, last + 1), label_columns, values)
+    rows, headings = _rows(grid, origin, table_rows, label_columns, values)
     kept = {*label_columns, *value_columns}
     outside = [
         key

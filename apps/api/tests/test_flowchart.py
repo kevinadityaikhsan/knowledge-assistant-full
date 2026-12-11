@@ -1,4 +1,4 @@
-"""A decision as a graph: checked against its rules, then sent to the web client to lay out."""
+"""A decision as a graph: checked against its rules, then sent to the web client to draw."""
 
 import pytest
 from test_surfaces import CATALOG

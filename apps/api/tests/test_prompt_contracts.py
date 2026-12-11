@@ -371,7 +371,9 @@ def test_each_fallback_field_carries_its_decision_question_whole() -> None:
     for name, question in analysis.QUESTIONS.items():
         description = analysis.Analysis.model_fields[name].description
         assert question["instructions"] in description
-        assert all(meaning in description for meaning in question["criteria"].values())
+        criteria = question["criteria"]
+        meanings = criteria.values() if isinstance(criteria, dict) else criteria
+        assert all(meaning in description for meaning in meanings)
 
 
 def test_saved_memories_reach_models_as_whole_records_within_the_budget() -> None:

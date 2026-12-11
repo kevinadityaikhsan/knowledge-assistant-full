@@ -207,7 +207,6 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
     setPending(answer);
     let accepted = false;
     let started = false;
-    const target = visualizationId === undefined ? focus?.messageId : visualizationId ?? undefined;
     const subscription = agent.subscribe({
       onEvent: ({ event }) => {
         started = true;

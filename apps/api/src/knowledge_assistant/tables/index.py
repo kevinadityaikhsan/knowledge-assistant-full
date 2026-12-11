@@ -40,13 +40,15 @@ def _fitted(tables: list[Table], vectors: list[list[float]]) -> list[dict]:
             raise invalid("The workbook has more or wider tables than one document can index.")
 
 
-async def index_tables(document: dict, layouts: list[Layout], tracker: UsageTracker) -> int:
+async def index_tables(
+    document: dict, layouts: list[Layout], notes: str, tracker: UsageTracker
+) -> int:
     """Stores the tables of the worksheet layouts with their cards, and returns how many."""
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def confirmed(item: Layout) -> Table:
         async with gate:
-            return await confirm(item, tracker)
+            return await confirm(item, notes, tracker)
 
     tables = await gather_calls(confirmed(item) for item in layouts)
     cards = await asyncio.to_thread(

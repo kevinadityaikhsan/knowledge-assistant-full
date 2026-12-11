@@ -134,7 +134,7 @@ flowchart TB
   clear --> table["Tables<br>closest worksheets"]:::vec
   table --> fits{{"Each worksheet:<br>does it hold the answer?"}}:::jev
 
-  vector --> fuse["Combine the 40 best<br>passages of each search"]:::code
+  vector --> fuse["Combine the searches,<br>keep the 40 best passages"]:::code
   text --> fuse
   fact --> fuse
   fuse --> relevant{{"Each passage:<br>does the answer need it?"}}:::jev

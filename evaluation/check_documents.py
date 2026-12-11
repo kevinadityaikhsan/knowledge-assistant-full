@@ -71,7 +71,8 @@ def main() -> None:
         json.loads(line)
         for line in (ROOT / "golden.jsonl").read_text(encoding="utf-8").splitlines()
     ]
-    visual = json.loads((ROOT / "visual_answers.json").read_text(encoding="utf-8"))["cases"]
+    sets = json.loads((ROOT / "visual_answers.json").read_text(encoding="utf-8"))
+    visual = [*sets["visuals"], *sets["flowcharts"]]
     asked = [case["id"] for case in visual]
     # A follow-up is asked in the chat of a case that comes before it.
     assert all(

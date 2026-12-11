@@ -16,13 +16,15 @@ from knowledge_assistant.clients import storage
 from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.tables import cited_cells
-from knowledge_assistant.tables.sandbox import QueryError, Source, Workspace
+from knowledge_assistant.tables.sandbox import MAX_RESULT_ROWS, QueryError, Source, Workspace
 from knowledge_assistant.tables.store import database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
 
 logger = logging.getLogger(__name__)
 
 UNAVAILABLE = "The spreadsheet tables could not be queried."
+# Rows of a result its model reads, where a visual draws all it holds.
+READ_ROWS = 100
 META = {"row_kind", "row_hidden", "row_unit"}
 LABEL_TYPES = ("category", "ordinal", "period", "text")
 ROW_KINDS = {"data", "subtotal", "total"}
@@ -33,12 +35,21 @@ LEFT_OUT = (
     "LIMIT left rows out: these are the first by this order alone. Rank by another column in a "
     "query of its own before naming its highest or lowest."
 )
+UNREAD = (
+    "These are the first {read} of {held} rows, and a visual of this query draws them all. Compute "
+    "in SQL what you state of the rest."
+)
+UNDRAWN = (
+    f"The query returns more than {MAX_RESULT_ROWS} rows, which no visual can draw. Aggregate, "
+    "filter or rank them in SQL before showing them."
+)
 
 TABLE_GUIDANCE = """## Tables (DescribeTable, RunSql)
 `available_tables` lists the tables this answer can query: workbook tables (`a1`, `a2`, ...) and
 tables read from the numbered passages (`p1`, `p2`, ...). Each lists its columns with their type,
 label, unit and period, and the first ones list their rows by label. Every table has:
-- `_row`, the row number; `row_kind`, `'data'`, `'subtotal'` or `'total'`; `row_group`, the group
+- `_row`, the row number; `row_kind`, `'data'`, `'subtotal'` or `'total'`, always `'data'` in a
+  `p` table, whose totals only their labels name; `row_group`, the group
   label of sectioned rows; `row_hidden`, whether the sheet's author hid the row, which totals count
   and lists and charts leave out unless the question asks for it; `row_unit`, each row's unit
   (percent, count, amount or measure) in a table with a mixed column.
@@ -48,7 +59,9 @@ read-only DuckDB SELECT to look up or compute a value, and returns a numbered so
 [N]:
 - Select `_row`, label columns and stored value columns directly, without expressions, so each
   value keeps its cell and displayed text.
-- Match labels with ILIKE '%name%', as a sheet may add footnote marks: 'ENGLAND (5)'.
+- A table whose measures span periods holds a row per `period`.
+- Match a label or period exactly as the brief writes it (`= 'ENGLAND'`), as a pattern can match
+  other labels too. Use ILIKE only to find a label the brief does not list.
 - Compute aggregates, joins, ratios and every difference the answer states, as percentages or
   percentage points, in SQL, leaving out subtotal and total rows (`row_kind = 'data'`) unless the
   question asks for them.
@@ -71,9 +84,9 @@ def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str]
     lines = [" | ".join(result["columns"])]
     lines += [
         " | ".join("" if value is None else str(_readable(value)) for value in row)
-        for row in result["rows"]
+        for row in result["rows"][:READ_ROWS]
     ]
-    if result["truncated"]:
+    if len(result["rows"]) > READ_ROWS:
         lines.append("(more rows not shown)")
     notes = " ".join(card["notes"][:5])
     return {
@@ -109,10 +122,10 @@ def _cite(
 
 def _cells(result: dict, card: dict) -> list[str]:
     """The cells of the stored columns a query read, aggregated or not, in the rows it read."""
-    letters = {column["name"]: column["letter"] for column in card["columns"]}
-    read = [o["column"] for o in result.get("origins") or [] if o and o.get("column") in letters]
+    columns = {column["name"]: column for column in card["columns"]}
+    read = [o["column"] for o in result.get("origins") or [] if o and o.get("column") in columns]
     return cited_cells.query_cells(
-        result.get("read_rows"), [letters[name] for name in dict.fromkeys(read) if letters[name]]
+        result.get("read_rows"), [columns[name] for name in dict.fromkeys(read)]
     )
 
 
@@ -134,16 +147,14 @@ def _role(stored: str | None, columns: dict[str, dict]) -> str:
 def _described(name: str, stored: str | None, role: str, column: dict) -> dict:
     return {
         "name": name,
-        "stored": stored,
         "role": role,
         "type": column.get("type") or ("category" if role == "label" else ""),
         "label": "Group" if stored == "row_group" else column.get("label", ""),
-        "header": column.get("header", ""),
         "unit": column.get("unit", ""),
         "period": column.get("period", ""),
         "places": column.get("places"),
         "letter": column.get("letter"),
-        "hidden": bool(column.get("hidden")),
+        "parent": column.get("parent", ""),
     }
 
 
@@ -178,25 +189,26 @@ def _spelled(value: object, column: dict, places: int | None) -> object:
     return notation.spelled(int(number) if whole else number)
 
 
-def typed(document: dict, card: dict, result: dict, row_meta: dict[str, dict]) -> dict:
+def typed(card: dict, result: dict, row_meta: dict[str, dict]) -> dict:
     """A direct projection's result with each column's stored role, type and worksheet column."""
     columns = {column["name"]: column for column in card["columns"]}
+    selected = set(result["projection"]["columns"])
+    rows = [list(row) for row in result["rows"]]
     described = []
-    for name, stored in zip(result["columns"], result["projection"]["columns"], strict=True):
+    for index, (name, stored) in enumerate(
+        zip(result["columns"], result["projection"]["columns"], strict=True)
+    ):
         role = _role(stored, columns)
         column = columns.get(stored[:-6] if role == "shown" else stored or "", {})
+        role, column = _unpaired(role, column, stored, selected, card, rows, index)
         described.append(_described(name, stored, role, column))
     return {
         "mode": "stored",
-        "filename": document["filename"],
-        "worksheet": card["worksheet"],
-        "title": card["title"],
-        "page": card.get("page"),
         "columns": described,
-        "rows": result["rows"],
+        "rows": rows,
         "truncated": result["truncated"],
         "limited": result["limited"],
-        "limit": result["projection"]["limit"],
+        "sorted_by": result["sorted_by"],
         "row_meta": row_meta,
     }
 
@@ -232,81 +244,94 @@ def _displayed_value(origin: dict | None, cards: dict[str, dict], texts: list) -
     return {**column, "type": "measure", "places": places.pop()} if len(places) == 1 else {}
 
 
-def computed(
-    pairs: dict[str, tuple[dict, dict]], sql: str, result: dict, types: dict[str, str]
-) -> dict:
-    """A SQL aggregate or expression result, typed from its origins or the call's declared types."""
-    cards = {alias: card for alias, (_, card) in pairs.items()}
+def _unpaired(
+    role: str, column: dict, stored: str | None, selected: set, card: dict, rows: list, at: int
+) -> tuple[str, dict]:
+    """Displayed text without its value column, or an expression, typed as computed results are."""
+    texts = [row[at] for row in rows if row[at] is not None]
+    alone = role == "shown" and stored[:-6] not in selected
+    if alone and (found := _displayed_value({"column": stored}, {"": card}, texts)):
+        _as_numbers(rows, at)
+        return "value", found
+    numeric = bool(texts) and all(_is_numeric(text) for text in texts)
+    if role == "other" and numeric:
+        return "value", {"type": "measure"}
+    return role, column
+
+
+def _as_numbers(rows: list[list], index: int) -> None:
+    """Displayed text that is all numbers read as its value column's numbers, at its decimals."""
+    for row in rows:
+        if row[index] is not None:
+            row[index] = float(row[index].replace(",", ""))
+
+
+def _repeated(rows: list[list], origins: list[dict | None], index: int) -> bool:
+    """Whether an output shows the numbers another output of its stored column already holds."""
+
+    def same(text: str | None, value: object) -> bool:
+        if text is None:
+            return value is None
+        places = len(text.partition(".")[2])
+        return _is_numeric(value) and round(value, places) == float(text.replace(",", ""))
+
+    # Two outputs of one column can come from different rows, as in a join of two periods.
+    stored = origins[index]["column"].removesuffix("_shown")
+    held = [
+        at for at, origin in enumerate(origins) if origin == {**origins[index], "column": stored}
+    ]
+    return any(all(same(row[index], row[at]) for row in rows) for at in held)
+
+
+def computed(cards: dict[str, dict], result: dict) -> dict:
+    """A SQL aggregate or expression result, typed from its origins."""
     origins = result.get("origins") or [None] * len(result["columns"])
     rows = [list(row) for row in result["rows"]]
     described = []
     for index, name in enumerate(result["columns"]):
         origin = origins[index] if index < len(origins) else None
         column = _origin_column(origin, cards)
-        # Displayed text that is all numbers is its value column's, read at that column's decimals.
-        if not column and (column := _displayed_value(origin, cards, [r[index] for r in rows])):
-            for row in rows:
-                if row[index] is not None:
-                    row[index] = float(row[index].replace(",", ""))
+        shown = {} if column else _displayed_value(origin, cards, [r[index] for r in rows])
+        if shown and _repeated(rows, origins, index):
+            described.append(_described(name, None, "shown", shown))
+            continue
+        if shown:
+            column = shown
+            _as_numbers(rows, index)
         values = [row[index] for row in rows if row[index] is not None]
         numeric = bool(values) and all(_is_numeric(value) for value in values)
         aggregate = (origin or {}).get("aggregate")
-        if aggregate == "count" or (aggregate == "count_star"):
+        if aggregate == "count":
             column = {"type": "count", "label": name.replace("_", " ").capitalize()}
         elif column.get("type") == "mixed" or (numeric and column.get("type") not in VALUE_TYPES):
-            column = {key: column.get(key) for key in ("label", "header", "places", "period")}
-        declared = types.get(name)
-        kind = declared or column.get("type") or ("measure" if numeric else "category")
+            column = {key: column.get(key) for key in ("label", "places", "period")}
+        kind = column.get("type") or ("measure" if numeric else "category")
         role = "value" if numeric and kind in VALUE_TYPES else "label"
-        described.append(
-            _described(name, None, role, {**column, "type": kind, "letter": None, "hidden": False})
-        )
-    filenames = list(dict.fromkeys(doc["filename"] for doc, _ in pairs.values()))
-    worksheets = list(dict.fromkeys(card["worksheet"] for _, card in pairs.values()))
+        if (origin or {}).get("column") == "_row" and not aggregate:
+            role = "row"
+        described.append(_described(name, None, role, {**column, "type": kind, "letter": None}))
     return {
         "mode": "computed",
-        "sql": sql,
-        "filename": filenames[0] if len(filenames) == 1 else ", ".join(filenames),
-        "worksheet": worksheets[0] if len(worksheets) == 1 else ", ".join(worksheets),
-        "title": next((card["title"] for _, card in pairs.values()), ""),
-        "page": next((card.get("page") for _, card in pairs.values()), None),
         "columns": described,
         "rows": rows,
         "truncated": result["truncated"],
         "limited": result["limited"],
-        "limit": None,
+        "sorted_by": result["sorted_by"],
         "row_meta": {},
     }
 
 
-async def _attach_shown(
-    found: dict, alias: str, row_at: int, rows: list[int], workspace: Workspace
-) -> dict:
-    """Attach stored companion displayed-text columns for projected value columns that omit them."""
-    present = {c["stored"] for c in found["columns"] if c["role"] == "shown" and c.get("stored")}
-    missing = [
-        c
-        for c in found["columns"]
-        if c["role"] == "value" and c.get("stored") and f"{c['stored']}_shown" not in present
-    ]
-    if not missing or not rows:
-        return found
-    wanted = [f"{c['stored']}_shown" for c in missing]
-    added, by_row = await asyncio.to_thread(workspace.row_shown, alias, rows, wanted)
-    if not added:
-        return found
-    by_name = {f"{c['stored']}_shown": c for c in missing}
-    for name in added:
-        found["columns"].append({**by_name[name], "name": name, "stored": name, "role": "shown"})
-    blank = [None] * len(added)
-    found["rows"] = [
-        [
-            *record,
-            *(by_row.get(record[row_at], blank) if isinstance(record[row_at], int) else blank),
-        ]
-        for record in found["rows"]
-    ]
-    return found
+def _beside(lineage: dict, card: dict) -> list[str]:
+    """The row number and displayed texts a projection leaves out, which type its cells."""
+    values = {c["name"] for c in card["columns"] if c["type"] in VALUE_TYPES}
+    wanted = ["_row", *(f"{name}_shown" for name in lineage["columns"] if name in values)]
+    return [name for name in wanted if name not in lineage["columns"]]
+
+
+def _labelled(found: dict) -> int:
+    """How many rows of a result its labels tell apart."""
+    labels = [at for at, column in enumerate(found["columns"]) if column["role"] == "label"]
+    return len({tuple(row[at] for at in labels) for row in found["rows"]})
 
 
 async def _typed(result: dict, offered: dict, workspace: Workspace) -> dict | None:
@@ -317,8 +342,7 @@ async def _typed(result: dict, offered: dict, workspace: Workspace) -> dict | No
     at = lineage["columns"].index("_row")
     rows = [row[at] for row in result["rows"] if isinstance(row[at], int)]
     meta = await asyncio.to_thread(workspace.row_kinds, lineage["table"], rows)
-    found = typed(*offered[lineage["table"]], result, meta)
-    return await _attach_shown(found, lineage["table"], at, rows, workspace)
+    return typed(offered[lineage["table"]][1], result, meta)
 
 
 def _columns(card: dict) -> list[Column]:
@@ -342,6 +366,34 @@ def _unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:
         if near:
             found[literal] = near[:3]
     return found
+
+
+def _skipped(found: dict, cards: list[dict], results: dict[str, dict]) -> str:
+    """The periods a query names only the two sides of, which no result of the answer holds."""
+    read = {str(cell) for result in results.values() for row in result["rows"] for cell in row}
+    for column in (c for card in cards for c in card["columns"] if c["type"] == "period"):
+        periods = column.get("values") or []
+        named = [f"'{period}'" in found["sql"] for period in periods]
+        ranged = re.search(
+            rf'\b{re.escape(column["name"])}"?\s*(between\b|[<>])', found["sql"], re.I
+        )
+        if ranged or sum(named) < 2:
+            continue
+        inside = range(named.index(True), len(named) - named[::-1].index(True))
+        missing = [periods[n] for n in inside if not named[n] and periods[n] not in read]
+        if missing:
+            listed = " and ".join(filter(None, [", ".join(missing[:-1]), missing[-1]]))
+            return f"The table also holds {listed}, which a trend over these periods shows."
+    return ""
+
+
+def _left_out(found: dict) -> str:
+    """Which rows of a result its model does not read, and what it can do about them."""
+    if found["truncated"]:
+        return UNDRAWN
+    held = len(found["rows"])
+    unread = UNREAD.format(read=READ_ROWS, held=held) if held > READ_ROWS else ""
+    return " ".join(filter(None, [unread, LEFT_OUT if found["limited"] else ""]))
 
 
 class TableSession:
@@ -384,18 +436,36 @@ class TableSession:
         self._workspace = await asyncio.to_thread(Workspace, sources)
         return self._workspace
 
-    async def query(
-        self, sql: str, results: dict[str, dict], sources: list[dict], types: dict[str, str]
-    ) -> dict:
+    async def _widened(self, sql: str, names: list[str], result: dict) -> tuple[dict, dict | None]:
+        """A projection's result with more of its rows' stored columns, and its typed form."""
+        workspace = await self._workspace_ready()
+        if names:
+            result = await asyncio.to_thread(workspace.beside, sql, names) or result
+        return result, await _typed(result, self.offered, workspace)
+
+    async def query(self, sql: str, results: dict[str, dict], sources: list[dict]) -> dict:
         """One SELECT's typed result, registered under a new source or the passages it reads."""
         workspace = await self._workspace_ready()
         result = await asyncio.to_thread(workspace.run, sql)
         aliases = result["tables"]
         books = [alias for alias in aliases if "passage" not in self.offered[alias][1]]
         passages = sorted({self.offered[a][1]["passage"] for a in aliases if a not in books})
-        found = await _typed(result, self.offered, workspace) if len(aliases) == 1 else None
+        lineage = result["projection"]
+        found = None
+        if len(aliases) == 1 and lineage:
+            missing = _beside(lineage, self.offered[aliases[0]][1])
+            result, found = await self._widened(sql, missing, result)
+            if (
+                found
+                and "row_group" not in lineage["columns"]
+                and _labelled(found) < len(found["rows"])
+            ):
+                grouped, named = await self._widened(sql, [*missing, "row_group"], result)
+                # Only a group that tells alike rows apart is worth a column.
+                if named and _labelled(named) > _labelled(found):
+                    result, found = grouped, named
         if found is None:
-            found = computed({alias: self.offered[alias] for alias in aliases}, sql, result, types)
+            found = computed({alias: self.offered[alias][1] for alias in aliases}, result)
         # A query names cells only where it read one worksheet table.
         cells = _cells(result, self.offered[books[0]][1]) if len(aliases) == 1 == len(books) else []
         numbers = [_cite(*self.offered[a], sql, result, cells, sources) for a in books]
@@ -405,13 +475,12 @@ class TableSession:
             "sql": sql,
             "tables": aliases,
             "source": (numbers or passages or [None])[0],
-            "sources": [*numbers, *passages],
         }
         results[key] = found
         return found
 
     async def other_spellings(self, found: dict) -> str:
-        """What the tables call the values a query filters on, where they write them differently."""
+        """What the tables call the values a query filters on that name none of their rows."""
         workspace, labels = await self._workspace_ready(), []
         for alias in found["tables"]:
             for column in self.offered[alias][1]["columns"]:
@@ -426,8 +495,9 @@ class TableSession:
         """Execute one read-only DuckDB SELECT for the model and reply with its rows and source."""
         try:
             sql = RunSql.model_validate(args).sql
-            found = await self.query(sql, results, sources, {})
+            found = await self.query(sql, results, sources)
             spelled = await self.other_spellings(found)
+            skipped = _skipped(found, [self.offered[a][1] for a in found["tables"]], results)
         except ValidationError as error:
             return f"Error: invalid arguments: {error.errors()[0]['msg']}"
         except QueryError as error:
@@ -447,11 +517,11 @@ class TableSession:
                     _spelled(v, column, cell_places(column, row, names))
                     for v, column in zip(row, columns, strict=True)
                 ]
-                for row in found["rows"]
+                for row in found["rows"][:READ_ROWS]
             ],
-            "truncated": found["truncated"],
+            "truncated": len(found["rows"]) > READ_ROWS,
         }
-        if notes := [note for note in (LEFT_OUT if found["limited"] else "", spelled) if note]:
+        if notes := [note for note in (_left_out(found), spelled, skipped) if note]:
             reply["note"] = " ".join(notes)
         return json.dumps(reply, ensure_ascii=False, default=str)
 

@@ -11,6 +11,8 @@ CHART_HEIGHT = 240
 CHART_FRAME = 60
 BAR_ROW = 28
 BAR_SERIES = 14
+# Rows a table shows whole, about a screen of them, beyond which CopilotKit's table scrolls.
+TABLE_ROWS = 20
 # The steps a shared value range is cut into, about as many as an axis labels.
 AXIS_STEPS = 5
 
@@ -45,11 +47,11 @@ def sized(
     queries: dict[str, dict],
     children: Callable[[dict], list[str]],
 ) -> list[dict]:
-    """The operations with room for each row of horizontal bars and one range per compared grid."""
+    """The operations with room for horizontal bars, long tables scrolled and one range per grid."""
     ranges = _shared_ranges(nodes, queries, children)
 
     def change(node: dict) -> dict:
-        node = _bar_height(node, queries)
+        node = _scrolled(_bar_height(node, queries), queries)
         if node.get("id") not in ranges:
             return node
         low, high = ranges[node["id"]]
@@ -75,6 +77,17 @@ def _bar_height(node: dict, queries: dict[str, dict]) -> dict:
     series = 1 if node.get("stacked") else len(node.get("series") or []) or 1
     band = BAR_ROW + BAR_SERIES * (series - 1)
     return {**node, "height": max(CHART_HEIGHT, CHART_FRAME + band * rows)}
+
+
+def _scrolled(node: dict, queries: dict[str, dict]) -> dict:
+    """A table of many rows, as its template repeats a query's or it writes its own."""
+    if node.get("component") != "Table":
+        return node
+    children = node.get("children")
+    path = children.get("path") if isinstance(children, dict) else None
+    query = queries.get(str(path).strip("/").removesuffix("_table"))
+    rows = query["table"] if query else node.get("rows") or children or []
+    return {**node, "stickyHeader": True} if len(rows) > TABLE_ROWS else node
 
 
 def _shared_ranges(

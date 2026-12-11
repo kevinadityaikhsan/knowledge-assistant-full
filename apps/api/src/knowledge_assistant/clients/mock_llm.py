@@ -73,10 +73,12 @@ def respond(request: httpx.Request) -> httpx.Response:
             "title": "",
             "description": "",
             "columns": [],
-            "header_rows": [],
+            "header_row_count": 0,
             "group_rows": [],
             "total_rows": [],
             "subtotal_rows": [],
+            "measures": [],
+            "marks": [],
         }
     if schema.get("properties", {}).get("question", {}).get("minLength"):
         content = {"question": "When are reimbursement claims due?"}
@@ -151,6 +153,18 @@ def decision_response(payload: dict) -> httpx.Response:
             answers[name] = {
                 "type": "noul",
                 "noul": 0.99 if name.startswith(("in_scope", "passage_", "table_")) else 0.01,
+            }
+        elif question["type"] == "score":
+            count = len(question["criteria"])
+            level = ("low", "medium", "high").index(defaults[name]) if name in defaults else 0
+            probabilities = {
+                str(n): 0.99 if n == level else 0.01 / (count - 1) for n in range(count)
+            }
+            answers[name] = {
+                "type": "score",
+                "score": sum(n * chance for n, chance in enumerate(probabilities.values())),
+                "probabilities": probabilities,
+                "confidence": 0.98,
             }
         else:
             selected = defaults.get(name, next(iter(question["criteria"])))

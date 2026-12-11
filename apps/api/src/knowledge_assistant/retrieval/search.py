@@ -12,6 +12,7 @@ from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.decisions import chances
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
+# Passages each ranking offers, and how many of their fused order Jev judges.
 CANDIDATES = 40
 # Characters of passages an answer reads, about 7,000 tokens.
 EVIDENCE_CHARS = 28_000
@@ -114,14 +115,14 @@ async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:
 async def candidates(
     question: str, space_ids: list[str], document_ids: list[str] | None = None
 ) -> list[dict]:
-    """The methods' chunks of documents MongoDB holds as indexed, in fused order."""
+    """The best CANDIDATES chunks of indexed documents, in the fused order of the rankings."""
     found = list((await rankings(question, space_ids, document_ids)).values())
     chunks = {row["chunk_id"]: row for ranking in found for row in ranking}
     usable = await indexed({row["document_id"] for row in chunks.values()}, space_ids)
     order = reciprocal_rank_fusion(
         [[row["chunk_id"] for row in ranking if row["document_id"] in usable] for ranking in found]
     )
-    return [chunks[chunk_id] for chunk_id in order]
+    return [chunks[chunk_id] for chunk_id in order[:CANDIDATES]]
 
 
 async def relevance(question: str, passages: list[dict]) -> list[float]:

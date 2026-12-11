@@ -7,82 +7,96 @@ import time
 from pathlib import Path
 
 from corpus import MANIFEST
-from knowledge_assistant.chat.analysis import QUESTIONS, decision_analysis, decision_context
+from knowledge_assistant.chat.analysis import ASKED, as_written, decision_analysis, decision_context
 from knowledge_assistant.decisions import decide
 from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
-async def check() -> dict:
-    cases = json.loads(Path(__file__).with_name("decision_cases.json").read_text(encoding="utf-8"))
-    tracker = UsageTracker()
+async def routing(sets: dict[str, list[dict]], tracker: UsageTracker) -> dict:
+    """Each case is scored on the decision its set is named after, with every question asked."""
     results = []
-    states = [
-        {"space_names": MANIFEST["spaces"], "history": [], "memory": "", "document_names": []}
-        | case
-        for case in cases["chat"]
-    ]
-    # Every case builds its decision context before the first billable call.
-    contexts = [decision_context(state) for state in states]
-    for case, state, context in zip(cases["chat"], states, contexts, strict=True):
-        started = time.perf_counter()
-        result = await decide.ainvoke(
-            {"model": "decide", "state": context, "questions": QUESTIONS},
-            config={"callbacks": [tracker]},
-        )
-        analysis = decision_analysis(result, state)
-        actual = analysis.model_dump() if analysis is not None else None
-        errors = {
-            key: {"expected": value, "actual": actual[key]}
-            for key, value in case["expected"].items()
-            if actual is not None and actual[key] != value
-        }
-        results.append(
-            {
-                "id": case["id"],
-                "model": result.model,
-                "fallback": analysis is None,
-                "errors": errors,
-                "milliseconds": round((time.perf_counter() - started) * 1000),
-                "answers": {name: answer.model_dump() for name, answer in result.answers.items()},
-            }
-        )
+    for name, cases in sets.items():
+        for case in cases:
+            state = {
+                "space_names": MANIFEST["spaces"],
+                "history": [],
+                "memory": "",
+                "document_names": [],
+            } | case
+            started = time.perf_counter()
+            result = await decide.ainvoke(
+                {"model": "decide", "state": decision_context(state), "questions": ASKED},
+                config={"callbacks": [tracker]},
+            )
+            analysis = decision_analysis(result, state)
+            if name == "stands_alone":
+                actual = as_written(result)
+            else:
+                actual = None if analysis is None else getattr(analysis, name)
+            results.append(
+                {
+                    "id": case["id"],
+                    "decision": name,
+                    "expected": case["expected"],
+                    "actual": actual,
+                    "fallback": analysis is None,
+                    "ok": actual == case["expected"],
+                    "milliseconds": round((time.perf_counter() - started) * 1000),
+                    "answers": {key: answer.model_dump() for key, answer in result.answers.items()},
+                }
+            )
+    return {
+        "cases": len(results),
+        "fallbacks": sum(result["fallback"] for result in results),
+        "errors": sum(not result["ok"] for result in results),
+        "results": results,
+    }
+
+
+async def merge(cases: list[dict], tracker: UsageTracker) -> dict:
     pairs = [
         (
             {"name": case["first"], "type": case["type"], "aliases": []},
             {"name": case["second"], "type": case["type"], "aliases": []},
         )
-        for case in cases["merge"]
+        for case in cases
     ]
     verdicts = await judge_merges(pairs, tracker)
-    merge_errors = [
+    wrong = [
         {**case, "actual": verdict}
-        for case, verdict in zip(cases["merge"], verdicts, strict=True)
+        for case, verdict in zip(cases, verdicts, strict=True)
         if verdict != case["same"]
     ]
-    return {
-        "chat_cases": len(results),
-        "accepted": sum(not result["fallback"] for result in results),
-        "fallbacks": sum(result["fallback"] for result in results),
-        "incorrect_accepted": sum(bool(result["errors"]) for result in results),
-        "merge_cases": len(pairs),
-        "merge_errors": merge_errors,
-        "usage": tracker.totals(),
-        "results": results,
-    }
+    return {"cases": len(pairs), "errors": len(wrong), "results": wrong}
+
+
+async def check(chosen: str, decisions: list[str]) -> dict:
+    cases = json.loads(Path(__file__).with_name("decision_cases.json").read_text(encoding="utf-8"))
+    tracker = UsageTracker()
+    if chosen == "merge":
+        report = await merge(cases["merge"], tracker)
+    else:
+        sets = {name: cases[name] for name in decisions or ASKED}
+        report = await routing(sets, tracker)
+    return report | {"usage": tracker.totals()}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Run billable Jev decision checks.")
+    parser.add_argument("--set", choices=("routing", "merge"), required=True, help="Sets to check.")
+    parser.add_argument(
+        "--decision", action="append", default=[], choices=list(ASKED), help="Routing set to check."
+    )
     args = parser.parse_args()
     if not args.live:
         parser.error("Pass --live to run billable Jev decision checks.")
     settings.llm_mode = "live"
-    report = asyncio.run(check())
+    report = asyncio.run(check(args.set, args.decision))
     print(json.dumps(report, indent=2))
-    raise SystemExit(bool(report["incorrect_accepted"] or report["merge_errors"]))
+    raise SystemExit(bool(report["errors"]))
 
 
 if __name__ == "__main__":

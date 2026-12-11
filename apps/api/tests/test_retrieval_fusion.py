@@ -83,6 +83,21 @@ async def test_search_keeps_relevant_passages_most_relevant_first(
     assert [row["chunk_id"] for row in found] == ["answer", "definition"]
 
 
+async def test_a_search_judges_only_the_best_of_its_rankings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    judged = []
+
+    async def judge(payload: dict) -> SimpleNamespace:
+        judged.extend(payload["state"][name]["text"] for name in payload["questions"])
+        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+
+    names = [f"p{n}" for n in range(search.CANDIDATES * 2)]
+    _judged(monkeypatch, [_passage(name, name) for name in names], judge)
+    await search.search(["How much leave?"], ["hr"])
+    assert sorted(judged) == sorted(names[: search.CANDIDATES])
+
+
 async def test_a_search_fails_when_its_passages_cannot_be_judged(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -37,9 +37,10 @@ notation.
 Data:
 - A chart binds one query by the path the brief lists for it, never a name of its own:
   "data":{"@path":"<path>"}, with xKey and series from its columns.
-  Rows of unordered categories come ranked largest first. A key ending in _periods holds another
-  query's rows by period, and one ending in _by_<column> holds them with a column per value of
-  that column.
+  Rows of unordered categories come ranked largest first, or as the query sorts them by a value.
+  A key ending in _periods holds another query's rows by period, and one ending in _by_<column>
+  holds one measure with a column per value of that column. Rows that mix units also come apart
+  by unit, such as _percent and _count.
 - A table, or one figure, reads a query's table_path, whose rows hold grouped text by column
   name. A table gives "columns" the labels the point needs and
   "children":{"componentId":"<row id>","path":"<table_path>"}, with one TableCell per column whose
@@ -55,27 +56,34 @@ Data:
 
 Form, from the point and each value column's profile (smallest, largest, spread as a share of
 the largest):
-- One or two figures: a Row or List of label and value pairs. Exact values across several
-  columns: a table. Steps or rules without branches, or passages compared: a List or a table of
-  text. A List item's "value" is a short figure shown beside its label; a sentence goes in its
-  "description".
-- Comparing or ranking categories: bars from zero ("yAxis":{"min":0}), horizontal
-  ("layout":"horizontal") when labels are long or there are many bars.
+- One or two figures: a Row or List of label and value pairs. Steps or rules without branches,
+  or passages compared: a List or a table of text. A List item's "value" is a short figure shown
+  beside its label; a sentence goes in its "description".
+- A table of numbers only when the point is to look values up, such as a listing asked for as a
+  table. A point that compares, ranks or follows values is a chart of the columns that carry it,
+  even when the query holds more, which the answer's text gives.
+- Comparing or ranking categories: bars from zero ("yAxis":{"min":0}, or min unset when values
+  fall below zero, which keeps zero on the axis), horizontal
+  ("layout":"horizontal") when labels are long or there are many bars. Which categories
+  changed most between two periods: bars of the change, ranked.
 - Values whose spread is below 0.05: bars from zero would look alike, so draw a scatter or line
   with yAxis min and max unset, which the chart fits to the values, or each value's difference
   from a reference.
-- Change over periods: a line, with at most about five series; for more series that each matter,
-  a Grid of small charts, to which the server gives one value range when they share a unit.
-- Measures of different units, such as counts and percentages, never share a chart: a table, or
-  a Grid with one small chart per unit, each binding the same query. Several charts each take a
-  "title" naming their measure.
+- How values changed over time: a line through every period, with at most about five series; for
+  more series that each matter, a Grid of small charts, to which the server gives one value range
+  when they share a unit.
+- Measures of different units, such as counts and percentages, never share a chart: a Grid with
+  one small chart per unit. Several charts each take a "title" naming their measure.
 - Parts of a whole, also when the point is about a share of a total: stacked bars for the parts
   of several wholes, stacking the parts and never their total, or a pie or donut for one whole of
   up to six parts. Comparing the parts across
   categories: grouped bars.
 - A decision that turns on conditions, such as when something must be reported or who approves
   it, or a process that branches: call draw_flowchart instead of render_ui, and the server lays
-  it out.
+  it out. The flowchart is the decision as the passages give it, beyond the brief's point: every
+  outcome a reader can reach and what that outcome requires of them, with each condition or
+  exception as its own question, never as a list inside one box. Each question is one a reader
+  can answer from the facts of their own situation.
 - How a figure follows from the reader's own numbers: a calculator in a Card, with inputs bound
   to the data model, the passage's formula shown with Math and the result computed with calc,
   in a Row beside a label that names it and its unit. A TextField holds text even as a number
@@ -96,6 +104,8 @@ Encoding:
   "color":"tertiary"; with more series, leave colours unset, so each keeps a hue of its own that
   the legend can name.
 - Percentages arrive on a 0 to 100 scale: leave "format" unset and put % in the axis label.
+- A series or category label keeps the source's words, as they name its category: leave out
+  only words that every label shares.
 
 When current_visual is given, the brief changes that visual: start from its operations, bind its
 data to the brief's queries, and give the new surface a new surfaceId."""
@@ -182,9 +192,11 @@ def _operations(call: dict, ui: dict, queries: dict, allowed: set[str]) -> list[
             ]
             raise SurfaceRefused(" ".join(reasons)) from error
         operations = flowchart.surface(chart, f"flow-{uuid4().hex[:8]}")
-    elif any(node.get("component") == "Flowchart" for node in surfaces.components(operations)):
-        # A flowchart written by hand would skip the rules its graph is checked against.
-        raise SurfaceRefused("Call draw_flowchart for a decision, never a Flowchart in render_ui.")
+    else:
+        surfaces.opened(operations)
+        if any(node["component"] == "Flowchart" for node in surfaces.components(operations)):
+            # A flowchart written by hand would skip the rules its graph is checked against.
+            raise SurfaceRefused("Call draw_flowchart for a decision, never in render_ui.")
     return surfaces.checked(operations, ui["catalog"], queries, allowed)
 
 
@@ -199,11 +211,15 @@ async def draw(
 ) -> Drawn:
     """The checked surface for the brief, or SurfaceRefused after the correction round."""
     keys = [key for key in brief.get("queries", []) if key in results]
+    if any(results[key]["truncated"] for key in keys):
+        raise SurfaceRefused("A query returns more rows than a visual can draw.")
     queries = datasets.with_turns({key: datasets.prepared(results[key]) for key in keys})
     # A source's number is its place in the answer's sources, counted from one.
     cited = [{**s, "n": n} for n, s in enumerate(sources, 1) if n in brief.get("sources", [])]
     numbers = [results[key]["source"] for key in keys if results[key].get("source")]
-    allowed = surfaces.allowed_numbers(queries, [question, *(s["text"] for s in cited)])
+    # A query's own source holds its worksheet's title and notes, such as the year it covers.
+    read = [sources[n - 1]["text"] for n in numbers if 0 < n <= len(sources)]
+    allowed = surfaces.allowed_numbers(queries, [question, *(s["text"] for s in cited), *read])
     task = {
         "question": question,
         "point": brief.get("point", ""),
@@ -220,7 +236,7 @@ async def draw(
         },
         {
             "name": FLOWCHART_TOOL,
-            "description": "Draw a decision as a flowchart, which the server lays out: its "
+            "description": "Draw a decision as a flowchart, which the app lays out: its "
             "start, steps, questions with their labelled branches, and outcomes.",
             "parameters": flowchart.Flowchart.model_json_schema(),
         },

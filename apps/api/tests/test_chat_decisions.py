@@ -12,7 +12,7 @@ from bson import ObjectId
 
 from knowledge_assistant.chat import analysis, stream
 from knowledge_assistant.chat import graph as chat_graph
-from knowledge_assistant.chat.analysis import QUESTIONS, PreparedQuestion
+from knowledge_assistant.chat.analysis import ASKED, EFFORT_LEVELS, QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.tables import discovery as table_agent
@@ -58,6 +58,17 @@ def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99)
             key: top if key == selected else (1 - top) / (count - 1)
             for key in answer["probabilities"]
         },
+    )
+
+
+def change_score(raw: dict, name: str, level: int, chance: float = 0.99) -> None:
+    """Sets a score answer at a level, the rest of its chance spread over the other levels."""
+    answer = raw["answers"][name]
+    count = len(answer["probabilities"])
+    rest = (1 - chance) / (count - 1)
+    probabilities = {str(n): chance if n == level else rest for n in range(count)}
+    answer.update(
+        score=sum(n * p for n, p in enumerate(probabilities.values())), probabilities=probabilities
     )
 
 
@@ -142,7 +153,7 @@ async def test_confident_refusals_skip_preparation_and_retrieval(
         raw["answers"]["in_scope"]["noul"] = 0.01
         raw["answers"]["unsafe"]["noul"] = 0.99 if unsafe else 0.01
         change_choice(raw, "language", "id")
-        change_choice(raw, "reasoning_effort", "high", confidence=0.1)
+        change_score(raw, "reasoning_effort", 2, chance=0.4)
         return httpx.Response(200, json=raw)
 
     room = {"_id": ObjectId(), "space_ids": ["finance"], "memory": STATE["context_memory"]}
@@ -244,7 +255,7 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
         requests.append({**payload, "model": task(request, payload)})
         if task(request, payload) == "decide":
             raw = decision_response(payload).json()
-            change_choice(raw, "reasoning_effort", "low", confidence=0.1)
+            change_score(raw, "reasoning_effort", 0, chance=0.4)
             return httpx.Response(200, json=raw)
         return respond(request)
 
@@ -259,8 +270,8 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
     )
 
 
-@pytest.mark.parametrize(("override", "used"), [(None, "medium"), ("high", "high")])
-async def test_a_drawn_answer_thinks_at_most_at_medium_unless_the_user_asks_for_more(
+@pytest.mark.parametrize(("override", "used"), [(None, "high"), ("medium", "medium")])
+async def test_a_drawn_answer_thinks_at_the_effort_jev_scores_unless_the_reader_sets_one(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, override: str | None, used: str
 ) -> None:
     def capture(request: httpx.Request) -> httpx.Response:
@@ -268,7 +279,7 @@ async def test_a_drawn_answer_thinks_at_most_at_medium_unless_the_user_asks_for_
         if task(request, payload) == "decide":
             raw = decision_response(payload).json()
             if "reasoning_effort" in raw["answers"]:
-                change_choice(raw, "reasoning_effort", "high")
+                change_score(raw, "reasoning_effort", 2)
             return httpx.Response(200, json=raw)
         return respond(request)
 
@@ -387,12 +398,24 @@ async def test_memory_intent_defaults_to_read_only_and_respects_guard(
         listing.assert_awaited_once()
 
 
-def test_decision_cases_expect_only_what_the_decision_service_decides() -> None:
-    cases = json.loads(
+def test_each_decision_has_five_cases_labelled_with_one_of_its_answers() -> None:
+    sets = json.loads(
         (Path(__file__).parents[3] / "evaluation/decision_cases.json").read_text("utf-8")
     )
-    for case in cases["chat"]:
-        assert set(case["expected"]) <= set(QUESTIONS), case["id"]
+    assert set(sets) == set(ASKED) | {"merge"}
+    ids = [case["id"] for name in ASKED for case in sets[name]]
+    assert len(ids) == len(set(ids))
+    for name, question in ASKED.items():
+        answers = {
+            "noul": {True, False},
+            "choice": set(question["criteria"]),
+            "score": set(EFFORT_LEVELS),
+        }[question["type"]]
+        assert len(sets[name]) == 5, name
+        assert {case["expected"] for case in sets[name]} <= answers, name
+        if question["type"] == "noul":
+            assert {case["expected"] for case in sets[name]} == answers, name
+    assert len(sets["merge"]) == 5
 
 
 async def test_a_catalog_answer_clears_selected_view_focus(

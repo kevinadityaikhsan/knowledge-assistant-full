@@ -32,6 +32,25 @@ test("a calculator keeps its formula in a phone's column and shows a result once
   await expect(figure.getByText("4.7", { exact: true })).toBeVisible();
 });
 
+test("a long table scrolls inside the answer under its header and shows that more rows follow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mockApi(page);
+  const visual = visualization();
+  const create = (visual.activities[0].content.operations as { createSurface: { components: unknown[]; dataModel?: unknown } }[])[0].createSurface;
+  create.components = [{ id: "root", component: "Table", columns: ["Area", "Rate (%)"], rows: Array.from({ length: 60 }, (_, n) => [`Area ${n}`, `${n}.0`]), stickyHeader: true }];
+  create.dataModel = {};
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [answer()], has_more: false } }));
+  await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({ json: visual }));
+  await page.goto(`/chat/${roomId}`);
+  const table = page.locator("[data-activity-id] .a2ui-std-table-wrap");
+  await expect(table).toHaveCSS("background-image", /gradient/);
+  expect((await table.boundingBox())!.height).toBeLessThanOrEqual(480);
+  await table.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await expect(table.getByText("Area 59", { exact: true })).toBeInViewport();
+  await expect(table.getByText("Rate (%)", { exact: true })).toBeInViewport();
+});
+
 test("a chart keeps a long value-axis label inside its drawing", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await mockApi(page);

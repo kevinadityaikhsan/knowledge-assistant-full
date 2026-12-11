@@ -1,10 +1,15 @@
 """Spreadsheet tables from layout to the query loop, on the public absence workbook."""
 
 import asyncio
+import contextlib
+import dataclasses
 import io
 import json
+import os
+import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,10 +24,20 @@ from openpyxl import Workbook
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.worksheet.table import Table as ExcelTable
 
+from knowledge_assistant.chat import grounding
+from knowledge_assistant.clients import mock_llm
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import compare, discovery, queries, sandbox, store, structure
+from knowledge_assistant.tables import (
+    compare,
+    discovery,
+    observations,
+    queries,
+    sandbox,
+    store,
+    structure,
+)
 from knowledge_assistant.tables.layout import (
     CONTEXT_CHARS,
     context,
@@ -103,6 +118,7 @@ def test_sql_answers_grouped_and_ranked_questions_from_the_stored_table(sheets: 
             f'SELECT "{name}", "{pct}_shown" FROM a1 WHERE row_group = \'NORTH EAST (5)\' '
             f"AND row_kind = 'data' ORDER BY \"{pct}\" DESC LIMIT 3"
         )
+        assert (counted["sorted_by"], top["sorted_by"]) == ("n", pct)
         assert top["rows"] == [
             ["Middlesbrough", "16.1"],
             ["Sunderland", "13.9"],
@@ -188,11 +204,12 @@ async def test_a_structure_that_misses_columns_gets_one_correction_then_header_n
         title="Table 6",
         description="",
         columns=[],
-        header_rows=[],
+        header_row_count=0,
         group_rows=[],
         total_rows=[],
         subtotal_rows=[],
         measures=[],
+        marks=[],
     )
     calls = AsyncMock(return_value=wrong)
     model = SimpleNamespace(ainvoke=calls)
@@ -201,7 +218,7 @@ async def test_a_structure_that_misses_columns_gets_one_correction_then_header_n
         "chat_model",
         lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
-    table = await structure.confirm(found, None)
+    table = await structure.confirm(found, "", None)
     assert calls.await_count == 2
     assert "previous_error" in calls.await_args_list[1].args[0][1][1]
     assert [c.name for c in table.columns] == [c.name for c in derived(found)]
@@ -309,6 +326,28 @@ async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> N
         await session.close()
 
 
+def test_a_query_of_two_ends_of_a_trend_names_the_periods_between_that_no_result_holds() -> None:
+    years = ["2014/15", "2015/16", "2016/17", "2017/18"]
+    card = {"columns": [{"name": "period", "type": "period", "values": years}]}
+    ends = "SELECT rate FROM a1 WHERE period IN ('2014/15', '2017/18')"
+
+    def note(sql: str, rows: list[list]) -> str:
+        found = {"sql": sql, "rows": rows}
+        return queries._skipped(found, [card], {"q1": found})
+
+    held = [["2014/15", 4.0], ["2017/18", 4.2]]
+    assert note(ends, held).startswith("The table also holds 2015/16 and 2016/17,")
+    # Every period named, a range, one period alone or periods read already leave nothing to say.
+    for sql in (
+        f"SELECT rate FROM a1 WHERE period IN ({', '.join(map(repr, years))})",
+        "SELECT rate FROM a1 WHERE period BETWEEN '2014/15' AND '2017/18'",
+        "SELECT rate FROM a1 WHERE period >= '2014/15' AND period <= '2017/18'",
+        "SELECT rate FROM a1 WHERE period = '2014/15'",
+    ):
+        assert note(sql, held) == ""
+    assert note(ends, [[year, 4.0] for year in years]) == ""
+
+
 async def test_no_spreadsheet_in_scope_returns_empty_discovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -397,6 +436,14 @@ def test_a_large_sheet_is_laid_out_in_linear_time() -> None:
     assert time.perf_counter() - started < 5
 
 
+def test_the_mock_model_answers_a_structure_the_schema_accepts() -> None:
+    body = {"model": "analyze", "response_format": {"json_schema": {}}}
+    body["response_format"]["json_schema"]["schema"] = structure.Structure.model_json_schema()
+    reply = mock_llm.respond(httpx.Request("POST", "http://llm/chat/completions", json=body))
+    text = reply.json()["choices"][0]["message"]["content"]
+    assert structure.Structure.model_validate_json(text).columns == []
+
+
 async def test_header_rows_written_as_numbers_become_headers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -407,20 +454,39 @@ async def test_header_rows_written_as_numbers_become_headers(
         description="",
         columns=[
             structure.ColumnRole(
-                letter="A", name="region", type="category", label="Region", unit="", period=""
+                letter="A",
+                name="region",
+                type="category",
+                label="Region",
+                unit="",
+                period="",
+                parent="",
             ),
             structure.ColumnRole(
-                letter="B", name="sales_2019", type="count", label="Sales", unit="", period="2019"
+                letter="B",
+                name="sales_2019",
+                type="count",
+                label="Sales",
+                unit="",
+                period="2019",
+                parent="",
             ),
             structure.ColumnRole(
-                letter="C", name="sales_2020", type="count", label="Sales", unit="", period="2020"
+                letter="C",
+                name="sales_2020",
+                type="count",
+                label="Sales",
+                unit="",
+                period="2020",
+                parent="",
             ),
         ],
-        header_rows=[1],
+        header_row_count=1,
         group_rows=[],
         total_rows=[],
         subtotal_rows=[],
         measures=[],
+        marks=[],
     )
     model = SimpleNamespace(ainvoke=AsyncMock(return_value=confirmed))
     monkeypatch.setattr(
@@ -428,7 +494,7 @@ async def test_header_rows_written_as_numbers_become_headers(
         "chat_model",
         lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
-    table = await structure.confirm(found, None)
+    table = await structure.confirm(found, "", None)
     assert [c.header for c in table.columns] == ["Region", "2019", "2020"]
     assert [r["region"] for r in records(table)] == ["North", "South"]
 
@@ -528,12 +594,28 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
         r2 = await session.run_sql(
             {"sql": "SELECT row_group, count(*) AS n FROM a1 GROUP BY row_group"}, results, sources
         )
+        unrowed = f"""SELECT "{names["D"]}" AS area, "{names["AE"]}" FROM a1
+            WHERE row_kind = 'data' LIMIT 2"""
+        await session.run_sql({"sql": unrowed}, results, sources)
+        texts = f"""SELECT _row, "{names["D"]}" AS area, "{names["AE"]}_shown",
+            "{names["AE"]}" * 2 AS twice FROM a1 WHERE row_kind = 'data' LIMIT 2"""
+        await session.run_sql({"sql": texts}, results, sources)
     finally:
         await session.close()
     assert "projection" not in r1 and "projection" not in r2
     # Both queries read one worksheet, so they share its one source.
     assert len(sources) == 1 and "row_group, count(*)" in sources[0]["text"]
-    stored_res, comp_res = results.values()
+    stored_res, comp_res, unrowed_res, texts_res = results.values()
+    # Displayed text without its value column, and a number worked out, are values to chart.
+    assert [(c["role"], c["type"]) for c in texts_res["columns"][1:]] == [
+        ("label", "category"),
+        ("value", stored_res["columns"][1]["type"]),
+        ("value", "measure"),
+    ]
+    assert texts_res["rows"][0][2] == float(stored_res["rows"][0][3])
+    # A projection without `_row` is typed like one with it, each row's kind and text included.
+    assert unrowed_res["mode"] == "stored" and unrowed_res["rows"][0][2] == stored_res["rows"][0][2]
+    assert [c["role"] for c in unrowed_res["columns"]] == ["label", "value", "row", "shown"]
     assert stored_res["mode"] == "stored" and comp_res["mode"] == "computed"
     # Companion displayed-text column is auto-attached for projected value columns.
     assert [(c["name"], c["role"], c["letter"]) for c in stored_res["columns"]] == [
@@ -542,7 +624,6 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
         ("_row", "row", None),
         (f"{names['AE']}_shown", "shown", "AE"),
     ]
-    assert stored_res["limit"] == 2
     assert set(stored_res["row_meta"]) == {str(r[2]) for r in stored_res["rows"]}
     assert [(c["name"], c["role"], c["type"]) for c in comp_res["columns"]] == [
         ("row_group", "label", "category"),
@@ -798,6 +879,26 @@ def test_a_column_without_a_header_is_named_by_its_letter() -> None:
     found = layout(grid([["North", 1, 2], ["South", 3, 4]]))
     assert [c.name for c in derived(found)] == ["column_a", "column_b", "column_c"]
     assert structure.slug("2019 (1)") == "c_2019"
+
+
+@pytest.mark.parametrize(
+    ("header", "values", "kept"),
+    [
+        # A blank column between two blocks takes no heading from the block beside it.
+        (None, (0, 0.0), ["B", "D"]),
+        (None, (0, 3), ["B", "C", "D"]),
+        ("Boarders", (0, 0), ["B", "C", "D"]),
+    ],
+)
+def test_a_column_of_zeros_under_no_header_is_a_spacer(
+    header: str | None, values: tuple, kept: list[str]
+) -> None:
+    rows = [["North", 5, values[0], 7], ["South", 6, values[1], 8]]
+    above = [[None, "Persistent", None, "Other"], ["Region", "Primary", header, "Primary"]]
+    found = layout(grid([*above, *rows]))
+    assert found is not None
+    assert list(found.values) == kept and list(found.labels) == ["A"]
+    assert found.values["D"] == "Other / Primary"
 
 
 def test_a_second_table_below_stays_searchable_as_notes() -> None:
@@ -1117,7 +1218,7 @@ def test_a_query_lists_the_sheet_rows_it_read_beside_each_result_or_in_all() -> 
 
     def read(sql: str, each: bool) -> list[tuple] | None:
         tree = json.loads(connection.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0])
-        found = sandbox.reading(tree, each)
+        found = sandbox.reading(tree, each, ["_row"])
         if found is None:
             return None
         rebuilt = connection.execute("SELECT json_deserialize_sql(?)", [json.dumps(found[1])])
@@ -1178,7 +1279,6 @@ def test_displayed_numbers_a_computed_query_selects_are_their_value_columns() ->
             stored("mixed_2018_19", "2018/19") | {"type": "mixed", "places": None},
         ],
     }
-    pairs = {"a1": ({"filename": "absence.xlsx"}, found_card)}
     origins = (
         [
             {"table": "a1", "column": name, "aggregate": None}
@@ -1199,8 +1299,9 @@ def test_displayed_numbers_a_computed_query_selects_are_their_value_columns() ->
         "origins": origins,
         "truncated": False,
         "limited": False,
+        "sorted_by": "",
     }
-    found = queries.computed(pairs, "SELECT ...", result, {})
+    found = queries.computed({"a1": found_card}, result)
     described = {c["name"]: (c["role"], c["period"], c["places"]) for c in found["columns"]}
     assert described["early"] == ("value", "2014/15", 1) and described["late"][1] == "2018/19"
     # Text that is not all numbers, such as a suppression mark, stays as written.
@@ -1211,3 +1312,644 @@ def test_displayed_numbers_a_computed_query_selects_are_their_value_columns() ->
     turned = datasets.by_period(datasets.prepared(found | {"key": "q1"}))
     assert turned is not None
     assert [row["period"] for row in turned["rows"]] == ["2014/15", "2018/19", "2016/17"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "note"),
+    [
+        (100, None),
+        (152, "the first 100 of 152 rows, and a visual of this query draws them all"),
+        (301, "more than 300 rows, which no visual can draw"),
+    ],
+)
+async def test_a_model_reads_a_hundred_rows_of_a_result_its_visual_draws_whole(
+    rows: int, note: str | None
+) -> None:
+    texts = {"header": "", "unit": "", "period": "", "label": ""}
+    columns = [
+        {**texts, "name": "area", "type": "category"},
+        {**texts, "name": "rate", "type": "percent"},
+    ]
+    records = [{"_row": n, "area": f"Area {n}", "rate": n + 0.5} for n in range(rows)]
+    table = {"passage": 1, "columns": columns, "records": records, "title": "", "worksheet": None}
+    session = queries.TableSession({"p1": ({"_id": "d", "filename": "a.pdf"}, table)})
+    results: dict[str, dict] = {}
+    try:
+        reply = json.loads(
+            await session.run_sql({"sql": "SELECT _row, area, rate FROM p1"}, results, [])
+        )
+    finally:
+        await session.close()
+    assert len(reply["rows"]) == 100 and reply["truncated"] == (rows > 100)
+    assert (note in reply["note"]) if note else "note" not in reply
+    [found] = results.values()
+    assert len(found["rows"]) == min(rows, 300) and found["truncated"] == (rows > 300)
+    # The answer's model never read the last rows, so their numbers are no evidence for its prose.
+    assert {"99.5", "100.5"} & grounding.allowed("", results) == {"99.5"}
+
+
+def test_displayed_text_beside_its_own_value_is_no_second_value() -> None:
+    texts = {"header": "", "unit": "", "period": "", "label": "", "places": 1}
+    columns = [
+        {**texts, "name": name, "type": kind}
+        for name, kind in (("kind", "category"), ("year", "period"), ("deaths", "count"))
+    ]
+    table = {"columns": columns}
+    names = ["kind", "year", "deaths", "deaths_shown"]
+
+    def found(texts: list[str]) -> dict:
+        cells = [("Fall", "2023", 1400.0), ("Fall", "2024", 5.0), ("Hit", "2023", 3.0)]
+        result = {
+            "columns": names,
+            "rows": [[*cell, text] for cell, text in zip(cells, texts, strict=True)],
+            "origins": [{"table": "p1", "column": name, "aggregate": None} for name in names],
+            "truncated": False,
+            "limited": False,
+            "sorted_by": "",
+        }
+        return queries.computed({"p1": table}, result)
+
+    shown = found(["1,400", "5", "3"])
+    assert shown["columns"][3]["role"] == "shown"
+    assert list(datasets.with_turns({"q": datasets.prepared(shown | {"key": "q"})})) == [
+        "q",
+        "q_by_kind",
+    ]
+    # A join can read the text from another row than the value, which is a value of its own.
+    assert found(["999", "5", "3"])["columns"][3]["role"] == "value"
+
+
+@pytest.mark.parametrize(
+    ("chosen", "grouped"),
+    [
+        ("metric, rate", True),
+        ("metric, row_group, rate", True),
+        ("school, metric, row_group, rate", True),
+        # The labels or their filter tell the rows apart already.
+        ("school, metric, rate, _row FROM p1 WHERE metric = 'Pupils'", False),
+        ("metric, rate FROM p1 WHERE row_group = 'Missed'", False),
+        # Nor does a group the alike rows share.
+        ("metric, rate FROM p1 WHERE metric = 'Alike'", False),
+    ],
+)
+async def test_rows_their_labels_leave_alike_come_with_their_group(
+    chosen: str, grouped: bool
+) -> None:
+    texts = {"header": "", "unit": "", "period": "", "label": ""}
+    columns = [
+        {**texts, "name": "school", "type": "category"},
+        {**texts, "name": "metric", "type": "category"},
+        {**texts, "name": "rate", "type": "percent"},
+    ]
+    cells = [
+        ("Missed", "Primary", "Overall", 15.2),
+        ("Share", "Primary", "Overall", 28.5),
+        (None, "Primary", "Pupils", 20),
+        (None, "Special", "Pupils", 5),
+        ("Missed", "Primary", "Alike", 1),
+        ("Missed", "Primary", "Alike", 2),
+    ]
+    records = [
+        {"_row": n, "row_group": group, "school": school, "metric": metric, "rate": rate}
+        for n, (group, school, metric, rate) in enumerate(cells, 1)
+    ]
+    table = {"passage": 1, "columns": columns, "records": records, "title": "", "worksheet": ""}
+    session = queries.TableSession({"p1": ({"_id": "d", "filename": "a.pdf"}, table)})
+    sql = f"SELECT {chosen}" if "FROM" in chosen else f"SELECT {chosen} FROM p1"
+    try:
+        found = await session.query(sql, {}, [])
+    finally:
+        await session.close()
+    names = [column["name"] for column in found["columns"]]
+    assert names.count("row_group") == int(grouped)
+    if grouped:
+        assert [row[names.index("row_group")] for row in found["rows"][:2]] == ["Missed", "Share"]
+
+
+async def test_a_join_that_selects_the_row_number_keeps_it_out_of_its_values() -> None:
+    texts = {"header": "", "unit": "", "period": "", "label": ""}
+    columns = [
+        {**texts, "name": "kind", "type": "category"},
+        {**texts, "name": "year", "type": "period"},
+        {**texts, "name": "deaths", "type": "count"},
+    ]
+    cells = [("Fall", "2023", 400), ("Fall", "2024", 500), ("Hit", "2023", 300), ("Hit", "2024", 2)]
+    records = [
+        {"_row": 2000 + n, "kind": kind, "year": year, "deaths": deaths}
+        for n, (kind, year, deaths) in enumerate(cells)
+    ]
+    table = {"passage": 1, "columns": columns, "records": records, "title": "", "worksheet": None}
+    session = queries.TableSession({"p1": ({"_id": "d", "filename": "a.pdf"}, table)})
+    sql = (
+        "WITH t AS (SELECT kind, SUM(deaths) AS total FROM p1 GROUP BY kind) "
+        "SELECT p1._row AS number, p1.year, p1.kind, p1.deaths, t.total "
+        "FROM p1 JOIN t USING (kind) ORDER BY p1._row"
+    )
+    try:
+        found = await session.query(sql, {}, [])
+    finally:
+        await session.close()
+    assert found["mode"] == "computed"
+    assert {c["name"]: c["role"] for c in found["columns"]}["number"] == "row"
+    turned = datasets.with_turns({found["key"]: datasets.prepared(found)})
+    assert turned[f"{found['key']}_by_kind"]["rows"] == [
+        {"year": "2023", "Fall": "400", "Hit": "300"},
+        {"year": "2024", "Fall": "500", "Hit": "2"},
+    ]
+
+
+def _marking(marks: list[structure.Mark]) -> structure.Structure:
+    return structure.Structure(
+        title="Sales",
+        description="",
+        columns=[],
+        header_row_count=0,
+        group_rows=[],
+        total_rows=[],
+        subtotal_rows=[],
+        measures=[],
+        marks=marks,
+    )
+
+
+def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> None:
+    rows = [["Year", "Sales"], ["2023/24", 5], ["2024/25r", 6], ["2025/26 [Note 2]", 7]]
+    found = layout(grid([*rows, ["North (2):", 8], ["North (2)", 9]]))
+
+    def mark(text: str, note: str = "") -> structure.Mark:
+        return structure.Mark(letter="A", mark=text, note=note)
+
+    marks = [mark("r", "revised"), mark("[Note 2]"), mark("(2)"), mark("(2):", "rounded")]
+    assert structure._marked(_marking(marks), found, strict=True) == {
+        "2024/25r": ("2024/25", "revised"),
+        "2025/26 [Note 2]": ("2025/26", ""),
+        "North (2)": ("North", ""),
+        "North (2):": ("North", "rounded"),
+    }
+    absent = structure.Mark(letter="A", mark="p", note="provisional")
+    header = structure.Mark(letter="B", mark="(1)", note="")
+    with pytest.raises(ValueError, match=r"p in A, which ends texts of no column$"):
+        structure._marked(_marking([mark("r"), absent, header]), found, strict=True)
+    assert list(structure._marked(_marking([header]), found, strict=True)) == []
+    assert list(structure._marked(_marking([mark("r"), absent]), found, strict=False)) == [
+        "2024/25r"
+    ]
+
+
+def test_a_parent_is_a_label_column_left_of_its_column() -> None:
+    found = layout(
+        grid([["Group", "Ethnicity", "Rate"], ["White", "British", 5.5], ["", "Irish", 6.5]])
+    )
+
+    def role(letter: str, kind: str, parent: str = "") -> structure.ColumnRole:
+        return structure.ColumnRole(
+            letter=letter,
+            name=f"c_{letter.lower()}",
+            type=kind,
+            label=letter,
+            unit="",
+            period="",
+            parent=parent,
+        )
+
+    good = _marking([]).model_copy(
+        update={
+            "columns": [role("A", "category"), role("B", "category", "A"), role("C", "percent")]
+        }
+    )
+    assert [c.parent for c in structure._checked(good, found, strict=True)] == ["", "A", ""]
+    wrong = _marking([]).model_copy(
+        update={
+            "columns": [role("A", "category", "B"), role("B", "category"), role("C", "percent")]
+        }
+    )
+    with pytest.raises(ValueError, match="left of its column, which A lack"):
+        structure._checked(wrong, found, strict=True)
+    assert [c.parent for c in structure._checked(wrong, found, strict=False)] == ["", "", ""]
+
+
+def test_the_listing_shows_every_label_text_beyond_the_listed_rows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(structure, "MAX_LISTED_ROWS", 104)
+    years = [f"20{n:02d}/{n + 1:02d}" for n in range(10)]
+    years[2] = "2002/03r"
+    found = layout(grid([["Year", "Sales"], *[[year, n] for year in years for n in range(20)]]))
+    request = structure._listing(found)
+    assert "2002/03r" not in json.dumps(request["rows"])
+    assert request["columns"][0]["texts"] == years
+
+
+def test_header_rows_counted_over_every_data_row_are_refused() -> None:
+    found = layout(grid([["Region", "Sales"], ["North", 5], ["South", 7]]))
+    counted = _marking([]).model_copy(update={"header_row_count": 2})
+    with pytest.raises(ValueError, match="Leave at least one data row"):
+        structure._promoted(counted, found)
+
+
+@contextlib.contextmanager
+def tempfile_database(data: bytes) -> Iterator[duckdb.DuckDBPyConnection]:
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "t.duckdb")
+        Path(path).write_bytes(data)
+        with duckdb.connect(path, read_only=True) as connection:
+            yield connection
+
+
+def _ethnic_table() -> Table:
+    found = layout(
+        grid(
+            [
+                ["Group", "Ethnicity", "Rate 2018", "Rate 2019", "Pupils 2019"],
+                ["White", None, 5.0, 5.5, 100],
+                [None, "British (1)", 4.0, 4.5, 60],
+                [None, "Irish", 6.0, 6.5, 40],
+                ["All pupils", None, 5.0, 5.5, 100],
+            ]
+        )
+    )
+    columns = [
+        Column("A", "broad", "Group", "category", "Broad group"),
+        Column("B", "ethnicity", "Ethnicity", "category", "Ethnicity", parent="A"),
+        Column("C", "rate_2018", "Rate 2018", "percent", "Absence rate", "", "2018"),
+        Column("D", "rate_2019", "Rate 2019", "percent", "Absence rate", "", "2019"),
+        Column("E", "pupils_2019", "Pupils 2019", "count", "Pupils", "", "2019"),
+    ]
+    marks = {"British (1)": ("British", "Includes Gypsy and Roma")}
+    return Table(found, "Absence", "", columns, set(), {5}, {2}, marks=marks)
+
+
+def test_a_table_over_periods_is_stored_with_a_row_per_period() -> None:
+    with tempfile_database(workbook([_ethnic_table()])) as connection:
+        found = connection.execute(
+            "SELECT _row, broad, ethnicity, period, absence_rate, pupils FROM t0"
+        ).fetchall()
+    assert found == [
+        (2, "White", None, "2018", 5.0, None),
+        (2, "White", None, "2019", 5.5, 100.0),
+        (3, "White", "British", "2018", 4.0, None),
+        (3, "White", "British", "2019", 4.5, 60.0),
+        (4, "White", "Irish", "2018", 6.0, None),
+        (4, "White", "Irish", "2019", 6.5, 40.0),
+        (5, "All pupils", None, "2018", 5.0, None),
+        (5, "All pupils", None, "2019", 5.5, 100.0),
+    ]
+
+
+def test_each_filled_cell_of_a_real_sheet_is_stored_once(sheets: dict) -> None:
+    table = regions(sheets)
+    values = [column for column in table.columns if column.kind == "value"]
+    for at, column in enumerate(values):
+        column.label, column.period = f"Measure {at // 2}", ("2018", "2019")[at % 2]
+    wide = {
+        (row["_row"], c.letter): (row[c.name], row[f"{c.name}_shown"])
+        for row in records(table)
+        for c in values
+        if row[c.name] is not None or row[f"{c.name}_shown"] is not None
+    }
+    found = observations.observed(table)
+    stored = [
+        ((row["_row"], letters[row["period"]]), (row[name], row[f"{name}_shown"]))
+        for row in found.rows
+        for name, letters in found.letters.items()
+        if row[name] is not None or row[f"{name}_shown"] is not None
+    ]
+    assert len(stored) == len(wide) > 100 and dict(stored) == wide
+
+
+def test_a_total_passes_no_label_to_the_rows_below_it() -> None:
+    table = _ethnic_table()
+    table.total_rows, table.subtotal_rows = {2}, set()
+    assert [row["broad"] for row in observations.observed(table).rows[2:4]] == [None, None]
+
+
+def _kinds(table: Table) -> list[str]:
+    return list(
+        {row["_row"]: row["row_kind"] for row in observations.observed(table).rows}.values()
+    )
+
+
+def test_a_groups_row_that_adds_up_its_parts_is_its_subtotal() -> None:
+    table = _ethnic_table()
+    table.subtotal_rows = set()
+    assert _kinds(table) == ["subtotal", "data", "data", "total"]
+
+
+@pytest.mark.parametrize("value", [99, None])
+def test_a_groups_row_without_the_sum_of_its_parts_stays_data(value: int | None) -> None:
+    table = _ethnic_table()
+    table.subtotal_rows = set()
+    cell = table.layout.rows[2].pop("E")
+    if value is not None:
+        # A part whose name the sheet leaves out keeps its value in every sum.
+        table.layout.rows[2]["E"] = dataclasses.replace(cell, value=value, text=str(value))
+    assert _kinds(table) == ["data", "data", "data", "total"]
+
+
+def test_a_total_keeps_a_heading_of_its_own_and_no_other() -> None:
+    rows = [
+        ["All schools", None, None],
+        [None, "Schools", 30],
+        [None, "Pupils", 900],
+        ["Primary", None, None],
+        [None, "Schools", 20],
+        [None, "Pupils", 500],
+        [None, "Total", 520],
+    ]
+    found = layout(grid([["School type", "Measure", "Number"], *rows]))
+    columns = [
+        Column("A", "school", "School type", "category", "School type"),
+        Column("B", "measure", "Measure", "category", "Measure"),
+        Column("C", "number", "Number", "count", "Number"),
+    ]
+    table = Table(found, "Schools", "", columns, set(), {3, 4, 8}, set())
+    assert [row["school"] for row in records(table)] == [
+        "All schools",
+        "All schools",
+        "Primary",
+        "Primary",
+        None,
+    ]
+
+
+def _grouped(
+    rows: list[list], parent: str = "A", groups: frozenset = frozenset({2})
+) -> list[str | None]:
+    found = layout(grid([["Group", "Part", "Pupils"], *rows]))
+    columns = [
+        Column("A", "name", "Group", "category", "Group"),
+        Column("B", "part", "Part", "category", "Part", parent=parent),
+        Column("C", "pupils", "Pupils", "count", "Pupils"),
+    ]
+    table = Table(found, "Pupils", "", columns, set(groups), set(), set())
+    return [row["row_group"] for row in records(table)]
+
+
+def test_a_group_holding_figures_ends_at_the_next_name_in_its_column() -> None:
+    rows = [["Black", None, 40], [None, "Caribbean", 25], ["Black", "African", 15]]
+    assert _grouped([*rows, ["Chinese", None, 8], ["Unknown", None, 2]]) == [
+        *["Black"] * 3,
+        None,
+        None,
+    ]
+
+
+def test_a_group_keeps_the_parts_named_in_its_own_column() -> None:
+    region = [["North East", None, 40], ["Darlington", "E06", 25], ["Durham", "E07", 15]]
+    assert _grouped(region, parent="") == ["North East"] * 3
+
+
+def test_a_heading_without_figures_keeps_every_row_below_it() -> None:
+    rows = [["Sessions missed", None, None], ["Overall", None, 40], [None, "Illness", 25]]
+    assert set(_grouped(rows)) == {"Sessions missed"}
+
+
+def test_a_heading_in_its_rows_own_column_names_their_group_and_unit() -> None:
+    rows = [
+        ["Primary", None, None],
+        [None, "Schools", 20],
+        [None, "Sessions missed (%)", None],
+        [None, "Overall", 15.2],
+        [None, "Share of absence (%)", None],
+        [None, "Overall", 28.5],
+        ["Special", None, None],
+        [None, "Schools", 5],
+        [None, "All", 44],
+    ]
+    found = layout(grid([["School type", "Measure", "Number"], *rows]))
+    columns = [
+        Column("A", "school", "School type", "category", "School type"),
+        Column("B", "measure", "Measure", "category", "Measure"),
+        Column("C", "number", "Number", "mixed", "Number"),
+    ]
+    table = Table(found, "Schools", "", columns, {2, 8}, {10}, set())
+    table.measures = {"schools": "count", "sessions missed": "percent"}
+    read = [(row["school"], row["row_group"], row["row_unit"]) for row in records(table)]
+    assert read == [
+        ("Primary", "Primary", "count"),
+        ("Primary", "Sessions missed (%)", "percent"),
+        ("Primary", "Share of absence (%)", None),
+        ("Special", "Special", "count"),
+        (None, None, None),
+    ]
+    # A brief's rows state the group their labels leave out.
+    listed = card(0, table)["listed_rows"]
+    assert [row.get("group") for row in listed] == [
+        None,
+        "Sessions missed (%)",
+        "Share of absence (%)",
+        None,
+        None,
+    ]
+
+
+def test_a_heading_ends_where_its_column_names_something_else() -> None:
+    rows = [["Sessions missed", None, None], [None, "Overall", 35], ["Absentees", None, 18]]
+    assert _grouped(rows, parent="", groups=frozenset()) == [None, None]
+
+
+def test_a_heading_after_a_group_with_figures_starts_its_own_group() -> None:
+    rows = [["Black", None, 40], ["Sessions missed", None, None], ["Overall", None, 40]]
+    assert _grouped(rows, groups=frozenset({2, 3})) == ["Black", "Sessions missed"]
+
+
+def test_a_table_of_one_period_keeps_its_rows_with_clean_labels() -> None:
+    table = _ethnic_table()
+    for column in table.columns:
+        column.period = "2019" if column.kind == "value" else ""
+    found = observations.observed(table)
+    assert [(row["broad"], row["ethnicity"]) for row in found.rows] == [
+        ("White", None),
+        ("White", "British"),
+        ("White", "Irish"),
+        ("All pupils", None),
+    ]
+    assert found.columns is table.columns and found.letters == {}
+
+
+async def test_a_query_over_periods_shows_and_cites_the_cell_of_each_period(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = _ethnic_table()
+    for cells in table.layout.rows.values():
+        for cell in cells.values():
+            cell.rendered = True
+    document = {"_id": "doc", "filename": "Ethnicity.xlsx"}
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    session = queries.TableSession({"a1": (document, card(0, table))})
+    sources: list[dict] = []
+    try:
+        sql = "SELECT period, absence_rate FROM a1 WHERE ethnicity = 'Irish' ORDER BY period"
+        found = await session.query(sql, {}, sources)
+    finally:
+        await session.close()
+    # Each period's text is its own, though both periods share a worksheet row.
+    assert [(row[0], row[3]) for row in found["rows"]] == [("2018", "6.0"), ("2019", "6.5")]
+    assert sources[0]["cells"] == ["C4", "D4"]
+
+
+def test_value_columns_over_periods_need_a_period_each_and_a_label_per_measure() -> None:
+    def role(letter: str, label: str, period: str) -> structure.ColumnRole:
+        return structure.ColumnRole(
+            letter=letter,
+            name=f"c_{letter.lower()}",
+            type="percent",
+            label=label,
+            unit="",
+            period=period,
+            parent="",
+        )
+
+    missing = [role("C", "Rate", "2018"), role("D", "Rate", "2019"), role("E", "Pupils", "")]
+    assert structure._period_fault(missing) == (
+        "Columns E name no period while others do: give each its period."
+    )
+    repeated = [role("C", "Rate", "2018"), role("D", "Rate", "2018"), role("E", "Rate", "2019")]
+    assert "Columns C and D hold one label" in structure._period_fault(repeated)
+    assert structure._period_fault([role("C", "Rate", "2018"), role("D", "Pupils", "")]) is None
+    dated = [role("C", "Rate 2018", "2018"), role("D", "Rate 2019", "2019")]
+    assert "C, D name their period" in structure._period_fault(dated)
+    # One column of another year, as a header's own slip gives it, makes no period of the rest.
+    apart = _ethnic_table()
+    apart.columns = [*apart.columns[:2], apart.columns[2], apart.columns[4]]
+    assert observations.measures(apart) == {}
+    table = _ethnic_table()
+    table.columns[4].label = "Absence rate"
+    table.columns[4].type = "percent"
+    table.columns[4].period = "2018"
+    assert observations.measures(table) == {}
+
+
+@pytest.mark.parametrize(("years", "listed"), [(3, True), (51, False)])
+def test_a_card_lists_the_years_of_a_column_of_years(years: int, listed: bool) -> None:
+    rows = [[f"{1960 + n}/{(61 + n) % 100:02}", n] for n in range(years) for _ in range(2)]
+    found = layout(grid([["Year", "Deaths"], *rows]))
+    columns = [
+        Column("A", "year", "Year", "period", "Year"),
+        Column("B", "deaths", "Deaths", "count", "Deaths"),
+    ]
+    table = Table(found, "Deaths", "", columns, set(), set(), set())
+    year, deaths = card(0, table)["columns"]
+    expected = {"values": list(dict.fromkeys(row[0] for row in rows))} if listed else {}
+    assert {k: v for k, v in year.items() if k == "values"} == expected
+    assert "values" not in deaths
+
+
+def test_a_card_states_parents_marks_and_each_measure_cell_by_period() -> None:
+    found = card(0, _ethnic_table())
+    columns = {column["name"]: column for column in found["columns"]}
+    assert list(columns) == ["broad", "ethnicity", "period", "absence_rate", "pupils"]
+    assert columns["ethnicity"]["parent"] == "A"
+    assert columns["period"]["values"] == ["2018", "2019"]
+    assert columns["absence_rate"]["letters"] == {"2018": "C", "2019": "D"}
+    assert columns["pupils"]["letters"] == {"2019": "E"}
+    assert found["marks"] == [
+        {"text": "British (1)", "plain": "British", "note": "Includes Gypsy and Roma"}
+    ]
+    # A brief names each worksheet row once, whatever periods it spans.
+    assert [row["labels"] for row in found["listed_rows"]] == [
+        "White",
+        "White · British",
+        "White · Irish",
+        "All pupils",
+    ]
+
+
+def _deaths(*extra: list) -> Table:
+    rows = [
+        [year, industry, kind, deaths]
+        for year, falls in (("2018", 3), ("2019", 5))
+        for industry, share in (("All industries", 3), ("Farming", 2), ("Mining", 1))
+        for kind, deaths in (
+            ("All kinds", share * (falls + 1)),
+            ("Falls", share * falls),
+            ("Fire", share),
+        )
+    ]
+    header = ["Year", "Industry", "Kind", "Deaths"]
+    columns = [
+        Column("A", "year", "Year", "period", "Year"),
+        Column("B", "industry", "Industry", "category", "Industry"),
+        Column("C", "kind", "Kind", "category", "Kind"),
+        Column("D", "deaths", "Deaths", "count", "Deaths"),
+    ]
+    found = layout(grid([header, *rows, *extra]))
+    return Table(found, "Deaths", "Deaths at work.", columns, set(), set(), set())
+
+
+def test_a_card_names_the_labels_whose_rows_add_up_the_others() -> None:
+    table = _deaths()
+    found = observations.observed(table)
+    assert observations.totals(found) == {"industry": "All industries", "kind": "All kinds"}
+    description = card(0, table)["description"]
+    assert description.startswith(
+        "Deaths at work. Labels that add up the others of their column: "
+        "industry 'All industries'; kind 'All kinds'. "
+    )
+    # The rows stay data, as a question can ask for them by name.
+    assert {row["row_kind"] for row in found.rows} == {"data"}
+
+
+def test_a_total_is_found_in_a_column_and_in_the_parent_that_names_it_too() -> None:
+    codes = {"Every item": "A-B", "Pen": "A", "Book": "B"}
+    values = [("Pen", 2, 1), ("Book", 3, 4), ("Every item", 5, 5)]
+    columns = [
+        Column("A", "code", "Code", "category", "Code"),
+        Column("B", "item", "Item", "category", "Item", parent="A"),
+        Column("C", "first", "First", "count", "First"),
+        Column("D", "second", "Second", "count", "Second"),
+    ]
+    found = layout(
+        grid([["Code", "Item", "First", "Second"], *([codes[v[0]], *v] for v in values)])
+    )
+    table = Table(found, "Items", "", columns, set(), set(), set())
+    assert observations.totals(observations.observed(table)) == {
+        "code": "A-B",
+        "item": "Every item",
+    }
+
+
+def test_a_label_that_misses_one_sum_is_no_total() -> None:
+    table = _deaths(["2020", "All industries", "Falls", 9], ["2020", "Farming", "Falls", 4])
+    assert "industry" in observations.totals(observations.observed(table))
+    table = _deaths(
+        ["2020", "All industries", "Falls", 9],
+        ["2020", "Farming", "Falls", 4],
+        ["2020", "Mining", "Falls", 4],
+    )
+    assert "industry" not in observations.totals(observations.observed(table))
+
+
+def _amounts(rows: list[list]) -> dict[str, str]:
+    columns = [
+        Column("A", "item", "Item", "category", "Item"),
+        Column("B", "first", "First", "count", "First"),
+        Column("C", "second", "Second", "count", "Second"),
+    ]
+    found = layout(grid([["Item", "First", "Second"], *rows]))
+    table = Table(found, "Items", "", columns, set(), set(), set())
+    return observations.totals(observations.observed(table))
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([["Pen", 2, 1], ["Book", 3, 4], ["Every item", 5, 5]], {"item": "Every item"}),
+        # One sum that fits, beside a column whose sum does not, can be a coincidence.
+        ([["Pen", 2, 1], ["Book", 3, 4], ["Bag", 5, 9]], {}),
+        # Two labels fit when the other parts are empty, so neither is known to be the total.
+        ([["Pen", 5, 7], ["Book", 0, 0], ["Every item", 5, 7]], {}),
+        ([["Pen", 0, 0], ["Book", 0, 0], ["Every item", 0, 0]], {}),
+        ([["Pen", 5, 7], ["Every item", 5, 7]], {}),
+    ],
+)
+def test_a_total_needs_two_sums_that_fit_one_label_alone(rows: list, expected: dict) -> None:
+    assert _amounts(rows) == expected
+
+
+def test_a_mixed_measure_over_periods_is_named_value() -> None:
+    table = _ethnic_table()
+    table.columns = table.columns[:4]
+    for column in table.columns[2:]:
+        column.type, column.label = "mixed", "Number of schools"
+    assert list(observations.measures(table)) == ["value"]

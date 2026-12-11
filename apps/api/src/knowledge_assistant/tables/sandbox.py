@@ -12,14 +12,16 @@ from dataclasses import dataclass
 import duckdb
 
 from knowledge_assistant.tables.cited_cells import REFERENCE_ROWS
+from knowledge_assistant.tables.observations import PERIOD
 
 # shortcut: one thread and 256 MB per connection suit the 250,000-cell limit, so raise both with it.
 MEMORY_LIMIT = "256MB"
 SECONDS = 5
-MAX_RESULT_ROWS = 100
+# Rows a result holds, beyond which a chart's dots merge on a phone.
+MAX_RESULT_ROWS = 300
 # Characters of one text value in a result, beyond which it is cut.
 MAX_TEXT = 500
-ROW = {"class": "COLUMN_REF", "type": "COLUMN_REF", "alias": "", "query_location": 0}
+COLUMN = {"class": "COLUMN_REF", "type": "COLUMN_REF", "alias": "", "query_location": 0}
 
 
 class QueryError(ValueError):
@@ -51,20 +53,8 @@ def projection(tree: dict) -> dict | None:
         and not node.get("sample")
         and not source.get("sample")
     )
-    limit = None
-    for modifier in node.get("modifiers", []) if plain else []:
-        if modifier["type"] == "LIMIT_MODIFIER":
-            literal = (modifier.get("limit") or {}).get("literal") or {}
-            counted = modifier.get("limit_type") == "ROW_COUNT" and not modifier.get("offset")
-            if not counted or literal.get("kind") not in {"INTEGER", "NULL_LITERAL"}:
-                return None
-            # LIMIT ALL and LIMIT NULL keep every row.
-            limit = int(literal["text"]) if literal["kind"] == "INTEGER" else None
-            if limit is not None and limit < 0:
-                return None
-        elif modifier["type"] != "ORDER_MODIFIER":
-            return None
-    if not plain:
+    modifiers = {modifier["type"] for modifier in node.get("modifiers", [])}
+    if not plain or not modifiers <= {"ORDER_MODIFIER", "LIMIT_MODIFIER"}:
         return None
     table = source["table_name"].lower()
     names = {table, (source.get("alias") or table).lower()}
@@ -77,7 +67,7 @@ def projection(tree: dict) -> dict | None:
     # Two outputs under one name leave no way to tell which one a figure means.
     if len(set(outputs)) != len(outputs):
         return None
-    return {"table": table, "columns": columns, "limit": limit}
+    return {"table": table, "columns": columns}
 
 
 def limited(tree: dict) -> bool:
@@ -86,8 +76,17 @@ def limited(tree: dict) -> bool:
     return any(modifier["type"].startswith("LIMIT") for modifier in modifiers)
 
 
-def reading(tree: dict, each: bool) -> tuple[str, dict] | None:
-    """The query's tree changed to list each row it reads from its one table, by `_row`."""
+def sorted_by(tree: dict) -> str:
+    """The column a query sorts its rows by first, or an empty name."""
+    for modifier in tree["statements"][0]["node"].get("modifiers", []):
+        if modifier["type"] == "ORDER_MODIFIER":
+            names = modifier["orders"][0]["expression"].get("column_names") or [""]
+            return names[-1].lower()
+    return ""
+
+
+def reading(tree: dict, each: bool, columns: list[str]) -> tuple[str, dict] | None:
+    """The query's tree changed to list these columns of each row it reads from its one table."""
     statements = tree.get("statements") or []
     node = statements[0]["node"] if len(statements) == 1 else {}
     source = node.get("from_table") or {}
@@ -97,13 +96,13 @@ def reading(tree: dict, each: bool) -> tuple[str, dict] | None:
         return None
     changed = copy.deepcopy(tree)
     select = changed["statements"][0]["node"]
-    row = {**ROW, "column_names": ["_row"]}
+    listed = [{**COLUMN, "column_names": [name]} for name in columns]
     if each:
         # Beside each result row, so its order and limit stay the query's own.
-        select["select_list"] = [*select["select_list"], row]
+        select["select_list"] = [*select["select_list"], *listed]
     else:
         select.update(
-            select_list=[row],
+            select_list=listed,
             group_expressions=[],
             group_sets=[],
             having=None,
@@ -201,6 +200,11 @@ class Workspace:
                     )
                 for name in files.values():
                     self.connection.execute(f"DETACH {name}")
+            named = "SELECT table_name FROM duckdb_columns() WHERE column_name = ?"
+            # The tables holding a row per period, whose cells lie in a column for each.
+            self.periodic = {
+                name for (name,) in self.connection.execute(named, [PERIOD]).fetchall()
+            }
             self.connection.execute("SET enable_external_access = false")
             # EXPLAIN then also returns the bound plan before optimization, which tables() reads.
             self.connection.execute("SET explain_output = 'all'")
@@ -260,6 +264,7 @@ class Workspace:
             "rows": [[_value(value) for value in row] for row in rows[:MAX_RESULT_ROWS]],
             "truncated": len(rows) > MAX_RESULT_ROWS,
             "limited": limited(parsed),
+            "sorted_by": sorted_by(parsed),
             "tables": sorted(tables & self.aliases),
             "projection": lineage,
             "origins": origins(parsed),
@@ -267,13 +272,34 @@ class Workspace:
             "read_rows": read,
         }
 
-    def _read(self, parsed: dict) -> list[int] | None:
-        """The `_row` of each row the query read from its one table."""
+    def beside(self, sql: str, columns: list[str]) -> dict | None:
+        """A plain projection run again with more of its rows' stored columns, or None."""
+        with self.lock:
+            if self.closed:
+                raise QueryError("The tables are closed.")
+            tree = self.connection.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0]
+            changed = reading(json.loads(tree), True, columns)
+            if changed is None:
+                return None
+            again = self.connection.execute(
+                "SELECT json_deserialize_sql(?)", [json.dumps(changed[1])]
+            ).fetchone()[0]
+        # DuckDB's binder decides whether every result row is one table row, as an aggregate is not.
+        try:
+            found = self.run(again)
+        except QueryError:
+            return None
+        return found if found["projection"] else None
+
+    def _read(self, parsed: dict) -> list[tuple] | None:
+        """The `_row` and any period of each row the query read from its one table."""
         # DuckDB's binder decides whether every result row is one row of the table.
         for each in (True, False):
-            found = reading(parsed, each)
+            found = reading(parsed, each, ["_row"])
             if found is None or found[0] not in self.aliases:
                 return None
+            if periodic := found[0] in self.periodic:
+                found = reading(parsed, each, ["_row", PERIOD])
             try:
                 sql = self.connection.execute(
                     "SELECT json_deserialize_sql(?)", [json.dumps(found[1])]
@@ -284,8 +310,7 @@ class Workspace:
             except duckdb.Error:
                 # Showing where a result comes from never fails the query that found it.
                 return None
-            numbers = [row[-1] for row in listed]
-            return numbers if all(isinstance(n, int) for n in numbers) else None
+            return [row[-2:] if periodic else (row[-1], None) for row in listed]
         return None
 
     def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
@@ -311,29 +336,6 @@ class Workspace:
                 f'SELECT DISTINCT trim("{name}") FROM "{alias}" WHERE "{name}" IS NOT NULL'
             ).fetchall()
         return [text for (text,) in found]
-
-    def row_shown(
-        self, alias: str, rows: list[int], columns: list[str]
-    ) -> tuple[list[str], dict[int, list]]:
-        """Each stored row's displayed text for companion columns missing from a projection."""
-        if alias not in self.aliases or not columns or not rows:
-            return [], {}
-        with self.lock:
-            if self.closed:
-                raise QueryError("The tables are closed.")
-            present = {
-                row[1]
-                for row in self.connection.execute(f'PRAGMA table_info("{alias}")').fetchall()
-            }
-            valid = [col for col in columns if col in present]
-            if not valid:
-                return [], {}
-            quoted = ", ".join(f'"{col}"' for col in valid)
-            found = self.connection.execute(
-                f'SELECT _row, {quoted} FROM "{alias}" WHERE list_contains(?, _row)',
-                [rows],
-            ).fetchall()
-        return valid, {int(row[0]): [_value(val) for val in row[1:]] for row in found}
 
     def _interrupt(self) -> None:
         # A timer firing as the query ends can find the connection already closed.

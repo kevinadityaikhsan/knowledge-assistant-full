@@ -8,24 +8,33 @@ from pydantic import BaseModel, ConfigDict, Field
 from knowledge_assistant import tracing
 from knowledge_assistant.chat.prompts import ANALYZE_SYSTEM, PREPARE_SYSTEM
 from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.decisions import ChoiceAnswer, DecisionResult, NoulAnswer, decide
+from knowledge_assistant.decisions import (
+    ChoiceAnswer,
+    DecisionResult,
+    NoulAnswer,
+    ScoreAnswer,
+    decide,
+)
 from knowledge_assistant.retrieval.catalog import catalog_sources
 
 Effort = Literal["low", "medium", "high"]
-TEXT_EFFORT_CRITERIA = {
+# Reasoning effort levels, lowest first, in the order Jev numbers a score from 0.
+EFFORT_LEVELS = {
     "low": (
         "The answer is one value, name, date, definition or short statement that one sentence of "
         "a document gives, without inference."
     ),
     "medium": (
-        "Apply a rule to a case, compare two or more things side by side, query structured data, "
-        "build a chart, table or compact overview, or summarize a straightforward procedure."
+        "Apply one rule to a case, compare two or more things side by side, query structured "
+        "data, also to rank or list its rows, build a chart, table or compact overview, or "
+        "summarize a straightforward procedure."
     ),
     "high": (
-        "The answer lists items or has several parts, so that leaving one out makes it "
-        "incomplete, such as the duties, requirements, cases or steps of something. Or the request "
-        "needs dependent rules, exceptions, conflicting evidence, multi-document inference, "
-        "branching workflows or complex custom diagrams where one conclusion changes the next."
+        "The answer lists items the documents state in words, or has several parts, so that "
+        "leaving one out makes it incomplete, such as the duties, requirements, cases or steps of "
+        "something. Or the request needs a decision whose outcome turns on conditions or "
+        "exceptions, dependent rules, conflicting evidence, multi-document inference, or complex "
+        "custom diagrams where one conclusion changes the next."
     ),
 }
 # Jev asks each question, and the fallback analysis gets the same text as field descriptions.
@@ -68,8 +77,8 @@ QUESTIONS = {
         "type": "choice",
         "instructions": (
             "What is the latest request asking, considering necessary conversation context? "
-            "Searching other documents after an unanswered work question remains knowledge: "
-            "the user still needs the answer, not merely a list of files."
+            "A request to search other documents after a work question that history shows "
+            "unanswered is knowledge, as the user still needs that answer."
         ),
         "criteria": {
             "knowledge": (
@@ -77,8 +86,8 @@ QUESTIONS = {
                 "visualizing their content, or finding data suitable for a chart."
             ),
             "catalog": (
-                "Document discovery: which files exist, their count, or which cover a topic. "
-                "For example: Is there a document about petty cash?"
+                "It asks about the documents themselves rather than what they say: whether a "
+                "document on a topic exists, which documents cover it, or how many there are."
             ),
             "memory": (
                 "Only managing the signed-in user's saved personal facts or preferences; "
@@ -87,20 +96,21 @@ QUESTIONS = {
         },
     },
     "reasoning_effort": {
-        "type": "choice",
+        "type": "score",
         "instructions": (
-            "Choose reasoning effort for answering latest_message from the documents, including "
-            "any structured data query, chart, overview or custom diagram the request calls for."
+            "How much reasoning does answering latest_message from the documents take, including "
+            "any structured data query, chart, overview or custom diagram the request calls for?"
         ),
-        "criteria": TEXT_EFFORT_CRITERIA,
+        "criteria": list(EFFORT_LEVELS.values()),
     },
     "follows_visual": {
         "type": "noul",
         "instructions": (
             "Does latest_message refer to or change the visual in latest_visual, for example by "
             "filtering, sorting, focusing, regrouping, extending or redrawing it in another form? "
-            "A message about other data or another topic that does not refer to that visual "
-            "starts its own topic. With no latest_visual, the answer is false."
+            "A message about other data, such as another measure, or another topic starts its "
+            "own topic unless it asks to change that visual, also when it is a short follow-up. "
+            "With no latest_visual, the answer is false."
         ),
         "criteria": {
             "true": "The message changes or asks about the visual in latest_visual.",
@@ -110,20 +120,21 @@ QUESTIONS = {
     "visual": {
         "type": "noul",
         "instructions": (
-            "Does a chart, table, diagram or calculator answer latest_message better than "
+            "Does a chart, table, flowchart or calculator answer latest_message better than "
             "sentences? Judge what it asks, whatever the documents hold."
         ),
         "criteria": {
             "true": (
                 "It asks for a visual, for figures that develop over time, differ or rank across "
-                "several groups, places or items, or make up a total, also when yes or no would "
-                "do, or for a calculator: a formula the user wants to try or work out with their "
-                "own numbers."
+                "several groups, places or items, or make up a total, for a calculator: a formula "
+                "the user wants to try or work out with their own numbers, or for how conditions "
+                "lead a case to different outcomes, such as whether or when something is required "
+                "or allowed. This holds also when yes or no would do."
             ),
             "false": (
                 "It asks for one figure or the one item that leads, also one worked out from "
-                "numbers it gives, a definition or formula, a rule, a duty, a reason in words or "
-                "what to do."
+                "numbers it gives, a definition or formula, a rule or duty that no condition "
+                "changes, a reason in words or one thing to do."
             ),
         },
     },
@@ -168,6 +179,13 @@ STANDS_ALONE = {
         ),
     },
 }
+# The questions of one analysis call, which the decision checks ask as the app does.
+ASKED = {**QUESTIONS, "stands_alone": STANDS_ALONE}
+
+
+def as_written(result: DecisionResult) -> bool:
+    """Whether the message is searched as written, without a rewrite."""
+    return cast(NoulAnswer, result.answers["stands_alone"]).noul >= 0.70
 
 
 class PreparedQuestion(BaseModel):
@@ -239,7 +257,9 @@ class Analysis(PreparedQuestion):
     intent: Literal["knowledge", "catalog", "memory"] = Field(
         description=described(QUESTIONS["intent"])
     )
-    reasoning_effort: Effort = Field(description=described(QUESTIONS["reasoning_effort"]))
+    reasoning_effort: Effort = Field(
+        description=described({**QUESTIONS["reasoning_effort"], "criteria": EFFORT_LEVELS})
+    )
     follows_visual: bool = Field(default=False, description=described(QUESTIONS["follows_visual"]))
     visual: bool = Field(default=False, description=described(QUESTIONS["visual"]))
     unsafe: bool = Field(description=described(QUESTIONS["unsafe"]))
@@ -247,10 +267,7 @@ class Analysis(PreparedQuestion):
 
 def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     """Return conclusive decisions, or None when full analysis is required."""
-    choices = {
-        name: cast(ChoiceAnswer, result.answers[name])
-        for name in ("language", "intent", "reasoning_effort")
-    }
+    choices = {name: cast(ChoiceAnswer, result.answers[name]) for name in ("language", "intent")}
     scope = cast(NoulAnswer, result.answers["in_scope"]).noul
     unsafe = cast(NoulAnswer, result.answers["unsafe"]).noul
     if 0.10 < unsafe < 0.95:
@@ -264,7 +281,9 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
         unsafe=unsafe >= 0.95,
         language=choices["language"].choice,
         intent=choices["intent"].choice,
-        reasoning_effort=choices["reasoning_effort"].choice,
+        reasoning_effort=list(EFFORT_LEVELS)[
+            cast(ScoreAnswer, result.answers["reasoning_effort"]).level
+        ],
         catalog_topic="",
         question=state["question"],
     )
@@ -321,10 +340,9 @@ def decision_context(state: dict) -> dict:
 
 async def analyze_question(state: dict) -> Analysis:
     context = decision_context(state)
-    questions = {**QUESTIONS, "stands_alone": STANDS_ALONE}
-    result = await decide.ainvoke({"model": "decide", "state": context, "questions": questions})
+    result = await decide.ainvoke({"model": "decide", "state": context, "questions": ASKED})
     analysis = decision_analysis(result, state)
-    as_written = cast(NoulAnswer, result.answers["stands_alone"]).noul >= 0.70
+    searched_as_written = as_written(result)
     template = ANALYZE_SYSTEM if analysis is None else PREPARE_SYSTEM
     prompt = [
         ("system", template),
@@ -334,7 +352,7 @@ async def analyze_question(state: dict) -> Analysis:
         tracing.tag_trace({"analysis_provider": "luna_fallback"})
         model = chat_model("analyze").with_structured_output(Analysis, method="json_schema")
         analysis = await model.ainvoke(prompt)
-    elif as_written and analysis.intent == "knowledge" and analysis.in_scope:
+    elif searched_as_written and analysis.intent == "knowledge" and analysis.in_scope:
         tracing.tag_trace({"analysis_provider": "jev"})
     elif analysis.in_scope and not analysis.unsafe:
         tracing.tag_trace({"analysis_provider": "jev"})

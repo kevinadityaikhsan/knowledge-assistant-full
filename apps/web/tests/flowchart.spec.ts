@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mockApi, mockRooms } from "./fixtures";
 import { answer, answerId, room, roomId, visualization } from "./native-fixtures";
 
-// A reporting decision as the server sends it from draw_flowchart: a title, then the graph that ELK lays out.
+// A reporting decision as the server sends it from draw_flowchart: a title, then the graph that Mermaid draws.
 const nodes = [
   { id: "start", kind: "start", label: "Accident involving a member of the public" },
   { id: "work", kind: "decision", label: "Was it work-related?" },
@@ -36,24 +36,35 @@ for (const [width, scheme] of [[1440, "light"], [390, "dark"]] as const) {
     await page.route(`**/api/v1/messages/${answerId}/visualization`, (route) => route.fulfill({ json: visual }));
     await page.goto(`/chat/${roomId}`);
     const figure = page.locator("[data-activity-id]");
-    const drawing = figure.locator("svg[data-flowchart]");
+    const drawing = figure.locator("[data-flowchart] svg");
     await expect(drawing).toBeVisible();
-    const shown = await drawing.locator("text").allTextContents();
-    // Each box's words and each branch label are drawn, a long web address broken inside its box.
-    for (const node of nodes) expect(shown.join(" ").replace(/\s+/g, " ")).toContain(node.label.split(" ")[0]);
-    expect(shown.filter((text) => text === "Yes")).toHaveLength(4);
+    // Each box's words and each branch label are drawn, the long web address broken inside its box.
+    const shown = (await drawing.textContent())!.replace(/\s+/g, " ");
+    for (const node of nodes) expect(shown).toContain(node.label.split(" ")[0]);
+    await expect(drawing.locator("g.edgeLabel", { hasText: /^Yes$/ })).toHaveCount(4);
+    await expect(drawing.locator("path.flowchart-link")).toHaveCount(edges.length);
     const [inner, outer] = [await drawing.boundingBox(), await page.locator(`#message-${answerId}`).boundingBox()];
     expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width + 1);
+    // Outcomes are told apart from questions and steps by their own border colour.
+    const [outcome, primary] = await drawing.evaluate((svg) => {
+      const probe = svg.ownerDocument.body.appendChild(Object.assign(svg.ownerDocument.createElement("i"), { style: "color: var(--primary)" }));
+      const colours = [getComputedStyle(svg.querySelector(".node.outcome rect")!).stroke, getComputedStyle(probe).color];
+      probe.remove();
+      return colours;
+    });
+    expect(outcome).toBe(primary);
     // No two connectors run along the same line, so every branch reads to its own box.
     const fused = await drawing.evaluate((svg) => {
-      const segments = [...svg.querySelectorAll("path[marker-end]")].flatMap((path, edge) => {
-        const points = (path.getAttribute("d") ?? "").replace(/[ML]/g, " ").trim().split(/\s+/).map(Number);
-        return points.slice(2).filter((_, i) => i % 2 === 0).map((_, i) => ({ edge, x1: points[2 * i], y1: points[2 * i + 1], x2: points[2 * i + 2], y2: points[2 * i + 3] }));
+      const lines = [...svg.querySelectorAll<SVGPathElement>("path.flowchart-link")].map((path) => {
+        const points: DOMPoint[] = [];
+        for (let at = 0; at <= path.getTotalLength(); at += 2) points.push(path.getPointAtLength(at));
+        return points.slice(5, -5);
       });
-      const span = (a: number, b: number, c: number, d: number) => Math.min(Math.max(a, b), Math.max(c, d)) - Math.max(Math.min(a, b), Math.min(c, d));
-      return segments.filter((a, i) => segments.some((b, j) => j > i && a.edge !== b.edge && (
-        (a.y1 === a.y2 && b.y1 === b.y2 && a.y1 === b.y1 && span(a.x1, a.x2, b.x1, b.x2) > 3) ||
-        (a.x1 === a.x2 && b.x1 === b.x2 && a.x1 === b.x1 && span(a.y1, a.y2, b.y1, b.y2) > 3)))).length;
+      let shared = 0;
+      lines.forEach((line, i) => lines.slice(i + 1).forEach((other) => {
+        shared += line.filter((p) => other.some((q) => Math.abs(p.x - q.x) <= 1.5 && Math.abs(p.y - q.y) <= 1.5)).length;
+      }));
+      return shared;
     });
     expect(fused).toBe(0);
     // Screen readers read the flow as its branches, from each question to the box it leads to.

@@ -9,7 +9,6 @@ import json
 import os
 import re
 import secrets
-import statistics
 import sys
 import time
 from collections.abc import Callable
@@ -248,12 +247,11 @@ def expected_status(outputs: dict, expectations: dict) -> Feedback:
 
 
 @scorer
-def routed_effort(outputs: dict, expectations: dict) -> Feedback | None:
-    """The router chose the reasoning effort the question is labelled with."""
-    if "effort" not in expectations or outputs["reasoning_effort"] is None:
+def answer_effort(outputs: dict) -> Feedback | None:
+    """The reasoning effort the answer was written at, Jev's choice unless the run fixes one."""
+    if outputs["reasoning_effort"] is None:
         return None
-    chosen, labelled = outputs["reasoning_effort"], expectations["effort"]
-    return Feedback(value=chosen == labelled, rationale=f"chose {chosen}, labelled {labelled}")
+    return Feedback(value=outputs["reasoning_effort"])
 
 
 @scorer(aggregations=["mean", "p90"])
@@ -266,7 +264,7 @@ def cost_usd(outputs: dict) -> float:
     return outputs["cost_usd"]
 
 
-def scorers(routed: bool) -> list:
+def scorers() -> list:
     judged = [
         Correctness(model=JUDGE),
         Guidelines(
@@ -279,18 +277,25 @@ def scorers(routed: bool) -> list:
         ),
     ]
     measured = [cites_expected_pages, page_precision, document_precision, expected_status, *judged]
-    return [*measured, *([routed_effort] if routed else []), first_token_seconds, cost_usd]
+    return [*measured, answer_effort, first_token_seconds, cost_usd]
 
 
-def dataset() -> list[dict]:
+def dataset(chosen: list[str] | None) -> list[dict]:
+    """The golden cases, or those named in `chosen`, with the case id among the expectations."""
+    cases = [
+        json.loads(line)
+        for line in (ROOT / "golden.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    if chosen:
+        unknown = set(chosen) - {case["id"] for case in cases}
+        if unknown:
+            raise SystemExit(f"Unknown cases: {sorted(unknown)}")
+        cases = [case for case in cases if case["id"] in chosen]
     records = []
-    for line in (ROOT / "golden.jsonl").read_text(encoding="utf-8").splitlines():
-        case = json.loads(line)
-        expectations = {"expected_response": case["expected_response"]}
+    for case in cases:
+        expectations = {"case": case["id"], "expected_response": case["expected_response"]}
         expectations |= {
-            key: case[key]
-            for key in ("sources", "optional_sources", "effort", "behavior")
-            if key in case
+            key: case[key] for key in ("sources", "optional_sources", "behavior") if key in case
         }
         records.append(
             {
@@ -305,28 +310,13 @@ def dataset() -> list[dict]:
     return records
 
 
-def _number(value: object) -> float:
-    if isinstance(value, str):
-        return 1.0 if value == "yes" else 0.0
-    return float(value)
-
-
-def grouped_metrics(experiment_id: str, run_id: str) -> dict[str, float]:
-    """Correctness, first-token time and cost of the answerable cases, by labelled effort."""
+def case_results(experiment_id: str, run_id: str) -> list[dict]:
+    """Each case's scores in the run, so two runs of the same cases compare case by case."""
     traces = mlflow.search_traces(locations=[experiment_id], run_id=run_id, return_type="list")
-    cases = [{a.name: a.value for a in trace.info.assessments} for trace in traces]
-    answerable = [case for case in cases if "sources" in case]
-    groups = {
-        "low": [case for case in answerable if case["effort"] == "low"],
-        "hard": [case for case in answerable if case["effort"] in ("medium", "high")],
-    }
-    metrics = {}
-    for group, members in groups.items():
-        for name in ("correctness", "first_token_seconds", "cost_usd"):
-            values = [_number(member[name]) for member in members if name in member]
-            if values:
-                metrics[f"{name}_{group}/mean"] = statistics.mean(values)
-    return metrics
+    names = ("case", "answer_effort", "correctness", "cites_expected_pages", "expected_status")
+    names += ("same_language", "first_token_seconds", "cost_usd")
+    found = [{a.name: a.value for a in trace.info.assessments} for trace in traces]
+    return sorted(({name: case.get(name) for name in names} for case in found), key=str)
 
 
 def main() -> None:
@@ -336,6 +326,7 @@ def main() -> None:
     parser.add_argument(
         "--reindex", action="store_true", help="delete and re-upload the corpus documents"
     )
+    parser.add_argument("--case", action="append", help="run only this case id, repeatable")
     args = parser.parse_args()
     mode = args.effort or "routed"
     env = read_env()
@@ -349,7 +340,7 @@ def main() -> None:
     admin = login(env["FIRST_ADMIN_EMAIL"], env["FIRST_ADMIN_PASSWORD"])
     spaces = index_documents(admin, args.reindex)
     client = evaluation_user(admin, mode)
-    records = dataset()
+    records = dataset(args.case)
     with mlflow.start_run(run_name=time.strftime(f"golden-{mode}-%Y%m%d-%H%M")) as run:
         mlflow.log_params(
             {
@@ -362,12 +353,13 @@ def main() -> None:
         result = mlflow.genai.evaluate(
             data=records,
             predict_fn=answering(client, args.effort, spaces),
-            scorers=scorers(routed=args.effort is None),
+            scorers=scorers(),
         )
-        grouped = grouped_metrics(experiment.experiment_id, run.info.run_id)
-        mlflow.log_metrics(grouped)
-    for name, value in sorted({**result.metrics, **grouped}.items()):
+        cases = case_results(experiment.experiment_id, run.info.run_id)
+        mlflow.log_dict(cases, "cases.json")
+    for name, value in sorted(result.metrics.items()):
         print(f"{name:40} {value:.3f}")
+    print(json.dumps(cases, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

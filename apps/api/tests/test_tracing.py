@@ -28,7 +28,7 @@ def test_tracing_waits_for_a_tracking_server_that_starts_later(
     sleeps: list[float] = []
     mlflow = MagicMock()
     mlflow.set_experiment.side_effect = [RuntimeError("Server unavailable"), None]
-    monkeypatch.setattr(tracing, "_reachable", lambda _: next(answers))
+    monkeypatch.setattr(tracing, "reachable", lambda _: next(answers))
     monkeypatch.setattr(tracing.time, "sleep", sleeps.append)
     monkeypatch.setattr(tracing, "mlflow", mlflow)
     monkeypatch.setattr(tracing, "enabled", False)

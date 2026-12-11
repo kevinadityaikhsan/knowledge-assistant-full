@@ -25,6 +25,20 @@ def test_a_value_axis_set_too_narrow_is_refused_and_an_unset_one_is_left_to_the_
     assert "yAxis" not in drawn[0]["createSurface"]["components"][0]
 
 
+@pytest.mark.parametrize(("rows", "scrolls"), [(20, False), (21, True)])
+def test_a_table_of_more_rows_than_a_screen_shows_scrolls(rows: int, scrolls: bool) -> None:
+    areas = [f"Area {n}" for n in range(rows)]
+    queries = {"q1": datasets.prepared(found("q1", areas, [float(n) for n in range(rows)]))}
+    cell = {"id": "cell", "component": "TableCell", "text": {"@path": "school_type"}}
+    row = {"id": "row", "component": "TableRow", "children": ["cell"]}
+    table = {"id": "root", "component": "Table", "columns": ["Area"]}
+    repeated = table | {"children": {"componentId": "row", "path": "/q1_table"}}
+    written = table | {"rows": [[area] for area in areas]}
+    for drawn in (surface(repeated, row, cell), surface(written)):
+        node = check(drawn, queries)[0]["createSurface"]["components"][0]
+        assert node.get("stickyHeader", False) is scrolls
+
+
 def test_a_stacked_axis_holds_each_rows_total() -> None:
     parts = found("q2", ["Primary", "Special"], [2.9, 7.8])
     parts["columns"].append({"name": "late", "role": "value", "label": "Late", "type": "percent"})

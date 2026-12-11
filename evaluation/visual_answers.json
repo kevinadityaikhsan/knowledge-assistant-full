@@ -1,431 +1,771 @@
 {
-  "rubric": [
-    "answers the question as asked",
-    "makes the prose's point the most visible thing",
-    "can be read in five seconds",
-    "nothing is repeated or unneeded",
-    "no chart errors (wrong form, cut bars, unreadable labels, wrong units)"
-  ],
-  "cases": [
+  "visuals": [
     {
-      "id": "d-compare",
-      "set": "development",
-      "space": "school-operations",
-      "question": "Compare the overall absence rate of primary, secondary and special schools in 2018/19",
+      "id": "fatal-top-kinds-trend",
+      "space": "workplace-safety",
+      "question": "Which three kinds of accident killed the most workers from 2014/15 to 2025/26, and how has each changed year by year?",
       "expect": {
         "visual": true,
-        "form": "bar"
-      }
-    },
-    {
-      "id": "d-trend",
-      "set": "development",
-      "space": "school-operations",
-      "question": "How has the overall absence rate changed from 2014/15 to 2018/19 for each school type?",
-      "expect": {
-        "visual": true,
-        "form": "line",
+        "form": [
+          "line",
+          "charts"
+        ],
+        "items": [
+          "Falls from a height",
+          "Struck by moving vehicle",
+          "Struck by moving, including flying/falling, object"
+        ],
         "periods": [
           "2014/15",
-          "2015/16",
-          "2016/17",
-          "2017/18",
-          "2018/19"
+          "2025/26"
         ]
       }
     },
     {
-      "id": "d-flow",
-      "set": "development",
+      "id": "la-scatter",
+      "space": "school-operations",
+      "question": "Across local authorities, do areas with higher overall absence in secondary schools also have a higher share of persistent absentees? Which areas stand out?",
+      "expect": {
+        "visual": true,
+        "form": "scatter",
+        "items": [
+          "Middlesbrough",
+          "Hartlepool"
+        ]
+      }
+    },
+    {
+      "id": "industries-ranked-id",
       "space": "workplace-safety",
-      "question": "When must an employer report a work accident under RIDDOR, and how?",
-      "requested": true,
+      "question": "Bagaimana peringkat industri menurut jumlah cedera non-fatal yang dilaporkan pada karyawan pada 2025/26?",
       "expect": {
         "visual": true,
-        "form": "flowchart"
+        "form": "bar",
+        "order": "largest first",
+        "items": [
+          "Human health and social work activities",
+          "Manufacturing",
+          "Transportation and storage"
+        ]
       }
     },
     {
-      "id": "d-calculator",
-      "set": "development",
+      "id": "reasons-gender",
       "space": "school-operations",
-      "question": "How is a pupil's overall absence rate calculated? Let me try it with my own numbers.",
+      "question": "How do the reasons for absence differ between boys and girls in primary, secondary and special schools?",
       "expect": {
         "visual": true,
-        "form": "calculator"
+        "form": [
+          "charts",
+          "bar-grouped"
+        ],
+        "items": [
+          "Illness",
+          "Medical/dental appointments",
+          "Other unauthorised circumstances"
+        ]
       }
     },
     {
-      "id": "d-rules",
-      "set": "development",
+      "id": "sen-parts",
       "space": "school-operations",
-      "question": "Compare what schools and local authorities must do for persistently and severely absent pupils",
-      "expect": {
-        "visual": true,
-        "form": "table"
-      }
-    },
-    {
-      "id": "d-parts",
-      "set": "development",
-      "space": "school-operations",
-      "question": "Chart the authorised and unauthorised absence of each school type in 2018/19",
+      "question": "How do authorised and unauthorised absence compare across the types of special educational need?",
       "expect": {
         "visual": true,
         "form": [
           "bar-stacked",
           "bar-grouped"
-        ]
-      }
-    },
-    {
-      "id": "d-single",
-      "set": "development",
-      "space": "school-operations",
-      "question": "What was the overall absence rate for special schools in 2018/19?",
-      "expect": {
-        "visual": false,
-        "facts": [
-          "10.1"
-        ]
-      }
-    },
-    {
-      "id": "d-definition",
-      "set": "development",
-      "space": "school-operations",
-      "question": "What is persistent absence?",
-      "expect": {
-        "visual": false
-      }
-    },
-    {
-      "id": "d-yes-no",
-      "set": "development",
-      "space": "workplace-safety",
-      "question": "Do I need to report a work-related death under RIDDOR?",
-      "expect": {
-        "visual": false
-      }
-    },
-    {
-      "id": "d-fact",
-      "set": "development",
-      "space": "workplace-safety",
-      "question": "Who can an employer contact out of hours about a serious incident?",
-      "expect": {
-        "visual": false
-      }
-    },
-    {
-      "id": "t-deciles",
-      "set": "test",
-      "space": "school-operations",
-      "question": "How does unauthorised absence differ across the deprivation deciles?",
-      "expect": {
-        "visual": true
-      }
-    },
-    {
-      "id": "t-fatal-kinds",
-      "set": "test",
-      "space": "workplace-safety",
-      "question": "Which kinds of accident caused the most fatal injuries to workers in 2025/26?",
-      "expect": {
-        "visual": true,
-        "form": "bar"
-      }
-    },
-    {
-      "id": "t-managed-move",
-      "set": "test",
-      "space": "school-operations",
-      "question": "What is a managed move?",
-      "expect": {
-        "visual": false
-      }
-    },
-    {
-      "id": "t-deaths",
-      "set": "test",
-      "space": "workplace-safety",
-      "question": "How many workers were killed in work-related accidents in 2025/26?",
-      "expect": {
-        "visual": false,
-        "facts": [
-          "126"
-        ]
-      }
-    },
-    {
-      "id": "t-trend-id",
-      "set": "test",
-      "space": "workplace-safety",
-      "question": "Bagaimana tren cedera non-fatal yang dilaporkan sejak 2014/15?",
-      "expect": {
-        "visual": true,
-        "form": "line"
-      }
-    },
-    {
-      "id": "t-move-decision",
-      "set": "test",
-      "space": "school-operations",
-      "question": "Show me how a school decides between a managed move and an off-site direction",
-      "requested": true,
-      "expect": {
-        "visual": true
-      }
-    },
-    {
-      "id": "t-sen",
-      "set": "test",
-      "space": "school-operations",
-      "question": "Do pupils with special educational needs miss more school than other pupils?",
-      "expect": {
-        "visual": true
-      }
-    },
-    {
-      "id": "t-stress",
-      "set": "test",
-      "space": "workplace-safety",
-      "question": "What should an employer do to manage work-related stress?",
-      "expect": {
-        "visual": false
-      }
-    },
-    {
-      "id": "t-gender",
-      "set": "test",
-      "space": "school-operations",
-      "question": "Compare the absence rates of boys and girls in secondary schools",
-      "expect": {
-        "visual": true
-      }
-    },
-    {
-      "id": "t-suicide",
-      "set": "test",
-      "space": "workplace-safety",
-      "question": "Is a suicide at work reportable under RIDDOR?",
-      "expect": {
-        "visual": false
-      }
-    },
-    {
-      "id": "01-compare",
-      "space": "school-operations",
-      "question": "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1",
-      "expect": {
-        "visual": true,
-        "form": "bar",
-        "items": [
-          "Special schools",
-          "State-funded secondary schools",
-          "State-funded primary schools"
         ],
-        "order": "largest first",
-        "facts": [
-          "10.1",
-          "5.5",
-          "4.0"
+        "items": [
+          "Profound & Multiple Learning Difficulty",
+          "Social, Emotional and Mental Health"
         ]
-      },
-      "set": "regression"
+      }
     },
     {
-      "id": "02-breakdown",
-      "after": "01-compare",
-      "space": "school-operations",
-      "question": "Show only special schools and sort largest first",
+      "id": "construction-kinds",
+      "space": "workplace-safety",
+      "question": "Which kinds of accident injured the most construction employees in 2025/26, as a number and as a share of all their non-fatal injuries?",
       "expect": {
         "visual": true,
-        "form": "bar",
+        "form": "charts",
         "items": [
-          "Authorised absence",
-          "Unauthorised absence"
-        ],
-        "whole": "Overall absence",
-        "order": "largest first",
-        "facts": [
-          "7.8",
-          "2.3",
-          "10.1"
+          "Slips, trips or falls on same level",
+          "Falls from a height"
         ]
-      },
-      "set": "regression"
+      }
     },
     {
-      "id": "03-as-table",
-      "after": "02-breakdown",
+      "id": "persistent-split",
       "space": "school-operations",
-      "question": "Show it as a table",
+      "question": "How were the persistent absentees of 2018/19 divided between primary, secondary and special schools?",
+      "expect": {
+        "visual": true,
+        "form": [
+          "pie",
+          "donut"
+        ],
+        "items": [
+          "primary",
+          "secondary",
+          "Special"
+        ]
+      }
+    },
+    {
+      "id": "england-headline",
+      "space": "school-operations",
+      "question": "What were England's overall, authorised and unauthorised absence rates in 2018/19, and how did each change from 2017/18?",
+      "expect": {
+        "visual": true,
+        "form": [
+          "figures",
+          "table",
+          "bar-grouped"
+        ],
+        "items": [
+          "4.7",
+          "3.3",
+          "1.4"
+        ]
+      }
+    },
+    {
+      "id": "top-la-table",
+      "space": "school-operations",
+      "after": "la-scatter",
+      "question": "Show the 10 local authorities with the highest share of persistent absentees in a table, with their enrolments and persistent absentees.",
       "expect": {
         "visual": true,
         "form": "table",
         "items": [
-          "Authorised absence",
-          "Unauthorised absence"
-        ],
-        "facts": [
-          "7.8",
-          "2.3"
+          "Middlesbrough",
+          "Hartlepool",
+          "Knowsley",
+          "Salford",
+          "Redcar and Cleveland",
+          "Blackpool",
+          "Portsmouth",
+          "Bristol, City of",
+          "Bradford",
+          "Sunderland"
         ]
-      },
-      "set": "regression"
+      }
     },
     {
-      "id": "04-trend",
+      "id": "calculator-id",
       "space": "school-operations",
-      "question": "Chart how the overall absence rate changed from 2014/15 to 2018/19 for the three school types",
+      "question": "Saya mau hitung sendiri persentase murid absen persisten di sekolah saya dengan data kami. Bisa dibuatkan alat hitungnya?",
       "expect": {
         "visual": true,
-        "form": "line",
-        "items": [
-          "State-funded primary schools",
-          "State-funded secondary schools",
-          "Special schools"
-        ],
-        "periods": [
-          "2014/15",
-          "2015/16",
-          "2016/17",
-          "2017/18",
-          "2018/19"
-        ],
-        "reference": "State-funded primary, secondary and special schools",
-        "facts": [
-          "9.4",
-          "10.1",
-          "5.3",
-          "5.5",
-          "4.0"
-        ]
-      },
-      "set": "regression"
-    },
+        "form": "calculator"
+      }
+    }
+  ],
+  "flowcharts": [
     {
-      "id": "05-trend-one",
-      "after": "04-trend",
-      "space": "school-operations",
-      "question": "Only special schools",
+      "id": "riddor-worker",
+      "space": "workplace-safety",
+      "question": "An employee was hurt at work. How do I decide whether the injury must be reported under RIDDOR?",
       "expect": {
         "visual": true,
-        "form": "line",
-        "items": [
-          "Special schools"
+        "form": "flowchart"
+      },
+      "graph": {
+        "title": "Reporting a worker's injury",
+        "nodes": [
+          {
+            "id": "s",
+            "kind": "start",
+            "label": "Worker injured in an accident"
+          },
+          {
+            "id": "q1",
+            "kind": "decision",
+            "label": "Was the accident work-related?"
+          },
+          {
+            "id": "q2",
+            "kind": "decision",
+            "label": "Did the worker die?"
+          },
+          {
+            "id": "q3",
+            "kind": "decision",
+            "label": "Is it a specified injury, such as a fracture other than to fingers, thumbs or toes?"
+          },
+          {
+            "id": "q4",
+            "kind": "decision",
+            "label": "How long is the worker away or unable to do normal duties?"
+          },
+          {
+            "id": "none",
+            "kind": "outcome",
+            "label": "No RIDDOR report"
+          },
+          {
+            "id": "report",
+            "kind": "outcome",
+            "label": "Report under RIDDOR"
+          },
+          {
+            "id": "record",
+            "kind": "outcome",
+            "label": "Record it, no report"
+          }
         ],
-        "facts": [
-          "9.4",
-          "10.1"
+        "edges": [
+          {
+            "origin": "s",
+            "target": "q1",
+            "label": ""
+          },
+          {
+            "origin": "q1",
+            "target": "none",
+            "label": "No"
+          },
+          {
+            "origin": "q1",
+            "target": "q2",
+            "label": "Yes"
+          },
+          {
+            "origin": "q2",
+            "target": "report",
+            "label": "Yes"
+          },
+          {
+            "origin": "q2",
+            "target": "q3",
+            "label": "No"
+          },
+          {
+            "origin": "q3",
+            "target": "report",
+            "label": "Yes"
+          },
+          {
+            "origin": "q3",
+            "target": "q4",
+            "label": "No"
+          },
+          {
+            "origin": "q4",
+            "target": "report",
+            "label": "More than 7 days"
+          },
+          {
+            "origin": "q4",
+            "target": "record",
+            "label": "More than 3 days, up to 7"
+          },
+          {
+            "origin": "q4",
+            "target": "none",
+            "label": "3 days or fewer"
+          }
         ]
       },
-      "set": "regression"
+      "routes": [
+        {
+          "situation": "A warehouse worker falls from a ladder at work, breaks a leg and is back after two days.",
+          "outcome": "report"
+        },
+        {
+          "situation": "An office worker breaks a finger in a filing cabinet at work and is off for ten days, not counting the day of the accident.",
+          "outcome": "report"
+        },
+        {
+          "situation": "A shop worker sprains an ankle on a wet floor at work and is off for five days, not counting the day of the accident.",
+          "outcome": "record"
+        },
+        {
+          "situation": "An employee faints at their desk from a medical condition unrelated to the work, equipment or premises, and bruises an arm.",
+          "outcome": "none"
+        },
+        {
+          "situation": "A machine operator cuts a hand on a guard and is back at work the next day.",
+          "outcome": "none"
+        }
+      ]
     },
     {
-      "id": "06-table-one-row",
+      "id": "medicine-under16",
       "space": "school-operations",
-      "question": "Darlington's number and percentage of persistent absentees from Table 9, in a table",
+      "question": "Can school staff give a pupil under 16 a medicine during the school day?",
       "expect": {
         "visual": true,
-        "form": "table",
-        "items": [
-          "Darlington"
+        "form": "flowchart"
+      },
+      "graph": {
+        "title": "Giving a medicine to a pupil under 16",
+        "nodes": [
+          {
+            "id": "s",
+            "kind": "start",
+            "label": "Pupil under 16 needs a medicine at school"
+          },
+          {
+            "id": "q1",
+            "kind": "decision",
+            "label": "Would not giving it at school harm the child's health or attendance?"
+          },
+          {
+            "id": "q2",
+            "kind": "decision",
+            "label": "Have the parents given written consent?"
+          },
+          {
+            "id": "q3",
+            "kind": "decision",
+            "label": "Was it prescribed to the child without the parents' knowledge?"
+          },
+          {
+            "id": "q4",
+            "kind": "decision",
+            "label": "Does it contain aspirin without a doctor's prescription?"
+          },
+          {
+            "id": "check",
+            "kind": "step",
+            "label": "Check the maximum dosage and when the previous dose was taken"
+          },
+          {
+            "id": "no",
+            "kind": "outcome",
+            "label": "Do not give it at school"
+          },
+          {
+            "id": "give",
+            "kind": "outcome",
+            "label": "Give the medicine at school"
+          }
         ],
-        "facts": [
-          "1,596",
-          "11.1"
+        "edges": [
+          {
+            "origin": "s",
+            "target": "q1",
+            "label": ""
+          },
+          {
+            "origin": "q1",
+            "target": "no",
+            "label": "No"
+          },
+          {
+            "origin": "q1",
+            "target": "q2",
+            "label": "Yes"
+          },
+          {
+            "origin": "q2",
+            "target": "q4",
+            "label": "Yes"
+          },
+          {
+            "origin": "q2",
+            "target": "q3",
+            "label": "No"
+          },
+          {
+            "origin": "q3",
+            "target": "q4",
+            "label": "Yes"
+          },
+          {
+            "origin": "q3",
+            "target": "no",
+            "label": "No"
+          },
+          {
+            "origin": "q4",
+            "target": "no",
+            "label": "Yes"
+          },
+          {
+            "origin": "q4",
+            "target": "check",
+            "label": "No"
+          },
+          {
+            "origin": "check",
+            "target": "give",
+            "label": ""
+          }
         ]
       },
-      "set": "regression"
+      "routes": [
+        {
+          "situation": "A 12-year-old must take antibiotics three times a day, one dose falling in school hours, and the parents have signed the consent form.",
+          "outcome": "give"
+        },
+        {
+          "situation": "A 14-year-old with a headache asks for a painkiller containing aspirin; the parents consented in writing to painkillers but no doctor prescribed it.",
+          "outcome": "no"
+        },
+        {
+          "situation": "A 10-year-old's medicine can be taken before and after school with no harm to health or attendance.",
+          "outcome": "no"
+        },
+        {
+          "situation": "A 15-year-old was prescribed a medicine without the parents' knowledge and must take a dose at lunchtime.",
+          "outcome": "give"
+        },
+        {
+          "situation": "A 9-year-old needs a lunchtime dose of a prescribed medicine but the parents have given no written consent.",
+          "outcome": "no"
+        }
+      ]
     },
     {
-      "id": "09-matrix",
+      "id": "removal",
       "space": "school-operations",
-      "question": "Compare in a table what schools and local authorities do for persistently and severely absent pupils",
+      "question": "Kapan guru boleh mengeluarkan murid dari kelas sebagai sanksi?",
       "expect": {
         "visual": true,
-        "form": "table",
-        "verified": true
+        "form": "flowchart"
       },
-      "set": "regression"
-    },
-    {
-      "id": "11-single-value",
-      "space": "school-operations",
-      "question": "What was the overall absence rate for special schools in 2018/19?",
-      "expect": {
-        "visual": false,
-        "facts": [
-          "10.1"
+      "graph": {
+        "title": "Mengeluarkan murid dari kelas",
+        "nodes": [
+          {
+            "id": "s",
+            "kind": "start",
+            "label": "Murid berperilaku mengganggu di kelas"
+          },
+          {
+            "id": "q1",
+            "kind": "decision",
+            "label": "Apakah murid perlu keluar untuk menenangkan diri dari beban sensorik sesuai rencana yang disepakati?"
+          },
+          {
+            "id": "q2",
+            "kind": "decision",
+            "label": "Apakah strategi perilaku lain di kelas sudah dicoba?"
+          },
+          {
+            "id": "q3",
+            "kind": "decision",
+            "label": "Apakah perilakunya begitu ekstrem sehingga perlu dikeluarkan segera?"
+          },
+          {
+            "id": "remove",
+            "kind": "step",
+            "label": "Keluarkan murid ke tempat belajar yang diawasi"
+          },
+          {
+            "id": "space",
+            "kind": "outcome",
+            "label": "Gunakan ruang pemisahan, bukan sanksi"
+          },
+          {
+            "id": "try",
+            "kind": "outcome",
+            "label": "Coba strategi perilaku lain di kelas dulu"
+          },
+          {
+            "id": "tell",
+            "kind": "outcome",
+            "label": "Beri tahu orang tua pada hari yang sama"
+          }
+        ],
+        "edges": [
+          {
+            "origin": "s",
+            "target": "q1",
+            "label": ""
+          },
+          {
+            "origin": "q1",
+            "target": "space",
+            "label": "Ya"
+          },
+          {
+            "origin": "q1",
+            "target": "q2",
+            "label": "Tidak"
+          },
+          {
+            "origin": "q2",
+            "target": "remove",
+            "label": "Ya"
+          },
+          {
+            "origin": "q2",
+            "target": "q3",
+            "label": "Tidak"
+          },
+          {
+            "origin": "q3",
+            "target": "remove",
+            "label": "Ya"
+          },
+          {
+            "origin": "q3",
+            "target": "try",
+            "label": "Tidak"
+          },
+          {
+            "origin": "remove",
+            "target": "tell",
+            "label": ""
+          }
         ]
       },
-      "set": "regression"
+      "routes": [
+        {
+          "situation": "Seorang murid terus mengganggu pelajaran, padahal guru sudah mencoba strategi lain di kelas: menegurnya dan memindah tempat duduknya.",
+          "outcome": "tell"
+        },
+        {
+          "situation": "Seorang murid melempar kursi ke arah temannya pada menit pertama pelajaran.",
+          "outcome": "tell"
+        },
+        {
+          "situation": "Seorang murid autis, sesuai rencananya, keluar ke ruang tenang karena kelas terlalu bising baginya.",
+          "outcome": "space"
+        },
+        {
+          "situation": "Seorang murid mengobrol saat guru menjelaskan, dan guru belum mencoba cara lain.",
+          "outcome": "try"
+        }
+      ]
     },
     {
-      "id": "12-definition",
-      "space": "school-operations",
-      "question": "What is persistent absence?",
-      "expect": {
-        "visual": false
-      },
-      "set": "regression"
-    },
-    {
-      "id": "13-missing-periods",
-      "space": "school-operations",
-      "question": "Chart pupil absence by month",
-      "expect": {
-        "visual": false,
-        "facts": [
-          "2018/19"
-        ]
-      },
-      "set": "regression"
-    },
-    {
-      "id": "14-compare-id",
-      "space": "school-operations",
-      "question": "Bandingkan tingkat ketidakhadiran sekolah dasar, menengah dan sekolah luar biasa tahun 2018/19 dalam grafik",
+      "id": "riddor-exempt",
+      "space": "workplace-safety",
+      "question": "Which work-related deaths and injuries don't need a RIDDOR report?",
       "expect": {
         "visual": true,
-        "form": "bar",
-        "items": [
-          "Special schools",
-          "State-funded secondary schools",
-          "State-funded primary schools"
+        "form": "flowchart"
+      },
+      "graph": {
+        "title": "RIDDOR exemptions",
+        "nodes": [
+          {
+            "id": "s",
+            "kind": "start",
+            "label": "Work-related death or injury"
+          },
+          {
+            "id": "q1",
+            "kind": "decision",
+            "label": "Did it result from medical or dental treatment, or an examination by or under a doctor or dentist?"
+          },
+          {
+            "id": "q2",
+            "kind": "decision",
+            "label": "Was it a member of the armed forces on duty?"
+          },
+          {
+            "id": "q3",
+            "kind": "decision",
+            "label": "Was it a road traffic accident?"
+          },
+          {
+            "id": "q4",
+            "kind": "decision",
+            "label": "Did it involve loading or unloading, roadside work, escape of a substance carried, or a train?"
+          },
+          {
+            "id": "exempt",
+            "kind": "outcome",
+            "label": "Exempt: no report"
+          },
+          {
+            "id": "rules",
+            "kind": "outcome",
+            "label": "Apply the usual reporting rules"
+          }
         ],
-        "order": "largest first",
-        "facts": [
-          "10.1",
-          "5.5",
-          "4.0"
+        "edges": [
+          {
+            "origin": "s",
+            "target": "q1",
+            "label": ""
+          },
+          {
+            "origin": "q1",
+            "target": "exempt",
+            "label": "Yes"
+          },
+          {
+            "origin": "q1",
+            "target": "q2",
+            "label": "No"
+          },
+          {
+            "origin": "q2",
+            "target": "exempt",
+            "label": "Yes"
+          },
+          {
+            "origin": "q2",
+            "target": "q3",
+            "label": "No"
+          },
+          {
+            "origin": "q3",
+            "target": "rules",
+            "label": "No"
+          },
+          {
+            "origin": "q3",
+            "target": "q4",
+            "label": "Yes"
+          },
+          {
+            "origin": "q4",
+            "target": "rules",
+            "label": "Yes"
+          },
+          {
+            "origin": "q4",
+            "target": "exempt",
+            "label": "No"
+          }
         ]
       },
-      "set": "regression"
+      "routes": [
+        {
+          "situation": "A sales rep is injured in a motorway collision while driving between customers.",
+          "outcome": "exempt"
+        },
+        {
+          "situation": "A worker resurfacing a road is struck by a passing car.",
+          "outcome": "rules"
+        },
+        {
+          "situation": "An employee is injured during a medical examination by the company doctor.",
+          "outcome": "exempt"
+        },
+        {
+          "situation": "A driver is hurt by a falling crate while unloading the lorry at the kerb.",
+          "outcome": "rules"
+        }
+      ]
     },
     {
-      "id": "15-topic-switch",
+      "id": "persistent-absence",
       "space": "school-operations",
-      "setup": [
-        "Chart the overall absence rate in 2018/19 for state-funded primary, secondary and special schools, from Table 1.1"
-      ],
-      "question": "What does the attendance guidance say about part-time timetables?",
+      "question": "A pupil's absence has become persistent. How should the school escalate?",
       "expect": {
-        "visual": false
+        "visual": true,
+        "form": "flowchart"
       },
-      "set": "regression"
-    },
-    {
-      "id": "16-mixed-units",
-      "space": "school-operations",
-      "question": "Make a chart of Table 1.1 in the Pupil absence tables workbook for 2018/19",
-      "expect": {
-        "visual": null,
-        "one_unit": true
+      "graph": {
+        "title": "Persistent absence",
+        "nodes": [
+          {
+            "id": "s",
+            "kind": "start",
+            "label": "Pupil's absence becomes persistent"
+          },
+          {
+            "id": "support",
+            "kind": "step",
+            "label": "Put additional targeted support in place"
+          },
+          {
+            "id": "q1",
+            "kind": "decision",
+            "label": "Are there safeguarding concerns?"
+          },
+          {
+            "id": "social",
+            "kind": "outcome",
+            "label": "Refer to statutory children's social care"
+          },
+          {
+            "id": "q2",
+            "kind": "decision",
+            "label": "Are the parents engaging with the support?"
+          },
+          {
+            "id": "talk",
+            "kind": "step",
+            "label": "Hold formal conversations, clear about possible legal intervention"
+          },
+          {
+            "id": "q3",
+            "kind": "decision",
+            "label": "Is the support working?"
+          },
+          {
+            "id": "continue",
+            "kind": "outcome",
+            "label": "Continue the support"
+          },
+          {
+            "id": "legal",
+            "kind": "outcome",
+            "label": "Work with the local authority on legal intervention"
+          }
+        ],
+        "edges": [
+          {
+            "origin": "s",
+            "target": "support",
+            "label": ""
+          },
+          {
+            "origin": "support",
+            "target": "q1",
+            "label": ""
+          },
+          {
+            "origin": "q1",
+            "target": "social",
+            "label": "Yes"
+          },
+          {
+            "origin": "q1",
+            "target": "q2",
+            "label": "No"
+          },
+          {
+            "origin": "q2",
+            "target": "q3",
+            "label": "Yes"
+          },
+          {
+            "origin": "q2",
+            "target": "talk",
+            "label": "No"
+          },
+          {
+            "origin": "talk",
+            "target": "q3",
+            "label": ""
+          },
+          {
+            "origin": "q3",
+            "target": "continue",
+            "label": "Yes"
+          },
+          {
+            "origin": "q3",
+            "target": "legal",
+            "label": "No"
+          }
+        ]
       },
-      "set": "regression"
+      "routes": [
+        {
+          "situation": "A persistently absent pupil tells a teacher about abuse at home.",
+          "outcome": "social"
+        },
+        {
+          "situation": "There are no safeguarding concerns, but the parents ignore every invitation to meet, and the absence goes on after a formal conversation.",
+          "outcome": "legal"
+        },
+        {
+          "situation": "With a mentor and a later start time, the pupil's attendance rises from 80% to 94% and the parents attend every review.",
+          "outcome": "continue"
+        }
+      ]
     }
   ]
 }

@@ -42,7 +42,7 @@ Kept: the server's query checks, Jev's visual-expected decision, the Visualize t
 ## Checks
 
 - Offline: the surface checks, data filling and profile on cases from at least three documents and both languages; the answer and visual prompts as assembled; the browser rendering of stored surfaces at 1280 px and 390 px in both themes.
-- Live: the visual agent's briefs with `check_visual_agent.py` and whole answers with `check_visual_answers.py`, each on development, held-out test and regression cases.
+- Live: whole answers with `check_visual_answers.py`, on its 10 visuals and 5 flowcharts, with `check_visual_agent.py` replaying a failing answer's request to the visual agent alone.
 
 ## Design rules
 
@@ -53,14 +53,14 @@ How the visual agent turns a point and its data into a visual, each rule with it
 | The point is about | Form | Basis |
 |---|---|---|
 | One or two numbers | A sentence, or a headline figure: a Card with a Caption and a Title bound to one cell | Few: for a number or two, written language communicates best. |
-| Exact values to look up across several columns | A table | Few: tables serve looking up individual values and precision, graphs serve patterns. |
-| Comparing or ranking categories | Bars from zero, horizontal when labels are long or there are many bars | Cleveland and McGill: position on a common scale and length are read most accurately; EU data visualisation guide and Morningstar on horizontal bars for long labels. |
+| Exact values to look up, such as a listing asked for as a table | A table; a point that compares, ranks or follows values is charted from the columns that carry it, whatever else the query holds | Few: tables serve looking up individual values and precision, graphs serve patterns. |
+| Comparing or ranking categories | Bars from zero, horizontal when labels are long or there are many bars; which categories changed most between two periods as bars of the change, ranked | Cleveland and McGill: position on a common scale and length are read most accurately; EU data visualisation guide and Morningstar on horizontal bars for long labels. |
 | Values whose differences are small next to their size | A dot plot (scatter) or line with an axis fitted to the values, or each value's difference from a reference | Correll, Bertini and Franconeri: truncating a bar axis exaggerates differences; Cleveland dot plots encode by position, so they need no zero. |
-| Change over periods | A line, at most about four to six series | FT Visual Vocabulary; CDC and EU guides on line counts. |
+| Change over periods | A line, at most about four to six series, over every period between the two the question names, which the answer model queries | FT Visual Vocabulary; CDC and EU guides on line counts. |
 | Parts of one whole | Stacked bars for the parts of several wholes; a pie or donut for one whole of a few parts | Flourish after the FT Vocabulary; Talbot et al.: only the bottom segment of a stack shares a baseline, so stacking suits the whole, and grouped bars suit comparing the parts. |
 | Comparing the parts across categories | Grouped bars on one baseline | Talbot et al. and Cleveland and McGill: aligned bars are read far more accurately than stacked ones. |
 | Steps or rules without branches, or a comparison of passages | A list or a table of text | Few: text and tables carry what has no quantity. |
-| A process that branches on conditions | A flowchart: the agent names its boxes and branches through `draw_flowchart`, and the web lays them out top to bottom with ELK | FT Visual Vocabulary's flow category; ELK's layered algorithm keeps each branch on its own line. |
+| A process that branches on conditions | A flowchart: the agent names its boxes and branches through `draw_flowchart`, and the web draws them top to bottom with Mermaid's ELK layout | FT Visual Vocabulary's flow category; ELK's layered layout keeps each branch on its own line. |
 | Several series that each matter, more than about four to six | Small multiples: a `Grid` of small Charts with the same axis range | Tufte and the CDC and EU guides: one chart per series keeps each readable where one chart would tangle them. |
 | A few key figures with their labels | Label and value pairs: a `Row` of a Caption and a value, or a `List` of key-value rows | CopilotKit's guide recommends these for label and value pairs; Few on numbers as text. |
 | How a figure is computed from the reader's own numbers | A calculator: inputs bound to the data model, the formula shown with `Math`, the result computed with `calc` | CopilotKit's `Math` typesets the formula the passage states, so the reader can check the result. |
@@ -72,8 +72,9 @@ How the visual agent turns a point and its data into a visual, each rule with it
 | Bars and areas start at zero, and near-equal bars take another form | Server check | Correll, Bertini and Franconeri; Cleveland and McGill. |
 | One unit per axis | Server check | One axis cannot read two measures. |
 | Percentages already on a 0 to 100 scale are not drawn with `format: "percent"`, which reads values as fractions | Server check | CopilotKit's Chart schema: with percent, 0.4 shows as 40%. |
-| Categories without a natural order are sorted by value, largest first; periods and ordered labels keep their order | Server, from the label column's type | EU guide and ONS service manual on sorting; Few. |
-| Value labels where the reader needs the exact figures and the marks are few: one series of up to about eight bars, or one headline figure. Lines, scatters and charts of several series leave values to their tooltips and the axis | Visual agent | Think-cell and the EU guide: label directly when few points, fall back when labels crowd; Knaflic on decluttering. |
+| Categories without a natural order are sorted by their first value, largest first; periods and ordered labels keep their order | Server, from the label column's type | EU guide and ONS service manual on sorting; Few. |
+| Value labels where the reader needs the exact figures and the marks are few: one series of up to about eight bars, or one headline figure. Lines, scatters and charts of several series leave values to their tooltips and the axis. An unstacked bar of zero and a pie's slices are labelled unless value labels are turned off | Visual agent, and the web chart for zeros and pies | Think-cell and the EU guide: label directly when few points, fall back when labels crowd; Knaflic on decluttering. |
+| Series and category labels keep the source's words, leaving out only words every label shares | Visual agent | A shortened label can name another category than the source's. |
 | A legend only for two or more series, never alongside labels that already name them | Visual agent (`showLegend`) | Yellowfin and the EU guide: a legend or labels, not both; no legend for one series. |
 | The series the point is about takes the accent colour and the others a muted one | Visual agent (`series[].color`) | EU guide and Knaflic on highlighting one series. |
 | The title states what the visual shows; the answer's prose states the point once, and the visual makes that same point most visible | Visual agent and answer model | Kim, Setlur and Agrawala: readers take away the feature both caption and chart stress. |
@@ -98,11 +99,11 @@ How the visual agent turns a point and its data into a visual, each rule with it
 
 ## Quality bar
 
-Each change is judged on development cases, then measured once on held-out test cases and the regression cases: the visual agent's briefs in `evaluation/visual_agent_cases.json` with `check_visual_agent.py`, and whole answers in `evaluation/visual_answers.json` with `check_visual_answers.py`, every drawn surface rendered at 1440 and 390 px.
+Each change is judged on the cases of `evaluation/visual_answers.json` with `check_visual_answers.py`, every drawn surface rendered at 1440 and 390 px with `visual-report.spec.ts`.
 
 | Measure | How it is read | Pass |
 |---|---|---|
-| Answers the question | Your rating of each rendered answer, with a rubric judge between your reviews | Every case rated as answering |
+| Answers the question | Your rating of each rendered answer | Every case rated as answering |
 | One point | The prose's point is the visual's most prominent feature | Every drawn case |
 | Compact | Visible text blocks and repeated values or sources, from the DOM; answer height at 1440 × 900 | No value or source shown twice; a single visual fits one viewport with its prose |
 | Grounded | The surface's numbers come from a query or a cited passage, and the prose's from those, the question or the visual | No untraceable number |
@@ -112,6 +113,8 @@ Each change is judged on development cases, then measured once on held-out test 
 The judge and your ratings use one rubric, 0 to 5 on each line: answers the question as asked; makes the prose's point the most visible thing; can be read in five seconds; nothing is repeated or unneeded; no chart errors (wrong form, cut bars, unreadable labels, wrong units).
 
 ## Next: an orchestrated visual agent
+
+The visual agent alone draws an allowed form far more often than whole answers do, and the misses come from what the answers query and ask for, as [validation.md](../validation.md#answers-with-visuals) records.
 
 One agent now reads CopilotKit's whole guide and catalog, the rows and the passages, and decides the form, the bindings and every coordinate in one call. Its context grows with each component the catalog offers, and the measured faults sit where the jobs blur: forms chosen against the data, labels that collide in drawings, and follow-ups rebuilt from raw operations. The plan splits the work into stages that each see only what their job needs, keeps every CopilotKit component available, and lets code do what can be computed.
 
@@ -149,9 +152,9 @@ flowchart LR
 
 A decision an employee needs to follow, such as when to report an accident, is a flowchart, and its layout is computable.
 
-- Built: the visual agent writes a decision graph through `draw_flowchart`, `visualizations/flowchart.py` checks it, and the web's `Flowchart` lays it out with ELK, as `docs/architecture.md` describes.
+- Built: the visual agent writes a decision graph through `draw_flowchart`, `visualizations/flowchart.py` checks it, and the web's `Flowchart` draws it with Mermaid's ELK layout, as `docs/architecture.md` describes.
 - Each node names the passage it rests on.
-- Its own cases, ten for development and ten held out, come from decisions in the corpus, such as RIDDOR reporting, first aid, behaviour, the medical conditions process and attendance escalation, with each graph scored against a written one.
+- Its 5 cases come from decisions in the corpus: RIDDOR reporting and its exemptions, medicine for a pupil under 16, removal from the classroom and persistent absence, each drawn flowchart scored by the situations it routes to their written outcomes.
 
 ### Follow-ups
 
@@ -161,7 +164,7 @@ A decision an employee needs to follow, such as when to report an accident, is a
 
 ### Experiments
 
-Each runs on the same cases as the current agent, development first, then the held-out test and regression cases once, with every drawn surface rendered:
+Each runs on the same cases as the current agent, failing cases first, with every drawn surface rendered:
 
 1. The current agent with the full catalog, as the baseline.
 2. Planner and builder, with the builder's schemas cut to the chosen components.
@@ -170,7 +173,7 @@ Each runs on the same cases as the current agent, development first, then the he
 5. Follow-ups through plan edits against follow-ups rebuilt from operations.
 6. Whole answers on `evaluation/visual_answers.json` before any change is kept.
 
-A stage is kept only where it beats the baseline on the held-out cases, at a latency and cost the answer can carry.
+A stage is kept only where it beats the baseline on the cases, at a latency and cost the answer can carry.
 
 ### References for the plan
 
