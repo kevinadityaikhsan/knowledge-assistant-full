@@ -359,10 +359,10 @@
   ],
   "visual": [
     {
-      "id": "visual-conditions",
-      "question": "When does an injury to a member of the public have to be reported under RIDDOR?",
+      "id": "visual-conditions-yes-no",
+      "question": "Can a pupil carry and take their own medicine at school?",
       "space_ids": [
-        "workplace-safety"
+        "school-operations"
       ],
       "expected": true
     },
