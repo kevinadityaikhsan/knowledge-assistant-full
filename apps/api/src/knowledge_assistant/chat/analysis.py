@@ -128,13 +128,15 @@ QUESTIONS = {
                 "It asks for a visual, for figures that develop over time, differ or rank across "
                 "several groups, places or items, or make up a total, for a calculator: a formula "
                 "the user wants to try or work out with their own numbers, or for how conditions "
-                "lead a case to different outcomes, such as whether or when something is required "
-                "or allowed. This holds also when yes or no would do."
+                "lead cases to different outcomes, such as when something is required or allowed, "
+                "where the message leaves open the facts that decide, also when yes or no would do."
             ),
             "false": (
                 "It asks for one figure or the one item that leads, also one worked out from "
                 "numbers it gives, a definition or formula, a rule or duty that no condition "
-                "changes, a reason in words or one thing to do."
+                "changes, the outcome for one case whose message gives every fact that settles "
+                "it, what a document's wording or labels say rather than its figures, a reason in "
+                "words or one thing to do."
             ),
         },
     },

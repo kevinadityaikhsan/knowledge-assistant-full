@@ -383,18 +383,18 @@
       "expected": true
     },
     {
-      "id": "visual-one-figure-id",
-      "question": "Berapa pekerja yang meninggal akibat kecelakaan kerja di sektor konstruksi pada 2025/26?",
+      "id": "visual-labels-id",
+      "question": "Di Table 9 workbook Pupil absence tables, apakah label tahun untuk jumlah enrolmen gabungan primary, secondary, dan special konsisten dengan judul tabel?",
       "space_ids": [
-        "workplace-safety"
+        "school-operations"
       ],
       "expected": false
     },
     {
-      "id": "visual-one-duty",
-      "question": "What must parents do when their child cannot attend school because of illness?",
+      "id": "visual-settled-case",
+      "question": "An employee broke a finger at work and has now been off for ten days. A finger fracture isn't a specified injury, so we don't need to report it under RIDDOR, right?",
       "space_ids": [
-        "school-operations"
+        "workplace-safety"
       ],
       "expected": false
     }

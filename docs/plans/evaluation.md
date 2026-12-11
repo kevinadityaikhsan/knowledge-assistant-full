@@ -83,7 +83,7 @@ One call asks Jev the 8 questions of an analysis, so the 8 decisions run togethe
 | Intent | The documents on a subject in Indonesian and in English, a request to search further after an unanswered question, remembering a fact, and a knowledge question that names a document |
 | Reasoning effort | A definition, a comparison of two figures, every duty of a school, a ranking of ten places and a decision whose outcome turns on conditions |
 | Following the visual | An Indonesian change to the visual, a question about a drawn value and a table of the same numbers; a new subject and other data |
-| Expecting a visual | A decision whose outcome turns on conditions, a ranking and an Indonesian calculator; one figure in Indonesian and one duty |
+| Expecting a visual | A decision whose outcome turns on conditions, a ranking and an Indonesian calculator; a question about a table's labels in Indonesian and one case whose facts settle its outcome |
 | Searching as written | A question with conditions and one after unrelated history; a short follow-up, two subjects and a request to remember |
 
 ### Entity merges
