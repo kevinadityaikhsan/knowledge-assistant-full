@@ -72,7 +72,12 @@ WORDS = [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]]
         (WIDE, [table("A1:D7", COLUMNS)], "Column D of A1:D7 holds numbers under"),
         (LONG, [table("A1:C7", WORDS)], "words"),
         (LONG, [table("A1:C7", COLUMNS, header_rows=[2])], "Start the range of A1:C7 at its"),
-        (LONG, [table("A1:C7", COLUMNS[:2])], "holds no data row"),
+        (LONG, [table("A1:C7", COLUMNS[:2])], "Numbers in C2:C7 lie outside every table"),
+        (
+            [["Area", "N"], ["Leeds"], ["York"]],
+            [table("A1:B3", [role("A", "category", "Area"), role("B", "count", "N")])],
+            "holds no data row",
+        ),
         (
             [[None, "Area", "N"], ["North", "Leeds", 4], [None, "York", 5]],
             [table("B1:C3", [role("B", "category", "Area"), role("C", "count", "N")])],
@@ -115,6 +120,17 @@ def test_a_group_followed_by_another_group_and_columns_differing_in_more_than_pe
     single = structure.RowRole(role="group", level=1, rows=[3], column="", text="")
     [found] = read(sheet(rows), table("A1:C4", columns, rows=[single]))
     assert [c.label for c in found.columns[1:]] == ["Pupils, Number", "Pupils, Percent"]
+
+
+def test_a_table_without_value_columns_stays_worksheet_text() -> None:
+    rows = [["Code", "Meaning"], ["[x]", "Not available"], ["[z]", "Not applicable"]]
+    rows += [[None], ["Area", "N"], ["Leeds", 4], ["York", 5]]
+    codes = table("A1:B3", [role("A", "category", "Code"), role("B", "text", "Meaning")])
+    areas = table(
+        "A5:B7", [role("A", "category", "Area"), role("B", "count", "N")], header_rows=[5]
+    )
+    [found] = read(sheet(rows), codes, areas)
+    assert found.layout.cell_range == "A5:B7"
 
 
 def test_a_heading_over_rows_of_its_own_that_no_row_carries_is_refused() -> None:

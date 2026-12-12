@@ -101,8 +101,11 @@ def joined_tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> Joined:
     named = {table["cell_range"] for table in sheet.tables}
     found: list[TableSpec] = []
     blocks: list[list[tuple[TableSpec, int, int]]] = []
-    joins: list[str] = []
-    for table in sorted(spec.tables, key=lambda t: box(t.cell_range)[2:]):
+    # A table without value columns holds no quantity, so its cells stay worksheet text.
+    textual = [t for t in spec.tables if not any(r.type in VALUE_TYPES for r in t.columns)]
+    joins = [f"{t.cell_range} holds no value column, so its cells stay text." for t in textual]
+    quantified = [t for t in spec.tables if t not in textual]
+    for table in sorted(quantified, key=lambda t: box(t.cell_range)[2:]):
         upper = found[-1] if found else None
         values = {r.letter for r in table.columns if r.type in VALUE_TYPES}
         left, right, top, bottom = box(table.cell_range)
