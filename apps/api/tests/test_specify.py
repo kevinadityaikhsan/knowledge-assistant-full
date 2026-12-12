@@ -132,7 +132,7 @@ async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_gets_one
     monkeypatch.setattr(
         specify,
         "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+        lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
     assert await specify.specify(sheet([["Notes"], ["Read me"]]), "", UsageTracker()) == []
     assert calls.await_count == 0
@@ -150,7 +150,7 @@ async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_i
     monkeypatch.setattr(
         specify,
         "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+        lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
     with pytest.raises(ApiError, match="could not be read: B2 holds words in a value column"):
         await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())

@@ -8,10 +8,11 @@ import yaml
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
-from knowledge_assistant.clients.llm import ALIASES, FLEX_ALIASES, FLEX_TIMEOUT, chat_model
+from knowledge_assistant.clients.llm import ALIASES, FLEX_TIMEOUTS, chat_model
 from knowledge_assistant.decisions import TASKS
 from knowledge_assistant.metrics import LLM_COST
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight
+from knowledge_assistant.tables.specify import SPEC_TIMEOUT
 from knowledge_assistant.usage.pricing import PRICES, cost_usd
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -88,12 +89,13 @@ def test_background_aliases_use_flex_and_fall_back_to_their_standard_twin() -> N
         deployments.setdefault(entry["model_name"], []).append(entry["litellm_params"])
     flex = {name for name, found in deployments.items() if found[0].get("service_tier") == "flex"}
     # The judge alias serves MLflow, which calls LiteLLM without the app's client.
-    assert flex == FLEX_ALIASES | {"judge"}
+    assert flex == set(FLEX_TIMEOUTS) | {"judge"}
     fallbacks = {k: v for item in config["router_settings"]["fallbacks"] for k, v in item.items()}
     assert set(fallbacks) == flex
     for alias in flex:
         [chosen], [twin] = deployments[alias], deployments[f"{alias}-standard"]
-        assert (chosen["service_tier"], chosen["timeout"]) == ("flex", FLEX_TIMEOUT)
+        assert chosen["service_tier"] == "flex"
+        assert alias not in FLEX_TIMEOUTS or chosen["timeout"] == FLEX_TIMEOUTS[alias]
         assert fallbacks[alias] == [f"{alias}-standard"] and "service_tier" not in twin
         same = ("model", "reasoning_effort", "temperature")
         assert [chosen.get(k) for k in same] == [twin.get(k) for k in same]
@@ -116,5 +118,15 @@ def test_indexing_runs_at_temperature_0_and_temperature_runs_without_reasoning()
 
 
 def test_a_flex_alias_waits_out_its_flex_attempt_before_the_standard_timeout() -> None:
-    assert chat_model("extract", timeout=600).request_timeout == 600 + FLEX_TIMEOUT
+    assert chat_model("extract", timeout=600).request_timeout == 600 + FLEX_TIMEOUTS["extract"]
     assert chat_model("chat").request_timeout == 120
+
+
+def test_a_worksheet_reading_waits_for_both_tiers_as_litellm_sets_them() -> None:
+    config = yaml.safe_load(
+        (Path(__file__).parents[3] / "infra/litellm/config.yaml").read_text(encoding="utf-8")
+    )
+    deployments = {entry["model_name"]: entry["litellm_params"] for entry in config["model_list"]}
+    assert deployments["specify-standard"]["timeout"] == SPEC_TIMEOUT
+    waited = chat_model("specify", timeout=SPEC_TIMEOUT).request_timeout
+    assert waited == deployments["specify"]["timeout"] + SPEC_TIMEOUT

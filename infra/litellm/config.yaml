@@ -62,10 +62,11 @@ model_list:
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
   - model_name: coverage-standard
     litellm_params: { <<: *luna, reasoning_effort: low }
+  # A worksheet's whole-sheet reading runs at medium effort, whose longest answers outlast 180 s.
   - model_name: specify
-    litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: medium, timeout: 600 }
   - model_name: specify-standard
-    litellm_params: { <<: *luna, reasoning_effort: low }
+    litellm_params: { <<: *luna, reasoning_effort: medium, timeout: 600 }
   - model_name: summarize
     litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: title

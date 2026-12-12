@@ -36,6 +36,8 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 # Characters of the workbook's other text, where notes on its marks often live, in the input.
 WORKBOOK_NOTES_CHARS = 20000
+# Seconds the standard tier gives one worksheet's reading, as the specify-standard alias sets.
+SPEC_TIMEOUT = 600
 # Faults one correction request lists.
 LISTED_FAULTS = 12
 # Characters of the compact view one call reads, about 50,000 tokens, bounding one sheet's cost.
@@ -433,7 +435,9 @@ async def specify(sheet: Sheet, notes: str, tracker: UsageTracker) -> list[Table
             f"{len(shown):,} characters, above {MAX_VIEW_CHARS:,}."
         )
     grid: dict[tuple[int, int], Cell] = {position(c): c for row in sheet.rows for c in row}
-    model = chat_model(ALIAS).with_structured_output(SheetSpec, method="json_schema")
+    model = chat_model(ALIAS, timeout=SPEC_TIMEOUT).with_structured_output(
+        SheetSpec, method="json_schema"
+    )
     request: dict = {"worksheet": shown, "workbook_notes": notes}
     for _ in range(2):
         try:

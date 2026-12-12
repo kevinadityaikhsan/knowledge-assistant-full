@@ -25,9 +25,15 @@ ALIASES = (
     "title",
     "memory",
 )
-# Background aliases try the Flex tier for up to FLEX_TIMEOUT seconds before the standard tier.
-FLEX_ALIASES = frozenset({"ocr", "extract", "suggest", "review", "coverage", "specify"})
-FLEX_TIMEOUT = 180
+# Background aliases try the Flex tier for up to these seconds, as LiteLLM sets, before standard.
+FLEX_TIMEOUTS = {
+    "ocr": 180,
+    "extract": 180,
+    "suggest": 180,
+    "review": 180,
+    "coverage": 180,
+    "specify": 600,
+}
 # LiteLLM's virtual-key budget, and the provider account's credit or quota as its messages state it.
 BUDGET_ERRORS = {"budget_exceeded", "insufficient_quota", "credit_balance_exhausted"}
 BUDGET_MESSAGES = (
@@ -91,8 +97,7 @@ def chat_model(
 ) -> ChatOpenAI:
     """`reasoning_effort` overrides the effort the alias sets in LiteLLM."""
     # A Flex alias waits out its Flex attempt before `timeout` bounds the standard-tier call.
-    if alias in FLEX_ALIASES:
-        timeout += FLEX_TIMEOUT
+    timeout += FLEX_TIMEOUTS.get(alias, 0)
     return ChatOpenAI(
         model=alias,
         base_url=f"{settings.litellm_url}/v1",

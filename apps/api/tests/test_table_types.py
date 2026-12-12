@@ -58,7 +58,7 @@ def answering(monkeypatch: pytest.MonkeyPatch, *answers: structure.SheetSpec) ->
     monkeypatch.setattr(
         specify,
         "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+        lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
     return calls
 

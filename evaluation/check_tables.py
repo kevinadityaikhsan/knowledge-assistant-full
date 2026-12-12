@@ -32,8 +32,8 @@ class Answers:
         self.served: dict[str, int] = defaultdict(int)
         self.live = specify.chat_model
 
-    def chat_model(self, alias: str) -> "Answers":
-        self.model = None if self.replaying else self.live(alias)
+    def chat_model(self, alias: str, **options: object) -> "Answers":
+        self.model = None if self.replaying else self.live(alias, **options)
         return self
 
     def with_structured_output(self, schema: type, **options: object) -> "Answers":
