@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
+from knowledge_assistant.documents import notation
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet, is_number
 
 ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
@@ -61,12 +62,10 @@ def position(cell: Cell) -> tuple[int, int]:
     return int(match[2]), column_index_from_string(match[1])
 
 
-def _candidates(grid: dict[tuple[int, int], Cell], numeric: set) -> set[int]:
-    """Columns with two numbers or more and at least as many numbers as other text."""
+def _candidates(numeric: set[tuple[int, int]], worded: set[tuple[int, int]]) -> set[int]:
+    """Columns with two numbers or more and at least as many numbers as words."""
     numbers = Counter(column for _, column in numeric)
-    words = Counter(
-        key[1] for key, cell in grid.items() if key not in numeric and cell.text.strip()
-    )
+    words = Counter(column for _, column in worded)
     return {c for c, count in numbers.items() if count >= 2 and count >= words[c]}
 
 
@@ -79,16 +78,21 @@ def _by_column(keys: set[tuple[int, int]]) -> dict[int, list[int]]:
 
 
 def _data_rows(
-    numbers: dict[int, list[int]], populated: set[int], candidates: list[int]
+    numbers: dict[int, list[int]],
+    marks: dict[int, list[int]],
+    populated: set[int],
+    candidates: list[int],
 ) -> list[int]:
-    """The rows holding DATA_ROW_SHARE of a typical row's numbers, then total rows below them."""
+    """The rows with a number filling DATA_ROW_SHARE of a typical row, then total rows below."""
     per_row = Counter(row for column in candidates for row in numbers.get(column, ()))
     if not per_row:
         return []
-    counts = Counter(per_row.values())
+    # A mark such as [x] fills a value's place in its row, though a row of marks alone is no data.
+    filled = per_row + Counter(row for column in candidates for row in marks.get(column, ()))
+    counts = Counter(filled[row] for row in per_row)
     typical = max(counts, key=lambda count: (counts[count], count))
     least = max(1, math.ceil(typical * DATA_ROW_SHARE))
-    rows = sorted(row for row, count in per_row.items() if count >= least)
+    rows = sorted(row for row in per_row if filled[row] >= least)
     below = rows[-1] + 1
     while below in populated and per_row[below]:
         rows.append(below)
@@ -255,12 +259,14 @@ def layout(sheet: Sheet) -> Layout | None:
     grid = {position(cell): cell for row in sheet.rows for cell in row}
     numeric = {key for key, cell in grid.items() if is_number(cell)}
     texted = {key for key, cell in grid.items() if cell.text.strip()}
-    value_columns = sorted(_candidates(grid, numeric))
-    numbers, words = _by_column(numeric), _by_column(texted - numeric)
+    marked = {key for key in texted - numeric if notation.missing(grid[key].text)}
+    value_columns = sorted(_candidates(numeric, texted - numeric - marked))
+    numbers, words = _by_column(numeric), _by_column(texted - numeric - marked)
+    marks = _by_column(marked)
     populated = {row for row, _ in grid}
     # Columns that read as text within the data rows leave until the data rows hold steady.
     while True:
-        data_rows = _data_rows(numbers, populated, value_columns)
+        data_rows = _data_rows(numbers, marks, populated, value_columns)
         if not data_rows:
             return None
         first, last = data_rows[0], data_rows[-1]
@@ -275,6 +281,9 @@ def layout(sheet: Sheet) -> Layout | None:
     header_rows = _header_rows(worded, first, span)
     after_header = (header_rows[-1] if header_rows else first - 1) + 1
     label_columns = _label_columns(texted, after_header, last, value_columns)
+    # Numbers that no header or label names measure nothing a reader could identify.
+    if not header_rows and not label_columns:
+        return None
     top = header_rows[0] if header_rows else first
     # Without header rows, a label column's name is read from the row just above the table.
     origin_top = top if header_rows else max(1, top - 1)

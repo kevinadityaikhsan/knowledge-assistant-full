@@ -15,6 +15,13 @@ DIGITS = {
     ",": re.compile(r"(?:[1-9]\d{0,2}(?:\.\d{3})+|0|[1-9]\d{0,14})(?:,\d+)?"),
 }
 NUMBERS = re.compile(r"(?<![\w.,])\d[\d.,]*\d(?!\w)")
+# Two letters in a row make a word, which a mark standing in for a value never holds.
+WORD = re.compile(r"[^\W\d_]{2}")
+
+
+def missing(text: str) -> bool:
+    """Whether a text stands in for a value without writing one, as a blank, a dash or [x] does."""
+    return not any(char.isdigit() for char in text) and not WORD.search(text)
 
 
 def core(text: str) -> tuple[str, bool, str]:

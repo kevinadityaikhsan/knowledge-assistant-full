@@ -8,7 +8,6 @@ from knowledge_assistant.tables.structure import Column, plain, slug
 SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 DECORATION = re.compile(r"[*_`]")
-MISSING = {"", "-", "–", "—"}
 CODE_HEADER = re.compile(rf"\b(?:{notation.CODES})\b|[$€£¥]|\bRp\b")
 PERIOD = re.compile(r"\b(?:19|20)\d{2}(?:\s?[/-]\s?\d{2,4})?\b")
 # Passage tables a question's workspace holds, from the best-ranked passages first.
@@ -34,7 +33,7 @@ def table_at(lines: list[str], index: int) -> tuple[list[str], list[list[str]], 
 def _column_type(header: str, shown: list[str]) -> tuple[str, str]:
     if "%" in header or any(text.endswith("%") for text in shown):
         return "percent", ""
-    codes = {notation.core(text)[2] for text in shown if text not in MISSING} - {""}
+    codes = {notation.core(text)[2] for text in shown if not notation.missing(text)} - {""}
     code = CODE_HEADER.search(header)
     if codes or code:
         return "amount", (codes.pop() if len(codes) == 1 else code[0] if code else "")
@@ -70,11 +69,14 @@ def read(
             column_name = f"{column_name}_{at + 1}"
         seen.add(column_name)
         shown = [row[at] for row in grid]
-        values = [None if cell in MISSING else notation.number(cell, mark) for cell in shown]
+        values = [None if notation.missing(cell) else notation.number(cell, mark) for cell in shown]
         clean = (
             at > 0
             and any(v is not None for v in values)
-            and all(v is not None or cell in MISSING for v, cell in zip(values, shown, strict=True))
+            and all(
+                v is not None or notation.missing(cell)
+                for v, cell in zip(values, shown, strict=True)
+            )
         )
         period = PERIOD.search(text)
         if clean:
@@ -102,7 +104,7 @@ def read(
         for at, column in enumerate(columns):
             if at in numeric:
                 record[column.name] = numeric[at][number - 1]
-                record[f"{column.name}_shown"] = None if row[at] in MISSING else row[at]
+                record[f"{column.name}_shown"] = None if notation.missing(row[at]) else row[at]
             else:
                 record[column.name] = row[at] or None
         found.append(record)

@@ -142,6 +142,14 @@ def test_indonesian_separators_read_and_a_mixed_table_stays_text() -> None:
     assert passages.read(["Year", "Rate"], [["2006/7", "≈10.6"], ["2007/8", "≈10.4"]]) is None
 
 
+def test_a_passage_table_reads_a_mark_as_a_missing_value_and_a_word_as_text() -> None:
+    columns, rows = passages.read(
+        ["Area", "Pupils"], [["Leeds", "1,250"], ["York", "[x]"], ["Hull", "n/a"]]
+    )
+    assert [r[columns[1].name] for r in rows] == [1250.0, None, None]
+    assert passages.read(["Area", "Pupils"], [["Leeds", "1,250"], ["York", "none"]]) is None
+
+
 async def test_a_query_over_a_passage_table_cites_the_passage_and_adds_no_source() -> None:
     sources = [{"text": UMC, "document_id": "d1", "filename": "UMC.pdf", "page_start": 1}]
     briefs, offered = discovery.with_passages([], {}, sources)

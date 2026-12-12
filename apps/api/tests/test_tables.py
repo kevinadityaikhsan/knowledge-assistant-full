@@ -433,7 +433,7 @@ def test_csv_numbers_make_a_table_and_codes_stay_text() -> None:
 
 
 def test_a_sheet_whose_numbers_are_outnumbered_by_words_has_no_table() -> None:
-    assert layout(grid([["Note"], [1], ["n/a"], ["n/a"], ["n/a"], [2]])) is None
+    assert layout(grid([["Note"], [1], ["pending"], ["pending"], ["pending"], [2]])) is None
 
 
 def test_excel_error_cells_are_not_numbers() -> None:
@@ -1002,6 +1002,19 @@ def test_a_title_far_above_a_headerless_table_is_not_its_header() -> None:
     rows += [[f"Region {n}", n, n + 1] for n in range(6)]
     found = layout(grid(rows))
     assert found.header_rows == [] and "Annual report" in found.title
+
+
+def test_marks_standing_in_for_values_neither_head_the_table_nor_make_a_column_text() -> None:
+    rows: list[list[object]] = [["Year", "Workers", "Employees", "Rate"]]
+    rows += [[f"19{n}", "[x]", 600 + n, "[x]"] for n in range(70, 77)]
+    rows += [[f"19{n}", 500 + n, 450 + n, 2.1] for n in range(77, 80)]
+    found = layout(grid(rows))
+    assert found.header_rows == [1] and found.values["C"] == "Employees"
+    assert sorted(found.rows) == list(range(2, 12)) and list(found.values) == ["B", "C", "D"]
+
+
+def test_numbers_that_no_header_or_label_names_are_no_table() -> None:
+    assert layout(grid([[None, 0, 0]] * 5)) is None
 
 
 def test_a_sparse_first_data_row_stays_data() -> None:
