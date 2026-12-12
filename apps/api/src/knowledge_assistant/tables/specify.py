@@ -37,7 +37,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 # Characters of the workbook's other text, where notes on its marks often live, in the input.
 WORKBOOK_NOTES_CHARS = 20000
 # Seconds the standard tier gives one worksheet's reading, as the specify-standard alias sets.
-SPEC_TIMEOUT = 600
+SPEC_TIMEOUT = 900
 # Faults one correction request lists.
 LISTED_FAULTS = 12
 # Characters of the compact view one call reads, about 50,000 tokens, bounding one sheet's cost.

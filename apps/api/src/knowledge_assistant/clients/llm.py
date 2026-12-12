@@ -32,7 +32,7 @@ FLEX_TIMEOUTS = {
     "suggest": 180,
     "review": 180,
     "coverage": 180,
-    "specify": 600,
+    "specify": 900,
 }
 # LiteLLM's virtual-key budget, and the provider account's credit or quota as its messages state it.
 BUDGET_ERRORS = {"budget_exceeded", "insufficient_quota", "credit_balance_exhausted"}
