@@ -110,9 +110,9 @@ Latest result, 2026-12-12, USD 0.040 for 12 structure calls: 2 of 10 tables met 
 
 The structure request lists at most 1,000 rows, so the model never sees the rows between the first 900 and the last 100 of a longer table.
 
-The specification read (`--specified --alias coverage`) is the candidate to replace the structure step: the model writes each worksheet's tables, row roles and marks from a compact view of the whole sheet, and code builds the rows, checks them against the cells, and gives the roles exact sums prove. Latest result, 2026-12-12, USD 0.011 for 14 calls: 7 of 10 tables met every expectation through the current checks, scored from the run's recorded answers with `--replay`. The faults:
+The specification read (`--specified --alias coverage`) is the candidate to replace the structure step: the model writes each worksheet's tables, row roles and marks from a compact view of the whole sheet, and code builds the rows, checks them against the cells, and gives the roles exact sums prove. Latest result, 2026-12-12, USD 0.012 for 16 calls: 9 of 10 tables met every expectation through the current checks, 7 scored from a full run's recorded answers with `--replay` and the 2 whose marks that run missed scored live with the current marks instruction. The faults:
 - In Table 8 of the pupil absence workbook the range leaves out the headings in the column left of it, and the correction splits the table, so its rows lose their headings and units. With the headings, two headings in one column, one over the other, would still name the rows below only by the nearer, as the specification gives a group row no level.
-- In 2 tables the model left marks unnamed, so they stay part of the labels they end.
+- In the detailed industry table the model named only some of the year column's marks, so labels such as "2024/25r" keep theirs, in rows the case does not list.
 
 ### Worksheet totals
 

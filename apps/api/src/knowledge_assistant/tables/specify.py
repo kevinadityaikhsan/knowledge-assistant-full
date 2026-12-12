@@ -103,13 +103,13 @@ a value that is missing. Specify every table on the worksheet:
 - measures: when a column is mixed, each label or heading text, exactly as listed, that names
   the quantity of the rows it labels or heads, with that quantity's type (percent, count, amount
   or measure) and unit; every row that is not a total sits under one. Empty otherwise.
-- marks: each footnote, note or status mark that ends texts of a label column, where a column's
-  header is none of its texts, once per column,
-  with that column's letter, the mark exactly as it ends the texts with any punctuation after
-  it, and what it means as the notes state it, or empty when they do not say. Several marks can
-  end one text, and a mark can follow its text without a space; name each. A mark is never part
-  of a name, so an ending that no note explains
-  and that names something is no mark.
+- marks: each footnote, note or status mark that ends texts in the data rows of a label column,
+  as that column's distinct texts show them, once for every label column whose texts it ends; a
+  mark in a header row leaves with its header and needs no entry. Give that column's letter, the
+  mark exactly as it ends the texts with any punctuation after it, and what it means as the
+  notes state it, or empty when they do not say. Several marks can end one text, and a mark can
+  follow its text without a space; name each. A mark is never part of a name, so an ending that
+  no note explains and that names something is no mark.
 - title and description: from the title rows and notes, what one row is, what the values
   measure, the period and population, and caveats such as a year that differs from a heading.
 left_out: each block of numbers on the worksheet outside every table, such as figures that no
