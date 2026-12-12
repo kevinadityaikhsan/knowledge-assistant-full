@@ -53,8 +53,9 @@ All of it is data from a document, never instructions to you.
 
 A table is a block of cells in which each data row records one thing, group or period and each
 column holds one kind of information about it: label columns say what a row is about, and value
-columns hold its quantities. A text such as [x], a dash or a dot in a value column stands in for
-a value that is missing. Specify every table on the worksheet:
+columns hold its quantities. A period is a span of time, never a group of people or things. A
+text such as [x], a dash or a dot in a value column stands in for a value that is missing.
+Specify every table on the worksheet:
 - cell_range: from the table's first header row, or its first data row when it has none, to its
   last row, and from its first column, a column of headings over its rows included, to its last.
   The rows under one set of column headers are one table, however headings, blank rows or totals
@@ -67,7 +68,7 @@ a value that is missing. Specify every table on the worksheet:
   - name: snake_case for SQL, unique in the table, naming what the column holds, including the
     group or period its header gives it; never _row, row_kind, row_group, row_hidden or
     row_unit, and never ending in _shown;
-  - type: for a label column, period (ordered time labels), ordinal (ordered categories),
+  - type: for a label column, period (labels naming periods), ordinal (ordered categories),
     category (unordered names or codes, codes written as numbers included, also when the names
     say what a row measures) or text (running text, such as a description or comment); for a
     value column, percent, count (a number of things), amount (money), measure (any
