@@ -29,6 +29,7 @@ from knowledge_assistant.tables.structure import (
     _headed,
     _marked,
     _measured,
+    lost_headings,
     phrase,
 )
 from knowledge_assistant.tables.view import kind, view
@@ -304,6 +305,24 @@ def _layout(
     )
 
 
+def _reading(texts: dict[int, dict[str, str]], column: str, want: str, marks: dict) -> set[int]:
+    return {
+        row
+        for row, cells in texts.items()
+        if (text := cells.get(column)) is not None
+        and want in (phrase(text), phrase(marks.get(text, (text,))[0]))
+    }
+
+
+def _text_rows(texts: dict[int, dict[str, str]], column: str, want: str, marks: dict) -> set[int]:
+    """The rows whose text in the column reads it, else those of the one column whose rows do."""
+    if rows := _reading(texts, column, want, marks):
+        return rows
+    columns = {letter for cells in texts.values() for letter in cells}
+    found = [rows for letter in sorted(columns) if (rows := _reading(texts, letter, want, marks))]
+    return found[0] if len(found) == 1 else set()
+
+
 def _roles(
     spec: TableSpec, layout: Layout, marks: dict
 ) -> tuple[dict[str, set[int]], dict[int, int], list[str]]:
@@ -334,13 +353,7 @@ def _roles(
         else:
             # A group row names its group itself, while a total also reads the heading over it.
             texts = own if item.role == "group" else carried
-            want = phrase(item.text)
-            rows = {
-                row
-                for row, cells in texts.items()
-                if (text := cells.get(item.column)) is not None
-                and want in (phrase(text), phrase(marks.get(text, (text,))[0]))
-            }
+            rows = _text_rows(texts, item.column, phrase(item.text), marks)
             if not rows:
                 faults.append(
                     f"No row of {item.column} reads {item.text!r} for the {item.role} role."
@@ -418,6 +431,7 @@ def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]
         table = _measured(table_spec.measures, table, required=False)
         proven(table)
         table = _measured(table_spec.measures, table, required=True)
+        wrong += lost_headings(table)
         if wrong:
             raise ValueError(" ".join(wrong[:LISTED_FAULTS]))
         found.append(table)

@@ -1,5 +1,6 @@
 """A table's columns and row roles, the checks of the roles a model gives, and its records."""
 
+import itertools
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -283,7 +284,9 @@ def _marked(marks: list[Mark], layout: Layout) -> dict[str, tuple[str, str]]:
     """Each label or heading text named marks end, with its text without them and their notes."""
     texts = {letter: set(found) for letter, found in _naming_texts(layout).items()}
     # A mark named for a value column is its header's, which the column's label already leaves out.
-    named = [_placed(m, texts, layout) for m in marks if m.letter not in layout.values]
+    placed = [_placed(m, texts, layout) for m in marks if m.letter not in layout.values]
+    # A mark named twice for one column, as placing can make it, is one mark.
+    named = list({(m.letter, m.mark.strip()): m for m in placed}.values())
     # A longer mark, such as (2): beside (2), is cut before a shorter one it ends with.
     named.sort(key=lambda m: -len(m.mark.strip()))
     cut = {(letter, t): (t.strip(), []) for letter, found in texts.items() for t in found}
@@ -465,3 +468,32 @@ def records(table: Table) -> list[dict]:
             record["row_group"] = " · ".join(dict.fromkeys([*outer, *inside]))
         found.append(record)
     return found
+
+
+def lost_headings(table: Table) -> list[str]:
+    """A fault naming the headings over rows of their own whose text no stored row carries."""
+    layout = table.layout
+    found = records(table)
+    names = ["row_group", *(column.name for column in table.columns if column.kind == "label")]
+    said = phrase(" | ".join(str(record[name] or "") for record in found for name in names))
+    order = sorted([*layout.rows, *layout.headings])
+    # A heading straight above another heading has no rows of its own, so it names no group.
+    owning = [
+        row
+        for row, below in itertools.pairwise(order)
+        if row in layout.headings and below in layout.rows
+    ]
+    lost = [
+        f"{letter}{row} '{without_marks(table, text)}'"
+        for row in owning
+        for letter, text in layout.headings[row].items()
+        if (words := phrase(without_marks(table, text) or "")) and words not in said
+    ]
+    if not lost:
+        return []
+    return [
+        (
+            f"Headings {', '.join(lost[:5])} name no row of {layout.cell_range}: give each "
+            "heading over rows its group role, at the level that sets it over the groups inside it."
+        )
+    ]

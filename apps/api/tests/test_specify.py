@@ -117,6 +117,44 @@ def test_a_group_followed_by_another_group_and_columns_differing_in_more_than_pe
     assert [c.label for c in found.columns[1:]] == ["Pupils, Number", "Pupils, Percent"]
 
 
+def test_a_heading_over_rows_of_its_own_that_no_row_carries_is_refused() -> None:
+    rows = [[None, "Item", "N"], ["SECTION"], [None, "Total", 9], ["Share of:"]]
+    rows += [[None, "Boys", 4], [None, "Girls", 5]]
+    columns = [role("B", "category", "Item"), role("C", "count", "N")]
+    total = structure.RowRole(role="total", level=0, rows=[3], column="", text="")
+    inner = structure.RowRole(role="group", level=1, rows=[4], column="", text="")
+    with pytest.raises(ValueError, match="Headings A2 'SECTION' name no row of"):
+        read(sheet(rows), table("A1:C6", columns, rows=[total, inner]))
+    outer = structure.RowRole(role="group", level=1, rows=[2], column="", text="")
+    inside = inner.model_copy(update={"level": 2})
+    [found] = read(sheet(rows), table("A1:C6", columns, rows=[total, outer, inside]))
+    groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
+    assert groups == {3: None, 5: "SECTION · Share of:", 6: "SECTION · Share of:"}
+
+
+def test_a_role_text_named_for_the_wrong_column_reads_the_one_column_holding_it() -> None:
+    rows = [[None, None, "N"], ["Share of:"], [None, "Boys", 4], [None, "Girls", 5]]
+    rows += [[None, "Rate of:"], [None, "Boys", 1], [None, "Girls", 2]]
+    columns = [role("B", "category", "Item"), role("C", "count", "N")]
+    share = structure.RowRole(role="group", level=1, rows=[], column="B", text="Share of:")
+    rate = structure.RowRole(role="group", level=1, rows=[], column="A", text="Rate of:")
+    [found] = read(sheet(rows), table("A1:C7", columns, rows=[share, rate]))
+    assert found.group_rows == {2: 1, 5: 1}
+    rows[4][0] = "Rate of:"
+    either = rate.model_copy(update={"column": "C"})
+    with pytest.raises(ValueError, match="No row of C reads 'Rate of:'"):
+        read(sheet(rows), table("A1:C7", columns, rows=[share, either]))
+
+
+def test_a_mark_named_for_two_columns_whose_texts_one_ends_is_cut_once() -> None:
+    rows = [[None, "Item", "N"], ["Share of (1):"], [None, "Boys", 4], [None, "Girls", 5]]
+    columns = [role("B", "category", "Item"), role("C", "count", "N")]
+    marks = [Mark(letter=x, mark="(1):", note="Of all sessions.") for x in ("A", "B")]
+    [found] = read(sheet(rows), table("A1:C4", columns, marks=marks))
+    groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
+    assert groups == {3: "Share of", 4: "Share of"}
+
+
 def test_rows_that_code_proves_are_sums_of_the_others_take_the_total_role() -> None:
     [found] = read(sheet(LONG), table("A1:C7", COLUMNS))
     assert found.total_rows == {2, 5}
