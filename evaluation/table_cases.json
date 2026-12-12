@@ -1,0 +1,232 @@
+[
+  {
+    "id": "pupil-block-of-all-groups",
+    "workbook": "school-operations/Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 1.2",
+    "cell": "D12",
+    "columns": {
+      "C": {"types": ["category"]},
+      "D": {"types": ["mixed"], "period": "2014/15"},
+      "H": {"types": ["mixed"], "period": "2018/19"}
+    },
+    "same_label": [["D", "E", "F", "G", "H"]],
+    "rows": {
+      "12": {"kinds": ["total"], "unit": "count"},
+      "16": {"kinds": ["total"], "unit": "percent"},
+      "19": {"kinds": ["total"], "unit": "percent"},
+      "30": {"kinds": ["data"], "unit": "count", "group": "primary"},
+      "37": {"kinds": ["data"], "unit": "percent", "group": "primary"},
+      "60": {"kinds": ["data"], "unit": "percent", "group": "secondary"},
+      "14": {"labels": {"C": "Total number of pupil enrolments"}},
+      "15": {"labels": {"C": "Number of pupil enrolments that are persistent absentees"}}
+    },
+    "values": {"D60": 44.94265, "H60": 47.3704}
+  },
+  {
+    "id": "pupil-groups-within-groups",
+    "workbook": "school-operations/Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 5.3",
+    "cell": "D12",
+    "columns": {
+      "B": {"types": ["category"]},
+      "C": {"types": ["category"], "parent": "B"},
+      "D": {"types": ["count"]},
+      "E": {"types": ["percent"]}
+    },
+    "distinct_labels": [["D", "I", "N", "S"], ["E", "J", "O", "T"]],
+    "rows": {
+      "11": {"kinds": ["subtotal"]},
+      "12": {"kinds": ["data"], "labels": {"B": "White", "C": "White British"}},
+      "35": {"kinds": ["data"]},
+      "39": {"labels": {"B": "Minority ethnic pupils"}},
+      "41": {"labels": {"B": "Unknown ethnicity"}},
+      "43": {"kinds": ["total"]}
+    },
+    "values": {"D12": 2599650}
+  },
+  {
+    "id": "pupil-nested-regions-and-codes",
+    "workbook": "school-operations/Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 9",
+    "cell": "E14",
+    "columns": {
+      "B": {"types": ["category"]},
+      "C": {"types": ["category"]},
+      "D": {"types": ["category"]},
+      "E": {"types": ["count"]},
+      "F": {"types": ["percent"]},
+      "I": {"types": ["count"]},
+      "J": {"types": ["percent"]}
+    },
+    "distinct_labels": [["E", "L", "S", "Z"]],
+    "rows": {
+      "11": {"kinds": ["total"], "labels": {"D": "ENGLAND"}},
+      "13": {"kinds": ["subtotal"], "labels": {"D": "NORTH EAST"}},
+      "14": {"kinds": ["data"], "group": "north east"},
+      "109": {"kinds": ["subtotal"]},
+      "110": {"kinds": ["subtotal"]},
+      "111": {"kinds": ["data"], "group": "inner london"},
+      "126": {"kinds": ["subtotal"]},
+      "127": {"kinds": ["data"], "group": "outer london"}
+    },
+    "values": {"C14": "841", "E14": 7733}
+  },
+  {
+    "id": "pupil-repeated-labels-in-two-blocks",
+    "workbook": "school-operations/Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 8",
+    "cell": "F9",
+    "columns": {
+      "F": {"types": ["mixed"], "period": "2014/15"},
+      "J": {"types": ["mixed"], "period": "2018/19"}
+    },
+    "same_label": [["F", "G", "H", "I", "J"]],
+    "rows": {
+      "9": {"unit": "count"},
+      "11": {"unit": "count"},
+      "14": {"unit": "percent"},
+      "18": {"unit": "count"},
+      "19": {"unit": "percent"},
+      "24": {"kinds": ["total", "subtotal"]},
+      "28": {"kinds": ["data"], "unit": "percent", "group": "distribution"},
+      "33": {"labels": {"C": "Agreed family holiday"}},
+      "37": {"kinds": ["total", "subtotal"]},
+      "46": {"kinds": ["total", "subtotal"]},
+      "52": {"kinds": ["total", "subtotal"]},
+      "56": {"kinds": ["data"], "unit": "percent", "group": "rates by reason"},
+      "64": {"labels": {"C": "Unclassified"}},
+      "66": {"kinds": ["total", "subtotal"]},
+      "76": {"kinds": ["total", "subtotal"]}
+    }
+  },
+  {
+    "id": "pupil-ordered-bands",
+    "workbook": "school-operations/Pupil absence tables - England 2018-2019.xlsx",
+    "worksheet": "Table 3.1",
+    "cell": "D14",
+    "columns": {
+      "B": {"types": ["ordinal"]},
+      "D": {"types": ["count"]},
+      "E": {"types": ["percent"]},
+      "G": {"types": ["percent"]}
+    },
+    "distinct_labels": [["D", "E", "G"], ["D", "I", "N", "S"]],
+    "rows": {
+      "14": {"kinds": ["data"]},
+      "20": {"kinds": ["data"]},
+      "22": {"kinds": ["total"]}
+    },
+    "values": {"D22": 3985705}
+  },
+  {
+    "id": "riddor-years-with-missing-marks",
+    "workbook": "workplace-safety/RIDDOR injuries by industry - 1974 to 2025-26.xlsx",
+    "worksheet": "Table 1",
+    "cell": "G9",
+    "row_count": 366,
+    "columns": {
+      "A": {"types": ["period"]},
+      "B": {"types": ["category"]},
+      "C": {"types": ["category"]},
+      "F": {"types": ["count"]},
+      "G": {"types": ["count"]},
+      "I": {"types": ["measure"]}
+    },
+    "rows": {
+      "9": {"kinds": ["total", "subtotal"]},
+      "61": {"labels": {"B": "Agriculture"}},
+      "113": {"kinds": ["data"]}
+    },
+    "values": {"G9": 651, "F9": null, "G113": 257}
+  },
+  {
+    "id": "riddor-industries-as-columns",
+    "workbook": "workplace-safety/RIDDOR injuries by industry - 1974 to 2025-26.xlsx",
+    "worksheet": "Table 2",
+    "cell": "D8",
+    "row_count": 45,
+    "columns": {
+      "A": {"types": ["period"]},
+      "B": {"types": ["category"]},
+      "D": {"types": ["count"]},
+      "F": {"types": ["count"]},
+      "G": {"types": ["count"]},
+      "L": {"types": ["count"]}
+    },
+    "distinct_labels": [["D", "E", "F", "G", "H", "I", "J", "K", "L"]],
+    "rows": {
+      "51": {"labels": {"A": "2024/25"}},
+      "52": {"labels": {"A": "2025/26"}}
+    },
+    "values": {"F8": 3, "G8": null, "F51": null}
+  },
+  {
+    "id": "riddor-status-by-year-with-numbers-below",
+    "workbook": "workplace-safety/RIDDOR injuries by industry - 1974 to 2025-26.xlsx",
+    "worksheet": "Table 3",
+    "cell": "G9",
+    "row_count": 664,
+    "outside": ["G673", "H686"],
+    "columns": {
+      "A": {"types": ["category"]},
+      "B": {"types": ["period"]},
+      "G": {"types": ["count"]},
+      "J": {"types": ["count"]},
+      "K": {"types": ["measure"]},
+      "N": {"types": ["measure"]}
+    },
+    "rows": {
+      "9": {"kinds": ["total", "subtotal"]},
+      "47": {"kinds": ["total", "subtotal"], "labels": {"C": "All industries"}},
+      "668": {"kinds": ["data"]}
+    },
+    "values": {"G9": 336722, "G668": 76, "J668": null}
+  },
+  {
+    "id": "riddor-industries-by-accident-kind",
+    "workbook": "workplace-safety/RIDDOR injuries by kind of accident - 2014-15 to 2025-26.xlsx",
+    "worksheet": "Table 1",
+    "cell": "E8",
+    "row_count": 3072,
+    "columns": {
+      "A": {"types": ["period"]},
+      "B": {"types": ["category"]},
+      "D": {"types": ["category"]},
+      "E": {"types": ["count"]}
+    },
+    "rows": {
+      "8": {"kinds": ["total"]},
+      "1288": {"labels": {"A": "2019/20"}},
+      "2312": {"kinds": ["total", "subtotal"]},
+      "2319": {"kinds": ["total", "subtotal"]},
+      "2414": {"kinds": ["total", "subtotal"]},
+      "2421": {"kinds": ["data"]},
+      "2568": {"labels": {"A": "2024/25"}},
+      "2824": {"labels": {"A": "2025/26"}}
+    },
+    "values": {"E2421": 30}
+  },
+  {
+    "id": "riddor-industry-levels",
+    "workbook": "workplace-safety/RIDDOR injuries by detailed industry - 2014-15 to 2025-26.xlsx",
+    "worksheet": "Table 1",
+    "cell": "E9",
+    "row_count": 1332,
+    "columns": {
+      "A": {"types": ["period"]},
+      "B": {"types": ["category", "ordinal"]},
+      "C": {"types": ["category"]},
+      "E": {"types": ["count"]},
+      "H": {"types": ["measure"]}
+    },
+    "rows": {
+      "897": {"kinds": ["total", "subtotal"]},
+      "898": {"kinds": ["subtotal"]},
+      "899": {"kinds": ["data"], "group": "agriculture"},
+      "901": {"labels": {"D": "Fishing and aquaculture"}},
+      "939": {"kinds": ["subtotal"]},
+      "941": {"kinds": ["data"], "group": "construction"}
+    },
+    "values": {"E941": 11}
+  }
+]

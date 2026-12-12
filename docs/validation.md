@@ -27,7 +27,7 @@ What each feature promises its reader, what checks that promise, and what is not
 | Conversion and OCR | Every page of a PDF or Word file is transcribed in reading order | `test_conversion.py`, `test_ocr_window.py`, `test_pdf_stream.py`, `apps/api/notebooks/indexing_pipeline.ipynb` for inspection | Tested | Transcription accuracy on labelled pages |
 | Passages | Passages keep their pages, headings and table headers | `test_chunking.py`, `test_spreadsheets.py` | Tested | |
 | Facts and identity | Facts are proven by their passage's words and numbers, and one name means one entity | `test_extract_merge.py`, `evaluation/test_kg.py`, `evaluation/kg_golden.json` (7 cases) with `kg_eval.py` (paid) | Tested | `kg_golden.json` is small, and its latest result is not recorded here |
-| Worksheet tables | A workbook's tables keep their types, units, hidden rows and displayed text, a cell marking a missing value, such as `[x]`, keeps its row and column in the table, a table over several periods holds every filled cell once, under its period, and a group's own row that adds up its parts is counted once | `test_tables.py`, `test_table_types.py`, `test_numbers.py` | Tested | See [Worksheet totals](#worksheet-totals) |
+| Worksheet tables | A workbook's tables keep their types, units, hidden rows and displayed text, a cell marking a missing value, such as `[x]`, keeps its row and column in the table, a table over several periods holds every filled cell once, under its period, and a group's own row that adds up its parts is counted once | `test_tables.py`, `test_table_types.py`, `test_numbers.py`, `evaluation/table_cases.json` (10 tables) with `check_tables.py` (paid) | Measured | See [Worksheet structure](#worksheet-structure) and [Worksheet totals](#worksheet-totals) |
 | Summaries | A summary states what a document covers in its own language | `test_prompt_contracts.py` | Unmeasured | A labelled check of faithfulness |
 | Suggested questions | Each question is answered in full from its document, in the language it is asked in, and its English and Indonesian ask the same open question | `test_questions.py`, `evaluation/check_suggestions.py` (paid) | Measured | See [Suggested questions](#suggested-questions) |
 
@@ -97,6 +97,18 @@ Open:
 - A query returns at most 300 rows, beyond which a chart's dots merge on a phone, and one that finds more is answered in prose.
 - A question about several items whose largest difference lies in one may be drawn as that one's figures alone.
 - A question about periods the data lacks, such as months, may be answered with a chart of the periods it has.
+
+### Worksheet structure
+
+`evaluation/check_tables.py` reads the 10 tables of `table_cases.json` from the corpus's four workbooks with the app's own parsing and structure step, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, labels shared or told apart, each listed row's kind, group, unit and plain labels, and listed cells' values. Every expected value and total was read from the workbook's cells, each total checked as the exact sum of its parts.
+
+Latest result, 2026-12-12, USD 0.040 for 12 structure calls: 2 of 10 tables met every expectation. Every expected row and value was read; the faults are the structure step's:
+- In the four long tables, rows whose label is the total of the others, such as "All industries", "All accident kinds" or an industry section above its divisions, stay data. Their description names such a label where its sums prove it, which two of the four would pass with.
+- A block combining every group above the groups' own blocks stays data, and a heading over a block does not become the group of its rows, in 2 tables.
+- Two value columns told apart only by their lowest header, a number and a percentage, share one label.
+- A group with no parts is a subtotal, and of two marks ending one label only the last is cut.
+
+The structure request lists at most 1,000 rows, so the model never sees the rows between the first 900 and the last 100 of a longer table.
 
 ### Worksheet totals
 

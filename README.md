@@ -164,6 +164,12 @@ The runner creates the named spaces in `evaluation/corpus.json`, indexes its pub
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live --set routing
 ```
 
+`check_tables.py` reads the workbooks of `evaluation/table_cases.json` with the app's own parsing, has the analysis model confirm the tables on each case's worksheet, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, shared and distinct labels, each listed row's kind, group, unit and labels, and the values of listed cells. `--case` runs only the named cases:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /evaluation --entrypoint python api check_tables.py --live
+```
+
 `check_visual_answers.py` asks the questions of `evaluation/visual_answers.json` through the app's own chat graph, with retrieval, Jev's decisions, table queries and the visual agent, a follow-up after the answer it follows, and traces each answer in MLflow's `knowledge-assistant-evaluation` experiment, apart from the app's own traces that the online judges score. The `visuals` set holds 10 questions, one form each, and the `flowcharts` set 5 decisions, each with the flowchart a reader should follow and situations with their expected outcome. It reports per case whether a visual was shown when one was expected, its form, whether it holds the case's items and periods and runs largest first where the case asks, whether the answer's sentence came before it, the visual agent's refusals and requests, the trace and the time taken. A flowchart is scored by walking each situation through it, Jev choosing each branch and naming the outcome reached; `--written` walks the situations through the written flowcharts, which checks the scorer. `--alias` answers with another alias than the loop's own, and `--effort` sets every answer's reasoning effort as a reader can. CopilotKit's guide, catalog and render tool come from `apps/web/tests`, which the generative UI browser test keeps current:
 
 ```sh

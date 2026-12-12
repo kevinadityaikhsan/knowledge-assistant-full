@@ -21,9 +21,10 @@ Each part of the system whose output rests on a model's judgement is measured on
 | Flowchart answers | luna and the visual agent, routes judged by Jev | `evaluation/check_visual_answers.py` | Each situation of the case, walked through the drawn flowchart, ends at its expected outcome | `visual_answers.json`, `flowcharts` |
 | Routing decisions | Jev, `decide` | `evaluation/check_decisions.py --set routing` | Each message's answer to its set's decision matches its label | `decision_cases.json`, one set per decision |
 | Entity merges | Jev, `merge` | `evaluation/check_decisions.py --set merge` | Each pair is merged or kept apart as labelled | `decision_cases.json`, `merge` |
+| Table structure | `analyze` (luna) at indexing | `evaluation/check_tables.py` | Each case's table holds its rows and cells, types its columns, and gives its rows their kind, group, unit and plain labels as labelled | `table_cases.json` |
 | Facts | `extract` (terra) at indexing, judged by `judge` (terra) | `evaluation/kg_eval.py` | Each expected fact is in the graph indexing built, proven by its passage | `kg_golden.json` |
 
-Search judgments are measured on the prose answers' searches, so they follow that set. Suggested questions are checked over every indexed document rather than chosen cases, and `check_suggestions.py` stays as it is. Worksheet totals have hand labels outside the repository and no script; their set and script are written when the structure step next changes.
+Search judgments are measured on the prose answers' searches, so they follow that set. Suggested questions are checked over every indexed document rather than chosen cases, and `check_suggestions.py` stays as it is. Worksheet totals are scored in the table structure set.
 
 ### Prose answers
 
@@ -90,13 +91,17 @@ One call asks Jev the 8 questions of an analysis, so the 8 decisions run togethe
 
 Five pairs of names: an acronym and its full name (HSE), two organizations that share an acronym as an alias, and three names from the indexed documents that look alike but differ: a specified and an over-seven-day injury, primary and secondary schools, and persistent and severe absence.
 
+### Table structure
+
+Ten tables of the corpus's four workbooks, each scored on the rows the app stores: a block combining every group above the groups' own blocks, groups within groups with a parent column, nested regions beside a numeric code column, the same labels in two blocks that only a heading tells apart, ordered bands, years whose cells are mostly marks for missing values, industries as columns, a table with numbers below it that no header names, industries crossed with accident kinds over 3,072 rows, and industry levels over 1,332 rows. Every expected value, total and subtotal was read from the workbook's cells, the totals checked as the sums of their parts, and the long tables' cases include rows past the first thousand.
+
 ### Facts
 
 Ten facts, five from each space, each of a kind extraction gets wrong: a number with its unit, a condition, an exception, a negation such as suicides not being reportable, and a definition with its threshold.
 
 ## Changes
 
-Built for visual and flowchart answers: the first four changes below, the visual traces in `knowledge-assistant-evaluation`, and `visual-report.spec.ts`, which draws a report's visuals in the chat page; the browser runner that judged screenshots with terra is removed. The routing and merge sets are written, and `check_decisions.py --set routing|merge` runs them, asking the app's own 8 questions. The prose set is written and measured, and its keys follow the rule in `docs/validation.md`; `run.py --case` runs the named cases and prints each case's verdicts and effort. The facts set is still to be written.
+Built for visual and flowchart answers: the first four changes below, the visual traces in `knowledge-assistant-evaluation`, and `visual-report.spec.ts`, which draws a report's visuals in the chat page; the browser runner that judged screenshots with terra is removed. The routing and merge sets are written, and `check_decisions.py --set routing|merge` runs them, asking the app's own 8 questions. The table structure set is written, and `check_tables.py` scores the stored rows of its tables, with `test_table_checks.py` checking the scorer offline. The prose set is written and measured, and its keys follow the rule in `docs/validation.md`; `run.py --case` runs the named cases and prints each case's verdicts and effort. The facts set is still to be written.
 
 - `check_visual_answers.py` reads the `visuals` and `flowcharts` sets of `visual_answers.json`, scores flowcharts by their routes, and records each case's brief, query results and passages beside its result.
 - `check_visual_agent.py` replays one recorded case's brief to the visual agent alone, to tell a drawing fault from an answer fault, and `visual_agent_cases.json` is removed.
@@ -109,7 +114,7 @@ Built for visual and flowchart answers: the first four changes below, the visual
 
 1. Free: write the sets, change the scripts, and check every case offline: passages and tables found, written flowcharts valid, scorers right on recorded answers.
 2. Flowchart answers, the component in development: Jev's visual question counts a decision whose outcome turns on conditions as a visual, which the routing sets confirm, 39 of their 40 decisions as labelled (USD 0.020); all 5 answers then drew a flowchart, and 17 of 21 situations reach their expected outcome, a result the scorer gives under each of three wordings of its branch question.
-3. Every other set runs when its component next changes, after an estimate. A first run of visual answers is about USD 0.10, routing about USD 0.003 and merges under USD 0.001, and prose answers about USD 0.055, about USD 0.0053 an answer with its Jev searches and terra judgements. Facts measure the graph that indexing built, so a change to extraction is measured after the set's documents are indexed again.
+3. Every other set runs when its component next changes, after an estimate. A first run of visual answers is about USD 0.10, routing about USD 0.003 and merges under USD 0.001, and prose answers about USD 0.055, about USD 0.0053 an answer with its Jev searches and terra judgements. Table structure is about USD 0.040 a run of its 10 tables. Facts measure the graph that indexing built, so a change to extraction is measured after the set's documents are indexed again.
 
 ## Open
 
