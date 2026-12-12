@@ -102,9 +102,11 @@ Open:
 
 `evaluation/check_tables.py` reads the 10 tables of `table_cases.json` from the corpus's four workbooks with the app's own parsing and specification read, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, labels shared or told apart, each listed row's kind, group, unit and plain labels, and listed cells' values. Every expected value and total was read from the workbook's cells, each total checked as the exact sum of its parts.
 
-Latest result, 2026-12-12, USD 0.012 for 16 calls: 9 of 10 tables met every expectation, 7 scored from a full run's recorded answers with `--replay` and the 2 whose marks that run missed scored live with the current marks instruction. The faults:
-- In Table 8 of the pupil absence workbook the model specifies each section under one header row as a block of its own, which code joins into one table, but a heading in the label column above the first section keeps naming the rows of the sections below, as the section headings stand in the column left of it, so those rows lose their own heading and unit.
-- In the detailed industry table the model named only some of the year column's marks, so labels such as "2024/25r" keep theirs, in rows the case does not list.
+Latest result, 2026-12-12, from the recorded answers of a full run, with the marks cases' answers recorded under the current marks instruction, read through the current checks: 8 of 10 tables met every expectation. The faults:
+- Table 9 of the pupil absence workbook is refused, as the specification gives a group row no level, so a group whose first row heads a group of its own reads as a group with no rows.
+- Table 8 of the pupil absence workbook is refused for a mark named for the wrong label column, and its section headings stand in a column holding no data row's text, which the layout reads headings in only when that column is listed.
+
+Indexing the whole pupil absence workbook failed in all three runs on 2026-12-12, each on a different worksheet. Read through the current checks, the one run that specified all 17 worksheets fails 4 of them after one correction: one for the group levels above, two whose section headings stand in a column holding no data row's text, and one for a mark named for the wrong label column.
 
 A worksheet whose compact view passes 200,000 characters is refused rather than read in parts, which bounds one call at about 50,000 input tokens; the corpus's largest view, of Table 9 in the pupil absence workbook, holds 21,885 characters.
 

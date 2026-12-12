@@ -59,10 +59,9 @@ def read(
     found: spreadsheets.Sheet,
     *tables: specify.TableSpec,
     left: list | None = None,
-    strict: bool = True,
 ) -> list[Table]:
     spec = specify.SheetSpec(tables=list(tables), left_out=left or [])
-    return specify._tables(spec, found, grid(found), strict=strict)
+    return specify._tables(spec, found, grid(found))
 
 
 def laid(

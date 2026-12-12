@@ -96,13 +96,11 @@ async def test_a_mixed_table_whose_measures_miss_rows_gets_one_correction(
     assert all(r["row_unit"] for r in structure.records(table))
 
 
-async def test_a_correction_that_still_misses_measures_keeps_the_structure(
+async def test_a_correction_that_still_misses_measures_fails_with_its_reason(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    table, _ = await read_1_1(sheets, monkeypatch, table_1_1([]), table_1_1(MEASURES[2:]))
-    units = {row["_row"]: row["row_unit"] for row in structure.records(table)}
-    assert table.columns[0].label == "School type"
-    assert units[50] == "percent" and units[12] is None
+    with pytest.raises(ApiError, match="sit under no listed measure"):
+        await read_1_1(sheets, monkeypatch, table_1_1([]), table_1_1(MEASURES[2:]))
 
 
 def test_the_umc_page_reads_as_five_rows_in_percent() -> None:
@@ -202,9 +200,10 @@ async def test_a_count_column_holding_fractions_gets_one_correction(
 ) -> None:
     wrong = table_1_1(MEASURES)
     wrong.tables[0].columns[3] = role("E", "count", "Value", period="2014/15")
-    table, calls = await read_1_1(sheets, monkeypatch, wrong, wrong)
+    calls = answering(monkeypatch, wrong, table_1_1(MEASURES))
+    [table] = await specify.specify(sheets["Table 1.1"], "", UsageTracker())
     assert "E in rows 17, 18, 19" in calls.await_args_list[1].args[0][1][1]
-    assert table.columns[3].type == "measure"
+    assert table.columns[3].type == "mixed"
 
 
 def test_the_specification_request_counts_a_block_combining_all_groups_as_totals() -> None:

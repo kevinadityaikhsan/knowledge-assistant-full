@@ -1,7 +1,6 @@
 """Each worksheet's tables as the model specifies them from its view, checked and read by code."""
 
 import json
-import logging
 import math
 from typing import Literal
 
@@ -47,8 +46,6 @@ LISTED_FAULTS = 12
 MAX_VIEW_CHARS = 200_000
 # The model alias that specifies worksheets.
 ALIAS = "specify"
-
-logger = logging.getLogger(__name__)
 
 SPEC_SYSTEM = """You read one worksheet and specify each table on it, so code can store its cells
 and answer questions with SQL over them. The input shows the worksheet compactly: each cell
@@ -174,7 +171,7 @@ def _inside(key: tuple[int, int], cell_range: str) -> bool:
     return top <= key[0] <= bottom and left <= key[1] <= right
 
 
-def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[str]:
+def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
     """Where the tables' ranges break the worksheet: overlaps, named ranges and stray numbers."""
     faults = []
     ranges = [table.cell_range for table in spec.tables]
@@ -193,14 +190,11 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> li
     stray = sorted(
         k for k, c in grid.items() if is_number(c) and not any(_inside(k, r) for r in kept)
     )
-    where = bounds(stray) if stray else ""
-    if stray and strict:
+    if stray:
+        where = bounds(stray)
         faults.append(
             f"Numbers in {where} lie outside every table: add their table or leave them out."
         )
-    elif stray:
-        # Cells outside every table stay searchable in the worksheet's other passages.
-        logger.warning("Numbers in %s of %s lie outside every table", where, sheet.name)
     return faults
 
 
@@ -493,13 +487,13 @@ def _proven(table: Table) -> None:
     }
 
 
-def _tables(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[Table]:
-    """The specified tables, refused with every fault code finds when the check is strict."""
+def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
+    """The specified tables, refused with every fault code finds."""
     spec = _joined(spec, sheet)
-    faults = _shape_faults(spec, sheet, grid, strict)
+    faults = _shape_faults(spec, sheet, grid)
     for table in spec.tables:
         others = [other.cell_range for other in spec.tables if other is not table]
-        faults += _table_faults(table, grid) + (_beside(table, grid, others) if strict else [])
+        faults += _table_faults(table, grid) + _beside(table, grid, others)
     if faults:
         raise ValueError(" ".join(faults[:LISTED_FAULTS]))
     ordered = sorted(spec.tables, key=lambda t: _box(t.cell_range)[2])
@@ -514,30 +508,26 @@ def _tables(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[Tab
         above = bottoms[n - 1] if n else 0
         below = tops[n + 1] if n + 1 < len(ordered) else 10**9
         layout = _layout(table_spec, sheet, grid, above, below, region)
-        marks = _marked(table_spec.marks, layout, strict)
+        marks = _marked(table_spec.marks, layout)
         roles, wrong = _roles(table_spec, layout, marks)
         listed = sorted(roles["group"] | roles["total"] | roles["subtotal"])
         table = Table(
             layout,
             table_spec.title or " ".join(layout.title[:2]),
             table_spec.description,
-            _checked(table_spec.columns, listed, layout, strict),
+            _checked(table_spec.columns, listed, layout),
             roles["group"],
             roles["total"],
             roles["subtotal"],
             marks=marks,
         )
         # Measures name the counts the sums are proven on, and proven totals need no measure.
-        table = _measured(table_spec.measures, table, strict=False)
+        table = _measured(table_spec.measures, table, required=False)
         _proven(table)
-        table = _measured(table_spec.measures, table, strict)
+        table = _measured(table_spec.measures, table, required=True)
         for columns in _collisions(table):
-            if strict:
-                letters = ", ".join(c.letter for c in columns)
-                wrong.append(f"Columns {letters} share a label but differ in more than the period.")
-            else:
-                _told_apart(columns)
-        if wrong and strict:
+            _told_apart(columns)
+        if wrong:
             raise ValueError(" ".join(wrong[:LISTED_FAULTS]))
         found.append(table)
     return found
@@ -556,8 +546,7 @@ async def specify(sheet: Sheet, notes: str, tracker: UsageTracker) -> list[Table
     grid: dict[tuple[int, int], Cell] = {position(c): c for row in sheet.rows for c in row}
     model = chat_model(ALIAS).with_structured_output(SheetSpec, method="json_schema")
     request: dict = {"worksheet": shown, "workbook_notes": notes}
-    first: SheetSpec | None = None
-    for attempt in range(2):
+    for _ in range(2):
         try:
             spec: SheetSpec | None = await model.ainvoke(
                 [("system", SPEC_SYSTEM), ("human", json.dumps(request, ensure_ascii=False))],
@@ -565,14 +554,9 @@ async def specify(sheet: Sheet, notes: str, tracker: UsageTracker) -> list[Table
             )
             if spec is None:
                 raise ValueError("Return the specification.")
-            first = first or spec
-            return _tables(spec, sheet, grid, strict=not attempt)
+            return _tables(spec, sheet, grid)
         except (ValueError, ValidationError) as error:
             request |= {"previous_error": str(error)}
-    # A correction that breaks the worksheet leaves the first answer, read without strict checks.
-    try:
-        if first is None:
-            raise ValueError(request["previous_error"])
-        return _tables(first, sheet, grid, strict=False)
-    except ValueError as error:
-        raise invalid(f"The tables of worksheet {sheet.name} could not be read: {error}") from error
+    raise invalid(
+        f"The tables of worksheet {sheet.name} could not be read: {request['previous_error']}"
+    )

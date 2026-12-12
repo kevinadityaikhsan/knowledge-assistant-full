@@ -99,9 +99,7 @@ def _fraction(cell: object) -> bool:
     return cell is not None and is_number(cell) and float(cell.value) != int(float(cell.value))
 
 
-def _checked(
-    given: list[ColumnRole], listed: list[int], layout: Layout, strict: bool
-) -> list[Column]:
+def _checked(given: list[ColumnRole], listed: list[int], layout: Layout) -> list[Column]:
     letters = [*layout.labels, *layout.values]
     roles = {role.letter: role for role in given}
     if sorted(roles) != sorted(letters) or len(given) != len(letters):
@@ -112,28 +110,23 @@ def _checked(
     if any(name.endswith("_shown") for name in names):
         raise ValueError("Column names must not end in _shown.")
     texts = [letter for letter in layout.labels if roles[letter].type in VALUE_TYPES]
-    if texts and strict:
+    if texts:
         raise ValueError(f"Columns {', '.join(texts)} hold text, so give them a label type.")
-    # A correction that still types a text column as a measure keeps it as the category it holds.
-    for letter in texts:
-        roles[letter] = roles[letter].model_copy(update={"type": "category"})
     fractions = {
         letter: [row for row, cells in layout.rows.items() if _fraction(cells.get(letter))]
         for letter in layout.values
         if roles[letter].type == "count"
     }
-    if (found := {k: v for k, v in fractions.items() if v}) and strict:
+    if found := {k: v for k, v in fractions.items() if v}:
         listed = "; ".join(f"{k} in rows {', '.join(map(str, v[:5]))}" for k, v in found.items())
         raise ValueError(
             f"Counts are whole numbers, but {listed} hold fractions: use another type."
         )
-    for letter in found:
-        roles[letter] = roles[letter].model_copy(update={"type": "measure"})
     rows = set(layout.rows) | set(layout.headings)
     if not set(listed) <= rows:
         raise ValueError("Use only row numbers from the input, apart from the header rows.")
-    outer = _outer_parents(roles, layout, strict)
-    if strict and (fault := _period_fault([roles[letter] for letter in layout.values])):
+    _check_parents(roles, layout)
+    if fault := _period_fault([roles[letter] for letter in layout.values]):
         raise ValueError(fault)
     headers = {**layout.labels, **layout.values}
     return [
@@ -145,14 +138,14 @@ def _checked(
             plain(roles[letter].label) or plain(headers[letter].split(" / ")[-1]),
             roles[letter].unit.strip(),
             roles[letter].period.strip(),
-            "" if letter in outer or letter not in layout.labels else roles[letter].parent,
+            roles[letter].parent if letter in layout.labels else "",
         )
         for letter in letters
     ]
 
 
-def _outer_parents(roles: dict[str, ColumnRole], layout: Layout, strict: bool) -> set[str]:
-    """The label columns whose parent is no label column left of them, which keep no parent."""
+def _check_parents(roles: dict[str, ColumnRole], layout: Layout) -> None:
+    """Refuses a label column's parent that is no label column left of it."""
     outer = {
         letter
         for letter in layout.labels
@@ -162,11 +155,10 @@ def _outer_parents(roles: dict[str, ColumnRole], layout: Layout, strict: bool) -
             or column_index_from_string(parent) >= column_index_from_string(letter)
         )
     }
-    if outer and strict:
+    if outer:
         raise ValueError(
             f"A parent is a label column left of its column, which {', '.join(sorted(outer))} lack."
         )
-    return outer
 
 
 def _period_fault(values: list[ColumnRole]) -> str | None:
@@ -203,7 +195,7 @@ def _label_texts(layout: Layout) -> dict[str, list[str]]:
     return texts
 
 
-def _marked(marks: list[Mark], layout: Layout, strict: bool) -> dict[str, tuple[str, str]]:
+def _marked(marks: list[Mark], layout: Layout) -> dict[str, tuple[str, str]]:
     """Each label or heading text named marks end, with its text without them and their notes."""
     texts = {letter: set(found) for letter, found in _label_texts(layout).items()}
     # A mark named for a value column is its header's, which the column's label already leaves out.
@@ -237,7 +229,7 @@ def _marked(marks: list[Mark], layout: Layout, strict: bool) -> dict[str, tuple[
         for (_, text), (rest, notes) in cut.items()
         if rest != text.strip()
     }
-    if wrong and strict:
+    if wrong:
         raise ValueError(
             "Name each mark for the label column whose texts it ends, leaving text before it: "
             + "; ".join(wrong[:5])
@@ -245,14 +237,14 @@ def _marked(marks: list[Mark], layout: Layout, strict: bool) -> dict[str, tuple[
     return found
 
 
-def _measured(measures: list[Measure], table: Table, strict: bool) -> Table:
-    """The table with its measures, which a strict check requires for every mixed column's row."""
+def _measured(measures: list[Measure], table: Table, required: bool) -> Table:
+    """The table with its measures, which can be required for every mixed column's row."""
     if not any(column.type == "mixed" for column in table.columns):
         return table
     table.measures = {phrase(item.text): item.type for item in measures}
     table.measures.pop("", None)
     unnamed = [r["_row"] for r in records(table) if r["row_kind"] != "total" and not r["row_unit"]]
-    if unnamed and strict:
+    if unnamed and required:
         listed = ", ".join(str(row) for row in unnamed[:10])
         raise ValueError(f"Rows {listed} sit under no listed measure: list the text naming each.")
     return table

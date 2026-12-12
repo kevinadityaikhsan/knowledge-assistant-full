@@ -7,8 +7,7 @@ import pytest
 from table_specs import read, role, sheet, table
 
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import index, specify
-from knowledge_assistant.tables.layout import position
+from knowledge_assistant.tables import specify
 from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.structure import Mark, Measure
 from knowledge_assistant.tables.view import view
@@ -102,11 +101,7 @@ def test_a_group_followed_by_another_group_and_columns_differing_in_more_than_pe
     with pytest.raises(ValueError, match="Group row 2 is followed by no row of its own group"):
         read(sheet(rows), table("A1:C4", columns, rows=[groups]))
     single = specify.RowRole(role="group", rows=[3], column="", text="")
-    with pytest.raises(ValueError, match="Columns B, C share a label but differ"):
-        read(sheet(rows), table("A1:C4", columns, rows=[single]))
-    grid = {position(cell): cell for row in sheet(rows).rows for cell in row}
-    spec = specify.SheetSpec(tables=[table("A1:C4", columns, rows=[single])], left_out=[])
-    [found] = specify._tables(spec, sheet(rows), grid, strict=False)
+    [found] = read(sheet(rows), table("A1:C4", columns, rows=[single]))
     assert [c.label for c in found.columns[1:]] == ["Pupils, Number", "Pupils, Percent"]
 
 
@@ -134,44 +129,12 @@ async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_gets_one
     assert "lie outside every table" in calls.await_args_list[1].args[0][1][1]
 
 
-async def test_numbers_a_correction_leaves_outside_every_table_stay_in_the_other_passages(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    short = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
-    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[short, short]))
-    monkeypatch.setattr(
-        specify,
-        "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
-    )
-    found = await specify.specify(sheet(LONG), "", UsageTracker())
-    assert sorted(found[0].layout.rows) == [2, 3, 4]
-    assert "Numbers in C5:C7 of Sheet lie outside every table" in caplog.text
-    rest = [part for part in index.slices([sheet(LONG)], found) if part.region == "other"]
-    assert [[cell.text for cell in row] for row in rest[0].rows] == [["9"], ["4"], ["5"]]
-
-
-async def test_a_correction_that_breaks_the_worksheet_leaves_the_first_answer(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    stray = [Mark(letter="B", mark="(9)", note="")]
-    first = specify.SheetSpec(tables=[table("A1:C7", COLUMNS, marks=stray)], left_out=[])
-    broken = specify.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
-    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[first, broken]))
-    monkeypatch.setattr(
-        specify,
-        "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
-    )
-    [found] = await specify.specify(sheet(LONG), "", UsageTracker())
-    assert sorted(found.layout.rows) == [2, 3, 4, 5, 6, 7]
-
-
 async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_its_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    short = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
     broken = specify.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
-    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[broken, broken]))
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[short, broken]))
     monkeypatch.setattr(
         specify,
         "chat_model",
@@ -255,14 +218,10 @@ def test_a_group_text_names_only_rows_holding_it_that_have_rows_of_their_own_bel
     assert found.group_rows == {2}
 
 
-def test_rows_beyond_the_table_are_dropped_on_the_last_attempt() -> None:
+def test_rows_beyond_the_table_are_refused() -> None:
     group = specify.RowRole(role="total", rows=[2, 99], column="", text="")
-    grid = {position(cell): cell for row in sheet(LONG).rows for cell in row}
-    spec = specify.SheetSpec(tables=[table("A1:C7", COLUMNS, rows=[group])], left_out=[])
     with pytest.raises(ValueError, match=r"Rows \[99\] are no rows of A1:C7"):
-        specify._tables(spec, sheet(LONG), grid, strict=True)
-    [found] = specify._tables(spec, sheet(LONG), grid, strict=False)
-    assert found.total_rows == {2}
+        read(sheet(LONG), table("A1:C7", COLUMNS, rows=[group]))
 
 
 @pytest.mark.parametrize("parent", ["", "A"])
