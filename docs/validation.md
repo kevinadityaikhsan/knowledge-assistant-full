@@ -37,7 +37,7 @@ What each feature promises its reader, what checks that promise, and what is not
 |---|---|---|---|---|
 | Routing decisions | Jev keeps an answer in scope, in the language its message asks for or is written in, at the right effort and intent, expects a visual where one answers better than sentences, and refuses unsafe requests | `test_chat_decisions.py`, `test_decisions.py`, `test_guard.py`, `evaluation/decision_cases.json` (5 messages for each of Jev's 8 analysis decisions, 5 merges) with `check_decisions.py` (paid) | Measured | See [Routing decisions](#routing-decisions) |
 | Suggestion language | Every suggested question, those offered after an answer included, comes in the language the reader sets | `test_questions.py`, `account-feedback.spec.ts` | Tested | |
-| Answers and citations | An answer states only what its sources say and cites the page or cells, and its trace names any number its evidence lacks | `test_citations.py`, `test_retrieval_fusion.py`, `test_numbers.py`, `test_grounding.py`, `evaluation/golden.jsonl` (10 cases) with `run.py` (paid) | Tested | Answers leave out items of long lists; see [Prose answers](#prose-answers) |
+| Answers and citations | An answer states only what its sources say and cites the page or cells, and its trace names any number its evidence lacks | `test_citations.py`, `test_retrieval_fusion.py`, `test_numbers.py`, `test_grounding.py`, `evaluation/golden.jsonl` (10 cases) with `run.py` (paid) | Tested | An answer naming a standard can leave out its own statement; see [Prose answers](#prose-answers) |
 | Proof highlighting | A cited page opens with the sentences that state the claim marked | `test_proof.py`, `citations-scroll.spec.ts` | Tested | The 22 labelled sentence cases used to choose Jev at 0.5 are not in this repository |
 | Worksheet citations | A worksheet citation names its worksheet and the cells the answer read as Excel ranges, each copied with its sheet name for Go To, beside the original download | `test_cited_cells.py`, `test_tables.py`, `format.spec.ts`, `citations-scroll.spec.ts` | Tested | The cells are the rows and output columns a query read, not which of them the claim states; a join or a read over 100 rows names only the table's range |
 | Source numbers | An answer's sources read 1, 2, … in the order it cites them, everywhere they show | `citations-scroll.spec.ts`, `test_visual_answers.py` | Tested | |
@@ -117,9 +117,11 @@ A query reply that shows values rounded from the table's exact values says so, a
 
 Terra judged 4 of 34 answers incomplete that state every fact in other words, such as "regularly" for "often" or a referral without the word statutory, and none the other way, and judged the same 10 answers differently twice in 2. A verdict is confirmed by reading the answer against its key.
 
+An answer to what something requires, expects or involves states each item its sources give, each with its own action and condition, and applies the facts the user states about their own case as given. The 4 cases that had left an item out or answered a settled case with a condition were each answered 3 times, 2026-12-12, USD 0.047, and every answer was read against its key: 11 of 12 were complete, and the settled case was answered without a condition in 3 of 3.
+
 Open:
-- An answer listing a standard's expectations or a duty's steps leaves one item out at any effort.
-- A question that states how long an employee was off is answered with "if the days meet that test", though its facts settle it.
+- An answer naming the standard that covers a case leaves out the standard's own statement, above the list of what should be happening, in 1 of 3 answers.
+- Answers listing a duty's steps also give the steps the duty continues from an earlier stage, which makes them longer than the question needs.
 
 ### Search judgments
 
