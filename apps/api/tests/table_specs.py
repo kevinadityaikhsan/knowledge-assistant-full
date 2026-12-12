@@ -3,7 +3,7 @@
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import specify
+from knowledge_assistant.tables import specify, structure
 from knowledge_assistant.tables.layout import Layout, bounds, position
 from knowledge_assistant.tables.structure import (
     RESERVED,
@@ -38,8 +38,8 @@ def role(letter: str, kind: str, label: str, parent: str = "", period: str = "")
     )
 
 
-def table(cell_range: str, columns: list[ColumnRole], **fields: object) -> specify.TableSpec:
-    return specify.TableSpec(
+def table(cell_range: str, columns: list[ColumnRole], **fields: object) -> structure.TableSpec:
+    return structure.TableSpec(
         cell_range=cell_range,
         header_rows=fields.get("header_rows", [1]),
         title=fields.get("title", "Injuries"),
@@ -57,10 +57,10 @@ def grid(found: spreadsheets.Sheet) -> dict:
 
 def read(
     found: spreadsheets.Sheet,
-    *tables: specify.TableSpec,
+    *tables: structure.TableSpec,
     left: list | None = None,
 ) -> list[Table]:
-    spec = specify.SheetSpec(tables=list(tables), left_out=left or [])
+    spec = structure.SheetSpec(tables=list(tables), left_out=left or [])
     return specify._tables(spec, found, grid(found))
 
 

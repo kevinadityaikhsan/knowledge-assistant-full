@@ -1,17 +1,19 @@
 """Each worksheet's tables as the model specifies them from its view, checked and read by code."""
 
 import json
-from typing import Literal, NamedTuple
 
-from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
-from pydantic import BaseModel, Field, ValidationError
+from openpyxl.utils.cell import column_index_from_string, get_column_letter
+from pydantic import ValidationError
 
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet, invalid, is_number
+from knowledge_assistant.tables.joins import joined_tables
 from knowledge_assistant.tables.layout import (
     Layout,
     bounds,
+    box,
     header_path,
+    inside,
     label_header,
     merged_origin,
     position,
@@ -20,10 +22,9 @@ from knowledge_assistant.tables.layout import (
 from knowledge_assistant.tables.proofs import proven
 from knowledge_assistant.tables.structure import (
     VALUE_TYPES,
-    ColumnRole,
-    Mark,
-    Measure,
+    SheetSpec,
     Table,
+    TableSpec,
     _checked,
     _headed,
     _marked,
@@ -33,7 +34,6 @@ from knowledge_assistant.tables.structure import (
 from knowledge_assistant.tables.view import kind, view
 from knowledge_assistant.usage.tracker import UsageTracker
 
-RANGE = r"^[A-Z]{1,3}[0-9]{1,7}:[A-Z]{1,3}[0-9]{1,7}$"
 # Characters of the workbook's other text, where notes on its marks often live, in the input.
 WORKBOOK_NOTES_CHARS = 20000
 # Faults one correction request lists.
@@ -114,35 +114,6 @@ table: numbers outside every table, and numbers in a column of a table's range t
 row names."""
 
 
-class RowRole(BaseModel):
-    role: Literal["group", "total", "subtotal"]
-    level: int = Field(ge=0, le=20)
-    rows: list[int] = Field(max_length=2000)
-    column: str = Field(pattern=r"^([A-Z]{1,3})?$")
-    text: str = Field(max_length=200)
-
-
-class TableSpec(BaseModel):
-    cell_range: str = Field(pattern=RANGE)
-    header_rows: list[int] = Field(max_length=10)
-    title: str = Field(max_length=200)
-    description: str = Field(max_length=800)
-    columns: list[ColumnRole] = Field(max_length=200)
-    rows: list[RowRole] = Field(max_length=200)
-    measures: list[Measure] = Field(max_length=200)
-    marks: list[Mark] = Field(max_length=200)
-
-
-class LeftOut(BaseModel):
-    cell_range: str = Field(pattern=RANGE)
-    reason: str = Field(max_length=300)
-
-
-class SheetSpec(BaseModel):
-    tables: list[TableSpec] = Field(max_length=50)
-    left_out: list[LeftOut] = Field(max_length=50)
-
-
 def has_numbers(sheet: Sheet) -> bool:
     """Whether the worksheet holds a number a table could hold."""
     return any(is_number(cell) for row in sheet.rows for cell in row)
@@ -160,19 +131,8 @@ def workbook_notes(sheets: list[Sheet], sheet: Sheet) -> str:
     return "\n".join(lines)[:WORKBOOK_NOTES_CHARS]
 
 
-def _box(cell_range: str) -> tuple[int, int, int, int]:
-    """A range's left and right columns and top and bottom rows."""
-    left, top, right, bottom = range_boundaries(cell_range)
-    return left, right, top, bottom
-
-
 def _left_out(row: int, column: int, left_out: list[str]) -> bool:
-    return any(_inside((row, column), cell_range) for cell_range in left_out)
-
-
-def _inside(key: tuple[int, int], cell_range: str) -> bool:
-    left, right, top, bottom = _box(cell_range)
-    return top <= key[0] <= bottom and left <= key[1] <= right
+    return any(inside((row, column), cell_range) for cell_range in left_out)
 
 
 def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
@@ -180,19 +140,19 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
     faults = []
     ranges = [table.cell_range for table in spec.tables]
     for n, first in enumerate(ranges):
-        a = _box(first)
+        a = box(first)
         for second in ranges[n + 1 :]:
-            b = _box(second)
+            b = box(second)
             if a[0] <= b[1] and b[0] <= a[1] and a[2] <= b[3] and b[2] <= a[3]:
                 faults.append(f"Tables {first} and {second} overlap.")
         for named in sheet.tables:
-            c = _box(named["cell_range"])
+            c = box(named["cell_range"])
             meets = a[0] <= c[1] and c[0] <= a[1] and a[2] <= c[3] and c[2] <= a[3]
             if meets and a != c:
                 faults.append(f"{first} meets the named table range {named['cell_range']}.")
     kept = [*ranges, *(item.cell_range for item in spec.left_out)]
     stray = sorted(
-        k for k, c in grid.items() if is_number(c) and not any(_inside(k, r) for r in kept)
+        k for k, c in grid.items() if is_number(c) and not any(inside(k, r) for r in kept)
     )
     if stray:
         where = bounds(stray)
@@ -202,110 +162,9 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
     return faults
 
 
-def _join(upper: TableSpec, lower: TableSpec) -> TableSpec:
-    """One table of a table and the block under it, read under the table's header rows."""
-    a, b = _box(upper.cell_range), _box(lower.cell_range)
-    left, right, top, bottom = min(a[0], b[0]), max(a[1], b[1]), a[2], max(a[3], b[3])
-    letters = {role.letter for role in upper.columns}
-    return upper.model_copy(
-        update={
-            "cell_range": f"{get_column_letter(left)}{top}:{get_column_letter(right)}{bottom}",
-            "description": upper.description or lower.description,
-            "columns": [*upper.columns, *(r for r in lower.columns if r.letter not in letters)],
-            "rows": [*upper.rows, *lower.rows],
-            "measures": [*upper.measures, *(m for m in lower.measures if m not in upper.measures)],
-            "marks": [*upper.marks, *(m for m in lower.marks if m not in upper.marks)],
-        }
-    )
-
-
-class Joined(NamedTuple):
-    spec: SheetSpec
-    # A sentence for each join, which the faults of the joined tables are read with.
-    joins: list[str]
-    # Each joined table's row spans with the kind of quantity their block states.
-    kinds: dict[str, list[tuple[int, int, str]]]
-    faults: list[str]
-
-
-def _kinds(
-    blocks: list[tuple[TableSpec, int, int]],
-) -> tuple[list[str], list[tuple[int, int, str]], list[str]]:
-    """The columns blocks type apart, which turn mixed, each block's rows' kind and the misses."""
-    types: dict[str, set[str]] = {}
-    for block, _, _ in blocks:
-        for role in (r for r in block.columns if r.type in VALUE_TYPES):
-            types.setdefault(role.letter, set()).add(role.type)
-    mixed = sorted(
-        (k for k, found in types.items() if len(found) > 1), key=column_index_from_string
-    )
-    spans, faults = [], []
-    for block, top, bottom in blocks:
-        own = {role.type for role in block.columns if role.letter in mixed}
-        # A mixed block's rows take their kinds from its measures.
-        if len(own - {"mixed"}) > 1 or ("mixed" in own and len(own) > 1):
-            faults.append(
-                f"{block.cell_range} types the columns {', '.join(mixed)} as several kinds, "
-                "so its rows hold no one kind."
-            )
-        elif own and own != {"mixed"}:
-            spans.append((top, bottom, own.pop()))
-    return mixed, spans, faults
-
-
-def _joined(spec: SheetSpec, sheet: Sheet) -> Joined:
-    """The specification with each block under the header of the table above it joined to it."""
-    named = {table["cell_range"] for table in sheet.tables}
-    found: list[TableSpec] = []
-    blocks: list[list[tuple[TableSpec, int, int]]] = []
-    joins: list[str] = []
-    for table in sorted(spec.tables, key=lambda t: _box(t.cell_range)[2:]):
-        upper = found[-1] if found else None
-        values = {r.letter for r in table.columns if r.type in VALUE_TYPES}
-        left, right, top, bottom = _box(table.cell_range)
-        if table.header_rows and min(table.header_rows) < top:
-            # A block naming header rows above it starts at them, as a table starts at its header.
-            first = min(table.header_rows)
-            cell_range = f"{get_column_letter(left)}{first}:{get_column_letter(right)}{bottom}"
-            table = table.model_copy(update={"cell_range": cell_range})
-        # A block naming no header rows, or the table's own, reads its columns from that header.
-        if (
-            upper
-            and sorted(table.header_rows) in ([], sorted(upper.header_rows))
-            and table.cell_range not in named
-            and values <= {r.letter for r in upper.columns if r.type in VALUE_TYPES}
-        ):
-            found[-1] = _join(upper, table)
-            blocks[-1].append((table, top, bottom))
-            joins.append(
-                f"{table.cell_range} reads its columns from the header of {upper.cell_range}, "
-                f"so the two are one table, {found[-1].cell_range}."
-            )
-        else:
-            found.append(table)
-            blocks.append([(table, top, bottom)])
-    kinds, faults = {}, []
-    for n, parts in enumerate(blocks):
-        mixed, spans, missed = _kinds(parts)
-        faults += missed
-        if mixed:
-            # Columns the blocks type apart hold, row by row, the kind each block gives its rows.
-            columns = [
-                r.model_copy(update={"type": "mixed", "unit": ""}) if r.letter in mixed else r
-                for r in found[n].columns
-            ]
-            found[n] = found[n].model_copy(update={"columns": columns})
-            kinds[found[n].cell_range] = spans
-            joins.append(
-                f"In {found[n].cell_range}, columns {', '.join(mixed)} hold the kind of quantity "
-                "each block gives its rows."
-            )
-    return Joined(spec.model_copy(update={"tables": found}), joins, kinds, faults)
-
-
 def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
     """The texts left of a table in the rows below its headers, outside every other table."""
-    left, _, top, bottom = _box(spec.cell_range)
+    left, _, top, bottom = box(spec.cell_range)
     first = max(spec.header_rows, default=top - 1) + 1
     cells = sorted(
         (column, row)
@@ -314,22 +173,22 @@ def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
         and column < left
         and cell.text.strip()
         and not is_number(cell)
-        and not any(_inside((row, column), other) for other in ranges)
+        and not any(inside((row, column), other) for other in ranges)
     )
     if not cells:
         return []
     where = ", ".join(f"{get_column_letter(c)}{r}" for c, r in cells[:5])
     return [
         (
-            f"{where} hold text left of {spec.cell_range} in its rows: a heading over its rows "
-            "starts its range at the heading's column, while a note beside it stays outside."
+            f"{where} hold text left of {spec.cell_range} in its rows: a column naming its "
+            "rows belongs in its range."
         )
     ]
 
 
 def _table_faults(spec: TableSpec, sheet: Sheet, grid: dict, left_out: list[str]) -> list[str]:
     """Where one table's header rows and columns break its range."""
-    left, right, top, bottom = _box(spec.cell_range)
+    left, right, top, bottom = box(spec.cell_range)
     where = spec.cell_range
     faults = []
     letters = [role.letter for role in spec.columns]
@@ -375,7 +234,7 @@ def _named_by_header(
     spec: TableSpec, sheet: Sheet, grid: dict, named: set[int], data: set[int]
 ) -> dict[int, str]:
     """The unlisted columns of a table's range holding numbers under a header row's text."""
-    left, right, top, _ = _box(spec.cell_range)
+    left, right, top, _ = box(spec.cell_range)
     headers = sorted(spec.header_rows)
     unlisted = {
         column
@@ -391,7 +250,7 @@ def _layout(
     spec: TableSpec, sheet: Sheet, grid: dict, above: int, below: int, region: str
 ) -> Layout:
     """The table the specification names, read from its cells, with its title and notes."""
-    left, right, top, bottom = _box(spec.cell_range)
+    left, right, top, bottom = box(spec.cell_range)
     headers = sorted(spec.header_rows)
     first = headers[-1] + 1 if headers else top
     labels = [column_index_from_string(r.letter) for r in spec.columns if r.type not in VALUE_TYPES]
@@ -502,7 +361,7 @@ def _roles(
 
 def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
     """The specified tables, refused with every fault code finds and the joins it reads them by."""
-    joined = _joined(spec, sheet)
+    joined = joined_tables(spec, sheet, grid)
     try:
         if joined.faults:
             raise ValueError(" ".join(joined.faults[:LISTED_FAULTS]))
@@ -521,9 +380,9 @@ def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]
         faults += _table_faults(table, sheet, grid, left_out) + _beside(table, grid, others)
     if faults:
         raise ValueError(" ".join(faults[:LISTED_FAULTS]))
-    ordered = sorted(spec.tables, key=lambda t: _box(t.cell_range)[2])
-    tops = [_box(t.cell_range)[2] for t in ordered]
-    bottoms = [_box(t.cell_range)[3] for t in ordered]
+    ordered = sorted(spec.tables, key=lambda t: box(t.cell_range)[2])
+    tops = [box(t.cell_range)[2] for t in ordered]
+    bottoms = [box(t.cell_range)[3] for t in ordered]
     found = []
     for n, table_spec in enumerate(ordered):
         named = next(

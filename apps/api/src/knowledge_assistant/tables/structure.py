@@ -21,6 +21,7 @@ ColumnType = Literal[
     "percent", "count", "amount", "measure", "mixed", "period", "ordinal", "category", "text"
 ]
 RowType = Literal["percent", "count", "amount", "measure"]
+RANGE = r"^[A-Z]{1,3}[0-9]{1,7}:[A-Z]{1,3}[0-9]{1,7}$"
 FOOTNOTE = re.compile(r"\s*(?:\([0-9]{1,2}\)|\[note [^\]]*\])", re.I)
 
 
@@ -44,6 +45,35 @@ class Measure(BaseModel):
     text: str = Field(max_length=CELL_CHARS)
     type: RowType
     unit: str = Field(max_length=40)
+
+
+class RowRole(BaseModel):
+    role: Literal["group", "total", "subtotal"]
+    level: int = Field(ge=0, le=20)
+    rows: list[int] = Field(max_length=2000)
+    column: str = Field(pattern=r"^([A-Z]{1,3})?$")
+    text: str = Field(max_length=200)
+
+
+class TableSpec(BaseModel):
+    cell_range: str = Field(pattern=RANGE)
+    header_rows: list[int] = Field(max_length=10)
+    title: str = Field(max_length=200)
+    description: str = Field(max_length=800)
+    columns: list[ColumnRole] = Field(max_length=200)
+    rows: list[RowRole] = Field(max_length=200)
+    measures: list[Measure] = Field(max_length=200)
+    marks: list[Mark] = Field(max_length=200)
+
+
+class LeftOut(BaseModel):
+    cell_range: str = Field(pattern=RANGE)
+    reason: str = Field(max_length=300)
+
+
+class SheetSpec(BaseModel):
+    tables: list[TableSpec] = Field(max_length=50)
+    left_out: list[LeftOut] = Field(max_length=50)
 
 
 @dataclass

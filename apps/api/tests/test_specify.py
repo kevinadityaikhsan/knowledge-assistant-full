@@ -7,7 +7,7 @@ import pytest
 from table_specs import read, role, sheet, table
 
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import specify
+from knowledge_assistant.tables import specify, structure
 from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.structure import Mark, Measure
 from knowledge_assistant.tables.view import view
@@ -32,7 +32,7 @@ def test_a_run_of_alike_rows_shows_its_first_rows_and_its_last_with_every_text_l
 
 def test_a_role_given_by_a_label_text_takes_every_row_reading_it_marks_and_all() -> None:
     marks = [Mark(letter="A", mark=f"[Note {n}]", note=f"note {n}") for n in (1, 2)]
-    totals = specify.RowRole(role="total", level=0, rows=[], column="B", text="All industries")
+    totals = structure.RowRole(role="total", level=0, rows=[], column="B", text="All industries")
     [found] = read(sheet(LONG), table("A1:C7", COLUMNS, rows=[totals], marks=marks))
     kinds = {row["_row"]: row["row_kind"] for row in observed(found).rows}
     assert kinds == {2: "total", 3: "data", 4: "data", 5: "total", 6: "data", 7: "data"}
@@ -52,7 +52,7 @@ def test_a_heading_group_carries_to_its_rows_and_a_title_and_notes_stay_outside(
     rows = [["Injuries by area"], ["Area", "Injuries"], ["North"], ["Leeds", 4], ["York", 5]]
     rows += [["South"], ["Kent", 6], [], ["Source: survey"]]
     # Rows given by number take the role whatever column the role also names.
-    group = specify.RowRole(role="group", level=1, rows=[3, 6], column="A", text="")
+    group = structure.RowRole(role="group", level=1, rows=[3, 6], column="A", text="")
     columns = [role("A", "category", "Area"), role("B", "count", "Injuries")]
     [found] = read(sheet(rows), table("A2:B7", columns, header_rows=[2], rows=[group]))
     groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
@@ -74,9 +74,9 @@ WORDS = [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]]
         (LONG, [table("A1:C7", COLUMNS, header_rows=[2])], "Start the range of A1:C7 at its"),
         (LONG, [table("A1:C7", COLUMNS[:2])], "holds no data row"),
         (
-            [[None, "Area", "N"], ["North"], [None, "Leeds", 4], [None, "York", 5]],
-            [table("B1:C4", [role("B", "category", "Area"), role("C", "count", "N")])],
-            "A2 hold text left of B1:C4 in its rows",
+            [[None, "Area", "N"], ["North", "Leeds", 4], [None, "York", 5]],
+            [table("B1:C3", [role("B", "category", "Area"), role("C", "count", "N")])],
+            "A2 hold text left of B1:C3 in its rows",
         ),
     ],
 )
@@ -87,20 +87,32 @@ def test_a_specification_that_breaks_the_worksheet_is_refused_with_its_fault(
         read(sheet(rows), *tables)
 
 
+def test_a_heading_left_of_a_range_in_a_row_without_values_starts_the_range() -> None:
+    rows = [[None, "Area", "N"], ["North"], [None, "Leeds", 4], [None, "York", 5]]
+    columns = [role("B", "category", "Area"), role("C", "count", "N")]
+    [found] = read(sheet(rows), table("B1:C4", columns))
+    assert found.layout.headings == {2: {"A": "North"}}
+    groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
+    assert groups == {3: "North", 4: "North"}
+    total = structure.RowRole(role="total", level=0, rows=[9], column="", text="")
+    with pytest.raises(ValueError, match="B1:C4 starts at column A, where headings over its rows"):
+        read(sheet(rows), table("B1:C4", columns, rows=[total]))
+
+
 def test_numbers_left_out_with_a_reason_stay_outside_every_table() -> None:
-    left = [specify.LeftOut(cell_range="C5:C7", reason="a second block")]
+    left = [structure.LeftOut(cell_range="C5:C7", reason="a second block")]
     [found] = read(sheet(LONG), table("A1:C4", COLUMNS), left=left)
     assert sorted(found.layout.rows) == [2, 3, 4]
 
 
 def test_a_group_followed_by_another_group_and_columns_differing_in_more_than_period() -> None:
     rows = [["Area", "Pupils / Number", "Pupils / Percent"], ["North"], ["South"], ["Kent", 6, 50]]
-    groups = specify.RowRole(role="group", level=1, rows=[2, 3], column="", text="")
+    groups = structure.RowRole(role="group", level=1, rows=[2, 3], column="", text="")
     columns = [role("A", "category", "Area"), role("B", "count", "Pupils")]
     columns.append(role("C", "percent", "Pupils"))
     with pytest.raises(ValueError, match="Group row 2 is followed by no row of its own group"):
         read(sheet(rows), table("A1:C4", columns, rows=[groups]))
-    single = specify.RowRole(role="group", level=1, rows=[3], column="", text="")
+    single = structure.RowRole(role="group", level=1, rows=[3], column="", text="")
     [found] = read(sheet(rows), table("A1:C4", columns, rows=[single]))
     assert [c.label for c in found.columns[1:]] == ["Pupils, Number", "Pupils, Percent"]
 
@@ -113,8 +125,8 @@ def test_rows_that_code_proves_are_sums_of_the_others_take_the_total_role() -> N
 async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_gets_one_correction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    good = specify.SheetSpec(tables=[table("A1:C7", COLUMNS)], left_out=[])
-    bad = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    good = structure.SheetSpec(tables=[table("A1:C7", COLUMNS)], left_out=[])
+    bad = structure.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
     calls = AsyncMock(side_effect=[bad, good])
     model = SimpleNamespace(ainvoke=calls)
     monkeypatch.setattr(
@@ -132,8 +144,8 @@ async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_gets_one
 async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_its_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    short = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
-    broken = specify.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
+    short = structure.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    broken = structure.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
     model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[short, broken]))
     monkeypatch.setattr(
         specify,
@@ -153,7 +165,7 @@ def test_blocks_without_header_rows_under_a_table_of_their_columns_join_it() -> 
     rows += [["", "Kent", 6], ["", "Bath", 7], ["West"], ["", "Truro", 8]]
     columns = [role("B", "category", "Area"), role("C", "count", "Injuries")]
     heading = [role("A", "category", "Region"), *columns]
-    total = specify.RowRole(role="total", level=0, rows=[6], column="", text="")
+    total = structure.RowRole(role="total", level=0, rows=[6], column="", text="")
     lower = table("A4:C6", heading, header_rows=[], rows=[total])
     west = table("A7:C8", heading, header_rows=[])
     [found] = read(sheet(rows), table("B1:C3", columns), lower, west)
@@ -171,7 +183,7 @@ def test_rows_each_adding_up_the_rows_below_them_to_their_level_head_groups_as_s
     rows += [["Section", "Building", 5], ["Division", "Houses", 2], ["Division", "Roads", 3]]
     columns = [role("A", "category", "Level"), role("B", "category", "Industry")]
     columns.append(role("C", "count", "Injuries"))
-    total = specify.RowRole(role="total", level=0, rows=[2], column="", text="")
+    total = structure.RowRole(role="total", level=0, rows=[2], column="", text="")
     [found] = read(sheet(rows), table("A1:C8", columns, rows=[total]))
     assert (
         found.total_rows == {2}
@@ -187,15 +199,15 @@ def test_a_division_the_rows_contradict_is_dropped_and_one_they_show_is_kept() -
     columns = [role("A", "category", "Level"), role("B", "category", "Code", "A")]
     columns += [role("C", "category", "Industry", "B"), role("D", "count", "Injuries")]
     # The levels are proven whether or not the model already gave their rows a role.
-    given = [specify.RowRole(role="subtotal", level=0, rows=[], column="A", text="Section")]
+    given = [structure.RowRole(role="subtotal", level=0, rows=[], column="A", text="Section")]
     [found] = read(sheet(rows), table("A1:D6", columns, rows=given))
     assert [c.parent for c in found.columns] == ["", "", "", ""]
     assert {r["_row"]: r["row_group"] for r in observed(found).rows}[3] == "Section A Farming"
     # The parts leave the parent column empty, and its row with their sum names their group.
     nested = [["Area", "Town", "N"], ["North", None, 9], [None, "Leeds", 4], [None, "York", 5]]
     columns = [role("A", "category", "Area"), role("B", "category", "Town", "A")]
-    group = specify.RowRole(role="group", level=1, rows=[2], column="", text="")
-    subtotal = specify.RowRole(role="subtotal", level=0, rows=[2], column="", text="")
+    group = structure.RowRole(role="group", level=1, rows=[2], column="", text="")
+    subtotal = structure.RowRole(role="subtotal", level=0, rows=[2], column="", text="")
     spec = table("A1:C4", [*columns, role("C", "count", "N")], rows=[group, subtotal])
     assert read(sheet(nested), spec)[0].columns[1].parent == "A"
 
@@ -207,15 +219,15 @@ def test_a_group_text_names_only_rows_holding_it_that_have_rows_of_their_own_bel
     columns = [role("A", "category", "Level"), role("B", "category", "Industry")]
     columns.append(role("C", "count", "Injuries"))
     found_rows = [
-        specify.RowRole(role="total", level=0, rows=[2], column="", text=""),
-        specify.RowRole(role="group", level=1, rows=[], column="A", text="Section"),
-        specify.RowRole(role="subtotal", level=0, rows=[], column="A", text="Section"),
+        structure.RowRole(role="total", level=0, rows=[2], column="", text=""),
+        structure.RowRole(role="group", level=1, rows=[], column="A", text="Section"),
+        structure.RowRole(role="subtotal", level=0, rows=[], column="A", text="Section"),
     ]
     [found] = read(sheet(rows), table("A1:C8", columns, rows=found_rows))
     assert found.group_rows == {3: 1, 6: 1} and found.subtotal_rows == {3, 5, 6}
     heading = [["Area", "Town", "N"], ["North"], [None, "Leeds", 4], [None, "York", 5]]
     heading += [["South"], [None, "Kent", 6]]
-    group = specify.RowRole(role="group", level=1, rows=[], column="A", text="North")
+    group = structure.RowRole(role="group", level=1, rows=[], column="A", text="North")
     columns = [role("A", "category", "Area"), role("B", "category", "Town")]
     columns.append(role("C", "count", "N"))
     [found] = read(sheet(heading), table("A1:C6", columns, rows=[group]))
@@ -223,7 +235,7 @@ def test_a_group_text_names_only_rows_holding_it_that_have_rows_of_their_own_bel
 
 
 def test_rows_beyond_the_table_are_refused() -> None:
-    group = specify.RowRole(role="total", level=0, rows=[2, 99], column="", text="")
+    group = structure.RowRole(role="total", level=0, rows=[2, 99], column="", text="")
     with pytest.raises(ValueError, match=r"Rows \[99\] are no rows of A1:C7"):
         read(sheet(LONG), table("A1:C7", COLUMNS, rows=[group]))
 
@@ -239,7 +251,7 @@ def test_a_block_whose_heading_combines_the_other_blocks_is_proven_totals(parent
     columns = [role("A", "category", "Area"), role("B", "category", "Measure", parent)]
     for letter, year in (("C", "2020"), ("D", "2021")):
         columns.append(role(letter, "mixed", "Value").model_copy(update={"period": year}))
-    groups = specify.RowRole(role="group", level=1, rows=[2, 6, 10], column="", text="")
+    groups = structure.RowRole(role="group", level=1, rows=[2, 6, 10], column="", text="")
     spec = table("A1:D13", columns, rows=[groups])
     kinds = (("Pupils", "count"), ("Schools", "count"), ("Rate", "percent"))
     spec.measures = [Measure(text=m, type=k, unit="") for m, k in kinds]
@@ -251,7 +263,7 @@ def test_headings_in_a_column_no_data_row_fills_name_their_rows_and_end_inner_he
     rows = [[None, "Item", "N"], ["Counts"], [None, "Pupils", 5], [None, "Rate of:"]]
     rows += [[None, "Illness", 3], ["Shares (2)"], [None, "Illness", 2]]
     columns = [role("B", "category", "Item"), role("C", "count", "N")]
-    sections = specify.RowRole(role="group", level=1, rows=[2, 6], column="", text="")
+    sections = structure.RowRole(role="group", level=1, rows=[2, 6], column="", text="")
     rounded = [Mark(letter="A", mark="(2)", note="Rounded.")]
     [found] = read(sheet(rows), table("A1:C7", columns, rows=[sections], marks=rounded))
     groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
@@ -286,8 +298,8 @@ def test_a_group_inside_another_names_its_rows_by_both_and_ends_at_an_outer_grou
     rows = [["Item", "N"], ["Pupils with absence of:"], ["Overall", 9], ["Illness", 4]]
     rows += [["Other", 5], ["Pupils without absence"], ["Boys", 3]]
     columns = [role("A", "category", "Item"), role("B", "count", "N")]
-    outer = specify.RowRole(role="group", level=1, rows=[2, 6], column="", text="")
-    inner = specify.RowRole(role="group", level=2, rows=[3], column="", text="")
+    outer = structure.RowRole(role="group", level=1, rows=[2, 6], column="", text="")
+    inner = structure.RowRole(role="group", level=2, rows=[3], column="", text="")
     [found] = read(sheet(rows), table("A1:B7", columns, rows=[outer, inner]))
     groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
     within = "Pupils with absence of: · Overall"
@@ -303,7 +315,7 @@ def test_a_group_inside_another_names_its_rows_by_both_and_ends_at_an_outer_grou
 def test_numbers_in_a_column_no_header_names_can_be_left_out_of_the_table_around_them() -> None:
     rows = [["Area", "N", None, "M"], ["Leeds", 4, 0, 5], ["York", 5, 0, 6]]
     columns = [role("A", "category", "Area"), role("B", "count", "N"), role("D", "count", "M")]
-    spacer = specify.LeftOut(cell_range="C2:C3", reason="No header names these zeros.")
+    spacer = structure.LeftOut(cell_range="C2:C3", reason="No header names these zeros.")
     [found] = read(sheet(rows), table("A1:D3", columns), left=[spacer])
     assert [c.letter for c in found.columns] == ["A", "B", "D"]
     with pytest.raises(ValueError, match="C2 of A1:D3 holds a number in no listed column"):
@@ -316,7 +328,7 @@ def test_numbers_under_a_header_merged_over_their_column_are_never_left_out() ->
     worksheet.merged = ["B1:C1"]
     columns = [role("A", "category", "Area"), role("B", "category", "Code")]
     columns.append(role("D", "count", "N"))
-    numbers = specify.LeftOut(cell_range="C2:C3", reason="No header names these numbers.")
+    numbers = structure.LeftOut(cell_range="C2:C3", reason="No header names these numbers.")
     with pytest.raises(ValueError, match="Column C of A1:D3 holds numbers under the header 'Code'"):
         read(worksheet, table("A1:D3", columns), left=[numbers])
 
@@ -329,7 +341,7 @@ def test_a_block_naming_header_rows_above_it_starts_at_them() -> None:
 def test_a_fault_of_joined_blocks_names_the_join_it_is_read_by() -> None:
     rows = [["Area", "Injuries"], ["Leeds", 4], ["York", 5], [], ["Kent", 6], ["Bath", 7]]
     columns = [role("A", "category", "Area"), role("B", "count", "Injuries")]
-    beyond = specify.RowRole(role="total", level=0, rows=[99], column="", text="")
+    beyond = structure.RowRole(role="total", level=0, rows=[99], column="", text="")
     lower = table("A5:B6", columns, header_rows=[], rows=[beyond])
     joined = r"A5:B6 reads its columns from the header of A1:B3, so the two are one table, A1:B6\."
     with pytest.raises(ValueError, match=joined + r" Rows \[99\] are no rows of A1:B6"):
@@ -340,7 +352,7 @@ KINDS = [["Item", "2019", "2020"], ["Pupils", 10, 12], ["Schools", 3, 4], [], ["
 KINDS.append(["Other", 1.5, 1.0])
 
 
-def kind_columns(kind: str) -> list[specify.ColumnRole]:
+def kind_columns(kind: str) -> list[structure.ColumnRole]:
     values = [role(x, kind, "Value", period=y) for x, y in (("B", "2019"), ("C", "2020"))]
     return [role("A", "category", "Item"), *values]
 

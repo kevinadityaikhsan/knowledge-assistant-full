@@ -63,6 +63,17 @@ def bounds(keys: list[tuple[int, int]]) -> str:
     )
 
 
+def box(cell_range: str) -> tuple[int, int, int, int]:
+    """A range's left and right columns and top and bottom rows."""
+    left, top, right, bottom = range_boundaries(cell_range)
+    return left, right, top, bottom
+
+
+def inside(key: tuple[int, int], cell_range: str) -> bool:
+    left, right, top, bottom = box(cell_range)
+    return top <= key[0] <= bottom and left <= key[1] <= right
+
+
 def merged_origin(
     sheet: Sheet, rows: range, columns: set[int]
 ) -> dict[tuple[int, int], tuple[int, int]]:

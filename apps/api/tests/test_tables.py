@@ -38,7 +38,6 @@ from knowledge_assistant.tables import (
     observations,
     queries,
     sandbox,
-    specify,
     store,
     structure,
 )
@@ -433,10 +432,10 @@ def test_a_large_sheet_is_laid_out_in_linear_time() -> None:
 
 def test_the_mock_model_leaves_every_cell_out_of_a_specification_the_schema_accepts() -> None:
     body = {"model": "specify", "response_format": {"json_schema": {}}}
-    body["response_format"]["json_schema"]["schema"] = specify.SheetSpec.model_json_schema()
+    body["response_format"]["json_schema"]["schema"] = structure.SheetSpec.model_json_schema()
     reply = mock_llm.respond(httpx.Request("POST", "http://llm/chat/completions", json=body))
     text = reply.json()["choices"][0]["message"]["content"]
-    spec = specify.SheetSpec.model_validate_json(text)
+    spec = structure.SheetSpec.model_validate_json(text)
     found = grid([["Area", "Pupils"], ["Leeds", 5]])
     assert spec.tables == [] and table_specs.read(found, left=spec.left_out) == []
 

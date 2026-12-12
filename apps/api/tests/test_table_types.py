@@ -28,7 +28,7 @@ UMC = """We sell and market mainly wafers.
 | Total | 100.0 | 100.0 | 100.0 |"""
 
 
-def table_1_1(measures: list[structure.Measure]) -> specify.SheetSpec:
+def table_1_1(measures: list[structure.Measure]) -> structure.SheetSpec:
     years = ["2014/15", "2015/16", "2016/17", "2017/18", "2018/19"]
     columns = [
         role("B", "category", "School type"),
@@ -37,7 +37,7 @@ def table_1_1(measures: list[structure.Measure]) -> specify.SheetSpec:
         *[role(x, "mixed", "Value", period=y) for x, y in zip("EFGHI", years, strict=True)],
     ]
     found = table("B7:I52", columns, header_rows=[7, 8], measures=measures)
-    return specify.SheetSpec(tables=[found], left_out=[])
+    return structure.SheetSpec(tables=[found], left_out=[])
 
 
 MEASURES = [
@@ -52,7 +52,7 @@ def sheets() -> dict[str, spreadsheets.Sheet]:
     return {s.name: s for s in spreadsheets.read(WORKBOOK.read_bytes(), "xlsx")}
 
 
-def answering(monkeypatch: pytest.MonkeyPatch, *answers: specify.SheetSpec) -> AsyncMock:
+def answering(monkeypatch: pytest.MonkeyPatch, *answers: structure.SheetSpec) -> AsyncMock:
     calls = AsyncMock(side_effect=list(answers))
     model = SimpleNamespace(ainvoke=calls)
     monkeypatch.setattr(

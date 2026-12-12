@@ -12,7 +12,7 @@ from openpyxl.utils.cell import coordinate_from_string
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import specify
+from knowledge_assistant.tables import specify, structure
 from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.store import row_label
 from knowledge_assistant.tables.structure import Table, records
@@ -41,7 +41,7 @@ class Answers:
             self.model = self.model.with_structured_output(schema, **options)
         return self
 
-    async def ainvoke(self, messages: list, **options: object) -> specify.SheetSpec:
+    async def ainvoke(self, messages: list, **options: object) -> structure.SheetSpec:
         answers = self.by_sheet.setdefault(self.sheet, [])
         if self.model:
             answer = await self.model.ainvoke(messages, **options)
@@ -51,7 +51,7 @@ class Answers:
         if attempt >= len(answers):
             raise LookupError(f"{self.sheet} has no recorded answer {attempt + 1}")
         self.served[self.sheet] += 1
-        return answers[attempt] and specify.SheetSpec.model_validate(answers[attempt])
+        return answers[attempt] and structure.SheetSpec.model_validate(answers[attempt])
 
 
 def holds(table: Table, cell: str) -> bool:

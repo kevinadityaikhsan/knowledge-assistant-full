@@ -8,7 +8,7 @@ from openpyxl.utils.cell import get_column_letter, range_boundaries
 
 from check_tables import CASES, DOCUMENTS, Answers, faults
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import specify
+from knowledge_assistant.tables import specify, structure
 from knowledge_assistant.tables.layout import position
 from knowledge_assistant.tables.structure import Column, ColumnRole, Table, plain
 
@@ -40,7 +40,7 @@ def header_tables(worksheet: str) -> list[Table]:
         )
         for letter in map(get_column_letter, used)
     ]
-    spec = specify.TableSpec(
+    spec = structure.TableSpec(
         cell_range=cell_range,
         header_rows=header_rows,
         title="",
