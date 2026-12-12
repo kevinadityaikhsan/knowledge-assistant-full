@@ -186,16 +186,6 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
             meets = a[0] <= c[1] and c[0] <= a[1] and a[2] <= c[3] and c[2] <= a[3]
             if meets and a != c:
                 faults.append(f"{first} meets the named table range {named['cell_range']}.")
-    ordered = sorted(spec.tables, key=lambda table: _box(table.cell_range)[2])
-    for upper, lower in zip(ordered, ordered[1:], strict=False):
-        # A block without header rows of its own reads its columns from the header above it.
-        columns = {role.letter for role in upper.columns if role.type in VALUE_TYPES}
-        below = {role.letter for role in lower.columns if role.type in VALUE_TYPES}
-        if not lower.header_rows and below <= columns:
-            faults.append(
-                f"{lower.cell_range} has no header rows and holds the columns of "
-                f"{upper.cell_range} above it, so the two are one table."
-            )
     kept = [*ranges, *(item.cell_range for item in spec.left_out)]
     stray = sorted(
         k for k, c in grid.items() if is_number(c) and not any(_inside(k, r) for r in kept)
@@ -206,6 +196,43 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
             f"Numbers in {where} lie outside every table: add their table or leave them out."
         )
     return faults
+
+
+def _join(upper: TableSpec, lower: TableSpec) -> TableSpec:
+    """One table of a table and the block under it, read under the table's header rows."""
+    a, b = _box(upper.cell_range), _box(lower.cell_range)
+    left, right = min(a[0], b[0]), max(a[1], b[1])
+    letters = {role.letter for role in upper.columns}
+    return upper.model_copy(
+        update={
+            "cell_range": f"{get_column_letter(left)}{a[2]}:{get_column_letter(right)}{b[3]}",
+            "description": upper.description or lower.description,
+            "columns": [*upper.columns, *(r for r in lower.columns if r.letter not in letters)],
+            "rows": [*upper.rows, *lower.rows],
+            "measures": [*upper.measures, *(m for m in lower.measures if m not in upper.measures)],
+            "marks": [*upper.marks, *(m for m in lower.marks if m not in upper.marks)],
+        }
+    )
+
+
+def _joined(spec: SheetSpec, sheet: Sheet) -> SheetSpec:
+    """The specification with each block that has no header rows joined to the table above it."""
+    named = {table["cell_range"] for table in sheet.tables}
+    found: list[TableSpec] = []
+    for table in sorted(spec.tables, key=lambda t: _box(t.cell_range)[2]):
+        upper = found[-1] if found else None
+        values = {r.letter for r in table.columns if r.type in VALUE_TYPES}
+        # A block without header rows of its own reads its columns from the header above it.
+        if (
+            upper
+            and not table.header_rows
+            and table.cell_range not in named
+            and values <= {r.letter for r in upper.columns if r.type in VALUE_TYPES}
+        ):
+            found[-1] = _join(upper, table)
+        else:
+            found.append(table)
+    return spec.model_copy(update={"tables": found})
 
 
 def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
@@ -462,6 +489,7 @@ def _proven(table: Table) -> None:
 
 def _tables(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[Table]:
     """The specified tables, refused with every fault code finds when the check is strict."""
+    spec = _joined(spec, sheet)
     faults = _shape_faults(spec, sheet, grid)
     for table in spec.tables:
         others = [other.cell_range for other in spec.tables if other is not table]

@@ -167,12 +167,21 @@ async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_i
     assert model.ainvoke.await_count == 2
 
 
-def test_a_block_without_header_rows_under_a_table_of_its_columns_is_part_of_it() -> None:
-    rows = [["Area", "Injuries"], ["Leeds", 4], ["York", 5], [], ["Kent", 6], ["Bath", 7]]
-    columns = [role("A", "category", "Area"), role("B", "count", "Injuries")]
-    lower = table("A5:B6", columns, header_rows=[])
-    with pytest.raises(ValueError, match="A5:B6 has no header rows and holds the columns of A1:B3"):
-        read(sheet(rows), table("A1:B3", columns), lower)
+def test_blocks_without_header_rows_under_a_table_of_their_columns_join_it() -> None:
+    rows = [["", "Area", "Injuries"], ["", "Leeds", 4], ["", "York", 5], ["South"]]
+    rows += [["", "Kent", 6], ["", "Bath", 7], ["West"], ["", "Truro", 8]]
+    columns = [role("B", "category", "Area"), role("C", "count", "Injuries")]
+    heading = [role("A", "category", "Region"), *columns]
+    total = specify.RowRole(role="total", rows=[6], column="", text="")
+    lower = table("A4:C6", heading, header_rows=[], rows=[total])
+    west = table("A7:C8", heading, header_rows=[])
+    [found] = read(sheet(rows), table("B1:C3", columns), lower, west)
+    assert found.layout.cell_range == "A1:C8"
+    assert found.total_rows == {6}
+    regions = [(row["region_a"], row["area_b"]) for row in observed(found).rows]
+    assert regions == [(None, "Leeds"), (None, "York"), ("South", "Kent"), (None, "Bath")] + [
+        ("West", "Truro")
+    ]
 
 
 def test_rows_each_adding_up_the_rows_below_them_to_their_level_head_groups_as_subtotals() -> None:
