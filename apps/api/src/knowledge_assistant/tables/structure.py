@@ -160,17 +160,23 @@ def _collisions(columns: list[Column]) -> list[list[Column]]:
     return [
         columns
         for columns in shared.values()
-        if len({phrase(c.header.replace(c.period, "") if c.period else c.header) for c in columns})
-        > 1
+        if len({tuple(map(phrase, _header_parts(c))) for c in columns}) > 1
     ]
+
+
+def _header_parts(column: Column) -> list[str]:
+    """The parts of a column's header with its period left out of each."""
+    parts = column.header.split(" / ")
+    cut = [p.replace(column.period, " ") if column.period else p for p in parts]
+    return [" ".join(p.split()) for p in cut if phrase(p)]
 
 
 def _told_apart(columns: list[Column]) -> None:
     """Each column's label with the parts of its header that the others' headers lack."""
-    parts = [[p for p in c.header.split(" / ") if p.strip() != c.period] for c in columns]
-    common = set.intersection(*(set(found) for found in parts))
+    parts = [_header_parts(c) for c in columns]
+    common = set.intersection(*({phrase(p) for p in found} for found in parts))
     for column, found in zip(columns, parts, strict=True):
-        if extra := [plain(p) for p in found if p not in common]:
+        if extra := [plain(p) for p in found if phrase(p) not in common]:
             column.label = f"{column.label}, {', '.join(extra)}"
 
 

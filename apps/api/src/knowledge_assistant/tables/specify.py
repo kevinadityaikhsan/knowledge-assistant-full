@@ -327,7 +327,7 @@ def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
     ]
 
 
-def _table_faults(spec: TableSpec, grid: dict, left_out: list[str]) -> list[str]:
+def _table_faults(spec: TableSpec, sheet: Sheet, grid: dict, left_out: list[str]) -> list[str]:
     """Where one table's header rows and columns break its range."""
     left, right, top, bottom = _box(spec.cell_range)
     where = spec.cell_range
@@ -350,6 +350,13 @@ def _table_faults(spec: TableSpec, grid: dict, left_out: list[str]) -> list[str]
     if not data:
         return [*faults, f"{where} holds no data row below its header rows."]
     named = {column_index_from_string(letter) for letter in letters}
+    headed = _named_by_header(spec, sheet, grid, named, data)
+    faults += [
+        f"Column {get_column_letter(column)} of {where} holds numbers under the header "
+        f"'{header}', so list it as a column."
+        for column, header in headed.items()
+    ]
+    named |= set(headed)
     for (row, column), cell in sorted(grid.items()):
         if row not in data or not left <= column <= right:
             continue
@@ -362,6 +369,22 @@ def _table_faults(spec: TableSpec, grid: dict, left_out: list[str]) -> list[str]
                 f"{get_column_letter(column)}{row} holds words in a value column of {where}."
             )
     return faults
+
+
+def _named_by_header(
+    spec: TableSpec, sheet: Sheet, grid: dict, named: set[int], data: set[int]
+) -> dict[int, str]:
+    """The unlisted columns of a table's range holding numbers under a header row's text."""
+    left, right, top, _ = _box(spec.cell_range)
+    headers = sorted(spec.header_rows)
+    unlisted = {
+        column
+        for (row, column), cell in grid.items()
+        if row in data and left <= column <= right and column not in named and is_number(cell)
+    }
+    origin = merged_origin(sheet, range(top, max(headers, default=top) + 1), unlisted)
+    found = {column: label_header(grid, origin, headers, column) for column in sorted(unlisted)}
+    return {column: header for column, header in found.items() if header}
 
 
 def _layout(
@@ -495,7 +518,7 @@ def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]
     for table in spec.tables:
         others = [other.cell_range for other in spec.tables if other is not table]
         left_out = [item.cell_range for item in spec.left_out]
-        faults += _table_faults(table, grid, left_out) + _beside(table, grid, others)
+        faults += _table_faults(table, sheet, grid, left_out) + _beside(table, grid, others)
     if faults:
         raise ValueError(" ".join(faults[:LISTED_FAULTS]))
     ordered = sorted(spec.tables, key=lambda t: _box(t.cell_range)[2])

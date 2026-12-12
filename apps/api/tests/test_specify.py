@@ -69,7 +69,7 @@ WORDS = [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]]
     [
         (LONG, [table("A1:C7", COLUMNS), table("C5:C7", COLUMNS[2:], header_rows=[5])], "overlap"),
         (LONG, [table("A1:C4", COLUMNS)], "Numbers in C5:C7 lie outside every table"),
-        (WIDE, [table("A1:D7", COLUMNS)], "D2 of A1:D7 holds a number in no listed column"),
+        (WIDE, [table("A1:D7", COLUMNS)], "Column D of A1:D7 holds numbers under"),
         (LONG, [table("A1:C7", WORDS)], "words"),
         (LONG, [table("A1:C7", COLUMNS, header_rows=[2])], "Start the range of A1:C7 at its"),
         (LONG, [table("A1:C7", COLUMNS[:2])], "holds no data row"),
@@ -270,6 +270,18 @@ def test_columns_their_headers_tell_apart_share_no_label_for_one_period() -> Non
     assert labels == ["Pupils, Primary", "Pupils, Secondary", "Pupils, Primary"]
 
 
+def test_header_parts_naming_their_period_tell_columns_apart_without_it() -> None:
+    rows = [[None, "Primary", "Secondary", "All"]]
+    rows.append(["Area", "Pupils in 2019 (1)", "Pupils in 2019 (1)", "Pupils in 2018 (1)"])
+    rows.append(["Leeds", 4, 5, 9])
+    columns = [role("A", "category", "Area"), role("B", "count", "Pupils", period="2019")]
+    columns.append(role("C", "count", "Pupils", period="2019"))
+    columns.append(role("D", "count", "Pupils", period="2018"))
+    [found] = read(sheet(rows), table("A1:D3", columns, header_rows=[1, 2]))
+    labels = [c.label for c in found.columns[1:]]
+    assert labels == ["Pupils, Primary", "Pupils, Secondary", "Pupils, All"]
+
+
 def test_a_group_inside_another_names_its_rows_by_both_and_ends_at_an_outer_group() -> None:
     rows = [["Item", "N"], ["Pupils with absence of:"], ["Overall", 9], ["Illness", 4]]
     rows += [["Other", 5], ["Pupils without absence"], ["Boys", 3]]
@@ -294,6 +306,19 @@ def test_numbers_in_a_column_no_header_names_can_be_left_out_of_the_table_around
     spacer = specify.LeftOut(cell_range="C2:C3", reason="No header names these zeros.")
     [found] = read(sheet(rows), table("A1:D3", columns), left=[spacer])
     assert [c.letter for c in found.columns] == ["A", "B", "D"]
+    with pytest.raises(ValueError, match="C2 of A1:D3 holds a number in no listed column"):
+        read(sheet(rows), table("A1:D3", columns))
+
+
+def test_numbers_under_a_header_merged_over_their_column_are_never_left_out() -> None:
+    rows = [["Area", "Code", None, "N"], ["Leeds", "E08", 35, 4], ["York", "E06", 14, 5]]
+    worksheet = sheet(rows)
+    worksheet.merged = ["B1:C1"]
+    columns = [role("A", "category", "Area"), role("B", "category", "Code")]
+    columns.append(role("D", "count", "N"))
+    numbers = specify.LeftOut(cell_range="C2:C3", reason="No header names these numbers.")
+    with pytest.raises(ValueError, match="Column C of A1:D3 holds numbers under the header 'Code'"):
+        read(worksheet, table("A1:D3", columns), left=[numbers])
 
 
 def test_a_block_naming_header_rows_above_it_starts_at_them() -> None:
