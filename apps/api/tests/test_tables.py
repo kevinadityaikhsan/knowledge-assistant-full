@@ -19,10 +19,12 @@ import bson
 import duckdb
 import httpx
 import pytest
+import table_specs
 from bson import ObjectId
 from openpyxl import Workbook
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.worksheet.table import Table as ExcelTable
+from table_specs import laid, named, plain_table
 
 from knowledge_assistant.chat import grounding
 from knowledge_assistant.clients import mock_llm
@@ -32,9 +34,11 @@ from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import (
     compare,
     discovery,
+    index,
     observations,
     queries,
     sandbox,
+    specify,
     store,
     structure,
 )
@@ -42,15 +46,11 @@ from knowledge_assistant.tables.layout import (
     CONTEXT_CHARS,
     context,
     heading,
-    layout,
-    position,
-    promoted,
     search_inputs,
     text_rows,
 )
-from knowledge_assistant.tables.regions import regions as table_regions
 from knowledge_assistant.tables.store import card, workbook
-from knowledge_assistant.tables.structure import Column, Table, derived, records
+from knowledge_assistant.tables.structure import Column, Table, records
 from knowledge_assistant.visualizations import datasets
 
 WORKBOOK = (
@@ -59,8 +59,27 @@ WORKBOOK = (
 )
 
 
-def searched(sheet: spreadsheets.Sheet) -> tuple[str, list[str], str, set[int]]:
-    return search_inputs(layout(sheet))
+# Each workbook table's range, header rows and label columns, as a specification gives them.
+SPECIFIED = {
+    "Table 1.1": ("B7:I52", (7, 8), "BCD"),
+    "Table 3.1": ("B7:V22", (7, 8, 9), "B"),
+    "Table 5.4": ("B7:AE44", (7, 8, 9), "BC"),
+    "Table 9": ("B7:AE184", (7, 8, 9), "BCD"),
+}
+
+
+def specified(sheets: dict, name: str) -> Table:
+    """A workbook table with header-derived names and no row roles."""
+    cell_range, header_rows, labels = SPECIFIED[name]
+    return plain_table(sheets[name], labels, header_rows, cell_range)
+
+
+def searched(sheets: dict, name: str) -> tuple[str, list[str], str, set[int]]:
+    return search_inputs(specified(sheets, name).layout)
+
+
+def inputs(sheet: spreadsheets.Sheet, labels: str = "A") -> tuple[str, list[str], str, set[int]]:
+    return search_inputs(laid(sheet, labels))
 
 
 @pytest.fixture(scope="module")
@@ -69,32 +88,27 @@ def sheets() -> dict[str, spreadsheets.Sheet]:
 
 
 def regions(sheets: dict) -> Table:
-    """Table 9 as a confirmed structure describes it, with region rows heading their authorities."""
-    found = layout(sheets["Table 9"])
-    columns = [
-        Column(c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label)
-        for c in derived(found)
-    ]
-    groups = {row for row, cells in found.rows.items() if "B" not in cells and row > 11}
-    return Table(found, "Table 9", "", columns, groups, {11}, groups)
+    """Table 9 as a specification describes it, with region rows heading their authorities."""
+    found = specified(sheets, "Table 9")
+    groups = {row for row, cells in found.layout.rows.items() if "B" not in cells and row > 11}
+    return Table(found.layout, "Table 9", "", found.columns, groups, {11}, groups)
 
 
-def test_the_layout_reads_headers_labels_headings_and_notes(sheets: dict) -> None:
-    table9 = layout(sheets["Table 9"])
+def test_a_specified_table_reads_headers_labels_headings_and_notes(sheets: dict) -> None:
+    table9 = specified(sheets, "Table 9").layout
     assert table9.header_rows == [7, 8, 9] and len(table9.rows) == 164
     assert table9.values["F"] == (
         "State-funded primary schools / Percentage of sessions missed (2): / Overall absence"
     )
     assert {"B", "D"} <= set(table9.labels)
     assert any("2017/18" in note for note in table9.notes)
-    table1 = layout(sheets["Table 1.1"])
+    table1 = specified(sheets, "Table 1.1").layout
     assert table1.headings[10] == {"B": "State-funded primary, secondary and special schools"}
     assert table1.values["I"] == "Six half terms / 2018/19"
 
 
 def test_rows_carry_their_headings_and_keep_displayed_values(sheets: dict) -> None:
-    found = layout(sheets["Table 1.1"])
-    table = Table(found, "Table 1.1", "", derived(found), set(), set(), set())
+    table = specified(sheets, "Table 1.1")
     names = {c.letter: c.name for c in table.columns}
     row = next(r for r in records(table) if r["_row"] == 50)
     assert row[names["B"]] == "Special schools"
@@ -194,34 +208,6 @@ def test_a_query_that_runs_too_long_is_stopped(
             workspace.run("SELECT count(*) FROM range(100000000000)")
     finally:
         workspace.close()
-
-
-async def test_a_structure_that_misses_columns_gets_one_correction_then_header_names(
-    sheets: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    found = layout(sheets["Table 6"])
-    wrong = structure.Structure(
-        title="Table 6",
-        description="",
-        columns=[],
-        header_row_count=0,
-        group_rows=[],
-        total_rows=[],
-        subtotal_rows=[],
-        measures=[],
-        marks=[],
-    )
-    calls = AsyncMock(return_value=wrong)
-    model = SimpleNamespace(ainvoke=calls)
-    monkeypatch.setattr(
-        structure,
-        "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
-    )
-    table = await structure.confirm(found, "", None)
-    assert calls.await_count == 2
-    assert "previous_error" in calls.await_args_list[1].args[0][1][1]
-    assert [c.name for c in table.columns] == [c.name for c in derived(found)]
 
 
 async def test_table_session_describes_and_runs_sql_into_cited_sources(
@@ -410,10 +396,10 @@ def test_a_value_column_confirmed_as_a_label_keeps_every_value_in_its_column() -
     sheet = grid(
         [["Name", "Sales", "Year", "Profit"], ["North", 100.5, 2024, 7], ["South", 80, 2023, 5]]
     )
-    found = layout(sheet)
+    found = laid(sheet)
     columns = [
         Column(c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label)
-        for c in derived(found)
+        for c in named(found)
     ]
     table = Table(found, "", "", columns, set(), set(), set())
     workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([table]), "t0")})
@@ -424,16 +410,10 @@ def test_a_value_column_confirmed_as_a_label_keeps_every_value_in_its_column() -
     assert result["rows"] == [["North", 100.5, "2024", 7.0], ["South", 80.0, "2023", 5.0]]
 
 
-def test_csv_numbers_make_a_table_and_codes_stay_text() -> None:
+def test_csv_codes_stay_text_in_a_label_column() -> None:
     sheet = spreadsheets.read(b"Code,Region,Pupils\n007,North,1200\n008,South,950.5\n", "csv")[0]
-    found = layout(sheet)
-    assert found is not None and list(found.values) == ["C"] and "A" in found.labels
-    rows = records(Table(found, "", "", derived(found), set(), set(), set()))
+    rows = records(plain_table(sheet, "AB"))
     assert [(r["code"], r["pupils"]) for r in rows] == [("007", 1200.0), ("008", 950.5)]
-
-
-def test_a_sheet_whose_numbers_are_outnumbered_by_words_has_no_table() -> None:
-    assert layout(grid([["Note"], [1], ["pending"], ["pending"], ["pending"], [2]])) is None
 
 
 def test_excel_error_cells_are_not_numbers() -> None:
@@ -446,79 +426,35 @@ def test_excel_error_cells_are_not_numbers() -> None:
 def test_a_large_sheet_is_laid_out_in_linear_time() -> None:
     sheet = grid([["Region", *range(2000, 2030)], *[[f"R{i}", *range(30)] for i in range(2000)]])
     started = time.perf_counter()
-    found = layout(sheet)
-    assert found is not None and len(found.rows) >= 2000
+    found = laid(sheet)
+    assert len(found.rows) == 2000
     assert time.perf_counter() - started < 5
 
 
-def test_the_mock_model_answers_a_structure_the_schema_accepts() -> None:
-    body = {"model": "analyze", "response_format": {"json_schema": {}}}
-    body["response_format"]["json_schema"]["schema"] = structure.Structure.model_json_schema()
+def test_the_mock_model_leaves_every_cell_out_of_a_specification_the_schema_accepts() -> None:
+    body = {"model": "specify", "response_format": {"json_schema": {}}}
+    body["response_format"]["json_schema"]["schema"] = specify.SheetSpec.model_json_schema()
     reply = mock_llm.respond(httpx.Request("POST", "http://llm/chat/completions", json=body))
     text = reply.json()["choices"][0]["message"]["content"]
-    assert structure.Structure.model_validate_json(text).columns == []
+    spec = specify.SheetSpec.model_validate_json(text)
+    found = grid([["Area", "Pupils"], ["Leeds", 5]])
+    assert spec.tables == [] and table_specs.read(found, left=spec.left_out) == []
 
 
-async def test_header_rows_written_as_numbers_become_headers(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    found = layout(grid([["Region", 2019, 2020], ["North", 5, 6], ["South", 7, 8]]))
-    assert sorted(found.rows) == [1, 2, 3]
-    confirmed = structure.Structure(
-        title="Sales",
-        description="",
-        columns=[
-            structure.ColumnRole(
-                letter="A",
-                name="region",
-                type="category",
-                label="Region",
-                unit="",
-                period="",
-                parent="",
-            ),
-            structure.ColumnRole(
-                letter="B",
-                name="sales_2019",
-                type="count",
-                label="Sales",
-                unit="",
-                period="2019",
-                parent="",
-            ),
-            structure.ColumnRole(
-                letter="C",
-                name="sales_2020",
-                type="count",
-                label="Sales",
-                unit="",
-                period="2020",
-                parent="",
-            ),
-        ],
-        header_row_count=1,
-        group_rows=[],
-        total_rows=[],
-        subtotal_rows=[],
-        measures=[],
-        marks=[],
-    )
-    model = SimpleNamespace(ainvoke=AsyncMock(return_value=confirmed))
-    monkeypatch.setattr(
-        structure,
-        "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
-    )
-    table = await structure.confirm(found, "", None)
+def test_header_rows_written_as_numbers_become_headers() -> None:
+    sheet = grid([["Region", 2019, 2020], ["North", 5, 6], ["South", 7, 8]])
+    roles = [table_specs.role("A", "category", "Region")]
+    years = (("B", "2019"), ("C", "2020"))
+    roles += [table_specs.role(x, "count", "Sales", period=y) for x, y in years]
+    [table] = table_specs.read(sheet, table_specs.table("A1:C3", roles))
     assert [c.header for c in table.columns] == ["Region", "2019", "2020"]
-    assert [r["region"] for r in records(table)] == ["North", "South"]
+    assert [r["region_a"] for r in records(table)] == ["North", "South"]
 
 
 def test_group_headings_name_their_rows_and_a_total_belongs_to_no_group() -> None:
-    found = layout(
-        grid([["Area", "Pupils"], ["NORTH", None], ["Leeds", 5], ["York", 3], ["Total", 8]])
-    )
-    table = Table(found, "", "", derived(found), {2}, {5}, set())
+    rows = [["Area", "Pupils"], ["NORTH", None], ["Leeds", 5], ["York", 3], ["Total", 8]]
+    found = laid(grid(rows))
+    table = Table(found, "", "", named(found), {2}, {5}, set())
     rows = {r["area"]: (r["row_group"], r["row_kind"]) for r in records(table)}
     assert rows == {
         "Leeds": ("NORTH", "data"),
@@ -648,7 +584,7 @@ async def test_table_session_validates_arguments_and_records_stored_and_computed
 
 def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets: dict) -> None:
     queried = ("Table 9", "Table 3.1")
-    contexts = {(name, ""): searched(sheets[name]) for name in queried}
+    contexts = {(name, ""): searched(sheets, name) for name in queried}
     chosen = [sheets[name] for name in ("Table 9", "Table 3.1", "Index")]
     passages = spreadsheets.chunks(chosen, contexts)
     by_sheet = {p["worksheet"]: p["text"] for p in passages if p["worksheet"] in queried}
@@ -661,7 +597,7 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     table9 = next(p for p in passages if p["worksheet"] == "Table 9" and p["kind"] == "table")
     rows = {int(cell.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for cell in table9["cells"]}
     assert {"A1", "B7", "C8", "AE9"} <= set(table9["cells"]) and {7, 8, 9} <= rows
-    assert not rows & set(layout(sheets["Table 9"]).rows)
+    assert not rows & set(specified(sheets, "Table 9").layout.rows)
     assert all("cells" not in p for p in passages if p["kind"] != "table")
 
 
@@ -701,11 +637,28 @@ async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_
         await discovery.candidates("What must schools do?", found)
 
 
+def kept(tables: list[Table]) -> dict[str, compare.Found]:
+    """The tables as a version stores them, read back as the comparison reads them."""
+    cards = [card(at, table) for at, table in enumerate(tables)]
+    return compare.tables(cards, store.stored(workbook(tables), [c["table"] for c in cards]))
+
+
+def versions(old: list[Table], new: list[Table]) -> list[dict]:
+    """The table changes between two versions holding each sheet's one table."""
+    sheets = [{table.layout.worksheet for table in found} for found in (old, new)]
+    return compare.changes(kept(old), kept(new), *sheets)
+
+
+def counted(rows: list[list], name: str = "Sheet") -> Table:
+    return plain_table(grid(rows, name))
+
+
 def test_a_new_version_reports_its_table_changes_value_by_value() -> None:
-    old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
-    new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Bath", 2]], "Counts")
-    staff = grid([["Title"], ["Staff"], ["Area", "Staff"], ["Leeds", 9], ["York", 8]], "Staff")
-    found = compare.changes([old], [new, staff])
+    old = counted([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
+    new = counted([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Bath", 2]], "Counts")
+    rows = [["Title"], ["Staff"], ["Area", "Staff"], ["Leeds", 9], ["York", 8]]
+    staff = plain_table(grid(rows, "Staff"), "A", (3,), "A3:B5")
+    found = versions([old], [new, staff])
     summary = {(c["kind"], c["summary"], c["before"], c["after"]) for c in found}
     assert summary == {
         ("changed", "Counts · York · Pupils", "3", "7"),
@@ -713,34 +666,20 @@ def test_a_new_version_reports_its_table_changes_value_by_value() -> None:
         ("removed", "Counts · Hull", "Pupils: 4", None),
         ("added", "Staff", None, "Title Staff"),
     }
-    assert compare.changes([new, staff], [new]) == [
+    assert versions([new, staff], [new]) == [
         {"kind": "removed", "summary": "Staff", "before": "Title Staff", "after": None, "page": 1}
     ]
 
 
 def test_the_same_workbook_twice_has_no_table_changes(sheets: dict) -> None:
-    assert compare.changes(list(sheets.values()), list(sheets.values())) == []
+    tables = [specified(sheets, name) for name in SPECIFIED]
+    assert versions(tables, tables) == []
 
 
-def test_stray_numbers_below_a_table_are_neither_data_nor_a_value_column(sheets: dict) -> None:
-    table = layout(sheets["Table 3.1"])
+def test_text_below_a_specified_table_becomes_its_notes(sheets: dict) -> None:
+    table = specified(sheets, "Table 3.1").layout
     assert "A" not in table.values and table.last_row == 22
     assert any("Number of enrolments in 2017/18" in note for note in table.notes)
-
-
-def test_a_wider_block_below_leaves_a_narrow_tables_rows_as_data() -> None:
-    rows = [["Name", "Pupils"], *([f"School {n}", n] for n in range(1, 21))]
-    rows += [["Extra", 1, 2, 3, 4, 5], ["More", 6, 7, 8, 9, 10]]
-    found = layout(grid(rows))
-    assert found.first_row == 2 and len(found.rows) == 22
-
-
-def test_a_total_row_filling_few_columns_ends_a_wide_table() -> None:
-    rows = [["Area", *(f"Year {n}" for n in range(10))]]
-    rows += [[f"Area {r}", *range(r, r + 10)] for r in range(5)]
-    rows.append(["Grand total", 100])
-    found = layout(grid(rows))
-    assert found.last_row == 7 and 7 in found.rows and found.notes == []
 
 
 def test_unusual_numbers_and_wide_sheets_neither_crash_nor_stall() -> None:
@@ -748,17 +687,17 @@ def test_unusual_numbers_and_wide_sheets_neither_crash_nor_stall() -> None:
     sheet = spreadsheets.read(f"Name,Value\nB, 12 \nC,3\nA,{long}\n".encode(), "csv")[0]
     values = {cell.coordinate: cell.value for row in sheet.rows for cell in row}
     assert values["B2"] == 12 and values["B4"] == long
-    assert layout(sheet).values == {"B": "Value"}
+    assert laid(sheet).values == {"B": "Value"}
     assert not is_number(spreadsheets.Cell("A1", Decimal("sNaN"), "sNaN"))
     wide = grid([["Name", "Value"], ["A", 1], ["B", 2]])
     wide.rows.append([spreadsheets.Cell(f"{get_column_letter(16384)}10000", "far", "far")])
     wide.merged = ["A1:XFD1048576"]
     started = time.monotonic()
-    assert layout(wide).last_row == 3
+    assert laid(wide, cell_range="A1:B3").last_row == 3
     assert time.monotonic() - started < 2
 
 
-def test_promoted_header_rows_keep_merged_years_and_the_heading_above() -> None:
+def test_merged_header_rows_name_each_column_and_the_label_header_above() -> None:
     sheet = grid(
         [
             ["Region", None, None, None, None],
@@ -769,14 +708,13 @@ def test_promoted_header_rows_keep_merged_years_and_the_heading_above() -> None:
         ]
     )
     sheet.merged = ["B2:C2", "D2:E2"]
-    found = layout(sheet)
-    raised = promoted(found, [2, 3])
+    raised = laid(sheet, header_rows=(1, 2, 3))
     assert raised.values == {"B": "2020 / Q1", "C": "2020 / Q2", "D": "2021 / Q1", "E": "2021 / Q2"}
     assert raised.labels["A"] == "Region" and sorted(raised.rows) == [4, 5]
 
 
 def test_an_outer_heading_column_labels_the_rows_but_not_the_total() -> None:
-    found = layout(
+    found = laid(
         grid(
             [
                 ["Area", "Name", "Pupils"],
@@ -787,44 +725,28 @@ def test_an_outer_heading_column_labels_the_rows_but_not_the_total() -> None:
                 [None, "Bath", 4],
                 ["Grand total", None, 12],
             ]
-        )
+        ),
+        "AB",
     )
-    assert sorted(found.labels) == ["A", "B"]
-    table = Table(found, "", "", derived(found), set(), {7}, set())
+    table = Table(found, "", "", named(found), set(), {7}, set())
     names = {c.letter: c.name for c in table.columns}
     by_row = {r["_row"]: r for r in records(table)}
     assert by_row[4][names["A"]] == "NORTH" and by_row[6][names["A"]] == "SOUTH"
     assert by_row[7][names["A"]] == "Grand total" and by_row[7][names["B"]] is None
 
 
-@pytest.mark.parametrize("upper", [True, False])
-def test_year_headers_tell_value_columns_apart_in_a_version_diff(upper: bool) -> None:
-    rows = [["Region", 2019, 2020], ["North", 100, 200], ["South", 300, 400]]
-    if upper:
-        rows.insert(0, [None, "Revenue", "Revenue"])
-    edited = [list(row) for row in rows]
-    edited[-2][1], edited[-1][1] = 999, 888
-    found = {
-        (c["summary"], c["before"], c["after"])
-        for c in compare.changes([grid(rows)], [grid(edited)])
-    }
-    header = "Revenue / 2019" if upper else "2019"
-    assert found == {
-        (f"Sheet · North · {header}", "100", "999"),
-        (f"Sheet · South · {header}", "300", "888"),
-    }
-
-
 def test_a_version_diff_pairs_repeated_labels_and_ignores_blank_cells() -> None:
-    old = grid([["Area", "Pupils"], ["North", 1], ["North", 2], ["North", 3], ["South", 4]])
-    new = grid([["Area", "Pupils"], ["North", 1], ["North", 3], ["South", 4]])
-    assert [(c["kind"], c["summary"]) for c in compare.changes([old], [new])] == [
+    old = counted([["Area", "Pupils"], ["North", 1], ["North", 2], ["North", 3], ["South", 4]])
+    new = counted([["Area", "Pupils"], ["North", 1], ["North", 3], ["South", 4]])
+    assert [(c["kind"], c["summary"]) for c in versions([old], [new])] == [
         ("removed", "Sheet · North (row 3)")
     ]
-    wider = grid([["Area", "Pupils", "Staff"], ["North", 1, None], ["South", 4, 2], ["East", 5, 3]])
-    narrow = grid([["Area", "Pupils"], ["North", 1], ["South", 4], ["East", 5]])
+    wider = counted(
+        [["Area", "Pupils", "Staff"], ["North", 1, None], ["South", 4, 2], ["East", 5, 3]]
+    )
+    narrow = counted([["Area", "Pupils"], ["North", 1], ["South", 4], ["East", 5]])
     # A new column's blank cell is no change, while its filled cells are.
-    assert [c["summary"] for c in compare.changes([narrow], [wider])] == [
+    assert [c["summary"] for c in versions([narrow], [wider])] == [
         "Sheet · South · Staff",
         "Sheet · East · Staff",
     ]
@@ -832,11 +754,11 @@ def test_a_version_diff_pairs_repeated_labels_and_ignores_blank_cells() -> None:
 
 def test_a_version_diff_shares_its_list_fairly_and_in_document_order() -> None:
     first = [["Area", "Pupils"], *([f"A{n}", n] for n in range(150))]
-    busy = grid(first, "Busy")
-    edited = grid([first[0], *([name, value + 1] for name, value in first[1:])], "Busy")
-    quiet = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Quiet")
-    changed = grid([["Area", "Pupils"], ["Leeds", 6], ["York", 3]], "Quiet")
-    found = compare.changes([busy, quiet], [edited, changed])
+    busy = counted(first, "Busy")
+    edited = counted([first[0], *([name, value + 1] for name, value in first[1:])], "Busy")
+    quiet = counted([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Quiet")
+    changed = counted([["Area", "Pupils"], ["Leeds", 6], ["York", 3]], "Quiet")
+    found = versions([busy, quiet], [edited, changed])
     summaries = [c["summary"] for c in found]
     assert summaries[:2] == ["Busy · A0 · Pupils", "Busy · A1 · Pupils"]
     assert summaries[compare.MAX_SHEET_CHANGES] == "Busy · 130 more changes"
@@ -844,24 +766,39 @@ def test_a_version_diff_shares_its_list_fairly_and_in_document_order() -> None:
 
 
 def test_labels_rewritten_as_text_are_reported_as_replaced_rows() -> None:
-    numbers = grid([["Rule", "Limit"], ["Taxi", 150], ["Hotel", 900]], "Rules")
+    numbers = counted([["Rule", "Limit"], ["Taxi", 150], ["Hotel", 900]], "Rules")
     taxi = "Taxi, allowed after nine in the evening or when carrying equipment"
-    words = grid([["Rule", "Limit"], [taxi, 150], ["Hotel", 900]], "Rules")
-    found = {(c["kind"], c["summary"]) for c in compare.changes([numbers], [words])}
+    words = counted([["Rule", "Limit"], [taxi, 150], ["Hotel", 900]], "Rules")
+    found = {(c["kind"], c["summary"]) for c in versions([numbers], [words])}
     assert found == {("removed", "Rules · Taxi"), ("added", f"Rules · {taxi}")}
 
 
-async def test_table_changes_need_both_originals() -> None:
-    previous = {"_id": ObjectId(), "source_format": "xlsx", "original_available": False}
-    document = {"_id": ObjectId(), "source_format": "xlsx", "original_available": True}
-    assert await compare.table_changes(previous, document) == []
+async def test_table_changes_need_two_spreadsheets_and_read_their_stored_tables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    previous = {"_id": ObjectId(), "source_format": "pdf"}
+    document = {"_id": ObjectId(), "source_format": "xlsx"}
+    assert await compare.table_changes(previous, document, set(), {"Counts"}) == []
+    old = counted([["Area", "Pupils"], ["Leeds", 5]], "Counts")
+    new = counted([["Area", "Pupils"], ["Leeds", 6]], "Counts")
+    records_by_id = {previous["_id"]: [card(0, old)], document["_id"]: [card(0, new)]}
+    files = {str(previous["_id"]): workbook([old]), str(document["_id"]): workbook([new])}
+
+    async def find_one(query: dict, _: dict) -> dict:
+        return {"tables": records_by_id[query["_id"]]}
+
+    monkeypatch.setattr(compare, "documents", SimpleNamespace(find_one=find_one))
+    monkeypatch.setattr(compare.storage, "get_file", AsyncMock(side_effect=lambda i, _: files[i]))
+    previous["source_format"] = "xlsx"
+    [item] = await compare.table_changes(previous, document, {"Counts"}, {"Counts"})
+    assert (item["summary"], item["before"], item["after"]) == ("Counts · Leeds · Pupils", "5", "6")
 
 
 def test_label_values_keep_sheet_order_and_match_at_any_length() -> None:
     long = "State funded primary secondary and special schools"
     rows = [["Area", "Pupils"], ["Zeta (2019)", 1], [long, 2], ["Total", 3], ["Alpha", 4]]
-    found = layout(grid(rows))
-    values = card(0, Table(found, "", "", derived(found), set(), set(), set()))["values"]
+    found = laid(grid(rows))
+    values = card(0, Table(found, "", "", named(found), set(), set(), set()))["values"]
     assert values == ["zeta 2019", long.lower(), "total", "alpha"]
     assert discovery.mentions(f"What about {long.lower()} in 2019?", values)
     assert not discovery.mentions("What about Alphaville?", values)
@@ -871,15 +808,15 @@ def test_a_documents_cards_share_one_budget_of_label_values() -> None:
     assert store.value_limit(1) == store.LABEL_VALUES
     assert store.value_limit(166) * 166 <= store.DOCUMENT_VALUES
     rows = [["Area", "Pupils"], *([f"Area {n}", n] for n in range(50))]
-    found = layout(grid(rows))
-    table = Table(found, "", "", derived(found), set(), set(), set())
+    found = laid(grid(rows))
+    table = Table(found, "", "", named(found), set(), set(), set())
     assert len(card(0, table, store.value_limit(2000))["values"]) == 10
 
 
 def test_a_large_table_is_stored_in_seconds() -> None:
     rows = [["Area", "Pupils", "Staff"], *([f"Area {n}", n, n * 2] for n in range(20_000))]
-    found = layout(grid(rows))
-    table = Table(found, "", "", derived(found), set(), set(), set())
+    found = laid(grid(rows))
+    table = Table(found, "", "", named(found), set(), set(), set())
     started = time.monotonic()
     data = workbook([table])
     assert time.monotonic() - started < 10
@@ -891,54 +828,27 @@ def test_a_large_table_is_stored_in_seconds() -> None:
 
 
 def test_a_column_without_a_header_is_named_by_its_letter() -> None:
-    found = layout(grid([["North", 1, 2], ["South", 3, 4]]))
-    assert [c.name for c in derived(found)] == ["column_a", "column_b", "column_c"]
+    found = laid(grid([["North", 1, 2], ["South", 3, 4]]), header_rows=())
+    assert [c.name for c in named(found)] == ["column_a", "column_b", "column_c"]
     assert structure.slug("2019 (1)") == "c_2019"
-
-
-@pytest.mark.parametrize(
-    ("header", "values", "kept"),
-    [
-        # A blank column between two blocks takes no heading from the block beside it.
-        (None, (0, 0.0), ["B", "D"]),
-        (None, (0, 3), ["B", "C", "D"]),
-        ("Boarders", (0, 0), ["B", "C", "D"]),
-    ],
-)
-def test_a_column_of_zeros_under_no_header_is_a_spacer(
-    header: str | None, values: tuple, kept: list[str]
-) -> None:
-    rows = [["North", 5, values[0], 7], ["South", 6, values[1], 8]]
-    above = [[None, "Persistent", None, "Other"], ["Region", "Primary", header, "Primary"]]
-    found = layout(grid([*above, *rows]))
-    assert found is not None
-    assert list(found.values) == kept and list(found.labels) == ["A"]
-    assert found.values["D"] == "Other / Primary"
-
-
-def test_a_second_table_below_stays_searchable_as_notes() -> None:
-    rows = [["Area", *(f"Year {n}" for n in range(10))]]
-    rows += [[f"Area {r}", *range(r, r + 10)] for r in range(5)]
-    rows += [[], ["Summary", "Pupils", "Staff"], ["Leeds", 5, 6], ["York", 7, 8]]
-    found = layout(grid(rows))
-    assert found.last_row == 6 and "Leeds | 5 | 6" in context(found)
 
 
 def test_an_edited_data_row_reaches_only_the_table_diff() -> None:
     old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
     new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Hull", 4]], "Counts")
     passages = [
-        spreadsheets.chunks([sheet], {("Counts", ""): searched(sheet)})[0]["text"]
+        spreadsheets.chunks([sheet], {("Counts", ""): inputs(sheet)})[0]["text"]
         for sheet in (old, new)
     ]
     assert passages[0] == passages[1]
-    assert [c["summary"] for c in compare.changes([old], [new])] == ["Counts · York · Pupils"]
+    found = versions([plain_table(old)], [plain_table(new)])
+    assert [c["summary"] for c in found] == ["Counts · York · Pupils"]
 
 
 def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -> None:
     rows = [["Area", "Pupils"], ["Leeds", 5], ["York", 7], []]
     rows += [[f"Note {n}: " + "a long explanation " * 10] for n in range(400)]
-    text = context(layout(grid(rows)))
+    text = context(laid(grid(rows), cell_range="A1:B3"))
     assert len(text) <= CONTEXT_CHARS and text.endswith("explanation ".strip())
 
 
@@ -978,7 +888,7 @@ def test_closing_while_a_query_is_prepared_stops_it_at_once(sheets: dict) -> Non
 
 
 def test_a_merged_heading_starting_left_of_the_values_heads_them(sheets: dict) -> None:
-    found = layout(sheets["Table 5.4"])
+    found = specified(sheets, "Table 5.4").layout
     assert found.header_rows[0] == 7
     assert "Persistent absentees (2)" in found.values["E"]
 
@@ -997,45 +907,10 @@ def test_a_merged_range_is_recorded_once_and_a_range_outside_the_sheet_is_refuse
             spreadsheets._merged(ref, meta)
 
 
-def test_a_title_far_above_a_headerless_table_is_not_its_header() -> None:
-    rows: list[list[object]] = [[None, "Annual report"]] + [[None] * 3] * 28
-    rows += [[f"Region {n}", n, n + 1] for n in range(6)]
-    found = layout(grid(rows))
-    assert found.header_rows == [] and "Annual report" in found.title
-
-
-def test_marks_standing_in_for_values_neither_head_the_table_nor_make_a_column_text() -> None:
-    rows: list[list[object]] = [["Year", "Workers", "Employees", "Rate"]]
-    rows += [[f"19{n}", "[x]", 600 + n, "[x]"] for n in range(70, 77)]
-    rows += [[f"19{n}", 500 + n, 450 + n, 2.1] for n in range(77, 80)]
-    found = layout(grid(rows))
-    assert found.header_rows == [1] and found.values["C"] == "Employees"
-    assert sorted(found.rows) == list(range(2, 12)) and list(found.values) == ["B", "C", "D"]
-
-
-def test_numbers_that_no_header_or_label_names_are_no_table() -> None:
-    assert layout(grid([[None, 0, 0]] * 5)) is None
-
-
-def test_a_sparse_first_data_row_stays_data() -> None:
-    rows = [["Name", "Q1", "Q2", "Q3", "Q4", "Q5"], ["North", 5, None, None, None, None]]
-    rows += [[f"Area {n}", n, n, n, n, n] for n in range(5)]
-    found = layout(grid(rows))
-    assert found.header_rows == [1] and found.rows[2]["B"].value == 5
-
-
-def test_a_heading_between_promoted_header_rows_joins_the_label_header() -> None:
-    rows: list[list[object]] = [["Region", "Count", "Rate"], [None, 2020, 2021], ["North"]]
-    rows += [[None, 2022, 2023]] + [[f"Area {n}", n, n + 0.5] for n in range(5)]
-    found = layout(grid(rows))
-    lifted = promoted(found, [2, 4])
-    assert "North" in lifted.labels["A"] and 3 not in lifted.headings
-
-
 def test_a_merged_label_name_just_above_a_headerless_table_names_its_column() -> None:
     sheet = grid([["Region"], [None]] + [[f"Area {n}", n, n + 1] for n in range(5)])
     sheet.merged = ["A1:A2"]
-    assert layout(sheet).labels["A"] == "Region"
+    assert laid(sheet, header_rows=(), cell_range="A3:C7").labels["A"] == "Region"
 
 
 INDUSTRIES = [f"Manufacture of food, drink and tobacco products, group {n}" for n in range(4)]
@@ -1046,7 +921,7 @@ def test_long_names_are_searched_once_however_often_they_repeat(years: int) -> N
     rows = [["Year", "Industry", "Injuries"]]
     rows += [[2020 + y, name, y + n] for y in range(years) for n, name in enumerate(INDUSTRIES)]
     sheet = grid(rows, "Injuries")
-    passages = spreadsheets.chunks([sheet], {("Injuries", ""): searched(sheet)})
+    passages = spreadsheets.chunks([sheet], {("Injuries", ""): inputs(sheet, "AB")})
     assert [p["kind"] for p in passages] == ["table", "rows"]
     assert passages[1]["cell_range"] == "A2:C5"
     assert all(name in passages[1]["text"] for name in INDUSTRIES)
@@ -1059,9 +934,9 @@ def test_repeated_boilerplate_is_searched_once_and_each_distinct_text_once() -> 
     rows = [["Hazard", "Control", "Risk"]]
     rows += [[f"Hazard {n}", special.get(n, standard), n % 3] for n in range(1, 13)]
     sheet = grid(rows, "Register")
-    found = layout(sheet)
+    found = laid(sheet, "AB")
     assert text_rows(found) == {2, 5, 10}
-    passages = spreadsheets.chunks([sheet], {("Register", ""): searched(sheet)})
+    passages = spreadsheets.chunks([sheet], {("Register", ""): inputs(sheet, "AB")})
     assert [p["cell_range"] for p in passages[1:]] == ["A2:C2", "A5:C5", "A10:C10"]
     assert all(p["text"].startswith(heading(found)) for p in passages[1:])
 
@@ -1070,7 +945,7 @@ def test_worksheet_text_and_table_contexts_are_extracted_but_table_rows_are_not(
     notes = grid([["Notes"], ["Figures for 2025/26 are provisional and revised next year."]])
     numbers = grid([["", ""], [1, 2], [3, 4]], "Numbers")
     table = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Counts")
-    passages = spreadsheets.chunks([notes, numbers, table], {("Counts", ""): searched(table)})
+    passages = spreadsheets.chunks([notes, numbers, table], {("Counts", ""): inputs(table)})
     assert [(p["worksheet"], p["kind"]) for p in passages] == [
         ("Sheet", "text"),
         ("Numbers", "rows"),
@@ -1081,8 +956,8 @@ def test_worksheet_text_and_table_contexts_are_extracted_but_table_rows_are_not(
 def test_a_value_whose_format_is_not_understood_has_no_displayed_text() -> None:
     sheet = grid([["Item", "Cost"]] + [[f"Item {n}", n * 1000] for n in range(4)])
     sheet.rows[1][1].text, sheet.rows[1][1].rendered = "0 [format: 0.00E+00]", False
-    found = layout(sheet)
-    rows = records(Table(found, "Costs", "", derived(found), set(), set(), set()))
+    found = laid(sheet)
+    rows = records(Table(found, "Costs", "", named(found), set(), set(), set()))
     assert rows[0]["cost"] == 0 and rows[0]["cost_shown"] is None
     assert rows[1]["cost_shown"] == "1000"
 
@@ -1097,8 +972,8 @@ def test_hidden_rows_and_hidden_columns_stay_apart() -> None:
     sheet.column_dimensions["C"].hidden = True
     buffer = io.BytesIO()
     book.save(buffer)
-    found = layout(spreadsheets.read(buffer.getvalue(), "xlsx")[0])
-    table = Table(found, "Sales", "", derived(found), set(), set(), set())
+    found = laid(spreadsheets.read(buffer.getvalue(), "xlsx")[0])
+    table = Table(found, "Sales", "", named(found), set(), set(), set())
     hidden = {row["_row"]: row["row_hidden"] for row in records(table)}
     assert hidden[3] is True and hidden[2] is False
     assert {c["letter"]: c["hidden"] for c in card(0, table)["columns"]} == {
@@ -1137,79 +1012,67 @@ def two_tables(named: bool) -> list[spreadsheets.Sheet]:
     return spreadsheets.read(buffer.getvalue(), "xlsx")
 
 
-def region_rows(sheet: spreadsheets.Sheet) -> dict[str, list[dict]]:
-    found = {}
-    for part in table_regions(sheet):
-        laid = layout(part)
-        found[part.region] = records(Table(laid, "", "", derived(laid), set(), set(), set()))
-    return found
+def report_tables(sheet: spreadsheets.Sheet, named: bool) -> list[Table]:
+    """The report's two tables as a specification gives them."""
+    ranges = (("A1:B6", "D1:E6"), (1, 1)) if named else (("A3:B8", "A10:B15"), (3, 10))
+    columns = [("A", "Item", "Sales"), ("D" if named else "A", "City", "Budget")]
+    specs = [
+        table_specs.table(
+            cell_range,
+            [
+                table_specs.role(letter, "category", label),
+                table_specs.role(chr(ord(letter) + 1), "count", value),
+            ],
+            header_rows=[header],
+        )
+        for cell_range, header, (letter, label, value) in zip(*ranges, columns, strict=True)
+    ]
+    return table_specs.read(sheet, *specs)
 
 
 @pytest.mark.parametrize("named", [False, True])
 def test_two_tables_on_one_sheet_keep_their_own_rows_and_headers(named: bool) -> None:
     [sheet] = two_tables(named)
-    found = region_rows(sheet)
-    first, second = ("Sales", "Budget") if named else ("table 1", "table 2")
-    assert [row["item"] for row in found[first]] == ITEMS
-    assert [row["sales"] for row in found[first]] == [100, 101, 102, 103, 104]
-    assert {row["city"]: row["budget"] for row in found[second]}["Jakarta"] == 900
+    first, second = report_tables(sheet, named)
+    assert (first.layout.region, second.layout.region) == (
+        ("Sales", "Budget") if named else ("table 1", "table 2")
+    )
+    rows = records(first)
+    assert [row["item_a"] for row in rows] == ITEMS
+    assert [row["sales_b"] for row in rows] == [100, 101, 102, 103, 104]
+    city, budget = [c.name for c in second.columns]
+    assert {row[city]: row[budget] for row in records(second)}["Jakarta"] == 900
     if not named:
-        assert layout(table_regions(sheet)[0]).title == ["Sales report"]
+        assert first.layout.title == ["Sales report"]
 
 
-@pytest.mark.parametrize("lead", [["Table 2: Forecast"], [None, "FY 2026"]])
-def test_a_table_stacked_under_a_title_or_upper_header_is_its_own_region(lead: list) -> None:
-    first = [["Region", "Q1", "Q2", "Q3"], ["North", 1, 2, 3], ["South", 3, 4, 5], [None]]
-    sheet = grid([*first, lead, ["Region", "Q4", "Q5", "Q6"], ["East", 5, 6, 7], ["West", 7, 8, 9]])
-    sheet.merged = ["B5:D5"] if lead[0] is None else []
-    assert [part.cell_range for part in table_regions(sheet)] == ["A1:D3", "A5:D8"]
-
-
-def test_a_title_above_one_table_stays_with_it(sheets: dict) -> None:
-    assert table_regions(sheets["Table 1.1"]) == [sheets["Table 1.1"]]
-    [sheet] = two_tables(named=False)
-    rows = [row for row in sheet.rows if position(row[0])[0] < 9]
-    alone = spreadsheets.Sheet("Report", 1, rows)
-    assert table_regions(alone) == [alone]
-
-
-def test_each_region_has_its_own_passage_range_and_table_change() -> None:
+def test_each_table_has_its_own_passage_range_and_table_change() -> None:
     [old] = two_tables(named=False)
-    parts = table_regions(old)
-    contexts = {("Report", part.region): searched(part) for part in parts}
-    passages = spreadsheets.chunks(parts, contexts)
+    tables = report_tables(old, named=False)
+    contexts = {("Report", t.layout.region): search_inputs(t.layout) for t in tables}
+    passages = spreadsheets.chunks(index.slices([old], tables), contexts)
     assert [p["cell_range"] for p in passages] == ["A1:B8", "A10:B15"]
     [new] = two_tables(named=False)
     budget = next(cell for row in new.rows for cell in row if cell.coordinate == "B11")
     budget.value, budget.text = 950, "950"
-    changes = compare.changes([old], [new])
+    changes = versions(tables, report_tables(new, named=False))
     assert [item["summary"] for item in changes] == ["Report · table 2 · Jakarta · Budget"]
 
 
-def test_a_region_turning_to_text_or_an_unrendered_value_still_compares() -> None:
-    first = [["Region", "Q1"], ["North", 1], ["South", 2], [None]]
-    old = grid([*first, ["Region", "Q2"], ["East", 5], ["West", 6]], "S1")
-    prose = "a long note that reads as text " * 2
-    new = grid([*first, ["Region", "Q2"], ["East", prose], ["West", prose]], "S1")
-    assert compare.changes([old], [new]) == []
-    edited = grid([*first, ["Region", "Q2"], ["East", 5], ["West", 7]], "S1")
+def test_an_unrendered_value_still_compares() -> None:
+    rows = [["Region", "Q2"], ["East", 5], ["West", 6]]
+    old, edited = grid(rows, "S1"), grid([*rows[:2], ["West", 7]], "S1")
     for sheet in (old, edited):
-        for cell in [c for row in sheet.rows for c in row if c.coordinate == "B7"]:
+        for cell in [c for row in sheet.rows for c in row if c.coordinate == "B3"]:
             cell.rendered = False
-    [item] = compare.changes([old], [edited])
-    assert (item["summary"], item["before"], item["after"]) == (
-        "S1 · table 2 · West · Q2",
-        "6.0",
-        "7.0",
-    )
+    [item] = versions([plain_table(old)], [plain_table(edited)])
+    assert (item["summary"], item["before"], item["after"]) == ("S1 · West · Q2", "6.0", "7.0")
 
 
 def test_cards_are_trimmed_to_fit_the_document_or_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    from knowledge_assistant.tables import index
-
     rows = [["Area", "Pupils"]] + [[f"Area number {n}", n] for n in range(400)]
-    found = layout(grid(rows))
-    table = Table(found, "Areas", "", derived(found), set(), set(), set())
+    found = laid(grid(rows))
+    table = Table(found, "Areas", "", named(found), set(), set(), set())
     vectors = [[0.5] * 768]
     whole = bson.encode({"tables": index._fitted([table], vectors)})
     assert "cut" not in index._fitted([table], vectors)[0]
@@ -1488,7 +1351,7 @@ async def test_a_join_that_selects_the_row_number_keeps_it_out_of_its_values() -
 
 def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> None:
     rows = [["Year", "Sales"], ["2023/24", 5], ["2024/25r", 6], ["2025/26 [Note 2]", 7]]
-    found = layout(grid([*rows, ["North (2):", 8], ["North (2)", 9]]))
+    found = laid(grid([*rows, ["North (2):", 8], ["North (2)", 9]]))
 
     def mark(text: str, note: str = "") -> structure.Mark:
         return structure.Mark(letter="A", mark=text, note=note)
@@ -1509,8 +1372,8 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
 
 
 def test_a_parent_is_a_label_column_left_of_its_column() -> None:
-    found = layout(
-        grid([["Group", "Ethnicity", "Rate"], ["White", "British", 5.5], ["", "Irish", 6.5]])
+    found = laid(
+        grid([["Group", "Ethnicity", "Rate"], ["White", "British", 5.5], ["", "Irish", 6.5]]), "AB"
     )
 
     def role(letter: str, kind: str, parent: str = "") -> structure.ColumnRole:
@@ -1532,35 +1395,6 @@ def test_a_parent_is_a_label_column_left_of_its_column() -> None:
     assert [c.parent for c in structure._checked(wrong, [], found, strict=False)] == ["", "", ""]
 
 
-def test_the_listing_shows_every_label_text_beyond_the_listed_rows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(structure, "MAX_LISTED_ROWS", 104)
-    years = [f"20{n:02d}/{n + 1:02d}" for n in range(10)]
-    years[2] = "2002/03r"
-    found = layout(grid([["Year", "Sales"], *[[year, n] for year in years for n in range(20)]]))
-    request = structure._listing(found)
-    assert "2002/03r" not in json.dumps(request["rows"])
-    assert request["columns"][0]["texts"] == years
-
-
-def test_header_rows_counted_over_every_data_row_are_refused() -> None:
-    found = layout(grid([["Region", "Sales"], ["North", 5], ["South", 7]]))
-    counted = structure.Structure(
-        title="Sales",
-        description="",
-        columns=[],
-        header_row_count=2,
-        group_rows=[],
-        total_rows=[],
-        subtotal_rows=[],
-        measures=[],
-        marks=[],
-    )
-    with pytest.raises(ValueError, match="Leave at least one data row"):
-        structure._promoted(counted, found)
-
-
 @contextlib.contextmanager
 def tempfile_database(data: bytes) -> Iterator[duckdb.DuckDBPyConnection]:
     with tempfile.TemporaryDirectory() as folder:
@@ -1571,7 +1405,7 @@ def tempfile_database(data: bytes) -> Iterator[duckdb.DuckDBPyConnection]:
 
 
 def _ethnic_table() -> Table:
-    found = layout(
+    found = laid(
         grid(
             [
                 ["Group", "Ethnicity", "Rate 2018", "Rate 2019", "Pupils 2019"],
@@ -1580,7 +1414,8 @@ def _ethnic_table() -> Table:
                 [None, "Irish", 6.0, 6.5, 40],
                 ["All pupils", None, 5.0, 5.5, 100],
             ]
-        )
+        ),
+        "AB",
     )
     columns = [
         Column("A", "broad", "Group", "category", "Broad group"),
@@ -1670,7 +1505,7 @@ def test_a_total_keeps_a_heading_of_its_own_and_no_other() -> None:
         [None, "Pupils", 500],
         [None, "Total", 520],
     ]
-    found = layout(grid([["School type", "Measure", "Number"], *rows]))
+    found = laid(grid([["School type", "Measure", "Number"], *rows]), "AB")
     columns = [
         Column("A", "school", "School type", "category", "School type"),
         Column("B", "measure", "Measure", "category", "Measure"),
@@ -1689,7 +1524,7 @@ def test_a_total_keeps_a_heading_of_its_own_and_no_other() -> None:
 def _grouped(
     rows: list[list], parent: str = "A", groups: frozenset = frozenset({2})
 ) -> list[str | None]:
-    found = layout(grid([["Group", "Part", "Pupils"], *rows]))
+    found = laid(grid([["Group", "Part", "Pupils"], *rows]), "AB")
     columns = [
         Column("A", "name", "Group", "category", "Group"),
         Column("B", "part", "Part", "category", "Part", parent=parent),
@@ -1730,7 +1565,7 @@ def test_a_heading_in_its_rows_own_column_names_their_group_and_unit() -> None:
         [None, "Schools", 5],
         [None, "All", 44],
     ]
-    found = layout(grid([["School type", "Measure", "Number"], *rows]))
+    found = laid(grid([["School type", "Measure", "Number"], *rows]), "AB")
     columns = [
         Column("A", "school", "School type", "category", "School type"),
         Column("B", "measure", "Measure", "category", "Measure"),
@@ -1837,7 +1672,7 @@ def test_value_columns_over_periods_need_a_period_each_and_a_label_per_measure()
 @pytest.mark.parametrize(("years", "listed"), [(3, True), (51, False)])
 def test_a_card_lists_the_years_of_a_column_of_years(years: int, listed: bool) -> None:
     rows = [[f"{1960 + n}/{(61 + n) % 100:02}", n] for n in range(years) for _ in range(2)]
-    found = layout(grid([["Year", "Deaths"], *rows]))
+    found = laid(grid([["Year", "Deaths"], *rows]))
     columns = [
         Column("A", "year", "Year", "period", "Year"),
         Column("B", "deaths", "Deaths", "count", "Deaths"),
@@ -1887,7 +1722,7 @@ def _deaths(*extra: list) -> Table:
         Column("C", "kind", "Kind", "category", "Kind"),
         Column("D", "deaths", "Deaths", "count", "Deaths"),
     ]
-    found = layout(grid([header, *rows, *extra]))
+    found = laid(grid([header, *rows, *extra]), "ABC")
     return Table(found, "Deaths", "Deaths at work.", columns, set(), set(), set())
 
 
@@ -1913,8 +1748,8 @@ def test_a_total_is_found_in_a_column_and_in_the_parent_that_names_it_too() -> N
         Column("C", "first", "First", "count", "First"),
         Column("D", "second", "Second", "count", "Second"),
     ]
-    found = layout(
-        grid([["Code", "Item", "First", "Second"], *([codes[v[0]], *v] for v in values)])
+    found = laid(
+        grid([["Code", "Item", "First", "Second"], *([codes[v[0]], *v] for v in values)]), "AB"
     )
     table = Table(found, "Items", "", columns, set(), set(), set())
     assert observations.totals(observations.observed(table)) == {
@@ -1940,7 +1775,7 @@ def _amounts(rows: list[list]) -> dict[str, str]:
         Column("B", "first", "First", "count", "First"),
         Column("C", "second", "Second", "count", "Second"),
     ]
-    found = layout(grid([["Item", "First", "Second"], *rows]))
+    found = laid(grid([["Item", "First", "Second"], *rows]))
     table = Table(found, "Items", "", columns, set(), set(), set())
     return observations.totals(observations.observed(table))
 

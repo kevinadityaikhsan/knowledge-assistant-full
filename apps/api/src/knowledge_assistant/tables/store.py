@@ -79,6 +79,21 @@ def database(tables: dict[str, tuple[list[Column], list[dict]]]) -> bytes:
             return file.read()
 
 
+def stored(data: bytes, names: list[str]) -> dict[str, list[dict]]:
+    """The rows of the named tables in a DuckDB file's bytes, in the order they were written."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "tables.duckdb")
+        with open(path, "wb") as file:
+            file.write(data)
+        with duckdb.connect(path, read_only=True) as connection:
+            found = {}
+            for name in names:
+                result = connection.execute(f'SELECT * FROM "{name}" ORDER BY rowid')
+                keys = [column[0] for column in result.description]
+                found[name] = [dict(zip(keys, row, strict=True)) for row in result.fetchall()]
+            return found
+
+
 def workbook(tables: list[Table]) -> bytes:
     """The bytes of a DuckDB file holding a workbook's tables as `t0`, `t1`, ... in order."""
     found = {table_name(at): observed(table) for at, table in enumerate(tables)}

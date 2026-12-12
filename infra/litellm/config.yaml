@@ -62,6 +62,10 @@ model_list:
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
   - model_name: coverage-standard
     litellm_params: { <<: *luna, reasoning_effort: low }
+  - model_name: specify
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
+  - model_name: specify-standard
+    litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: summarize
     litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: title
@@ -91,6 +95,7 @@ router_settings:
     - suggest: [suggest-standard]
     - review: [review-standard]
     - coverage: [coverage-standard]
+    - specify: [specify-standard]
     - judge: [judge-standard]
   # A timed-out call has run its whole timeout and billed what it generated, so it is not repeated.
   retry_policy:

@@ -66,6 +66,7 @@ for purpose in (
     "suggest",
     "review",
     "coverage",
+    "specify",
     "summarize",
     "title",
     "memory",

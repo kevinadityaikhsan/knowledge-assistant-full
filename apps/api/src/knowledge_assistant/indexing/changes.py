@@ -142,7 +142,10 @@ async def write_changes(
         return
     passages = await compare(old_chunks, chunks, tracker)
     try:
-        tables = await table_changes(previous, document)
+        sheets = [
+            {c["worksheet"] for c in found if c.get("worksheet")} for found in (old_chunks, chunks)
+        ]
+        tables = await table_changes(previous, document, *sheets)
     except (ApiError, ValueError, BotoCoreError, ClientError):
         # The passage changes stand on their own, and the document says its tables are unchecked.
         logger.warning("Table changes could not be compared", exc_info=True)

@@ -42,9 +42,9 @@ flowchart TB
   sheet[/Excel, CSV/]:::data --> cells["Read every cell<br>values, formats,<br>merged headers"]:::code
 
   read --> cut["Cut into passages<br>one page each,<br>named by section"]:::code
-  cells -- titles and notes --> cut
-  cells --> columns["Describe each column<br>meaning, type, unit, period"]:::llm
-  columns --> columncheck["Check the description<br>against the sheet"]:::code
+  cells --> columns["Specify each sheet's tables<br>ranges, columns, row roles"]:::llm
+  columns --> columncheck["Check the specification<br>against the cells"]:::code
+  columncheck -- titles, notes and<br>the rest of each sheet --> cut
 
   cut --> meaning["Embed the meaning"]:::vec
   cut --> words["Index the words"]:::code

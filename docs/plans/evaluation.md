@@ -21,7 +21,7 @@ Each part of the system whose output rests on a model's judgement is measured on
 | Flowchart answers | luna and the visual agent, routes judged by Jev | `evaluation/check_visual_answers.py` | Each situation of the case, walked through the drawn flowchart, ends at its expected outcome | `visual_answers.json`, `flowcharts` |
 | Routing decisions | Jev, `decide` | `evaluation/check_decisions.py --set routing` | Each message's answer to its set's decision matches its label | `decision_cases.json`, one set per decision |
 | Entity merges | Jev, `merge` | `evaluation/check_decisions.py --set merge` | Each pair is merged or kept apart as labelled | `decision_cases.json`, `merge` |
-| Table structure | `analyze` (luna) at indexing | `evaluation/check_tables.py` | Each case's table holds its rows and cells, types its columns, and gives its rows their kind, group, unit and plain labels as labelled | `table_cases.json` |
+| Table structure | `specify` (luna, Flex) at indexing | `evaluation/check_tables.py` | Each case's table holds its rows and cells, types its columns, and gives its rows their kind, group, unit and plain labels as labelled | `table_cases.json` |
 | Facts | `extract` (terra) at indexing, judged by `judge` (terra) | `evaluation/kg_eval.py` | Each expected fact is in the graph indexing built, proven by its passage | `kg_golden.json` |
 
 Search judgments are measured on the prose answers' searches, so they follow that set. Suggested questions are checked over every indexed document rather than chosen cases, and `check_suggestions.py` stays as it is. Worksheet totals are scored in the table structure set.

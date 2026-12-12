@@ -6,19 +6,17 @@ import json
 import duckdb
 import openpyxl
 import pytest
+from table_specs import plain_table
 
 from knowledge_assistant.chat.prompts import DECIMAL_COMMA, format_sources
 from knowledge_assistant.documents import notation, spreadsheets
 from knowledge_assistant.tables import passages, sandbox, store, structure
-from knowledge_assistant.tables.layout import layout
 from knowledge_assistant.visualizations import datasets
 
 
 def _column(sheet: spreadsheets.Sheet) -> tuple[list, list, int | None]:
     """The second column's stored values, displayed texts and decimals."""
-    found = layout(sheet)
-    assert found is not None
-    table = structure._fallback(found)
+    table = plain_table(sheet)
     rows, name = structure.records(table), table.columns[1].name
     shown = store.card(0, table)["columns"][1]["places"]
     return [row[name] for row in rows], [row[f"{name}_shown"] for row in rows], shown

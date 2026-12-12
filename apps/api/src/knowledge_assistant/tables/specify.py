@@ -1,7 +1,6 @@
 """Each worksheet's tables as the model specifies them from its view, checked and read by code."""
 
 import json
-import logging
 import math
 from typing import Literal
 
@@ -9,15 +8,15 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from pydantic import BaseModel, Field, ValidationError
 
 from knowledge_assistant.clients.llm import chat_model
-from knowledge_assistant.documents.spreadsheets import Cell, Sheet, is_number
+from knowledge_assistant.documents.spreadsheets import Cell, Sheet, invalid, is_number
 from knowledge_assistant.tables.layout import (
     Layout,
-    _bounds,
-    _header_path,
-    _label_header,
-    _merged_origin,
-    _rows,
+    bounds,
+    header_path,
+    label_header,
+    merged_origin,
     position,
+    table_rows,
 )
 from knowledge_assistant.tables.observations import ADDED, observed, totals
 from knowledge_assistant.tables.structure import (
@@ -38,15 +37,15 @@ from knowledge_assistant.tables.structure import (
 from knowledge_assistant.tables.view import kind, view
 from knowledge_assistant.usage.tracker import UsageTracker
 
-logger = logging.getLogger(__name__)
-
 RANGE = r"^[A-Z]{1,3}[0-9]{1,7}:[A-Z]{1,3}[0-9]{1,7}$"
 # Characters of the workbook's other text, where notes on its marks often live, in the input.
 WORKBOOK_NOTES_CHARS = 20000
 # Faults one correction request lists.
 LISTED_FAULTS = 12
+# Characters of the compact view one call reads, about 50,000 tokens, bounding one sheet's cost.
+MAX_VIEW_CHARS = 200_000
 # The model alias that specifies worksheets.
-ALIAS = "analyze"
+ALIAS = "specify"
 
 SPEC_SYSTEM = """You read one worksheet and specify each table on it, so code can store its cells
 and answer questions with SQL over them. The input shows the worksheet compactly: each cell
@@ -202,21 +201,25 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
         k for k, c in grid.items() if is_number(c) and not any(_inside(k, r) for r in kept)
     )
     if stray:
-        where = _bounds(stray)
+        where = bounds(stray)
         faults.append(
             f"Numbers in {where} lie outside every table: add their table or leave them out."
         )
     return faults
 
 
-def _beside(spec: TableSpec, grid: dict) -> list[str]:
-    """The texts left of a table in the rows below its headers, where headings of its rows stand."""
+def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
+    """The texts left of a table in the rows below its headers, outside every other table."""
     left, _, top, bottom = _box(spec.cell_range)
     first = max(spec.header_rows, default=top - 1) + 1
     cells = sorted(
         (column, row)
         for (row, column), cell in grid.items()
-        if first <= row <= bottom and column < left and cell.text.strip() and not is_number(cell)
+        if first <= row <= bottom
+        and column < left
+        and cell.text.strip()
+        and not is_number(cell)
+        and not any(_inside((row, column), other) for other in ranges)
     )
     if not cells:
         return []
@@ -275,13 +278,17 @@ def _layout(
     first = headers[-1] + 1 if headers else top
     labels = [column_index_from_string(r.letter) for r in spec.columns if r.type not in VALUE_TYPES]
     values = [column_index_from_string(r.letter) for r in spec.columns if r.type in VALUE_TYPES]
-    origin = _merged_origin(sheet, range(top, bottom + 1), {*labels, *values})
+    # Without header rows, a label column's name is read from the row just above the table.
+    origin_top = top if headers else max(1, top - 1)
+    origin = merged_origin(sheet, range(origin_top, bottom + 1), {*labels, *values})
     first_value = min(values)
     value_headers = {
-        get_column_letter(column): _header_path(grid, origin, headers, column, first_value)
+        get_column_letter(column): header_path(grid, origin, headers, column, first_value)
         for column in sorted(values)
     }
-    rows, headings = _rows(grid, origin, range(first, bottom + 1), sorted(labels), value_headers)
+    rows, headings = table_rows(
+        grid, origin, range(first, bottom + 1), sorted(labels), value_headers
+    )
     titled = sorted(k for k, c in grid.items() if above < k[0] < top and c.text.strip())
     # A row of notes without words, such as numbers left out of every table, says nothing of it.
     noted = sorted(k for k, c in grid.items() if bottom < k[0] < below and kind(c) == "text")
@@ -296,7 +303,7 @@ def _layout(
         first_row=first,
         last_row=bottom,
         labels={
-            get_column_letter(c): _label_header(grid, origin, headers or [top - 1], c)
+            get_column_letter(c): label_header(grid, origin, headers or [top - 1], c)
             for c in sorted(labels)
         },
         values=value_headers,
@@ -305,7 +312,7 @@ def _layout(
         notes=[" | ".join(lines[row]) for row in sorted(lines)],
         title_cells=[f"{get_column_letter(c)}{r}" for r, c in titled],
         note_cells=[f"{get_column_letter(c)}{r}" for r, c in noted],
-        source_range=_bounds([*noted, (top, left), (bottom, right)]),
+        source_range=bounds([*noted, (top, left), (bottom, right)]),
         hidden_rows=frozenset(sheet.hidden_rows),
         hidden_columns=frozenset(get_column_letter(column) for column in sheet.hidden_columns),
         region=region,
@@ -457,7 +464,8 @@ def _tables(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[Tab
     """The specified tables, refused with every fault code finds when the check is strict."""
     faults = _shape_faults(spec, sheet, grid)
     for table in spec.tables:
-        faults += _table_faults(table, grid) + (_beside(table, grid) if strict else [])
+        others = [other.cell_range for other in spec.tables if other is not table]
+        faults += _table_faults(table, grid) + (_beside(table, grid, others) if strict else [])
     if faults:
         raise ValueError(" ".join(faults[:LISTED_FAULTS]))
     ordered = sorted(spec.tables, key=lambda t: _box(t.cell_range)[2])
@@ -505,9 +513,15 @@ async def specify(sheet: Sheet, notes: str, tracker: UsageTracker) -> list[Table
     """The worksheet's tables as the model specifies them, after one correction at most."""
     if not has_numbers(sheet):
         return []
+    shown = view(sheet)
+    if len(shown) > MAX_VIEW_CHARS:
+        raise invalid(
+            f"Worksheet {sheet.name} is too large to read its tables: its compact view holds "
+            f"{len(shown):,} characters, above {MAX_VIEW_CHARS:,}."
+        )
     grid: dict[tuple[int, int], Cell] = {position(c): c for row in sheet.rows for c in row}
     model = chat_model(ALIAS).with_structured_output(SheetSpec, method="json_schema")
-    request: dict = {"worksheet": view(sheet), "workbook_notes": notes}
+    request: dict = {"worksheet": shown, "workbook_notes": notes}
     first: SheetSpec | None = None
     for attempt in range(2):
         try:
@@ -523,7 +537,8 @@ async def specify(sheet: Sheet, notes: str, tracker: UsageTracker) -> list[Table
             request |= {"previous_error": str(error)}
     # A correction that breaks the worksheet leaves the first answer, read without strict checks.
     try:
-        return _tables(first, sheet, grid, strict=False) if first else []
+        if first is None:
+            raise ValueError(request["previous_error"])
+        return _tables(first, sheet, grid, strict=False)
     except ValueError as error:
-        logger.warning("Tables of %s were not specified: %s", sheet.name, error)
-        return []
+        raise invalid(f"The tables of worksheet {sheet.name} could not be read: {error}") from error

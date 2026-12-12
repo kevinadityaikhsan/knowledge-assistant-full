@@ -4,58 +4,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from openpyxl.utils.cell import get_column_letter
+from table_specs import read, role, sheet, table
 
-from knowledge_assistant.documents import spreadsheets
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import specify
 from knowledge_assistant.tables.layout import position
 from knowledge_assistant.tables.observations import observed
-from knowledge_assistant.tables.structure import ColumnRole, Mark, Measure
+from knowledge_assistant.tables.structure import Mark, Measure
 from knowledge_assistant.tables.view import view
 from knowledge_assistant.usage.tracker import UsageTracker
-
-
-def sheet(rows: list[list[object]], name: str = "Sheet") -> spreadsheets.Sheet:
-    """A worksheet from values by row starting at A1, where None leaves a cell empty."""
-    return spreadsheets.Sheet(
-        name,
-        1,
-        [
-            [
-                spreadsheets.Cell(f"{get_column_letter(c)}{r}", value, str(value))
-                for c, value in enumerate(row, 1)
-                if value is not None
-            ]
-            for r, row in enumerate(rows, 1)
-        ],
-    )
-
-
-def role(letter: str, kind: str, label: str, parent: str = "") -> ColumnRole:
-    name = f"{label.lower().replace(' ', '_')}_{letter.lower()}"
-    return ColumnRole(
-        letter=letter, name=name, type=kind, label=label, unit="", period="", parent=parent
-    )
-
-
-def table(cell_range: str, columns: list[ColumnRole], **fields: object) -> specify.TableSpec:
-    return specify.TableSpec(
-        cell_range=cell_range,
-        header_rows=fields.get("header_rows", [1]),
-        title="Injuries",
-        description="",
-        columns=columns,
-        rows=fields.get("rows", []),
-        measures=[],
-        marks=fields.get("marks", []),
-    )
-
-
-def read(found: spreadsheets.Sheet, *tables: specify.TableSpec, left: list | None = None) -> list:
-    grid = {position(cell): cell for row in found.rows for cell in row}
-    spec = specify.SheetSpec(tables=list(tables), left_out=left or [])
-    return specify._tables(spec, found, grid, strict=True)
-
 
 LONG = [["Year", "Industry", "Injuries"]] + [
     [year, industry, n]
@@ -190,6 +147,24 @@ async def test_a_correction_that_breaks_the_worksheet_leaves_the_first_answer(
     )
     [found] = await specify.specify(sheet(LONG), "", UsageTracker())
     assert sorted(found.layout.rows) == [2, 3, 4, 5, 6, 7]
+
+
+async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    broken = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[broken, broken]))
+    monkeypatch.setattr(
+        specify,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    with pytest.raises(ApiError, match="could not be read: Numbers in C5:C7 lie outside"):
+        await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())
+    monkeypatch.setattr(specify, "MAX_VIEW_CHARS", 100)
+    with pytest.raises(ApiError, match="Worksheet Injuries is too large to read its tables"):
+        await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())
+    assert model.ainvoke.await_count == 2
 
 
 def test_a_block_without_header_rows_under_a_table_of_its_columns_is_part_of_it() -> None:

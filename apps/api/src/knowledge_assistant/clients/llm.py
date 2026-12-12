@@ -20,12 +20,13 @@ ALIASES = (
     "suggest",
     "review",
     "coverage",
+    "specify",
     "summarize",
     "title",
     "memory",
 )
 # Background aliases try the Flex tier for up to FLEX_TIMEOUT seconds before the standard tier.
-FLEX_ALIASES = frozenset({"ocr", "extract", "suggest", "review", "coverage"})
+FLEX_ALIASES = frozenset({"ocr", "extract", "suggest", "review", "coverage", "specify"})
 FLEX_TIMEOUT = 180
 # LiteLLM's virtual-key budget, and the provider account's credit or quota as its messages state it.
 BUDGET_ERRORS = {"budget_exceeded", "insufficient_quota", "credit_balance_exhausted"}

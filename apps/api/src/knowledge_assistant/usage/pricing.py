@@ -30,6 +30,7 @@ PRICES: dict[str, Price] = {
     "suggest": GPT_6_1_TERRA,
     "review": GPT_6_LUNA,
     "coverage": GPT_6_LUNA,
+    "specify": GPT_6_LUNA,
     "summarize": GPT_6_LUNA,
     "title": GPT_6_LUNA,
     "memory": GPT_6_LUNA,

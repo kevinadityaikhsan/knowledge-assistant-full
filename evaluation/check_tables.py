@@ -11,8 +11,8 @@ from openpyxl.utils.cell import coordinate_from_string
 
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.settings import settings
+from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import specify
-from knowledge_assistant.tables.index import confirmed, worksheet_tables
 from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.store import row_label
 from knowledge_assistant.tables.structure import Table, records
@@ -137,7 +137,7 @@ def faults(case: dict, tables: list[Table]) -> list[str]:
     return wrong
 
 
-async def check(chosen: list[str], specified: bool, answers: Answers | None = None) -> dict:
+async def check(chosen: list[str], answers: Answers | None = None) -> dict:
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     cases = [case for case in cases if not chosen or case["id"] in chosen]
     if unknown := set(chosen) - {case["id"] for case in cases}:
@@ -152,27 +152,23 @@ async def check(chosen: list[str], specified: bool, answers: Answers | None = No
         parsed = spreadsheets.read(path.read_bytes(), path.suffix.lstrip("."))
         sheets = {case["worksheet"] for case in listed}
         started = time.monotonic()
-        if specified:
-            tables, unanswered = [], set()
-            for sheet in (s for s in parsed if s.name in sheets):
-                if answers:
-                    answers.sheet = f"{workbook}|{sheet.name}"
-                try:
-                    tables += await specify.specify(
-                        sheet, specify.workbook_notes(parsed, sheet), tracker
-                    )
-                except LookupError:
-                    unanswered.add(sheet.name)
-        else:
-            unanswered = set()
-            _, layouts, notes = worksheet_tables(parsed)
-            tables = await confirmed([f for f in layouts if f.worksheet in sheets], notes, tracker)
+        tables, unread = [], {}
+        for sheet in (s for s in parsed if s.name in sheets):
+            if answers:
+                answers.sheet = f"{workbook}|{sheet.name}"
+            try:
+                tables += await specify.specify(
+                    sheet, specify.workbook_notes(parsed, sheet), tracker
+                )
+            except LookupError:
+                unread[sheet.name] = "the recorded answers end before the checks accept one"
+            except ApiError as error:
+                unread[sheet.name] = error.message
         seconds = round(time.monotonic() - started, 1)
         for case in listed:
             on_sheet = [table for table in tables if table.layout.worksheet == case["worksheet"]]
-            wrong = faults(case, on_sheet)
-            if case["worksheet"] in unanswered:
-                wrong = ["the recorded answers end before the checks accept one"]
+            wrong = [unread[case["worksheet"]]] if case["worksheet"] in unread else []
+            wrong = wrong or faults(case, on_sheet)
             results.append({"case": case["id"], "faults": wrong, "workbook_seconds": seconds})
     failed = [result for result in results if result["faults"]]
     return {"cases": len(results), "failed": len(failed), "results": results} | {
@@ -184,9 +180,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Run billable structure checks.")
     parser.add_argument("--case", action="append", default=[], help="Run only this case.")
-    parser.add_argument(
-        "--specified", action="store_true", help="Read each worksheet from the model's spec."
-    )
     parser.add_argument("--alias", default=specify.ALIAS, help="Model alias that specifies.")
     parser.add_argument("--record", type=Path, help="Write each spec the model returns here.")
     parser.add_argument("--replay", type=Path, help="Score recorded specs without model calls.")
@@ -200,7 +193,7 @@ def main() -> None:
         specify.chat_model = answers.chat_model
     settings.llm_mode = "live"
     specify.ALIAS = args.alias
-    report = asyncio.run(check(args.case, args.specified or bool(args.replay), answers))
+    report = asyncio.run(check(args.case, answers))
     if args.record:
         args.record.write_text(json.dumps(answers.by_sheet, indent=1, ensure_ascii=False))
     print(json.dumps(report, indent=2, ensure_ascii=False))

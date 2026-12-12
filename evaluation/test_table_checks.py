@@ -4,19 +4,59 @@ import asyncio
 import json
 import unittest
 
+from openpyxl.utils.cell import get_column_letter, range_boundaries
+
 from check_tables import CASES, DOCUMENTS, Answers, faults
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables.index import worksheet_tables
-from knowledge_assistant.tables.structure import _fallback
+from knowledge_assistant.tables import specify
+from knowledge_assistant.tables.layout import position
+from knowledge_assistant.tables.structure import Column, ColumnRole, Table, plain
 
 WORKBOOK = "school-operations/Pupil absence tables - England 2018-2019.xlsx"
+# Each worksheet's table range, header rows and label columns.
+SPECIFIED = {"Table 3.1": ("B7:V22", [7, 8, 9], "B"), "Table 1.2": ("B7:H80", [7, 8], "BC")}
 
 
-def header_tables(worksheet: str) -> list:
-    """The worksheet's tables with header-derived names, as a structure the model left alone."""
-    path = DOCUMENTS / WORKBOOK
-    _, layouts, _ = worksheet_tables(spreadsheets.read(path.read_bytes(), "xlsx"))
-    return [_fallback(found) for found in layouts if found.worksheet == worksheet]
+def header_tables(worksheet: str) -> list[Table]:
+    """The worksheet's table as a specification naming only its range and headers reads it."""
+    sheet = next(
+        s
+        for s in spreadsheets.read((DOCUMENTS / WORKBOOK).read_bytes(), "xlsx")
+        if s.name == worksheet
+    )
+    cell_range, header_rows, labels = SPECIFIED[worksheet]
+    grid = {position(cell): cell for row in sheet.rows for cell in row}
+    left, top, right, bottom = range_boundaries(cell_range)
+    used = sorted({c for r, c in grid if top <= r <= bottom and left <= c <= right})
+    roles = [
+        ColumnRole(
+            letter=letter,
+            name=f"c_{letter.lower()}",
+            type="category" if letter in labels else "measure",
+            label=letter,
+            unit="",
+            period="",
+            parent="",
+        )
+        for letter in map(get_column_letter, used)
+    ]
+    spec = specify.TableSpec(
+        cell_range=cell_range,
+        header_rows=header_rows,
+        title="",
+        description="",
+        columns=roles,
+        rows=[],
+        measures=[],
+        marks=[],
+    )
+    layout = specify._layout(spec, sheet, grid, 0, 10**9, "")
+    columns = []
+    for role in roles:
+        header = {**layout.labels, **layout.values}[role.letter]
+        label = plain(header.split(" / ")[-1])
+        columns.append(Column(role.letter, role.name, header, role.type, label))
+    return [Table(layout, "", "", columns, set(), set(), set())]
 
 
 class ReplayTests(unittest.TestCase):

@@ -36,8 +36,8 @@ from knowledge_assistant.knowledge.graph_store import set_searchable, write_docu
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
-from knowledge_assistant.tables.index import index_tables, worksheet_tables
-from knowledge_assistant.tables.layout import Layout, search_inputs
+from knowledge_assistant.tables.index import index_tables, slices, tabled, worksheet_tables
+from knowledge_assistant.tables.layout import search_inputs
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8
@@ -175,30 +175,25 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
 
             return await run_stage(document, "ocr", document["page_count"], ocr), None
 
-    layouts: list[Layout] = []
-    notes = ""
-
-    async def parse(_: UsageTracker, __: Progress) -> list[dict]:
-        nonlocal notes
+    async def parse(_: UsageTracker, __: Progress) -> list[spreadsheets.Sheet]:
         if not document.get("original_available"):
             raise spreadsheets.invalid("The original spreadsheet is required for indexing.")
-        parsed = await asyncio.to_thread(
+        return await asyncio.to_thread(
             spreadsheets.read,
             await storage.get_file(document_id, "source"),
             document["source_format"],
         )
-        slices, found, notes = await asyncio.to_thread(worksheet_tables, parsed)
-        layouts.extend(found)
+
+    parsed = await run_stage(document, "parse", None, parse)
+
+    async def tables(tracker: UsageTracker, progress: Progress) -> list[dict]:
+        found = await worksheet_tables(parsed, tracker, progress)
+        await index_tables(document, found)
         # Table rows are queried with SQL, and search reads each text column value once in its row.
-        tables = {(found.worksheet, found.region): search_inputs(found) for found in layouts}
-        return await asyncio.to_thread(spreadsheets.chunks, slices, tables)
+        inputs = {(t.layout.worksheet, t.layout.region): search_inputs(t.layout) for t in found}
+        return await asyncio.to_thread(spreadsheets.chunks, slices(parsed, found), inputs)
 
-    prepared = await run_stage(document, "parse", None, parse)
-
-    async def tables(tracker: UsageTracker, _: Progress) -> int:
-        return await index_tables(document, layouts, notes, tracker)
-
-    await run_stage(document, "tables", None, tables)
+    prepared = await run_stage(document, "tables", len(tabled(parsed)), tables)
     openings: dict[str, str] = {}
     for chunk in prepared:
         openings.setdefault(chunk["worksheet"], chunk["text"])

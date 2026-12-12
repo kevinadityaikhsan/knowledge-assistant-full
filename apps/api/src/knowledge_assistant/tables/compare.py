@@ -1,15 +1,14 @@
-"""Changes between two versions of a workbook's tables, compared in code from both originals."""
+"""Changes between two versions of a workbook's tables, compared in code from their stored rows."""
 
 import asyncio
 from collections import Counter, defaultdict
 from typing import NamedTuple
 
 from knowledge_assistant.clients import storage
+from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.documents.spreadsheets import is_number
-from knowledge_assistant.tables.layout import Layout, layout, promoted
-from knowledge_assistant.tables.regions import regions
-from knowledge_assistant.tables.structure import Table, derived, records
+from knowledge_assistant.tables.store import stored
+from knowledge_assistant.tables.structure import VALUE_TYPES
 
 # Table changes listed for one version, after which one closing item counts the rest.
 MAX_CHANGES = 100
@@ -17,7 +16,6 @@ MAX_CHANGES = 100
 MAX_SHEET_CHANGES = 20
 # Characters of an added or removed row's values in its change.
 ROW_CHARS = 300
-YEARS = range(1800, 2201)
 
 
 class Row(NamedTuple):
@@ -33,56 +31,33 @@ class Found(NamedTuple):
     rows: list[Row]
 
 
-def _year_rows(laid: Layout) -> list[int]:
-    """Leading data rows of years, read as headers when the header text can't tell columns apart."""
-    headers = list(laid.values.values())
-    if all(headers) and len(set(headers)) == len(headers):
-        return []
-    years = []
-    for row in sorted(laid.rows)[:-1]:
-        cells = [laid.rows[row].get(letter) for letter in laid.values]
-        if not all(c and is_number(c) and _year(c.value) for c in cells):
-            break
-        years.append(row)
-    return years
-
-
-def _year(value: object) -> bool:
-    return float(value).is_integer() and int(value) in YEARS
-
-
-def _headers(laid: Layout) -> dict[str, str]:
-    """Each value column's header, numbered where two columns share one."""
+def _headers(columns: list[dict]) -> dict[str, str]:
+    """Each value column's label, numbered where two columns share one."""
     named, seen = {}, defaultdict(int)
-    for column in [c for c in derived(laid) if c.kind == "value"]:
-        header = column.header or column.name
+    for column in (c for c in columns if c["type"] in VALUE_TYPES):
+        header = column["label"] or column["header"] or column["name"]
         seen[header] += 1
-        named[column.name] = header if seen[header] == 1 else f"{header} ({seen[header]})"
+        named[column["name"]] = header if seen[header] == 1 else f"{header} ({seen[header]})"
     return named
 
 
-def _tables(sheets: list[spreadsheets.Sheet]) -> dict[str, Found]:
-    """Each queried worksheet's page, title and rows of shown values, in document order."""
+def tables(cards: list[dict], rows: dict[str, list[dict]]) -> dict[str, Found]:
+    """Each stored table's page, title and rows of shown values, in document order."""
     found = {}
-    for part in [part for sheet in sheets for part in regions(sheet)]:
-        laid = layout(part)
-        if laid is None:
-            continue
-        laid = promoted(laid, _year_rows(laid))
-        columns = derived(laid)
-        labels = [c.name for c in columns if c.kind == "label"]
-        headers = _headers(laid)
-        rows = [
+    for card in cards:
+        labels = [c["name"] for c in card["columns"] if c["type"] not in VALUE_TYPES]
+        headers = _headers(card["columns"])
+        listed = [
             Row(
                 row["_row"],
                 tuple(row[name] for name in labels),
                 {h: shown for name, h in headers.items() if (shown := _shown(row, name))},
             )
-            for row in records(Table(laid, "", "", columns, set(), set(), set()))
+            for row in rows[card["table"]]
         ]
         # A worksheet's tables are told apart by their regions.
-        key = f"{part.name} · {part.region}" if part.region else part.name
-        found[key] = Found(part.name, part.page, " ".join(laid.title[:2]), rows)
+        key = f"{card['worksheet']} · {card['region']}" if card["region"] else card["worksheet"]
+        found[key] = Found(card["worksheet"], card["page"], card["title"], listed)
     return found
 
 
@@ -102,23 +77,25 @@ def _item(kind: str, summary: str, before: str | None, after: str | None, page: 
 
 
 def _pairs(before: list[Row], after: list[Row]) -> tuple[dict[int, Row], list[Row]]:
-    """Each new row's previous row, pairing equal rows of one key first and the rest in order."""
+    """Each new row's previous row by the new row's place, equal rows of one key paired first."""
     groups: dict[tuple, list[Row]] = defaultdict(list)
     for row in before:
         groups[row.key].append(row)
     paired: dict[int, Row] = {}
     for key in dict.fromkeys(row.key for row in after):
-        olds, news = groups.pop(key, []), [row for row in after if row.key == key]
-        for new in list(news):
-            same = next((old for old in olds if old.shown == new.shown), None)
+        olds = groups.pop(key, [])
+        news = [at for at, row in enumerate(after) if row.key == key]
+        for at in list(news):
+            same = next((old for old in olds if old.shown == after[at].shown), None)
             if same:
-                paired[new.number] = same
+                paired[at] = same
                 olds.remove(same)
-                news.remove(new)
-        for old, new in zip(olds, news, strict=False):
-            paired[new.number] = old
+                news.remove(at)
+        for old, at in zip(olds, news, strict=False):
+            paired[at] = old
         groups[key] = olds[len(news) :]
-    return paired, sorted((row for rows in groups.values() for row in rows), key=lambda r: r.number)
+    removed = (row for rows in groups.values() for row in rows)
+    return paired, sorted(removed, key=lambda row: row.number)
 
 
 def _row_changes(worksheet: str, page: int, before: list[Row], after: list[Row]) -> list[dict]:
@@ -133,8 +110,8 @@ def _row_changes(worksheet: str, page: int, before: list[Row], after: list[Row])
 
     paired, removed = _pairs(before, after)
     items = []
-    for row in after:
-        old = paired.get(row.number)
+    for at, row in enumerate(after):
+        old = paired.get(at)
         if old is None:
             items.append(_item("added", name(row), None, _values(row.shown), page))
             continue
@@ -154,32 +131,39 @@ def _capped(items: list[dict], worksheet: str, limit: int, what: str) -> list[di
     return [*items[:limit], closing]
 
 
-def changes(old: list[spreadsheets.Sheet], new: list[spreadsheets.Sheet]) -> list[dict]:
-    """The added, removed and changed tables, rows and values from the old worksheets to the new."""
-    before, after = _tables(old), _tables(new)
-    old_names, new_names = {s.name for s in old}, {s.name for s in new}
+def changes(
+    before: dict[str, Found], after: dict[str, Found], old_sheets: set[str], new_sheets: set[str]
+) -> list[dict]:
+    """The added, removed and changed tables, rows and values from the old tables to the new."""
     items = []
-    # A table queried in only one version of a kept worksheet is compared through its passages.
+    # A table stored in only one version of a kept worksheet is compared through its passages.
     for worksheet, found in after.items():
-        if found.sheet not in old_names:
+        if found.sheet not in old_sheets:
             items.append(_item("added", worksheet, None, found.title or None, found.page))
         elif worksheet in before:
             listed = _row_changes(worksheet, found.page, before[worksheet].rows, found.rows)
             items += _capped(listed, f"{worksheet} · ", MAX_SHEET_CHANGES, "changes")
     for worksheet, found in before.items():
-        if found.sheet not in new_names:
+        if found.sheet not in new_sheets:
             items.append(_item("removed", worksheet, found.title or None, None, found.page))
     return _capped(items, "", MAX_CHANGES, "table changes")
 
 
-async def table_changes(previous: dict, document: dict) -> list[dict]:
-    """The table changes between two versions when both keep their original spreadsheets."""
+async def _stored(document: dict) -> dict[str, Found]:
+    record = await documents.find_one({"_id": document["_id"]}, {"tables": 1})
+    cards = (record or {}).get("tables") or []
+    if not cards:
+        return {}
+    data = await storage.get_file(str(document["_id"]), "tables")
+    rows = await asyncio.to_thread(stored, data, [card["table"] for card in cards])
+    return tables(cards, rows)
+
+
+async def table_changes(
+    previous: dict, document: dict, old_sheets: set[str], new_sheets: set[str]
+) -> list[dict]:
+    """The table changes between two spreadsheet versions, given each version's worksheets."""
     formats = (previous.get("source_format"), document.get("source_format"))
-    kept = previous.get("original_available") and document.get("original_available")
-    if not kept or not all(kind in spreadsheets.FORMATS for kind in formats):
+    if not all(kind in spreadsheets.FORMATS for kind in formats):
         return []
-    old = await storage.get_file(str(previous["_id"]), "source")
-    new = await storage.get_file(str(document["_id"]), "source")
-    return await asyncio.to_thread(
-        lambda: changes(spreadsheets.read(old, formats[0]), spreadsheets.read(new, formats[1]))
-    )
+    return changes(await _stored(previous), await _stored(document), old_sheets, new_sheets)

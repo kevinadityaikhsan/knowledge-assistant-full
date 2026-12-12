@@ -52,6 +52,11 @@ RESPONSES: dict[str, str | dict] = {
     },
     "review": {"changes": [], "verdicts": []},
     "coverage": {"level": "full", "missing": ""},
+    # A canned answer can't specify a worksheet, so mock indexing keeps its cells as passages.
+    "specify": {
+        "tables": [],
+        "left_out": [{"cell_range": "A1:XFD1048576", "reason": "Mock mode reads no tables."}],
+    },
     "summarize": "This synthetic document describes reimbursement claims and their deadline.",
     "title": "Reimbursement claims",
     "memory": {"memory": [{"id": "0", "text": "The user prefers concise answers."}]},
@@ -67,19 +72,6 @@ def respond(request: httpx.Request) -> httpx.Response:
         return httpx.Response(400, json={"error": {"message": "Unknown mock endpoint."}})
     content = RESPONSES[alias]
     schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
-    if alias == "analyze" and "group_rows" in schema.get("properties", {}):
-        # A table structure the mock can't confirm leaves the names derived from the headers.
-        content = {
-            "title": "",
-            "description": "",
-            "columns": [],
-            "header_row_count": 0,
-            "group_rows": [],
-            "total_rows": [],
-            "subtotal_rows": [],
-            "measures": [],
-            "marks": [],
-        }
     if schema.get("properties", {}).get("question", {}).get("minLength"):
         content = {"question": "When are reimbursement claims due?"}
     if isinstance(content, dict) and "properties" in schema:

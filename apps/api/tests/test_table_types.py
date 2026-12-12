@@ -5,11 +5,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from table_specs import role, table
 
 from knowledge_assistant.documents import spreadsheets
-from knowledge_assistant.tables import discovery, passages, queries, structure
-from knowledge_assistant.tables.layout import layout
+from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.tables import discovery, passages, queries, specify, structure
 from knowledge_assistant.tables.store import card, workbook
+from knowledge_assistant.usage.tracker import UsageTracker
 
 WORKBOOK = (
     Path(__file__).parents[3]
@@ -26,33 +28,16 @@ UMC = """We sell and market mainly wafers.
 | Total | 100.0 | 100.0 | 100.0 |"""
 
 
-def role(letter: str, name: str, kind: str, label: str, period: str = "") -> structure.ColumnRole:
-    return structure.ColumnRole(
-        letter=letter, name=name, type=kind, label=label, unit="", period=period, parent=""
-    )
-
-
-def table_1_1(measures: list[structure.Measure]) -> structure.Structure:
+def table_1_1(measures: list[structure.Measure]) -> specify.SheetSpec:
     years = ["2014/15", "2015/16", "2016/17", "2017/18", "2018/19"]
-    return structure.Structure(
-        title="Pupil absence by type of school",
-        description="",
-        columns=[
-            role("B", "school_type", "category", "School type"),
-            role("C", "measure", "category", "Measure"),
-            role("D", "absence_type", "category", "Absence type"),
-            *[
-                role(letter, f"value_{year.replace('/', '_')}", "mixed", "Value", year)
-                for letter, year in zip("EFGHI", years, strict=True)
-            ],
-        ],
-        header_row_count=0,
-        group_rows=[],
-        total_rows=[],
-        subtotal_rows=[],
-        measures=measures,
-        marks=[],
-    )
+    columns = [
+        role("B", "category", "School type"),
+        role("C", "category", "Measure"),
+        role("D", "category", "Absence type"),
+        *[role(x, "mixed", "Value", period=y) for x, y in zip("EFGHI", years, strict=True)],
+    ]
+    found = table("B7:I52", columns, header_rows=[7, 8], measures=measures)
+    return specify.SheetSpec(tables=[found], left_out=[])
 
 
 MEASURES = [
@@ -67,22 +52,27 @@ def sheets() -> dict[str, spreadsheets.Sheet]:
     return {s.name: s for s in spreadsheets.read(WORKBOOK.read_bytes(), "xlsx")}
 
 
-def confirming(monkeypatch: pytest.MonkeyPatch, *answers: structure.Structure) -> AsyncMock:
+def answering(monkeypatch: pytest.MonkeyPatch, *answers: specify.SheetSpec) -> AsyncMock:
     calls = AsyncMock(side_effect=list(answers))
     model = SimpleNamespace(ainvoke=calls)
     monkeypatch.setattr(
-        structure,
+        specify,
         "chat_model",
         lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
     return calls
 
 
+async def read_1_1(sheets: dict, monkeypatch: pytest.MonkeyPatch, *answers: object) -> tuple:
+    calls = answering(monkeypatch, *answers)
+    [found] = await specify.specify(sheets["Table 1.1"], "", UsageTracker())
+    return found, calls
+
+
 async def test_table_1_1_year_columns_are_mixed_and_every_row_carries_its_unit(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    confirming(monkeypatch, table_1_1(MEASURES))
-    table = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
+    table, _ = await read_1_1(sheets, monkeypatch, table_1_1(MEASURES))
     assert {c.type for c in table.columns if c.kind == "value"} == {"mixed"}
     units = {row["_row"]: row["row_unit"] for row in structure.records(table)}
     assert set(units.values()) == {"count", "percent"}
@@ -92,15 +82,15 @@ async def test_table_1_1_year_columns_are_mixed_and_every_row_carries_its_unit(
     assert period["values"][0] == "2014/15" and value["type"] == "mixed"
     assert value["letters"]["2014/15"] == "E"
     listed = {row["_row"]: row for row in found["listed_rows"]}
-    assert listed[17]["unit"] == "percent"
-    assert "Percentage of sessions missed due to (2): · Overall absence" in listed[17]["labels"]
+    assert listed[28]["unit"] == "percent"
+    assert "Percentage of sessions missed due to (2): · Overall absence" in listed[28]["labels"]
 
 
 async def test_a_mixed_table_whose_measures_miss_rows_gets_one_correction(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls = confirming(monkeypatch, table_1_1(MEASURES[:1]), table_1_1(MEASURES))
-    table = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
+    answers = (table_1_1(MEASURES[:1]), table_1_1(MEASURES))
+    table, calls = await read_1_1(sheets, monkeypatch, *answers)
     assert calls.await_count == 2
     assert "sit under no listed measure" in calls.await_args_list[1].args[0][1][1]
     assert all(r["row_unit"] for r in structure.records(table))
@@ -109,10 +99,9 @@ async def test_a_mixed_table_whose_measures_miss_rows_gets_one_correction(
 async def test_a_correction_that_still_misses_measures_keeps_the_structure(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    confirming(monkeypatch, table_1_1([]), table_1_1(MEASURES[2:]))
-    table = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
+    table, _ = await read_1_1(sheets, monkeypatch, table_1_1([]), table_1_1(MEASURES[2:]))
     units = {row["_row"]: row["row_unit"] for row in structure.records(table)}
-    assert table.columns[0].name == "school_type"
+    assert table.columns[0].label == "School type"
     assert units[50] == "percent" and units[12] is None
 
 
@@ -177,14 +166,13 @@ async def test_a_query_over_a_passage_table_cites_the_passage_and_adds_no_source
 async def test_a_mixed_columns_aggregate_and_an_expression_are_plain_measures(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    confirming(monkeypatch, table_1_1(MEASURES))
-    table = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
+    table, _ = await read_1_1(sheets, monkeypatch, table_1_1(MEASURES))
     offered = {"a1": ({"_id": "doc", "filename": "Absence.xlsx"}, card(0, table))}
     monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
     session = queries.TableSession(offered)
     try:
         found = await session.query(
-            "SELECT absence_type, max(value) AS top, max(value) - min(value) AS spread "
+            "SELECT absence_type_d, max(value) AS top, max(value) - min(value) AS spread "
             "FROM a1 WHERE row_unit = 'percent' AND period = '2018/19' GROUP BY 1",
             {},
             [],
@@ -193,33 +181,31 @@ async def test_a_mixed_columns_aggregate_and_an_expression_are_plain_measures(
         await session.close()
     kinds = {c["name"]: c["type"] for c in found["columns"]}
     # A mixed column's aggregate has no one unit, and an expression no column, so both are measures.
-    assert kinds == {"absence_type": "category", "top": "measure", "spread": "measure"}
+    assert kinds == {"absence_type_d": "category", "top": "measure", "spread": "measure"}
 
 
 async def test_a_text_column_typed_as_a_measure_gets_one_correction(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     wrong = table_1_1(MEASURES)
-    wrong.columns[1] = role("C", "measure", "mixed", "Measure")
-    calls = confirming(monkeypatch, wrong, table_1_1(MEASURES))
-    table = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
-    assert "Columns C hold text" in calls.await_args_list[1].args[0][1][1]
+    wrong.tables[0].columns[1] = role("C", "measure", "Measure")
+    table, calls = await read_1_1(sheets, monkeypatch, wrong, table_1_1(MEASURES))
+    assert "holds words in a value column" in calls.await_args_list[1].args[0][1][1]
     assert table.columns[1].kind == "label"
-    calls = confirming(monkeypatch, wrong, wrong)
-    kept = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
-    assert kept.columns[1].type == "category" and kept.columns[0].name == "school_type"
+    answering(monkeypatch, wrong, wrong)
+    with pytest.raises(ApiError, match="tables of worksheet Table 1.1 could not be read"):
+        await specify.specify(sheets["Table 1.1"], "", UsageTracker())
 
 
 async def test_a_count_column_holding_fractions_gets_one_correction(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     wrong = table_1_1(MEASURES)
-    wrong.columns[3] = role("E", "value_2014_15", "count", "2014/15", "2014/15")
-    calls = confirming(monkeypatch, wrong, wrong)
-    table = await structure.confirm(layout(sheets["Table 1.1"]), "", None)
+    wrong.tables[0].columns[3] = role("E", "count", "Value", period="2014/15")
+    table, calls = await read_1_1(sheets, monkeypatch, wrong, wrong)
     assert "E in rows 17, 18, 19" in calls.await_args_list[1].args[0][1][1]
     assert table.columns[3].type == "measure"
 
 
-def test_the_structure_request_counts_a_block_combining_all_groups_as_total_rows() -> None:
-    assert "every row of a block that combines all the table's groups" in structure.STRUCTURE_SYSTEM
+def test_the_specification_request_counts_a_block_combining_all_groups_as_totals() -> None:
+    assert "Every row of a block whose heading combines" in specify.SPEC_SYSTEM
