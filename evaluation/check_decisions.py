@@ -10,6 +10,7 @@ from corpus import MANIFEST
 from knowledge_assistant.chat.analysis import ASKED, as_written, decision_analysis, decision_context
 from knowledge_assistant.decisions import decide
 from knowledge_assistant.indexing.resolve import judge_merges
+from knowledge_assistant.knowledge.identity import identity_keys
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -55,11 +56,21 @@ async def routing(sets: dict[str, list[dict]], tracker: UsageTracker) -> dict:
     }
 
 
+def entity(name: str, aliases: list[str], kind: str) -> dict:
+    """A name as indexing holds it, with the identity keys its names give."""
+    return {
+        "name": name,
+        "type": kind,
+        "aliases": aliases,
+        "keys": sorted(identity_keys([name, *aliases])),
+    }
+
+
 async def merge(cases: list[dict], tracker: UsageTracker) -> dict:
     pairs = [
         (
-            {"name": case["first"], "type": case["type"], "aliases": []},
-            {"name": case["second"], "type": case["type"], "aliases": []},
+            entity(case["first"], case.get("first_aliases", []), case["type"]),
+            entity(case["second"], case.get("second_aliases", []), case["type"]),
         )
         for case in cases
     ]

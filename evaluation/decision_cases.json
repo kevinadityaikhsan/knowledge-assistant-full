@@ -475,10 +475,16 @@
       "same": true
     },
     {
-      "first": "DfE",
-      "second": "Department for Education",
+      "first": "Health and Safety Executive",
+      "first_aliases": [
+        "HSE"
+      ],
+      "second": "Health, Safety and Environment",
+      "second_aliases": [
+        "HSE"
+      ],
       "type": "organization",
-      "same": true
+      "same": false
     },
     {
       "first": "Specified injury",

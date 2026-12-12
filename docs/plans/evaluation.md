@@ -88,7 +88,7 @@ One call asks Jev the 8 questions of an analysis, so the 8 decisions run togethe
 
 ### Entity merges
 
-Five pairs of names from the indexed documents: two acronyms and their full names (HSE, DfE), and three names that look alike but differ: a specified and an over-seven-day injury, primary and secondary schools, and persistent and severe absence.
+Five pairs of names: an acronym and its full name (HSE), two organizations that share an acronym as an alias, and three names from the indexed documents that look alike but differ: a specified and an over-seven-day injury, primary and secondary schools, and persistent and severe absence.
 
 ### Facts
 
