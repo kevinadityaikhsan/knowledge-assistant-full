@@ -7,7 +7,7 @@ import pytest
 from table_specs import read, role, sheet, table
 
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import specify
+from knowledge_assistant.tables import index, specify
 from knowledge_assistant.tables.layout import position
 from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.structure import Mark, Measure
@@ -62,6 +62,7 @@ def test_a_heading_group_carries_to_its_rows_and_a_title_and_notes_stay_outside(
 
 
 WIDE = [[*row, "Days" if n == 0 else n] for n, row in enumerate(LONG)]
+WORDS = [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]]
 
 
 @pytest.mark.parametrize(
@@ -70,7 +71,7 @@ WIDE = [[*row, "Days" if n == 0 else n] for n, row in enumerate(LONG)]
         (LONG, [table("A1:C7", COLUMNS), table("C5:C7", COLUMNS[2:])], "overlap"),
         (LONG, [table("A1:C4", COLUMNS)], "Numbers in C5:C7 lie outside every table"),
         (WIDE, [table("A1:D7", COLUMNS)], "D2 of A1:D7 holds a number in no listed column"),
-        (LONG, [table("A1:C7", [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]])], "words"),
+        (LONG, [table("A1:C7", WORDS)], "words"),
         (LONG, [table("A2:C7", COLUMNS)], "Start the range of A2:C7 at its first header row, 1"),
         (LONG, [table("A1:C7", COLUMNS[:2])], "holds no data row"),
         (
@@ -133,12 +134,29 @@ async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_gets_one
     assert "lie outside every table" in calls.await_args_list[1].args[0][1][1]
 
 
+async def test_numbers_a_correction_leaves_outside_every_table_stay_in_the_other_passages(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    short = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[short, short]))
+    monkeypatch.setattr(
+        specify,
+        "chat_model",
+        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    found = await specify.specify(sheet(LONG), "", UsageTracker())
+    assert sorted(found[0].layout.rows) == [2, 3, 4]
+    assert "Numbers in C5:C7 of Sheet lie outside every table" in caplog.text
+    rest = [part for part in index.slices([sheet(LONG)], found) if part.region == "other"]
+    assert [[cell.text for cell in row] for row in rest[0].rows] == [["9"], ["4"], ["5"]]
+
+
 async def test_a_correction_that_breaks_the_worksheet_leaves_the_first_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     stray = [Mark(letter="B", mark="(9)", note="")]
     first = specify.SheetSpec(tables=[table("A1:C7", COLUMNS, marks=stray)], left_out=[])
-    broken = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    broken = specify.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
     model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[first, broken]))
     monkeypatch.setattr(
         specify,
@@ -152,14 +170,14 @@ async def test_a_correction_that_breaks_the_worksheet_leaves_the_first_answer(
 async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_its_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    broken = specify.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    broken = specify.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
     model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[broken, broken]))
     monkeypatch.setattr(
         specify,
         "chat_model",
         lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
-    with pytest.raises(ApiError, match="could not be read: Numbers in C5:C7 lie outside"):
+    with pytest.raises(ApiError, match="could not be read: B2 holds words in a value column"):
         await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())
     monkeypatch.setattr(specify, "MAX_VIEW_CHARS", 100)
     with pytest.raises(ApiError, match="Worksheet Injuries is too large to read its tables"):

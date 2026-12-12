@@ -1,6 +1,7 @@
 """Each worksheet's tables as the model specifies them from its view, checked and read by code."""
 
 import json
+import logging
 import math
 from typing import Literal
 
@@ -46,6 +47,8 @@ LISTED_FAULTS = 12
 MAX_VIEW_CHARS = 200_000
 # The model alias that specifies worksheets.
 ALIAS = "specify"
+
+logger = logging.getLogger(__name__)
 
 SPEC_SYSTEM = """You read one worksheet and specify each table on it, so code can store its cells
 and answer questions with SQL over them. The input shows the worksheet compactly: each cell
@@ -171,7 +174,7 @@ def _inside(key: tuple[int, int], cell_range: str) -> bool:
     return top <= key[0] <= bottom and left <= key[1] <= right
 
 
-def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
+def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[str]:
     """Where the tables' ranges break the worksheet: overlaps, named ranges and stray numbers."""
     faults = []
     ranges = [table.cell_range for table in spec.tables]
@@ -190,11 +193,14 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
     stray = sorted(
         k for k, c in grid.items() if is_number(c) and not any(_inside(k, r) for r in kept)
     )
-    if stray:
-        where = bounds(stray)
+    where = bounds(stray) if stray else ""
+    if stray and strict:
         faults.append(
             f"Numbers in {where} lie outside every table: add their table or leave them out."
         )
+    elif stray:
+        # Cells outside every table stay searchable in the worksheet's other passages.
+        logger.warning("Numbers in %s of %s lie outside every table", where, sheet.name)
     return faults
 
 
@@ -490,7 +496,7 @@ def _proven(table: Table) -> None:
 def _tables(spec: SheetSpec, sheet: Sheet, grid: dict, strict: bool) -> list[Table]:
     """The specified tables, refused with every fault code finds when the check is strict."""
     spec = _joined(spec, sheet)
-    faults = _shape_faults(spec, sheet, grid)
+    faults = _shape_faults(spec, sheet, grid, strict)
     for table in spec.tables:
         others = [other.cell_range for other in spec.tables if other is not table]
         faults += _table_faults(table, grid) + (_beside(table, grid, others) if strict else [])
