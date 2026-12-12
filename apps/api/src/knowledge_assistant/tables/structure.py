@@ -78,6 +78,8 @@ class Table:
     measures: dict[str, str] = field(default_factory=dict)
     # Each marked label or heading text with its plain text and the note its mark refers to.
     marks: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Each row of a mixed column whose block states its kind of quantity, with that kind.
+    row_types: dict[int, str] = field(default_factory=dict)
 
 
 def phrase(text: str) -> str:
@@ -287,10 +289,21 @@ def _measured(measures: list[Measure], table: Table, required: bool) -> Table:
         return table
     table.measures = {phrase(item.text): item.type for item in measures}
     table.measures.pop("", None)
-    unnamed = [r["_row"] for r in records(table) if r["row_kind"] != "total" and not r["row_unit"]]
+    rows = records(table)
+    unnamed = [r["_row"] for r in rows if r["row_kind"] != "total" and not r["row_unit"]]
     if unnamed and required:
         listed = ", ".join(str(row) for row in unnamed[:10])
         raise ValueError(f"Rows {listed} sit under no listed measure: list the text naming each.")
+    mixed = [column.letter for column in table.columns if column.type == "mixed"]
+    counted = [
+        r["_row"]
+        for r in rows
+        if r["row_unit"] == "count"
+        and any(_fraction(table.layout.rows[r["_row"]].get(letter)) for letter in mixed)
+    ]
+    if counted and required:
+        listed = ", ".join(str(row) for row in counted[:10])
+        raise ValueError(f"Rows {listed} are counts by their measure or block but hold fractions.")
     return table
 
 
@@ -406,6 +419,8 @@ def records(table: Table) -> list[dict]:
                 record[column.name] = float(cell.value) if cell and is_number(cell) else None
                 # Displayed text is stored only when it is what the sheet shows.
                 record[f"{column.name}_shown"] = cell.text if cell and cell.rendered else None
+        # A row whose labels and headings name no measure takes the kind its block states.
+        record["row_unit"] = record["row_unit"] or table.row_types.get(row)
         if hidden and not total:
             # Such a heading names the group inside any group the row's labels leave unnamed.
             named = {without_marks(table, record[column.name]) for column in labels}

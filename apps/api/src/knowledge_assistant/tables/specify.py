@@ -1,8 +1,7 @@
 """Each worksheet's tables as the model specifies them from its view, checked and read by code."""
 
 import json
-import math
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 from pydantic import BaseModel, Field, ValidationError
@@ -18,10 +17,9 @@ from knowledge_assistant.tables.layout import (
     position,
     table_rows,
 )
-from knowledge_assistant.tables.observations import ADDED, observed, totals
+from knowledge_assistant.tables.proofs import proven
 from knowledge_assistant.tables.structure import (
     VALUE_TYPES,
-    Column,
     ColumnRole,
     Mark,
     Measure,
@@ -31,7 +29,6 @@ from knowledge_assistant.tables.structure import (
     _marked,
     _measured,
     phrase,
-    records,
 )
 from knowledge_assistant.tables.view import kind, view
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -222,10 +219,45 @@ def _join(upper: TableSpec, lower: TableSpec) -> TableSpec:
     )
 
 
-def _joined(spec: SheetSpec, sheet: Sheet) -> tuple[SheetSpec, list[str]]:
+class Joined(NamedTuple):
+    spec: SheetSpec
+    # A sentence for each join, which the faults of the joined tables are read with.
+    joins: list[str]
+    # Each joined table's row spans with the kind of quantity their block states.
+    kinds: dict[str, list[tuple[int, int, str]]]
+    faults: list[str]
+
+
+def _kinds(
+    blocks: list[tuple[TableSpec, int, int]],
+) -> tuple[list[str], list[tuple[int, int, str]], list[str]]:
+    """The columns blocks type apart, which turn mixed, each block's rows' kind and the misses."""
+    types: dict[str, set[str]] = {}
+    for block, _, _ in blocks:
+        for role in (r for r in block.columns if r.type in VALUE_TYPES):
+            types.setdefault(role.letter, set()).add(role.type)
+    mixed = sorted(
+        (k for k, found in types.items() if len(found) > 1), key=column_index_from_string
+    )
+    spans, faults = [], []
+    for block, top, bottom in blocks:
+        own = {role.type for role in block.columns if role.letter in mixed}
+        # A mixed block's rows take their kinds from its measures.
+        if len(own - {"mixed"}) > 1 or ("mixed" in own and len(own) > 1):
+            faults.append(
+                f"{block.cell_range} types the columns {', '.join(mixed)} as several kinds, "
+                "so its rows hold no one kind."
+            )
+        elif own and own != {"mixed"}:
+            spans.append((top, bottom, own.pop()))
+    return mixed, spans, faults
+
+
+def _joined(spec: SheetSpec, sheet: Sheet) -> Joined:
     """The specification with each block under the header of the table above it joined to it."""
     named = {table["cell_range"] for table in sheet.tables}
     found: list[TableSpec] = []
+    blocks: list[list[tuple[TableSpec, int, int]]] = []
     joins: list[str] = []
     for table in sorted(spec.tables, key=lambda t: _box(t.cell_range)[2:]):
         upper = found[-1] if found else None
@@ -244,13 +276,31 @@ def _joined(spec: SheetSpec, sheet: Sheet) -> tuple[SheetSpec, list[str]]:
             and values <= {r.letter for r in upper.columns if r.type in VALUE_TYPES}
         ):
             found[-1] = _join(upper, table)
+            blocks[-1].append((table, top, bottom))
             joins.append(
                 f"{table.cell_range} reads its columns from the header of {upper.cell_range}, "
                 f"so the two are one table, {found[-1].cell_range}."
             )
         else:
             found.append(table)
-    return spec.model_copy(update={"tables": found}), joins
+            blocks.append([(table, top, bottom)])
+    kinds, faults = {}, []
+    for n, parts in enumerate(blocks):
+        mixed, spans, missed = _kinds(parts)
+        faults += missed
+        if mixed:
+            # Columns the blocks type apart hold, row by row, the kind each block gives its rows.
+            columns = [
+                r.model_copy(update={"type": "mixed", "unit": ""}) if r.letter in mixed else r
+                for r in found[n].columns
+            ]
+            found[n] = found[n].model_copy(update={"columns": columns})
+            kinds[found[n].cell_range] = spans
+            joins.append(
+                f"In {found[n].cell_range}, columns {', '.join(mixed)} hold the kind of quantity "
+                "each block gives its rows."
+            )
+    return Joined(spec.model_copy(update={"tables": found}), joins, kinds, faults)
 
 
 def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
@@ -427,81 +477,19 @@ def _roles(
     return found, {row: levels[row] for row in found["group"]}, faults
 
 
-def _levels(table: Table) -> tuple[set[int], set[str]]:
-    """The rows reading a label whose rows all add up the rows below them, and those columns."""
-    rows = records(table)
-    added = [c.name for c in table.columns if c.type in ADDED]
-    found: set[int] = set()
-    letters: set[str] = set()
-    for column in (c for c in table.columns if c.kind == "label" and c.type != "period"):
-        texts = [row[column.name] for row in rows]
-        first = {text: n for n, text in reversed(list(enumerate(texts)))}
-        for text, at in first.items():
-            reading = [n for n, found_text in enumerate(texts) if found_text == text]
-            proven, disproven = 0, False
-            for n in reading:
-                if rows[n]["row_kind"] == "total":
-                    disproven = True
-                    break
-                # Its parts run to the next row of its level or of a level above it.
-                end = next(
-                    (m for m in range(n + 1, len(rows)) if first.get(texts[m], at) <= at),
-                    len(rows),
-                )
-                parts = rows[n + 1 : end]
-                for name in (name for name in added if rows[n][name] is not None and parts):
-                    values = [part[name] for part in parts]
-                    if None in values or not math.isclose(rows[n][name], sum(values)):
-                        disproven = True
-                    else:
-                        proven += 1
-            if text and proven > 1 and not disproven:
-                found |= {rows[n]["_row"] for n in reading}
-                letters.add(column.letter)
-    return found, letters
-
-
-def _divides(rows: list[dict], part: Column, whole: Column) -> bool:
-    """Whether some label of one column stands beside several labels of another."""
-    parts: dict[str, set[str]] = {}
-    for row in rows:
-        if row[whole.name] and row[part.name]:
-            parts.setdefault(row[whole.name], set()).add(row[part.name])
-    return any(len(found) > 1 for found in parts.values())
-
-
-def _proven(table: Table) -> None:
-    """Gives the roles exact sums prove and drops the divisions the rows contradict."""
-    found = observed(table)
-    for name, label in totals(found).items():
-        table.total_rows |= {row["_row"] for row in found.rows if row[name] == label}
-    levels, level_columns = _levels(table)
-    letters = {column.letter: column for column in table.columns}
-    for column in table.columns:
-        whole = letters.get(column.parent)
-        # A column naming levels names no groups, and one part per group divides none of them.
-        if whole and (whole.letter in level_columns or not _divides(found.rows, column, whole)):
-            column.parent = ""
-    order = sorted([*table.layout.rows, *table.layout.headings])
-    table.subtotal_rows |= levels
-    # A level row heads a group only where rows of a lower level follow it.
-    above = levels | table.total_rows
-    for row in levels:
-        if order.index(row) + 1 < len(order) and order[order.index(row) + 1] not in above:
-            table.group_rows.setdefault(row, 1)
-
-
 def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
     """The specified tables, refused with every fault code finds and the joins it reads them by."""
-    joined, joins = _joined(spec, sheet)
+    joined = _joined(spec, sheet)
     try:
-        return _read(joined, sheet, grid)
+        if joined.faults:
+            raise ValueError(" ".join(joined.faults[:LISTED_FAULTS]))
+        return _read(joined.spec, sheet, grid, joined.kinds)
     except ValueError as error:
         # The model reads its faults against the tables code joined, which it did not name itself.
-        raise ValueError(" ".join([*joins, str(error)])) from error
+        raise ValueError(" ".join([*joined.joins, str(error)])) from error
 
 
-def _read(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
+def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]:
     """The tables of a joined specification, refused with every fault code finds."""
     faults = _shape_faults(spec, sheet, grid)
     for table in spec.tables:
@@ -535,9 +523,15 @@ def _read(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
             roles["subtotal"],
             marks=marks,
         )
+        table.row_types = {
+            row: kind
+            for top, bottom, kind in kinds.get(table_spec.cell_range, [])
+            for row in layout.rows
+            if top <= row <= bottom
+        }
         # Measures name the counts the sums are proven on, and proven totals need no measure.
         table = _measured(table_spec.measures, table, required=False)
-        _proven(table)
+        proven(table)
         table = _measured(table_spec.measures, table, required=True)
         if wrong:
             raise ValueError(" ".join(wrong[:LISTED_FAULTS]))

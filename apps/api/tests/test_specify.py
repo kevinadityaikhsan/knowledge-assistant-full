@@ -309,3 +309,54 @@ def test_a_fault_of_joined_blocks_names_the_join_it_is_read_by() -> None:
     joined = r"A5:B6 reads its columns from the header of A1:B3, so the two are one table, A1:B6\."
     with pytest.raises(ValueError, match=joined + r" Rows \[99\] are no rows of A1:B6"):
         read(sheet(rows), table("A1:B3", columns), lower)
+
+
+KINDS = [["Item", "2019", "2020"], ["Pupils", 10, 12], ["Schools", 3, 4], [], ["Illness", 2.5, 3.5]]
+KINDS.append(["Other", 1.5, 1.0])
+
+
+def kind_columns(kind: str) -> list[specify.ColumnRole]:
+    values = [role(x, kind, "Value", period=y) for x, y in (("B", "2019"), ("C", "2020"))]
+    return [role("A", "category", "Item"), *values]
+
+
+def units(found: list) -> dict[int, str]:
+    return {row["_row"]: row["row_unit"] for row in observed(found[0]).rows}
+
+
+def test_a_block_typed_apart_from_a_mixed_table_gives_its_rows_their_kind() -> None:
+    measures = [Measure(text=t, type="count", unit="") for t in ("Pupils", "Schools")]
+    upper = table("A1:C3", kind_columns("mixed"), measures=measures)
+    found = read(sheet(KINDS), upper, table("A5:C6", kind_columns("percent"), header_rows=[]))
+    assert [c.type for c in found[0].columns[1:]] == ["mixed", "mixed"]
+    assert units(found) == {2: "count", 3: "count", 5: "percent", 6: "percent"}
+
+
+def test_blocks_typed_apart_turn_their_columns_mixed_with_each_blocks_kind() -> None:
+    upper = table("A1:C3", kind_columns("count"))
+    found = read(sheet(KINDS), upper, table("A5:C6", kind_columns("percent"), header_rows=[]))
+    assert found[0].layout.cell_range == "A1:C6"
+    assert units(found) == {2: "count", 3: "count", 5: "percent", 6: "percent"}
+
+
+def test_a_block_whose_shared_columns_hold_several_kinds_is_refused() -> None:
+    lower = [role("A", "category", "Item"), role("B", "percent", "Share", period="2019")]
+    lower.append(role("C", "amount", "Cost", period="2020"))
+    with pytest.raises(ValueError, match="A5:C6 types the columns B, C as several kinds"):
+        read(
+            sheet(KINDS),
+            table("A1:C3", kind_columns("count")),
+            table("A5:C6", lower, header_rows=[]),
+        )
+
+
+def test_a_mixed_row_counted_by_its_measure_holds_a_whole_number() -> None:
+    rows = [["Item", "2019", "2020"], ["Pupils", 10.5, 12], ["Share", 4.5, 5.5]]
+    measures = [
+        Measure(text="Pupils", type="count", unit=""),
+        Measure(text="Share", type="percent", unit=""),
+    ]
+    with pytest.raises(
+        ValueError, match="Rows 2 are counts by their measure or block but hold fractions"
+    ):
+        read(sheet(rows), table("A1:C3", kind_columns("mixed"), measures=measures))
