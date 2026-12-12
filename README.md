@@ -164,7 +164,7 @@ The runner creates the named spaces in `evaluation/corpus.json`, indexes its pub
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live --set routing
 ```
 
-`check_tables.py` reads the workbooks of `evaluation/table_cases.json` with the app's own parsing, has the analysis model confirm the tables on each case's worksheet, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, shared and distinct labels, each listed row's kind, group, unit and labels, and the values of listed cells. `--case` runs only the named cases:
+`check_tables.py` reads the workbooks of `evaluation/table_cases.json` with the app's own parsing, has the analysis model confirm the tables on each case's worksheet, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, shared and distinct labels, each listed row's kind, group, unit and labels, and the values of listed cells. `--case` runs only the named cases. `--specified` reads each worksheet from the specification the model writes from its compact view instead, `--alias` names the model alias that writes it, `--record <file>` saves each answer the model returns by worksheet, and `--replay <file>` scores recorded answers through the same checks without a model call:
 
 ```sh
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /evaluation --entrypoint python api check_tables.py --live

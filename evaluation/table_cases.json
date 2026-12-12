@@ -195,7 +195,7 @@
       "E": {"types": ["count"]}
     },
     "rows": {
-      "8": {"kinds": ["total"]},
+      "8": {"kinds": ["total", "subtotal"]},
       "1288": {"labels": {"A": "2019/20"}},
       "2312": {"kinds": ["total", "subtotal"]},
       "2319": {"kinds": ["total", "subtotal"]},

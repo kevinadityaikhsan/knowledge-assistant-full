@@ -11,13 +11,47 @@ from openpyxl.utils.cell import coordinate_from_string
 
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.settings import settings
+from knowledge_assistant.tables import specify
 from knowledge_assistant.tables.index import confirmed, worksheet_tables
 from knowledge_assistant.tables.observations import observed
+from knowledge_assistant.tables.store import row_label
 from knowledge_assistant.tables.structure import Table, records
 from knowledge_assistant.usage.tracker import UsageTracker
 
 DOCUMENTS = Path(__file__).with_name("documents")
 CASES = Path(__file__).with_name("table_cases.json")
+
+
+class Answers:
+    """The specifying model's answers by worksheet, recorded from live calls or replayed."""
+
+    def __init__(self, recorded: dict[str, list[dict]] | None) -> None:
+        self.replaying = recorded is not None
+        self.by_sheet: dict[str, list[dict]] = recorded or {}
+        self.sheet = ""
+        self.served: dict[str, int] = defaultdict(int)
+        self.live = specify.chat_model
+
+    def chat_model(self, alias: str) -> "Answers":
+        self.model = None if self.replaying else self.live(alias)
+        return self
+
+    def with_structured_output(self, schema: type, **options: object) -> "Answers":
+        if self.model:
+            self.model = self.model.with_structured_output(schema, **options)
+        return self
+
+    async def ainvoke(self, messages: list, **options: object) -> specify.SheetSpec:
+        answers = self.by_sheet.setdefault(self.sheet, [])
+        if self.model:
+            answer = await self.model.ainvoke(messages, **options)
+            answers.append(answer.model_dump() if answer else None)
+            return answer
+        attempt = self.served[self.sheet]
+        if attempt >= len(answers):
+            raise LookupError(f"{self.sheet} has no recorded answer {attempt + 1}")
+        self.served[self.sheet] += 1
+        return answers[attempt] and specify.SheetSpec.model_validate(answers[attempt])
 
 
 def holds(table: Table, cell: str) -> bool:
@@ -51,8 +85,9 @@ def _column_faults(case: dict, table: Table) -> list[str]:
 
 def _row_faults(case: dict, table: Table) -> list[str]:
     names = {column.letter: column.name for column in table.columns}
+    stored = observed(table)
     rows: dict[int, dict] = {}
-    for row in observed(table).rows:
+    for row in stored.rows:
         rows.setdefault(row["_row"], row)
     wrong = []
     for number, want in case.get("rows", {}).items():
@@ -64,8 +99,10 @@ def _row_faults(case: dict, table: Table) -> list[str]:
             wrong.append(f"row {number} is {row['row_kind']}, not {' or '.join(want['kinds'])}")
         if "unit" in want and row["row_unit"] != want["unit"]:
             wrong.append(f"row {number} unit is {row['row_unit']}, not {want['unit']}")
-        if "group" in want and want["group"] not in (row["row_group"] or "").casefold():
-            wrong.append(f"row {number} group {row['row_group']!r} does not name {want['group']}")
+        # A query matches a row's group and its labels, which carry a heading over the row.
+        named = f"{row['row_group'] or ''} · {row_label(row, stored.columns)}"
+        if "group" in want and want["group"] not in named.casefold():
+            wrong.append(f"row {number} names no {want['group']}: {named!r}")
         for letter, text in want.get("labels", {}).items():
             if row.get(names.get(letter, "")) != text:
                 wrong.append(f"row {number} {letter} is {row.get(names.get(letter, ''))!r}")
@@ -100,7 +137,7 @@ def faults(case: dict, tables: list[Table]) -> list[str]:
     return wrong
 
 
-async def check(chosen: list[str]) -> dict:
+async def check(chosen: list[str], specified: bool, answers: Answers | None = None) -> dict:
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     cases = [case for case in cases if not chosen or case["id"] in chosen]
     if unknown := set(chosen) - {case["id"] for case in cases}:
@@ -113,14 +150,29 @@ async def check(chosen: list[str]) -> dict:
     for workbook, listed in by_workbook.items():
         path = DOCUMENTS / workbook
         parsed = spreadsheets.read(path.read_bytes(), path.suffix.lstrip("."))
-        _, layouts, notes = worksheet_tables(parsed)
         sheets = {case["worksheet"] for case in listed}
         started = time.monotonic()
-        tables = await confirmed([f for f in layouts if f.worksheet in sheets], notes, tracker)
+        if specified:
+            tables, unanswered = [], set()
+            for sheet in (s for s in parsed if s.name in sheets):
+                if answers:
+                    answers.sheet = f"{workbook}|{sheet.name}"
+                try:
+                    tables += await specify.specify(
+                        sheet, specify.workbook_notes(parsed, sheet), tracker
+                    )
+                except LookupError:
+                    unanswered.add(sheet.name)
+        else:
+            unanswered = set()
+            _, layouts, notes = worksheet_tables(parsed)
+            tables = await confirmed([f for f in layouts if f.worksheet in sheets], notes, tracker)
         seconds = round(time.monotonic() - started, 1)
         for case in listed:
             on_sheet = [table for table in tables if table.layout.worksheet == case["worksheet"]]
             wrong = faults(case, on_sheet)
+            if case["worksheet"] in unanswered:
+                wrong = ["the recorded answers end before the checks accept one"]
             results.append({"case": case["id"], "faults": wrong, "workbook_seconds": seconds})
     failed = [result for result in results if result["faults"]]
     return {"cases": len(results), "failed": len(failed), "results": results} | {
@@ -132,11 +184,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Run billable structure checks.")
     parser.add_argument("--case", action="append", default=[], help="Run only this case.")
+    parser.add_argument(
+        "--specified", action="store_true", help="Read each worksheet from the model's spec."
+    )
+    parser.add_argument("--alias", default=specify.ALIAS, help="Model alias that specifies.")
+    parser.add_argument("--record", type=Path, help="Write each spec the model returns here.")
+    parser.add_argument("--replay", type=Path, help="Score recorded specs without model calls.")
     args = parser.parse_args()
-    if not args.live:
-        parser.error("Pass --live to run billable table structure checks.")
+    if not args.live and not args.replay:
+        parser.error("Pass --live to run billable table structure checks, or --replay.")
+    answers = None
+    if args.record or args.replay:
+        recorded = json.loads(args.replay.read_text(encoding="utf-8")) if args.replay else None
+        answers = Answers(recorded)
+        specify.chat_model = answers.chat_model
     settings.llm_mode = "live"
-    report = asyncio.run(check(args.case))
+    specify.ALIAS = args.alias
+    report = asyncio.run(check(args.case, args.specified or bool(args.replay), answers))
+    if args.record:
+        args.record.write_text(json.dumps(answers.by_sheet, indent=1, ensure_ascii=False))
     print(json.dumps(report, indent=2, ensure_ascii=False))
     raise SystemExit(bool(report["failed"]))
 

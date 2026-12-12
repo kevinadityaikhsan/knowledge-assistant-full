@@ -1486,20 +1486,6 @@ async def test_a_join_that_selects_the_row_number_keeps_it_out_of_its_values() -
     ]
 
 
-def _marking(marks: list[structure.Mark]) -> structure.Structure:
-    return structure.Structure(
-        title="Sales",
-        description="",
-        columns=[],
-        header_row_count=0,
-        group_rows=[],
-        total_rows=[],
-        subtotal_rows=[],
-        measures=[],
-        marks=marks,
-    )
-
-
 def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> None:
     rows = [["Year", "Sales"], ["2023/24", 5], ["2024/25r", 6], ["2025/26 [Note 2]", 7]]
     found = layout(grid([*rows, ["North (2):", 8], ["North (2)", 9]]))
@@ -1508,7 +1494,7 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
         return structure.Mark(letter="A", mark=text, note=note)
 
     marks = [mark("r", "revised"), mark("[Note 2]"), mark("(2)"), mark("(2):", "rounded")]
-    assert structure._marked(_marking(marks), found, strict=True) == {
+    assert structure._marked(marks, found, strict=True) == {
         "2024/25r": ("2024/25", "revised"),
         "2025/26 [Note 2]": ("2025/26", ""),
         "North (2)": ("North", ""),
@@ -1517,11 +1503,9 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
     absent = structure.Mark(letter="A", mark="p", note="provisional")
     header = structure.Mark(letter="B", mark="(1)", note="")
     with pytest.raises(ValueError, match=r"p in A, which ends texts of no column$"):
-        structure._marked(_marking([mark("r"), absent, header]), found, strict=True)
-    assert list(structure._marked(_marking([header]), found, strict=True)) == []
-    assert list(structure._marked(_marking([mark("r"), absent]), found, strict=False)) == [
-        "2024/25r"
-    ]
+        structure._marked([mark("r"), absent, header], found, strict=True)
+    assert list(structure._marked([header], found, strict=True)) == []
+    assert list(structure._marked([mark("r"), absent], found, strict=False)) == ["2024/25r"]
 
 
 def test_a_parent_is_a_label_column_left_of_its_column() -> None:
@@ -1540,20 +1524,12 @@ def test_a_parent_is_a_label_column_left_of_its_column() -> None:
             parent=parent,
         )
 
-    good = _marking([]).model_copy(
-        update={
-            "columns": [role("A", "category"), role("B", "category", "A"), role("C", "percent")]
-        }
-    )
-    assert [c.parent for c in structure._checked(good, found, strict=True)] == ["", "A", ""]
-    wrong = _marking([]).model_copy(
-        update={
-            "columns": [role("A", "category", "B"), role("B", "category"), role("C", "percent")]
-        }
-    )
+    good = [role("A", "category"), role("B", "category", "A"), role("C", "percent")]
+    assert [c.parent for c in structure._checked(good, [], found, strict=True)] == ["", "A", ""]
+    wrong = [role("A", "category", "B"), role("B", "category"), role("C", "percent")]
     with pytest.raises(ValueError, match="left of its column, which A lack"):
-        structure._checked(wrong, found, strict=True)
-    assert [c.parent for c in structure._checked(wrong, found, strict=False)] == ["", "", ""]
+        structure._checked(wrong, [], found, strict=True)
+    assert [c.parent for c in structure._checked(wrong, [], found, strict=False)] == ["", "", ""]
 
 
 def test_the_listing_shows_every_label_text_beyond_the_listed_rows(
@@ -1570,7 +1546,17 @@ def test_the_listing_shows_every_label_text_beyond_the_listed_rows(
 
 def test_header_rows_counted_over_every_data_row_are_refused() -> None:
     found = layout(grid([["Region", "Sales"], ["North", 5], ["South", 7]]))
-    counted = _marking([]).model_copy(update={"header_row_count": 2})
+    counted = structure.Structure(
+        title="Sales",
+        description="",
+        columns=[],
+        header_row_count=2,
+        group_rows=[],
+        total_rows=[],
+        subtotal_rows=[],
+        measures=[],
+        marks=[],
+    )
     with pytest.raises(ValueError, match="Leave at least one data row"):
         structure._promoted(counted, found)
 

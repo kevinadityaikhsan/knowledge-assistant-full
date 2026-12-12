@@ -1,9 +1,10 @@
 """Offline checks of how the table structure scorer reads a worksheet table against its case."""
 
+import asyncio
 import json
 import unittest
 
-from check_tables import CASES, DOCUMENTS, faults
+from check_tables import CASES, DOCUMENTS, Answers, faults
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.tables.index import worksheet_tables
 from knowledge_assistant.tables.structure import _fallback
@@ -16,6 +17,17 @@ def header_tables(worksheet: str) -> list:
     path = DOCUMENTS / WORKBOOK
     _, layouts, _ = worksheet_tables(spreadsheets.read(path.read_bytes(), "xlsx"))
     return [_fallback(found) for found in layouts if found.worksheet == worksheet]
+
+
+class ReplayTests(unittest.TestCase):
+    def test_recorded_answers_are_served_in_turn_until_they_run_out(self) -> None:
+        answers = Answers({"book|Sheet": [{"tables": [], "left_out": []}, None]})
+        answers.sheet = "book|Sheet"
+        model = answers.chat_model("analyze").with_structured_output(dict)
+        first = asyncio.run(model.ainvoke([]))
+        self.assertEqual((first.tables, asyncio.run(model.ainvoke([]))), ([], None))
+        with self.assertRaisesRegex(LookupError, "book|Sheet has no recorded answer 3"):
+            asyncio.run(model.ainvoke([]))
 
 
 class ScorerTests(unittest.TestCase):
@@ -47,6 +59,12 @@ class ScorerTests(unittest.TestCase):
         self.assertEqual(len(found), 8, found)
         self.assertIn("a table holds D22", found)
         self.assertIn("row 23 is missing", found)
+
+    def test_a_group_is_read_from_the_row_group_or_the_labels_carrying_a_heading(self) -> None:
+        tables = header_tables("Table 1.2")
+        self.assertEqual(faults({"cell": "D12", "rows": {"30": {"group": "primary"}}}, tables), [])
+        wrong = faults({"cell": "D12", "rows": {"30": {"group": "secondary"}}}, tables)
+        self.assertEqual(len(wrong), 1, wrong)
 
     def test_a_cell_no_table_holds_fails_the_case_at_once(self) -> None:
         self.assertEqual(faults({"cell": "A1"}, self.tables), ["0 tables hold A1"])

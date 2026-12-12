@@ -97,14 +97,18 @@ def _mark_subtotals(table: Table, rows: list[dict]) -> None:
 
 
 def _compared(
-    rows: list[dict], label: str, others: list[str], name: str
+    rows: list[dict], label: str, others: list[str], name: str, mixed: bool
 ) -> dict[str, list[tuple[float, float]]]:
     """Each label's figures beside the sum of the other labels', in each group naming it once."""
     groups = defaultdict(list)
     for row in rows:
-        if row["row_kind"] == "data" and row[label] and row[name] is not None:
+        # A mixed column adds up only in the rows whose measure is a count or an amount.
+        added = not mixed or row["row_unit"] in ADDED
+        if row["row_kind"] == "data" and row[label] and row[name] is not None and added:
             named = (row[other] for other in others)
-            groups[(row["row_group"], *named)].append((row[label], row[name]))
+            # A group named by the label itself, as a heading over its rows, sets no rows apart.
+            group = None if row["row_group"] == row[label] else row["row_group"]
+            groups[(group, *named)].append((row[label], row[name]))
     found = defaultdict(list)
     for group in groups.values():
         if len(group) > 2 and len(dict(group)) == len(group):
@@ -114,23 +118,33 @@ def _compared(
     return found
 
 
+def _nests(rows: list[dict], part: str, whole: str) -> bool:
+    """Whether each label of one column stands under a single label of another in the data rows."""
+    under: dict[str, set] = defaultdict(set)
+    for row in rows:
+        if row["row_kind"] == "data" and row[part]:
+            under[row[part]].add(row[whole])
+    return all(len(wholes) == 1 for wholes in under.values())
+
+
 def totals(found: Observed) -> dict[str, str]:
     """The one label of a column, if any, that adds up its others wherever a measure compares."""
     labels = [column for column in found.columns if column.kind == "label"]
-    added = [column.name for column in found.columns if column.type in ADDED]
+    added = [c for c in found.columns if c.type in ADDED or c.type == "mixed"]
     result = {}
     for column in (column for column in labels if column.type != "period"):
-        # A parent and its part name one thing twice, so neither sets the other's rows apart.
+        # A part and the label it nests in name one thing twice, so neither sets the other apart.
         others = [
             c.name
             for c in labels
             if c is not column
-            and c.parent != column.letter
-            and not (column.parent and c.letter == column.parent)
+            and not _nests(found.rows, c.name, column.name)
+            and not _nests(found.rows, column.name, c.name)
         ]
         matches: Counter[str] = Counter()
-        for name in added:
-            for text, pairs in _compared(found.rows, column.name, others, name).items():
+        for value in added:
+            compared = _compared(found.rows, column.name, others, value.name, value.type == "mixed")
+            for text, pairs in compared.items():
                 if all(math.isclose(own, rest) for own, rest in pairs):
                     matches[text] += sum(own != 0 for own, _ in pairs)
         # One sum can be a coincidence, and two labels that both fit leave the total unknown.

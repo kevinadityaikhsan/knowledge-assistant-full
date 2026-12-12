@@ -245,12 +245,14 @@ def _fraction(cell: object) -> bool:
     return cell is not None and is_number(cell) and float(cell.value) != int(float(cell.value))
 
 
-def _checked(structure: Structure, layout: Layout, strict: bool) -> list[Column]:
+def _checked(
+    given: list[ColumnRole], listed: list[int], layout: Layout, strict: bool
+) -> list[Column]:
     letters = [*layout.labels, *layout.values]
-    roles = {role.letter: role for role in structure.columns}
-    if sorted(roles) != sorted(letters) or len(structure.columns) != len(letters):
+    roles = {role.letter: role for role in given}
+    if sorted(roles) != sorted(letters) or len(given) != len(letters):
         raise ValueError("Return every listed column exactly once.")
-    names = [role.name for role in structure.columns]
+    names = [role.name for role in given]
     if len(set(names)) != len(names) or RESERVED & set(names):
         raise ValueError(f"Column names must be unique and not one of {sorted(RESERVED)}.")
     if any(name.endswith("_shown") for name in names):
@@ -274,7 +276,6 @@ def _checked(structure: Structure, layout: Layout, strict: bool) -> list[Column]
     for letter in found:
         roles[letter] = roles[letter].model_copy(update={"type": "measure"})
     rows = set(layout.rows) | set(layout.headings)
-    listed = structure.group_rows + structure.total_rows + structure.subtotal_rows
     if not set(listed) <= rows:
         raise ValueError("Use only row numbers from the input, apart from the header rows.")
     outer = _outer_parents(roles, layout, strict)
@@ -348,24 +349,40 @@ def _label_texts(layout: Layout) -> dict[str, list[str]]:
     return texts
 
 
-def _marked(structure: Structure, layout: Layout, strict: bool) -> dict[str, tuple[str, str]]:
-    """Each label or heading text a named mark ends, with its text without the mark and the note."""
+def _marked(marks: list[Mark], layout: Layout, strict: bool) -> dict[str, tuple[str, str]]:
+    """Each label or heading text named marks end, with its text without them and their notes."""
     texts = {letter: set(found) for letter, found in _label_texts(layout).items()}
-    found: dict[str, tuple[str, str]] = {}
-    wrong = []
     # A mark named for a value column is its header's, which the column's label already leaves out.
-    named = [m for m in structure.marks if m.letter in layout.labels]
+    named = [m for m in marks if m.letter in layout.labels]
     # A longer mark, such as (2): beside (2), is cut before a shorter one it ends with.
-    for item in sorted(named, key=lambda m: -len(m.mark.strip())):
-        mark = item.mark.strip()
-        ends = [
-            t for t in texts.get(item.letter, ()) if t.strip().endswith(mark) and t not in found
-        ]
-        if not ends or any(not t.strip()[: -len(mark)].strip() for t in ends):
+    named.sort(key=lambda m: -len(m.mark.strip()))
+    cut = {(letter, t): (t.strip(), []) for letter, found in texts.items() for t in found}
+    used: set[int] = set()
+    changed = True
+    # Several marks can end one text, each cut in turn from what the last one left.
+    while changed:
+        changed = False
+        for n, item in enumerate(named):
+            mark = item.mark.strip()
+            for (letter, text), (rest, notes) in cut.items():
+                # A mark ends a text also when punctuation follows it, such as a closing colon.
+                core = rest if rest.endswith(mark) else rest.rstrip(" :;,.")
+                if letter == item.letter and core.endswith(mark) and core[: -len(mark)].strip():
+                    cut[(letter, text)] = (core[: -len(mark)].strip(), [item.note.strip(), *notes])
+                    used.add(n)
+                    changed = True
+    wrong = []
+    for n, item in enumerate(named):
+        # A mark of the column's header alone is left out with the header, as its label omits it.
+        if n not in used and item.mark.strip() not in layout.labels[item.letter]:
+            mark = item.mark.strip()
             where = [k for k, v in texts.items() if any(t.strip().endswith(mark) for t in v)]
             wrong.append(f"{mark} in {item.letter}, which ends texts of {where or 'no column'}")
-            continue
-        found |= {t: (t.strip()[: -len(mark)].strip(), item.note.strip()) for t in ends}
+    found = {
+        text: (rest, "; ".join(note for note in notes if note))
+        for (_, text), (rest, notes) in cut.items()
+        if rest != text.strip()
+    }
     if wrong and strict:
         raise ValueError(
             "Name each mark for the label column whose texts it ends, leaving text before it: "
@@ -374,11 +391,11 @@ def _marked(structure: Structure, layout: Layout, strict: bool) -> dict[str, tup
     return found
 
 
-def _measured(structure: Structure, table: Table, strict: bool) -> Table:
+def _measured(measures: list[Measure], table: Table, strict: bool) -> Table:
     """The table with its measures, which a strict check requires for every mixed column's row."""
     if not any(column.type == "mixed" for column in table.columns):
         return table
-    table.measures = {phrase(item.text): item.type for item in structure.measures}
+    table.measures = {phrase(item.text): item.type for item in measures}
     table.measures.pop("", None)
     unnamed = [r["_row"] for r in records(table) if r["row_kind"] != "total" and not r["row_unit"]]
     if unnamed and strict:
@@ -407,14 +424,19 @@ async def confirm(layout: Layout, notes: str, tracker: UsageTracker) -> Table:
                 found,
                 structure.title or " ".join(found.title[:2]),
                 structure.description,
-                _checked(structure, found, strict=not attempt),
+                _checked(
+                    structure.columns,
+                    structure.group_rows + structure.total_rows + structure.subtotal_rows,
+                    found,
+                    strict=not attempt,
+                ),
                 set(structure.group_rows),
                 set(structure.total_rows),
                 set(structure.subtotal_rows),
-                marks=_marked(structure, found, strict=not attempt),
+                marks=_marked(structure.marks, found, strict=not attempt),
             )
             # A correction that still misses some rows' measures keeps the rest of the structure.
-            return _measured(structure, table, strict=not attempt)
+            return _measured(structure.measures, table, strict=not attempt)
         except (ValueError, ValidationError) as error:
             if attempt:
                 logger.warning(

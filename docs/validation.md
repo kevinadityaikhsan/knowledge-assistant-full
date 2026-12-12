@@ -110,6 +110,10 @@ Latest result, 2026-12-12, USD 0.040 for 12 structure calls: 2 of 10 tables met 
 
 The structure request lists at most 1,000 rows, so the model never sees the rows between the first 900 and the last 100 of a longer table.
 
+The specification read (`--specified --alias coverage`) is the candidate to replace the structure step: the model writes each worksheet's tables, row roles and marks from a compact view of the whole sheet, and code builds the rows, checks them against the cells, and gives the roles exact sums prove. Latest result, 2026-12-12, USD 0.011 for 14 calls: 7 of 10 tables met every expectation through the current checks, scored from the run's recorded answers with `--replay`. The faults:
+- In Table 8 of the pupil absence workbook the range leaves out the headings in the column left of it, and the correction splits the table, so its rows lose their headings and units. With the headings, two headings in one column, one over the other, would still name the rows below only by the nearer, as the specification gives a group row no level.
+- In 2 tables the model left marks unnamed, so they stay part of the labels they end.
+
 ### Worksheet totals
 
 A row of a worksheet can hold the total of others without any mark that says so, and a sum over both counts a thing twice. The structure step marks 51 to 61 of 74 hand-labelled total rows in three readings of 17 tables. In two long tables whose labels include their own totals, such as "All industries", it marks none. Code names those labels in the table's description, where exact sums of counts or amounts prove them, and found all 6 of them and no other label in the 19 tables. Two live answers given the description were right, one that leaves the total out of a ranking and one that asks for it. How often it changes an answer is unmeasured.
