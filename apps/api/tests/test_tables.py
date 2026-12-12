@@ -91,7 +91,7 @@ def regions(sheets: dict) -> Table:
     """Table 9 as a specification describes it, with region rows heading their authorities."""
     found = specified(sheets, "Table 9")
     groups = {row for row, cells in found.layout.rows.items() if "B" not in cells and row > 11}
-    return Table(found.layout, "Table 9", "", found.columns, groups, {11}, groups)
+    return Table(found.layout, "Table 9", "", found.columns, dict.fromkeys(groups, 1), {11}, groups)
 
 
 def test_a_specified_table_reads_headers_labels_headings_and_notes(sheets: dict) -> None:
@@ -401,7 +401,7 @@ def test_a_value_column_confirmed_as_a_label_keeps_every_value_in_its_column() -
         Column(c.letter, c.name, c.header, "category" if c.letter == "C" else c.type, c.label)
         for c in named(found)
     ]
-    table = Table(found, "", "", columns, set(), set(), set())
+    table = Table(found, "", "", columns, {}, set(), set())
     workspace = sandbox.Workspace({"a1": sandbox.Source(workbook([table]), "t0")})
     try:
         result = workspace.run("SELECT name, sales, year, profit FROM a1 ORDER BY _row")
@@ -454,7 +454,7 @@ def test_header_rows_written_as_numbers_become_headers() -> None:
 def test_group_headings_name_their_rows_and_a_total_belongs_to_no_group() -> None:
     rows = [["Area", "Pupils"], ["NORTH", None], ["Leeds", 5], ["York", 3], ["Total", 8]]
     found = laid(grid(rows))
-    table = Table(found, "", "", named(found), {2}, {5}, set())
+    table = Table(found, "", "", named(found), {2: 1}, {5}, set())
     rows = {r["area"]: (r["row_group"], r["row_kind"]) for r in records(table)}
     assert rows == {
         "Leeds": ("NORTH", "data"),
@@ -728,7 +728,7 @@ def test_an_outer_heading_column_labels_the_rows_but_not_the_total() -> None:
         ),
         "AB",
     )
-    table = Table(found, "", "", named(found), set(), {7}, set())
+    table = Table(found, "", "", named(found), {}, {7}, set())
     names = {c.letter: c.name for c in table.columns}
     by_row = {r["_row"]: r for r in records(table)}
     assert by_row[4][names["A"]] == "NORTH" and by_row[6][names["A"]] == "SOUTH"
@@ -798,7 +798,7 @@ def test_label_values_keep_sheet_order_and_match_at_any_length() -> None:
     long = "State funded primary secondary and special schools"
     rows = [["Area", "Pupils"], ["Zeta (2019)", 1], [long, 2], ["Total", 3], ["Alpha", 4]]
     found = laid(grid(rows))
-    values = card(0, Table(found, "", "", named(found), set(), set(), set()))["values"]
+    values = card(0, Table(found, "", "", named(found), {}, set(), set()))["values"]
     assert values == ["zeta 2019", long.lower(), "total", "alpha"]
     assert discovery.mentions(f"What about {long.lower()} in 2019?", values)
     assert not discovery.mentions("What about Alphaville?", values)
@@ -809,14 +809,14 @@ def test_a_documents_cards_share_one_budget_of_label_values() -> None:
     assert store.value_limit(166) * 166 <= store.DOCUMENT_VALUES
     rows = [["Area", "Pupils"], *([f"Area {n}", n] for n in range(50))]
     found = laid(grid(rows))
-    table = Table(found, "", "", named(found), set(), set(), set())
+    table = Table(found, "", "", named(found), {}, set(), set())
     assert len(card(0, table, store.value_limit(2000))["values"]) == 10
 
 
 def test_a_large_table_is_stored_in_seconds() -> None:
     rows = [["Area", "Pupils", "Staff"], *([f"Area {n}", n, n * 2] for n in range(20_000))]
     found = laid(grid(rows))
-    table = Table(found, "", "", named(found), set(), set(), set())
+    table = Table(found, "", "", named(found), {}, set(), set())
     started = time.monotonic()
     data = workbook([table])
     assert time.monotonic() - started < 10
@@ -957,7 +957,7 @@ def test_a_value_whose_format_is_not_understood_has_no_displayed_text() -> None:
     sheet = grid([["Item", "Cost"]] + [[f"Item {n}", n * 1000] for n in range(4)])
     sheet.rows[1][1].text, sheet.rows[1][1].rendered = "0 [format: 0.00E+00]", False
     found = laid(sheet)
-    rows = records(Table(found, "Costs", "", named(found), set(), set(), set()))
+    rows = records(Table(found, "Costs", "", named(found), {}, set(), set()))
     assert rows[0]["cost"] == 0 and rows[0]["cost_shown"] is None
     assert rows[1]["cost_shown"] == "1000"
 
@@ -973,7 +973,7 @@ def test_hidden_rows_and_hidden_columns_stay_apart() -> None:
     buffer = io.BytesIO()
     book.save(buffer)
     found = laid(spreadsheets.read(buffer.getvalue(), "xlsx")[0])
-    table = Table(found, "Sales", "", named(found), set(), set(), set())
+    table = Table(found, "Sales", "", named(found), {}, set(), set())
     hidden = {row["_row"]: row["row_hidden"] for row in records(table)}
     assert hidden[3] is True and hidden[2] is False
     assert {c["letter"]: c["hidden"] for c in card(0, table)["columns"]} == {
@@ -1072,7 +1072,7 @@ def test_an_unrendered_value_still_compares() -> None:
 def test_cards_are_trimmed_to_fit_the_document_or_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [["Area", "Pupils"]] + [[f"Area number {n}", n] for n in range(400)]
     found = laid(grid(rows))
-    table = Table(found, "Areas", "", named(found), set(), set(), set())
+    table = Table(found, "Areas", "", named(found), {}, set(), set())
     vectors = [[0.5] * 768]
     whole = bson.encode({"tables": index._fitted([table], vectors)})
     assert "cut" not in index._fitted([table], vectors)[0]
@@ -1368,6 +1368,9 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
     with pytest.raises(ValueError, match=r"p in A, which ends texts of no column$"):
         structure._marked([mark("r"), absent, header], found)
     assert list(structure._marked([header], found)) == []
+    colon = laid(grid([*rows, ["South (3):", 8]]))
+    elsewhere = structure.Mark(letter="C", mark="(3)", note="small")
+    assert structure._marked([elsewhere], colon) == {"South (3):": ("South", "small")}
 
 
 def test_a_parent_is_a_label_column_left_of_its_column() -> None:
@@ -1423,7 +1426,7 @@ def _ethnic_table() -> Table:
         Column("E", "pupils_2019", "Pupils 2019", "count", "Pupils", "", "2019"),
     ]
     marks = {"British (1)": ("British", "Includes Gypsy and Roma")}
-    return Table(found, "Absence", "", columns, set(), {5}, {2}, marks=marks)
+    return Table(found, "Absence", "", columns, {}, {5}, {2}, marks=marks)
 
 
 def test_a_table_over_periods_is_stored_with_a_row_per_period() -> None:
@@ -1509,7 +1512,7 @@ def test_a_total_keeps_a_heading_of_its_own_and_no_other() -> None:
         Column("B", "measure", "Measure", "category", "Measure"),
         Column("C", "number", "Number", "count", "Number"),
     ]
-    table = Table(found, "Schools", "", columns, set(), {3, 4, 8}, set())
+    table = Table(found, "Schools", "", columns, {}, {3, 4, 8}, set())
     assert [row["school"] for row in records(table)] == [
         "All schools",
         "All schools",
@@ -1528,7 +1531,7 @@ def _grouped(
         Column("B", "part", "Part", "category", "Part", parent=parent),
         Column("C", "pupils", "Pupils", "count", "Pupils"),
     ]
-    table = Table(found, "Pupils", "", columns, set(groups), set(), set())
+    table = Table(found, "Pupils", "", columns, dict.fromkeys(groups, 1), set(), set())
     return [row["row_group"] for row in records(table)]
 
 
@@ -1569,7 +1572,7 @@ def test_a_heading_in_its_rows_own_column_names_their_group_and_unit() -> None:
         Column("B", "measure", "Measure", "category", "Measure"),
         Column("C", "number", "Number", "mixed", "Number"),
     ]
-    table = Table(found, "Schools", "", columns, {2, 8}, {10}, set())
+    table = Table(found, "Schools", "", columns, {2: 1, 8: 1}, {10}, set())
     table.measures = {"schools": "count", "sessions missed": "percent"}
     read = [(row["school"], row["row_group"], row["row_unit"]) for row in records(table)]
     assert read == [
@@ -1675,7 +1678,7 @@ def test_a_card_lists_the_years_of_a_column_of_years(years: int, listed: bool) -
         Column("A", "year", "Year", "period", "Year"),
         Column("B", "deaths", "Deaths", "count", "Deaths"),
     ]
-    table = Table(found, "Deaths", "", columns, set(), set(), set())
+    table = Table(found, "Deaths", "", columns, {}, set(), set())
     year, deaths = card(0, table)["columns"]
     expected = {"values": list(dict.fromkeys(row[0] for row in rows))} if listed else {}
     assert {k: v for k, v in year.items() if k == "values"} == expected
@@ -1721,7 +1724,7 @@ def _deaths(*extra: list) -> Table:
         Column("D", "deaths", "Deaths", "count", "Deaths"),
     ]
     found = laid(grid([header, *rows, *extra]), "ABC")
-    return Table(found, "Deaths", "Deaths at work.", columns, set(), set(), set())
+    return Table(found, "Deaths", "Deaths at work.", columns, {}, set(), set())
 
 
 def test_a_card_names_the_labels_whose_rows_add_up_the_others() -> None:
@@ -1749,7 +1752,7 @@ def test_a_total_is_found_in_a_column_and_in_the_parent_that_names_it_too() -> N
     found = laid(
         grid([["Code", "Item", "First", "Second"], *([codes[v[0]], *v] for v in values)]), "AB"
     )
-    table = Table(found, "Items", "", columns, set(), set(), set())
+    table = Table(found, "Items", "", columns, {}, set(), set())
     assert observations.totals(observations.observed(table)) == {
         "code": "A-B",
         "item": "Every item",
@@ -1774,7 +1777,7 @@ def _amounts(rows: list[list]) -> dict[str, str]:
         Column("C", "second", "Second", "count", "Second"),
     ]
     found = laid(grid([["Item", "First", "Second"], *rows]))
-    table = Table(found, "Items", "", columns, set(), set(), set())
+    table = Table(found, "Items", "", columns, {}, set(), set())
     return observations.totals(observations.observed(table))
 
 

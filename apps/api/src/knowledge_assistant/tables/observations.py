@@ -4,7 +4,14 @@ import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from knowledge_assistant.tables.structure import RESERVED, Column, Table, records, slug
+from knowledge_assistant.tables.structure import (
+    RESERVED,
+    Column,
+    Table,
+    records,
+    slug,
+    without_marks,
+)
 
 # The column naming each row's period in a table whose value columns span periods.
 PERIOD = "period"
@@ -52,8 +59,8 @@ def _labelled(table: Table) -> list[dict]:
     found = []
     for record in records(table):
         row = dict(record)
-        for name in [*(column.name for column in labels), "row_group"]:
-            row[name] = table.marks.get(row[name], (row[name],))[0]
+        for column in labels:
+            row[column.name] = without_marks(table, row[column.name])
         if row["row_kind"] == "total":
             carried = {}
         else:

@@ -102,4 +102,4 @@ def plain_table(
 ) -> Table:
     """The sheet's one table with columns named by their headers and no row roles."""
     layout = laid(found, labels, header_rows, cell_range)
-    return Table(layout, " ".join(layout.title[:2]), "", named(layout), set(), set(), set())
+    return Table(layout, " ".join(layout.title[:2]), "", named(layout), {}, set(), set())

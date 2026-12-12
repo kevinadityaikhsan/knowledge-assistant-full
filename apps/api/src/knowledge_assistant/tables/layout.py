@@ -105,8 +105,9 @@ def table_rows(
     span: range,
     label_columns: list[int],
     values: dict[str, str],
+    columns: range,
 ) -> tuple[dict[int, dict[str, Cell]], dict[int, dict[str, str]]]:
-    """The data rows' cells by column letter, and the label-only heading rows."""
+    """The data rows' cells by column letter, and the rows without values as headings."""
     value_columns = [column_index_from_string(letter) for letter in values]
     rows: dict[int, dict[str, Cell]] = {}
     headings: dict[int, dict[str, str]] = {}
@@ -116,10 +117,15 @@ def table_rows(
             for column in [*label_columns, *value_columns]
             if (row, column) in grid and grid[(row, column)].text.strip()
         }
-        if not cells:
-            continue
         if not any(letter in values for letter in cells):
-            headings[row] = {letter: cell.text.strip() for letter, cell in cells.items()}
+            # A row of the table without values heads the rows below it, in whichever column.
+            heading = {
+                get_column_letter(column): grid[(row, column)].text.strip()
+                for column in columns
+                if (row, column) in grid and grid[(row, column)].text.strip()
+            }
+            if heading:
+                headings[row] = heading
             continue
         for column in label_columns:
             held = grid.get(origin.get((row, column), (row, column)))

@@ -31,7 +31,6 @@ from knowledge_assistant.tables.structure import (
     _marked,
     _measured,
     phrase,
-    plain,
     records,
 )
 from knowledge_assistant.tables.view import kind, view
@@ -60,10 +59,10 @@ column holds one kind of information about it: label columns say what a row is a
 columns hold its quantities. A text such as [x], a dash or a dot in a value column stands in for
 a value that is missing. Specify every table on the worksheet:
 - cell_range: from the table's first header row, or its first data row when it has none, to its
-  last row, and from its first column to its last. The rows under one set of column headers are
-  one table, however headings, blank rows or totals divide them into blocks. A named table range
-  is one table with exactly that range. Titles and notes above, below or beside a table stay
-  outside it.
+  last row, and from its first column, a column of headings over its rows included, to its last.
+  The rows under one set of column headers are one table, however headings, blank rows or totals
+  divide them into blocks. A named table range is one table with exactly that range. Titles and
+  notes above, below or beside a table stay outside it.
 - header_rows: the rows at its top that name its columns rather than record a thing, also when
   they hold years or other values written as numbers; empty when it has none.
 - columns: every column of the range that holds something in its data rows, each once:
@@ -86,13 +85,14 @@ a value that is missing. Specify every table on the worksheet:
   - parent: for a label column whose values divide the groups a label column left of it names,
     that column's letter; empty otherwise.
 - rows: the rows that are not plain data, as a sum over the rows counts a total kept as data
-  twice. Give each role by row numbers or, when every row
-  whose text in one label column reads the same takes the role, by that column and text exactly
-  as listed, with rows empty:
-  - group: a row, a heading row included, whose own label names the group that the rows below
-    it belong to, up to the next row naming a group at its level. Where a label column names
-    each row's level, each row of a higher level groups the lower rows below it. A row with no
-    rows of its own below it names no group;
+  twice. Give each role by row numbers or, when every row whose text in one column reads the
+  same takes the role, by that column and text exactly as listed, with rows empty, and with
+  level 0 unless the role is group:
+  - group: a row, a heading row included, whose own label or heading names the group that the
+    rows below it belong to, up to the next row naming a group at its level or an outer one. Its
+    level is 1 when it sits inside no other group, and otherwise one more than the level of the
+    group it sits inside. Where a label column names each row's level, each row of a higher
+    level groups the lower rows below it. A row with no rows of its own below it names no group;
   - total: a row holding the total of all the table's other rows, or, where every row names its
     groups in label columns, the total of the rows that share its other labels, as a label
     standing for every value of its column marks. Every row of a block whose heading combines
@@ -102,21 +102,24 @@ a value that is missing. Specify every table on the worksheet:
 - measures: when a column is mixed, each label or heading text, exactly as listed, that names
   the quantity of the rows it labels or heads, with that quantity's type (percent, count, amount
   or measure) and unit; every row that is not a total sits under one. Empty otherwise.
-- marks: each footnote, note or status mark that ends texts in the data rows of a label column,
-  as that column's distinct texts show them, once for every label column whose texts it ends; a
-  mark in a header row leaves with its header and needs no entry. Give that column's letter, the
-  mark exactly as it ends the texts with any punctuation after it, and what it means as the
-  notes state it, or empty when they do not say. Several marks can end one text, and a mark can
-  follow its text without a space; name each. A mark is never part of a name, so an ending that
-  no note explains and that names something is no mark.
+- marks: each footnote, note or status mark that ends texts of a label column in the data rows,
+  or of the headings over rows in any column, as that column's distinct texts show them, once
+  for every column whose texts it ends; a mark in a header row leaves with its header and needs
+  no entry. Give that column's letter, the mark exactly as it ends the texts with any
+  punctuation after it, and what it means as the notes state it, or empty when they do not say.
+  Several marks can end one text, and a mark can follow its text without a space; name each. A
+  mark is never part of a name, so an ending that no note explains and that names something is
+  no mark.
 - title and description: from the title rows and notes, what one row is, what the values
   measure, the period and population, and caveats such as a year that differs from a heading.
-left_out: each block of numbers on the worksheet outside every table, such as figures that no
-header or label names, by its range, with why it belongs to no table."""
+left_out: each block of numbers that no table holds, by its range, with why it belongs to no
+table: numbers outside every table, and numbers in a column of a table's range that no header
+row names."""
 
 
 class RowRole(BaseModel):
     role: Literal["group", "total", "subtotal"]
+    level: int = Field(ge=0, le=20)
     rows: list[int] = Field(max_length=2000)
     column: str = Field(pattern=r"^([A-Z]{1,3})?$")
     text: str = Field(max_length=200)
@@ -166,6 +169,10 @@ def _box(cell_range: str) -> tuple[int, int, int, int]:
     return left, right, top, bottom
 
 
+def _left_out(row: int, column: int, left_out: list[str]) -> bool:
+    return any(_inside((row, column), cell_range) for cell_range in left_out)
+
+
 def _inside(key: tuple[int, int], cell_range: str) -> bool:
     left, right, top, bottom = _box(cell_range)
     return top <= key[0] <= bottom and left <= key[1] <= right
@@ -201,11 +208,11 @@ def _shape_faults(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[str]:
 def _join(upper: TableSpec, lower: TableSpec) -> TableSpec:
     """One table of a table and the block under it, read under the table's header rows."""
     a, b = _box(upper.cell_range), _box(lower.cell_range)
-    left, right = min(a[0], b[0]), max(a[1], b[1])
+    left, right, top, bottom = min(a[0], b[0]), max(a[1], b[1]), a[2], max(a[3], b[3])
     letters = {role.letter for role in upper.columns}
     return upper.model_copy(
         update={
-            "cell_range": f"{get_column_letter(left)}{a[2]}:{get_column_letter(right)}{b[3]}",
+            "cell_range": f"{get_column_letter(left)}{top}:{get_column_letter(right)}{bottom}",
             "description": upper.description or lower.description,
             "columns": [*upper.columns, *(r for r in lower.columns if r.letter not in letters)],
             "rows": [*upper.rows, *lower.rows],
@@ -215,24 +222,35 @@ def _join(upper: TableSpec, lower: TableSpec) -> TableSpec:
     )
 
 
-def _joined(spec: SheetSpec, sheet: Sheet) -> SheetSpec:
-    """The specification with each block that has no header rows joined to the table above it."""
+def _joined(spec: SheetSpec, sheet: Sheet) -> tuple[SheetSpec, list[str]]:
+    """The specification with each block under the header of the table above it joined to it."""
     named = {table["cell_range"] for table in sheet.tables}
     found: list[TableSpec] = []
-    for table in sorted(spec.tables, key=lambda t: _box(t.cell_range)[2]):
+    joins: list[str] = []
+    for table in sorted(spec.tables, key=lambda t: _box(t.cell_range)[2:]):
         upper = found[-1] if found else None
         values = {r.letter for r in table.columns if r.type in VALUE_TYPES}
-        # A block without header rows of its own reads its columns from the header above it.
+        left, right, top, bottom = _box(table.cell_range)
+        if table.header_rows and min(table.header_rows) < top:
+            # A block naming header rows above it starts at them, as a table starts at its header.
+            first = min(table.header_rows)
+            cell_range = f"{get_column_letter(left)}{first}:{get_column_letter(right)}{bottom}"
+            table = table.model_copy(update={"cell_range": cell_range})
+        # A block naming no header rows, or the table's own, reads its columns from that header.
         if (
             upper
-            and not table.header_rows
+            and sorted(table.header_rows) in ([], sorted(upper.header_rows))
             and table.cell_range not in named
             and values <= {r.letter for r in upper.columns if r.type in VALUE_TYPES}
         ):
             found[-1] = _join(upper, table)
+            joins.append(
+                f"{table.cell_range} reads its columns from the header of {upper.cell_range}, "
+                f"so the two are one table, {found[-1].cell_range}."
+            )
         else:
             found.append(table)
-    return spec.model_copy(update={"tables": found})
+    return spec.model_copy(update={"tables": found}), joins
 
 
 def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
@@ -259,7 +277,7 @@ def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
     ]
 
 
-def _table_faults(spec: TableSpec, grid: dict) -> list[str]:
+def _table_faults(spec: TableSpec, grid: dict, left_out: list[str]) -> list[str]:
     """Where one table's header rows and columns break its range."""
     left, right, top, bottom = _box(spec.cell_range)
     where = spec.cell_range
@@ -285,7 +303,7 @@ def _table_faults(spec: TableSpec, grid: dict) -> list[str]:
     for (row, column), cell in sorted(grid.items()):
         if row not in data or not left <= column <= right:
             continue
-        if is_number(cell) and column not in named:
+        if is_number(cell) and column not in named and not _left_out(row, column, left_out):
             faults.append(
                 f"{get_column_letter(column)}{row} of {where} holds a number in no listed column."
             )
@@ -314,7 +332,12 @@ def _layout(
         for column in sorted(values)
     }
     rows, headings = table_rows(
-        grid, origin, range(first, bottom + 1), sorted(labels), value_headers
+        grid,
+        origin,
+        range(first, bottom + 1),
+        sorted(labels),
+        value_headers,
+        range(left, right + 1),
     )
     titled = sorted(k for k, c in grid.items() if above < k[0] < top and c.text.strip())
     # A row of notes without words, such as numbers left out of every table, says nothing of it.
@@ -346,9 +369,12 @@ def _layout(
     )
 
 
-def _roles(spec: TableSpec, layout: Layout, marks: dict) -> tuple[dict[str, set[int]], list[str]]:
-    """The rows each role takes, by number or by a label column's text, and the roles that miss."""
+def _roles(
+    spec: TableSpec, layout: Layout, marks: dict
+) -> tuple[dict[str, set[int]], dict[int, int], list[str]]:
+    """The rows each role takes, by number or by a column's text, group levels and missed roles."""
     found: dict[str, set[int]] = {"group": set(), "total": set(), "subtotal": set()}
+    levels: dict[int, int] = {}
     faults = []
     order = sorted([*layout.rows, *layout.headings])
     over = _headed(layout, order)
@@ -387,38 +413,18 @@ def _roles(spec: TableSpec, layout: Layout, marks: dict) -> tuple[dict[str, set[
             if item.role == "group":
                 named |= rows
         found[item.role] |= rows
+        if item.role == "group":
+            levels |= dict.fromkeys(rows, max(item.level, 1))
     for row in sorted(found["group"]):
         after = order[order.index(row) + 1 :] if row in order else []
-        if not after or after[0] in found["group"]:
+        # A group at the row's own level or an outer one ends this row's group before it starts.
+        if not after or levels.get(after[0], 1 + levels[row]) <= levels[row]:
             # A row a text names without rows of its own below it names no group.
             if row in named:
                 found["group"].discard(row)
             else:
                 faults.append(f"Group row {row} is followed by no row of its own group.")
-    return found, faults
-
-
-def _collisions(table: Table) -> list[list[Column]]:
-    """The value columns sharing one label whose headers differ in more than their period."""
-    shared: dict[str, list[Column]] = {}
-    for column in table.columns:
-        if column.kind == "value":
-            shared.setdefault(column.label, []).append(column)
-    return [
-        columns
-        for columns in shared.values()
-        if len({phrase(c.header.replace(c.period, "") if c.period else c.header) for c in columns})
-        > 1
-    ]
-
-
-def _told_apart(columns: list[Column]) -> None:
-    """Each column's label with the parts of its header that the others' headers lack."""
-    parts = [[p for p in c.header.split(" / ") if p.strip() != c.period] for c in columns]
-    common = set.intersection(*(set(found) for found in parts))
-    for column, found in zip(columns, parts, strict=True):
-        if extra := [plain(p) for p in found if p not in common]:
-            column.label = f"{column.label}, {', '.join(extra)}"
+    return found, {row: levels[row] for row in found["group"]}, faults
 
 
 def _levels(table: Table) -> tuple[set[int], set[str]]:
@@ -480,20 +486,28 @@ def _proven(table: Table) -> None:
     table.subtotal_rows |= levels
     # A level row heads a group only where rows of a lower level follow it.
     above = levels | table.total_rows
-    table.group_rows |= {
-        row
-        for row in levels
-        if order.index(row) + 1 < len(order) and order[order.index(row) + 1] not in above
-    }
+    for row in levels:
+        if order.index(row) + 1 < len(order) and order[order.index(row) + 1] not in above:
+            table.group_rows.setdefault(row, 1)
 
 
 def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
-    """The specified tables, refused with every fault code finds."""
-    spec = _joined(spec, sheet)
+    """The specified tables, refused with every fault code finds and the joins it reads them by."""
+    joined, joins = _joined(spec, sheet)
+    try:
+        return _read(joined, sheet, grid)
+    except ValueError as error:
+        # The model reads its faults against the tables code joined, which it did not name itself.
+        raise ValueError(" ".join([*joins, str(error)])) from error
+
+
+def _read(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
+    """The tables of a joined specification, refused with every fault code finds."""
     faults = _shape_faults(spec, sheet, grid)
     for table in spec.tables:
         others = [other.cell_range for other in spec.tables if other is not table]
-        faults += _table_faults(table, grid) + _beside(table, grid, others)
+        left_out = [item.cell_range for item in spec.left_out]
+        faults += _table_faults(table, grid, left_out) + _beside(table, grid, others)
     if faults:
         raise ValueError(" ".join(faults[:LISTED_FAULTS]))
     ordered = sorted(spec.tables, key=lambda t: _box(t.cell_range)[2])
@@ -509,14 +523,14 @@ def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
         below = tops[n + 1] if n + 1 < len(ordered) else 10**9
         layout = _layout(table_spec, sheet, grid, above, below, region)
         marks = _marked(table_spec.marks, layout)
-        roles, wrong = _roles(table_spec, layout, marks)
+        roles, levels, wrong = _roles(table_spec, layout, marks)
         listed = sorted(roles["group"] | roles["total"] | roles["subtotal"])
         table = Table(
             layout,
             table_spec.title or " ".join(layout.title[:2]),
             table_spec.description,
             _checked(table_spec.columns, listed, layout),
-            roles["group"],
+            levels,
             roles["total"],
             roles["subtotal"],
             marks=marks,
@@ -525,8 +539,6 @@ def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
         table = _measured(table_spec.measures, table, required=False)
         _proven(table)
         table = _measured(table_spec.measures, table, required=True)
-        for columns in _collisions(table):
-            _told_apart(columns)
         if wrong:
             raise ValueError(" ".join(wrong[:LISTED_FAULTS]))
         found.append(table)
