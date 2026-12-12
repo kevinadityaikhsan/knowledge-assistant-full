@@ -137,9 +137,11 @@ With each question's options reversed, the 320 answers of the 40 messages moved 
 
 Reasoning effort is asked as an ordered score, low to high, and read as the level nearest it. With its levels reversed, its answers moved by 0.051 on average and changed level in 2 of the 40 messages, against 0.070 and 5 as a choice, while the other 280 answers moved by 0.008. Restating the levels as one count of dependent reasoning steps moved them by 0.080 and was left out.
 
+`check_decisions.py --set merge` asks Jev whether each of 5 pairs of names names one thing, as indexing asks it, and a pair that shares no name key merges at 0.95 or more. Latest result, 2026-12-12, USD 0.0001: all 5 decided as labelled, the two acronyms and their full names at 0.99, and an over-seven-day and a specified injury, persistent and severe absence, and primary and secondary schools kept apart at 0.28, 0.45 and 0.03.
+
 Open:
 - Reasoning effort still depends on the order of its levels, six times the movement of the other answers.
 - A decision whose outcome turns on conditions, labelled high effort, scores 1.36 of 2, high the likeliest level at 0.49, and is read as medium.
 - "How do you decide when to show me a chart instead of text?" asks about the assistant rather than the documents, which no intent names, and its intent is 0.73 to 0.83 sure, around the 0.80 that intent needs.
-- The 5 entity merges are not yet measured.
+- The merge set holds no pair that shares a name key, so the 0.5 line such a pair must reach is not measured.
 - The saved preference for Indonesian under an English question is judged Indonesian 0.63 sure, against 0.85 and more for an explicit request.
