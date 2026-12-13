@@ -1,6 +1,7 @@
 """The entities and facts each chunk states, kept only where code finds them in the chunk."""
 
 import asyncio
+import hashlib
 import json
 import re
 from collections import Counter
@@ -110,13 +111,20 @@ def _distinct(chunks: list[dict]) -> list[str]:
     return texts
 
 
+# shortcut: the key omits the alias's model, so a new model needs stored extractions removed first.
+def request_key(content: str) -> str:
+    """The identity of an extraction request, which changes with its prompt, schema or input."""
+    schema = json.dumps(Extraction.model_json_schema(), sort_keys=True)
+    return hashlib.sha256("\n".join([EXTRACT_SYSTEM, schema, content]).encode()).hexdigest()
+
+
 async def extract(
     chunks: list[dict],
     context: dict,
     tracker: UsageTracker,
     progress: Callable[[int], Awaitable[None]],
 ) -> list[Extraction]:
-    """One extraction per chunk, with the document's title and description as `context`."""
+    """One extraction per chunk, reused from the chunk for the same request and else held on it."""
     model = chat_model("extract", timeout=EXTRACT_TIMEOUT).with_structured_output(
         Extraction, method="json_schema"
     )
@@ -132,11 +140,16 @@ async def extract(
             {**context, "section": chunk["section"] or "-", "passage": text},
             ensure_ascii=False,
         )
+        key = request_key(content)
+        if chunk.get("extraction") and chunk.get("extraction_key") == key:
+            await progress(1)
+            return Extraction.model_validate_json(chunk["extraction"])
         async with semaphore:
             result = await model.ainvoke(
                 [("system", EXTRACT_SYSTEM), ("human", content)],
                 config={"callbacks": tracing.callbacks(tracker)},
             )
+        chunk["extraction"], chunk["extraction_key"] = result.model_dump_json(), key
         await progress(1)
         return result
 

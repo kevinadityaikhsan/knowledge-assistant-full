@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from knowledge_assistant.indexing import extract as extracting
 from knowledge_assistant.indexing import resolve
 from knowledge_assistant.indexing.extract import (
     ExtractedEntity,
@@ -14,6 +15,7 @@ from knowledge_assistant.indexing.extract import (
 from knowledge_assistant.indexing.resolve import _attached, _document_pairs, _find, _join, _meet
 from knowledge_assistant.knowledge.graph_store import entity_row
 from knowledge_assistant.knowledge.identity import canonical, entity_id, identity_key
+from knowledge_assistant.usage.tracker import UsageTracker
 
 CHUNK = {
     "id": "c1",
@@ -357,3 +359,30 @@ async def test_space_neighbours_need_the_same_cosine_as_names_in_one_document(mo
     }
     pairs = await resolve._space_pairs([item], "space")
     assert [other["id"] for _, other in pairs] == ["ent_near"]
+
+
+async def test_a_chunk_reuses_its_extraction_only_for_the_same_request(monkeypatch) -> None:
+    asked: list[str] = []
+
+    class Model:
+        def with_structured_output(self, *_: object, **__: object) -> "Model":
+            return self
+
+        async def ainvoke(self, messages: list, **_: object) -> Extraction:
+            asked.append(messages[1][1])
+            return Extraction(entities=[], facts=[])
+
+    async def progress(_: int) -> None:
+        return None
+
+    monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
+    chunk = {"id": "c", "text": "Visitors sign in.", "section": None}
+    rows = {"id": "r", "text": "| a | 1 |", "section": None, "kind": "rows"}
+    context = {"title": "Policy", "description": "-"}
+    await extracting.extract([chunk, rows], context, UsageTracker(), progress)
+    await extracting.extract([chunk, rows], context, UsageTracker(), progress)
+    assert len(asked) == 1 and chunk["extraction_key"] and "extraction" not in rows
+    await extracting.extract(
+        [chunk], {**context, "description": "Site rules"}, UsageTracker(), progress
+    )
+    assert len(asked) == 2

@@ -85,3 +85,27 @@ async def test_a_rebuild_skips_a_document_deleted_while_it_runs(
     await rebuild.main(None)
     assert rebuilt == [kept]
     checked.assert_awaited_once()
+
+
+async def test_a_rebuild_keeps_the_extractions_its_chunks_hold(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chunks = [{"id": "c", "text": "Old rule"}]
+    monkeypatch.setattr(rebuild, "document_chunks", AsyncMock(return_value=chunks))
+
+    async def extract(found: list[dict], *_: object) -> list:
+        found[0] |= {"extraction": "{}", "extraction_key": "k"}
+        return []
+
+    monkeypatch.setattr(rebuild, "extract", extract)
+    monkeypatch.setattr(
+        rebuild, "build_knowledge", AsyncMock(return_value={"stats": {}, "facts": []})
+    )
+    publish = AsyncMock()
+    monkeypatch.setattr(rebuild, "replace_knowledge", publish)
+    saved = SimpleNamespace(matched_count=0)
+    monkeypatch.setattr(
+        rebuild, "documents", SimpleNamespace(update_one=AsyncMock(return_value=saved))
+    )
+    await rebuild.rebuild_document({"_id": ObjectId(), "filename": "Policy.pdf"})
+    assert publish.await_args.args[2][0]["extraction_key"] == "k"

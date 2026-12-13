@@ -23,7 +23,7 @@ CREATE (c:{chunk} {{
   id: chunk.id, seq: chunk.seq, space_id: $space_id, document_id: $document_id, filename: $filename,
   page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text,
   worksheet: chunk.worksheet, cell_range: chunk.cell_range, cells: chunk.cells,
-  kind: chunk.kind
+  kind: chunk.kind, extraction: chunk.extraction, extraction_key: chunk.extraction_key
 }})
 CREATE (c)-[:PART_OF]->(d)
 WITH c, chunk
@@ -117,8 +117,13 @@ CHUNKS = """CALL () {
 }
 RETURN c.id AS id, c.seq AS seq, c.text AS text, c.page_start AS page_start,
        c.page_end AS page_end, c.section AS section, c.worksheet AS worksheet,
-       c.cell_range AS cell_range, c.cells AS cells, c.kind AS kind
+       c.cell_range AS cell_range, c.cells AS cells, c.kind AS kind,
+       c.extraction AS extraction, c.extraction_key AS extraction_key
 ORDER BY seq, page_start"""
+
+KEEP_EXTRACTIONS = """UNWIND $chunks AS chunk
+MATCH (c:Chunk|InactiveChunk {id: chunk.id})
+SET c.extraction = chunk.extraction, c.extraction_key = chunk.extraction_key"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
 SET d._search_lock = true
@@ -221,8 +226,8 @@ async def repair_entities(document_id: str, affected: list[str]) -> None:
     )
 
 
-async def replace_knowledge(document: dict, knowledge: dict) -> None:
-    """Switch prepared facts and mentions together, preserving the chunks' current active state."""
+async def replace_knowledge(document: dict, knowledge: dict, chunks: list[dict]) -> None:
+    """Switch prepared facts, mentions and chunk extractions together, keeping active state."""
     document_id = str(document["_id"])
     async with driver.session() as session:
         result = await session.run(TOUCHED, document_id=document_id)
@@ -235,6 +240,11 @@ async def replace_knowledge(document: dict, knowledge: dict) -> None:
         )
         if pending is None:
             raise ApiError(409, "INVALID_STATE", "The document is no longer available for rebuild.")
+        held = [
+            {key: chunk[key] for key in ("id", "extraction", "extraction_key")}
+            for chunk in chunks
+            if chunk.get("extraction")
+        ]
 
         async def work(tx: AsyncManagedTransaction) -> None:
             result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
@@ -245,6 +255,7 @@ async def replace_knowledge(document: dict, knowledge: dict) -> None:
             for statement in REMOVE_KNOWLEDGE:
                 await tx.run(statement, document_id=document_id)
             await _write_knowledge(tx, document, knowledge, state["active"])
+            await tx.run(KEEP_EXTRACTIONS, chunks=held)
 
         await session.execute_write(work)
     try:

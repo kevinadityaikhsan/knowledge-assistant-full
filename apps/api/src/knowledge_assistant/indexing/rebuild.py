@@ -1,4 +1,4 @@
-"""Rebuilds the knowledge graph from stored chunks, run as a command while the queue is empty."""
+"""Rebuilds the knowledge graph from stored chunks and extractions, run while the queue is empty."""
 
 import argparse
 import asyncio
@@ -33,7 +33,7 @@ async def rebuild_document(document: dict) -> None:
     try:
         extractions = await extract(chunks, context(document), tracker, _no_progress)
         knowledge = await build_knowledge(document, chunks, extractions, tracker)
-        await replace_knowledge(document, knowledge)
+        await replace_knowledge(document, knowledge, chunks)
         saved = await documents.update_one(
             {"_id": document["_id"], "status": {"$in": list(KNOWLEDGE_STATUSES)}},
             {"$set": {"knowledge": knowledge["stats"], "questions": None, "language": None}},
