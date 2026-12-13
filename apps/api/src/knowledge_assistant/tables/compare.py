@@ -24,7 +24,7 @@ class Row(NamedTuple):
     shown: dict[str, str]
 
 
-class Found(NamedTuple):
+class Worksheet(NamedTuple):
     page: int
     title: str
     rows: list[Row]
@@ -40,24 +40,34 @@ def _headers(columns: list[dict]) -> dict[str, str]:
     return named
 
 
-def tables(cards: list[dict], rows: dict[str, list[dict]]) -> dict[str, Found]:
-    """Each worksheet's page, first title and rows of shown values from all its tables."""
-    found: dict[str, Found] = {}
+def _rows(card: dict, rows: list[dict]) -> list[Row]:
+    """A stored table's rows, each with its label values and its values as the sheet shows them."""
+    labels = [c["name"] for c in card["columns"] if c["type"] not in VALUE_TYPES]
+    headers = _headers(card["columns"])
+    return [
+        Row(
+            row["_row"],
+            tuple(row[name] for name in labels),
+            {h: shown for name, h in headers.items() if (shown := _shown(row, name))},
+        )
+        for row in rows
+    ]
+
+
+def worksheets(cards: list[dict], rows: dict[str, list[dict]]) -> dict[str, Worksheet]:
+    """Each worksheet in workbook order, with its page, first table title and its tables' rows."""
+    # A worksheet's rows are compared together, however each version divides it into tables.
+    by_sheet: dict[str, list[dict]] = defaultdict(list)
     for card in cards:
-        labels = [c["name"] for c in card["columns"] if c["type"] not in VALUE_TYPES]
-        headers = _headers(card["columns"])
-        listed = [
-            Row(
-                row["_row"],
-                tuple(row[name] for name in labels),
-                {h: shown for name, h in headers.items() if (shown := _shown(row, name))},
-            )
-            for row in rows[card["table"]]
-        ]
-        # A worksheet's rows are compared together, however each version divides it into tables.
-        sheet = found.setdefault(card["worksheet"], Found(card["page"], card["title"], []))
-        sheet.rows.extend(listed)
-    return found
+        by_sheet[card["worksheet"]].append(card)
+    return {
+        name: Worksheet(
+            own[0]["page"],
+            own[0]["title"],
+            [row for card in own for row in _rows(card, rows[card["table"]])],
+        )
+        for name, own in by_sheet.items()
+    }
 
 
 def _shown(row: dict, name: str) -> str | None:
@@ -131,7 +141,10 @@ def _capped(items: list[dict], worksheet: str, limit: int, what: str) -> list[di
 
 
 def changes(
-    before: dict[str, Found], after: dict[str, Found], old_sheets: set[str], new_sheets: set[str]
+    before: dict[str, Worksheet],
+    after: dict[str, Worksheet],
+    old_sheets: set[str],
+    new_sheets: set[str],
 ) -> list[dict]:
     """The worksheets added and removed and the rows and values changed between two versions."""
     items = []
@@ -148,14 +161,14 @@ def changes(
     return _capped(items, "", MAX_CHANGES, "table changes")
 
 
-async def _stored(document: dict) -> dict[str, Found]:
+async def _stored(document: dict) -> dict[str, Worksheet]:
     record = await documents.find_one({"_id": document["_id"]}, {"tables": 1})
     cards = (record or {}).get("tables") or []
     if not cards:
         return {}
     data = await storage.get_file(str(document["_id"]), "tables")
     rows = await asyncio.to_thread(stored, data, [card["table"] for card in cards])
-    return tables(cards, rows)
+    return worksheets(cards, rows)
 
 
 async def table_changes(

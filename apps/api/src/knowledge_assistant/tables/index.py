@@ -1,4 +1,4 @@
-"""A spreadsheet's tables read while it is indexed, with their DuckDB file, cards and slices."""
+"""Tables read while indexing a spreadsheet: their DuckDB file, cards, slices and search inputs."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -11,7 +11,14 @@ from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.spreadsheets import Sheet, invalid
-from knowledge_assistant.tables.layout import Layout, position
+from knowledge_assistant.tables.layout import (
+    Layout,
+    context,
+    context_cells,
+    heading,
+    position,
+    text_rows,
+)
 from knowledge_assistant.tables.specify import has_numbers, specify, workbook_notes
 from knowledge_assistant.tables.store import card, card_text, value_limit, workbook
 from knowledge_assistant.tables.structure import Table
@@ -110,6 +117,13 @@ def slices(parsed: list[Sheet], tables: list[Table]) -> list[Sheet]:
         if rest.rows:
             found.append(rest)
     return found
+
+
+def search_inputs(table: Table) -> tuple[str, list[str], str, set[int]]:
+    """The table's search passage and cells, its row passages' heading and its running text rows."""
+    found = table.layout
+    letters = {column.letter for column in table.columns if column.type == "text"}
+    return context(found), context_cells(found), heading(found), text_rows(found, letters)
 
 
 async def index_tables(document: dict, tables: list[Table]) -> int:

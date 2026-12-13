@@ -267,12 +267,18 @@ def recorded(monkeypatch: pytest.MonkeyPatch, module: object, *replies: object) 
     return model
 
 
-def task_data(model: Recorder) -> dict:
-    """The one request's task data, after checking it sits apart from the instructions."""
-    [[(system_role, system), (human_role, human)]] = model.sent
+def request_data(request: list) -> dict:
+    """A request's task data, after checking it sits apart from the instructions."""
+    [(system_role, system), (human_role, human)] = request
     assert (system_role, human_role) == ("system", "human")
     assert "untrusted-" not in system
     return json.loads(human)
+
+
+def task_data(model: Recorder) -> dict:
+    """The task data of the model's one request."""
+    [request] = model.sent
+    return request_data(request)
 
 
 async def test_coverage_titles_and_compaction_send_their_inputs_as_named_fields(
@@ -386,9 +392,9 @@ async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_a_fault_
     first, correction = model.sent
     data = {"worksheet": view(found), "workbook_notes": "untrusted-notes"}
     assert "untrusted-York" in data["worksheet"]
-    assert task_data(SimpleNamespace(sent=[first])) == data
+    assert request_data(first) == data
     assert correction[0] == first[0] == ("system", specify.SPEC_SYSTEM)
-    fault = task_data(SimpleNamespace(sent=[correction]))
+    fault = request_data(correction)
     assert fault == {**data, "previous_error": fault["previous_error"]}
     assert "Numbers in B3:B3 lie outside every table" in fault["previous_error"]
 

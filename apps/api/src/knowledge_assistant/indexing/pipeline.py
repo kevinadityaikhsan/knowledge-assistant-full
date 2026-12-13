@@ -36,8 +36,13 @@ from knowledge_assistant.knowledge.graph_store import set_searchable, write_docu
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
-from knowledge_assistant.tables.index import index_tables, slices, tabled, worksheet_tables
-from knowledge_assistant.tables.layout import search_inputs
+from knowledge_assistant.tables.index import (
+    index_tables,
+    search_inputs,
+    slices,
+    tabled,
+    worksheet_tables,
+)
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EMBED_BATCH = 8

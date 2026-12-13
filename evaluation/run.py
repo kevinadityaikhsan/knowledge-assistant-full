@@ -75,7 +75,8 @@ def index_documents(admin: httpx.Client, reindex: bool) -> dict[str, str]:
         ]
         if not reindex:
             waiting += [d["id"] for d in current if d["status"] != "indexed"]
-            missing += [] if current else [f"{path.parent.name}/{path.name}"]
+            if not current:
+                missing.append(f"{path.parent.name}/{path.name}")
             continue
         for document in current:
             admin.delete(f"/documents/{document['id']}").raise_for_status()

@@ -2,14 +2,10 @@
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet
-
-if TYPE_CHECKING:
-    from knowledge_assistant.tables.structure import Table
 
 ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
 # A row passage's heading stays short, so its rows decide its embedding.
@@ -186,20 +182,13 @@ def heading(found: Layout) -> str:
     return _cut("\n".join(_lines(found)), HEADING_CHARS)
 
 
-def text_rows(found: Layout, text: set[str]) -> set[int]:
-    """Rows where each distinct value of a column of running text first appears, read once."""
+def text_rows(found: Layout, letters: set[str]) -> set[int]:
+    """Rows where each distinct value of the named label columns first appears, read once."""
     chosen: set[int] = set()
-    for letter in found.labels.keys() & text:
+    for letter in found.labels.keys() & letters:
         first: dict[str, int] = {}
         for row, cells in sorted(found.rows.items()):
             if value := (cells[letter].text.strip() if letter in cells else ""):
                 first.setdefault(value, row)
         chosen |= set(first.values())
     return chosen
-
-
-def search_inputs(table: "Table") -> tuple[str, list[str], str, set[int]]:
-    """The table's search passage and cells, its row passages' heading and its text rows."""
-    found = table.layout
-    text = {column.letter for column in table.columns if column.type == "text"}
-    return context(found), context_cells(found), heading(found), text_rows(found, text)
