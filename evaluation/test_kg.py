@@ -37,7 +37,6 @@ class StructureTests(unittest.TestCase):
                 "id": "a",
                 "name": "Grant",
                 "type": "concept",
-                "aliases": [],
                 "documents": ["Sample.pdf", "Other.pdf"],
                 "facts": 2,
                 "mentions": [{"surface": "GRANT!", "chunk": "shared"}] * 50,
@@ -47,7 +46,6 @@ class StructureTests(unittest.TestCase):
                 "id": "b",
                 "name": "grant",
                 "type": "concept",
-                "aliases": [],
                 "documents": ["Sample.pdf"],
                 "facts": 0,
                 "mentions": [{"surface": None, "chunk": "shared"}],
@@ -57,7 +55,6 @@ class StructureTests(unittest.TestCase):
                 "id": "c",
                 "name": "Absent policy",
                 "type": "concept",
-                "aliases": [],
                 "documents": ["Non-sample.pdf"],
                 "facts": 0,
                 "mentions": [{"surface": "Absent policy", "chunk": "other"}],
@@ -83,6 +80,29 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(result["finance_cross_document_entities"], 1)
         self.assertEqual(result["hr_ungrounded_entities"], 1)
         self.assertEqual(result["hr_entities"], 1)
+
+
+class IdentityTests(unittest.TestCase):
+    ENTITIES = [
+        {"space": "school", "id": "p", "keys": ["parent", "carer"], "documents": ["Guide.pdf"]},
+        {"space": "school", "id": "s", "keys": ["school"], "documents": ["Guide.pdf"]},
+    ]
+
+    def test_golden_names_resolve_by_the_app_identity_key(self) -> None:
+        golden = {
+            "same": [{"space": "school", "names": ["Parents", "carers"]}],
+            "distinct": [{"space": "school", "names": ["Parents", "Schools"]}],
+            "linked": [{"space": "school", "name": "The school", "documents": ["Guide.pdf"]}],
+        }
+        result = kg_eval.identity(self.ENTITIES, golden)
+        self.assertEqual((result["same_merged"], result["same_checked"]), (1, 1))
+        self.assertEqual((result["distinct_kept_apart"], result["distinct_checked"]), (1, 1))
+        self.assertEqual((result["linked"], result["linked_checked"]), (1, 1))
+
+    def test_a_golden_name_missing_from_the_graph_stops_the_run(self) -> None:
+        golden = {"same": [], "distinct": [{"space": "school", "names": ["Parents", "Governors"]}]}
+        with self.assertRaisesRegex(RuntimeError, "Governors"):
+            kg_eval.identity(self.ENTITIES, golden | {"linked": []})
 
 
 class JudgeRequestTests(unittest.TestCase):

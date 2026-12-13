@@ -23,6 +23,9 @@ from pypdf import PdfReader
 from corpus import MANIFEST, resolve_spaces, source_path
 from run import login
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "api" / "src"))
+from knowledge_assistant.knowledge.identity import identity_key
+
 ROOT = Path(__file__).resolve().parent
 LITELLM = "http://localhost:4000/v1/chat/completions"
 PUNCT = re.compile(r"[^\w\s]")
@@ -55,7 +58,8 @@ WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files AND c.space_id IN $s
 RETURN c.filename AS document, e.name AS name, m.description AS description"""
 ENTITIES = """MATCH (c)-[m:MENTIONS]->(e:Entity) WHERE c:Chunk OR c:InactiveChunk
 RETURN e.space_id AS space, e.id AS id, e.name AS name, e.type AS type,
-       coalesce(e.aliases, []) AS aliases, collect(DISTINCT c.filename) AS documents,
+       e.keys AS keys,
+       collect(DISTINCT c.filename) AS documents,
        collect({surface: m.surface, chunk: elementId(c)}) AS mentions,
        COUNT { (e)<-[:SUBJECT|OBJECT]-() } AS facts"""
 FACT_COUNTS = "MATCH (f:Fact|InactiveFact) RETURN f.space_id AS space, count(*) AS facts"
@@ -208,36 +212,32 @@ def judge_agreement(client: httpx.Client, texts: dict[str, str], golden: dict) -
 
 
 def resolve(entities: list[dict], space: str, name: str) -> set[str]:
-    wanted = key(name)
-    return {
-        e["id"]
-        for e in entities
-        if e["space"] == space and wanted in {key(n) for n in [e["name"], *e["aliases"]]}
-    }
+    """The entities the app names by this name, matched by its identity key."""
+    wanted = identity_key(name)
+    found = {e["id"] for e in entities if e["space"] == space and wanted in e["keys"]}
+    if not found:
+        raise RuntimeError(f"No entity in the graph goes by {name!r}.")
+    return found
 
 
 def identity(entities: list[dict], golden: dict) -> dict[str, float]:
-    """Merged pairs, pairs kept apart and linked documents over the checks the graph names."""
+    """Merged pairs, pairs kept apart and linked documents over every golden check."""
     same = [[resolve(entities, item["space"], n) for n in item["names"]] for item in golden["same"]]
-    same_found = [ids for ids in same if all(ids)]
     distinct = [
         [resolve(entities, item["space"], n) for n in item["names"]] for item in golden["distinct"]
     ]
-    distinct_found = [ids for ids in distinct if all(ids)]
-    linked_found = linked_ok = 0
+    linked_ok = 0
     for item in golden["linked"]:
         ids = resolve(entities, item["space"], item["name"])
-        if ids:
-            linked_found += 1
-            documents = {d for e in entities if e["id"] in ids for d in e["documents"]}
-            linked_ok += set(item["documents"]) <= documents
+        documents = {d for e in entities if e["id"] in ids for d in e["documents"]}
+        linked_ok += set(item["documents"]) <= documents
     return {
-        "same_merged": sum(1 for a, b in same_found if a & b),
-        "same_checked": len(same_found),
-        "distinct_kept_apart": sum(1 for a, b in distinct_found if not a & b),
-        "distinct_checked": len(distinct_found),
+        "same_merged": sum(1 for a, b in same if a & b),
+        "same_checked": len(same),
+        "distinct_kept_apart": sum(1 for a, b in distinct if not a & b),
+        "distinct_checked": len(distinct),
         "linked": linked_ok,
-        "linked_checked": linked_found,
+        "linked_checked": len(golden["linked"]),
     }
 
 
@@ -291,6 +291,7 @@ def main() -> None:
     with driver.session() as session:
         graph = load_graph(session, files, sorted(set(spaces.values())))
     driver.close()
+    checks = identity(graph["entities"], golden)
 
     client = httpx.Client(
         timeout=900, headers={"Authorization": f"Bearer {env['LITELLM_KEY_EVALUATION']}"}
@@ -302,7 +303,7 @@ def main() -> None:
         "fact_recall_with_partial": (found["present"] + found["partial"]) / len(golden["facts"]),
         "fact_precision": supported / total if total else 0.0,
         "statements_judged": total,
-        **identity(graph["entities"], golden),
+        **checks,
         **structure(graph["entities"], graph["facts"]),
     }
     if args.check_judge:
