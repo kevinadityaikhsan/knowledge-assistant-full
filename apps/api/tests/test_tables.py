@@ -74,11 +74,19 @@ def specified(sheets: dict, name: str) -> Table:
 
 
 def searched(sheets: dict, name: str) -> tuple[str, list[str], str, set[int]]:
-    return search_inputs(specified(sheets, name).layout)
+    return search_inputs(specified(sheets, name))
 
 
 def inputs(sheet: spreadsheets.Sheet, labels: str = "A") -> tuple[str, list[str], str, set[int]]:
-    return search_inputs(laid(sheet, labels))
+    return search_inputs(plain_table(sheet, labels))
+
+
+def as_text(table: Table, letter: str) -> Table:
+    """The table with one label column read as running text."""
+    table.columns = [
+        dataclasses.replace(c, type="text") if c.letter == letter else c for c in table.columns
+    ]
+    return table
 
 
 @pytest.fixture(scope="module")
@@ -938,11 +946,14 @@ INDUSTRIES = [f"Manufacture of food, drink and tobacco products, group {n}" for 
 
 
 @pytest.mark.parametrize("years", [1, 2, 3])
-def test_long_names_are_searched_once_however_often_they_repeat(years: int) -> None:
+def test_long_names_stay_with_their_table_and_running_text_is_searched_once(years: int) -> None:
     rows = [["Year", "Industry", "Injuries"]]
     rows += [[2020 + y, name, y + n] for y in range(years) for n, name in enumerate(INDUSTRIES)]
     sheet = grid(rows, "Injuries")
-    passages = spreadsheets.chunks([sheet], {("Injuries", ""): inputs(sheet, "AB")})
+    names = spreadsheets.chunks([sheet], {("Injuries", ""): inputs(sheet, "AB")})
+    assert [p["kind"] for p in names] == ["table"]
+    texts = search_inputs(as_text(plain_table(sheet, "AB"), "B"))
+    passages = spreadsheets.chunks([sheet], {("Injuries", ""): texts})
     assert [p["kind"] for p in passages] == ["table", "rows"]
     assert passages[1]["cell_range"] == "A2:C5"
     assert all(name in passages[1]["text"] for name in INDUSTRIES)
@@ -956,8 +967,9 @@ def test_repeated_boilerplate_is_searched_once_and_each_distinct_text_once() -> 
     rows += [[f"Hazard {n}", special.get(n, standard), n % 3] for n in range(1, 13)]
     sheet = grid(rows, "Register")
     found = laid(sheet, "AB")
-    assert text_rows(found) == {2, 5, 10}
-    passages = spreadsheets.chunks([sheet], {("Register", ""): inputs(sheet, "AB")})
+    assert text_rows(found, {"B"}) == {2, 5, 10}
+    texts = search_inputs(as_text(plain_table(sheet, "AB"), "B"))
+    passages = spreadsheets.chunks([sheet], {("Register", ""): texts})
     assert [p["cell_range"] for p in passages[1:]] == ["A2:C2", "A5:C5", "A10:C10"]
     assert all(p["text"].startswith(heading(found)) for p in passages[1:])
 
@@ -1070,7 +1082,7 @@ def test_two_tables_on_one_sheet_keep_their_own_rows_and_headers(named: bool) ->
 def test_each_table_has_its_own_passage_range_and_its_change_names_the_worksheet() -> None:
     [old] = two_tables(named=False)
     tables = report_tables(old, named=False)
-    contexts = {("Report", t.layout.region): search_inputs(t.layout) for t in tables}
+    contexts = {("Report", t.layout.region): search_inputs(t) for t in tables}
     passages = spreadsheets.chunks(index.slices([old], tables), contexts)
     assert [p["cell_range"] for p in passages] == ["A1:B8", "A10:B15"]
     [new] = two_tables(named=False)

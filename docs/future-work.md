@@ -46,7 +46,6 @@ This file contains pending work. Remove an item when its implementation and veri
   - a pool of sandboxes for concurrency.
   Documents are admin-reviewed, so the isolation guards against mistakes in model-written code.
 - Measure the table queries on spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
-- Calibrate the 40-character text rule on workbooks with mixed prose and figures.
 
 ## Visual answers
 
