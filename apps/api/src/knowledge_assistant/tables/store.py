@@ -6,7 +6,7 @@ import tempfile
 import duckdb
 
 from knowledge_assistant.documents import number_formats
-from knowledge_assistant.tables.observations import PERIOD, Observed, observed, totals
+from knowledge_assistant.tables.observations import PERIOD, Observed, observed
 from knowledge_assistant.tables.structure import Column, Table, phrase
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
@@ -172,17 +172,6 @@ def _short(value: object) -> object:
     return value[:CARD_CHARS] if isinstance(value, str) else value
 
 
-def _described(table: Table, found: Observed) -> str:
-    """The table's description with the labels whose rows add up the rows of the others."""
-    wholes = "; ".join(f"{name} '{text}'" for name, text in totals(found).items())
-    if not wholes:
-        return table.description
-    return (
-        f"{table.description} Labels that add up the others of their column: {wholes}. Read one "
-        "for the whole and leave it out of sums and rankings of the others."
-    ).strip()
-
-
 def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
     """What a query needs to know about a table, without its rows."""
     found = observed(table)
@@ -195,7 +184,7 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
         "cell_range": table.layout.cell_range,
         "source_range": table.layout.source_range,
         "title": table.title[:CARD_CHARS],
-        "description": _described(table, found),
+        "description": table.description,
         "rows": len(rows),
         "columns": [
             {

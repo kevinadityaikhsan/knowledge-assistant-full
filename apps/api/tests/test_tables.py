@@ -1748,17 +1748,9 @@ def _deaths(*extra: list) -> Table:
     return Table(found, "Deaths", "Deaths at work.", columns, {}, set(), set())
 
 
-def test_a_card_names_the_labels_whose_rows_add_up_the_others() -> None:
-    table = _deaths()
-    found = observations.observed(table)
+def test_the_label_whose_rows_add_up_the_others_is_found_in_each_column() -> None:
+    found = observations.observed(_deaths())
     assert observations.totals(found) == {"industry": "All industries", "kind": "All kinds"}
-    description = card(0, table)["description"]
-    assert description.startswith(
-        "Deaths at work. Labels that add up the others of their column: "
-        "industry 'All industries'; kind 'All kinds'. "
-    )
-    # The rows stay data, as a question can ask for them by name.
-    assert {row["row_kind"] for row in found.rows} == {"data"}
 
 
 def test_a_total_is_found_in_a_column_and_in_the_parent_that_names_it_too() -> None:
