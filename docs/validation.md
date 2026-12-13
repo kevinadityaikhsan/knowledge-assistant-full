@@ -118,6 +118,13 @@ Open, as no available library, product or published method solves it:
 - The standards leave the mark to the author: [SDMX](https://sdmx.org/wp-content/uploads/SDMX_Guidelines_for_CDCL-1.docx) gives a total its own code, `_T`, and the [EU data guide](https://data.europa.eu/apps/data-visualisation-guide/duplicates-aggregates-and-totals) keeps totals out of the data.
 - An answer cannot warn of a total that nothing found. Its citation names the cells it read.
 
+### Facts and entities
+
+The extraction prompt states each kind of entity, the form of a name and a fact's condition by their concepts, naming no entity from any document. On 10 recorded passages of the workplace safety documents, 2026-12-13, USD 0.18 over every run, the entities each passage should yield were written before any run and every output was scored through the app's own check. The 9 passages other than a motor repair risk assessment's table, which met every expectation under each wording, named 35 of 36 expected entities, none of them beginning with a small letter and no part or field of the document as an entity; two runs with the examples taken from documents named 35 and 36 of 36, with 14 and 12 names beginning with a small letter, and kept 152 and 150 entities and 154 and 133 facts, against 147 and 146. The concept wording without the rule for a name's capital letter wrote 168 names with a small first letter in 9 of the 10 passages and took the blank risk assessment template's field labels as entities. An expected entity counted as named when a name or alias held its words, so a longer name holding them, such as a line manager for a manager, counted too, and the facts were counted, not judged.
+
+Open:
+- The people a list names as covered by a rule are entities in one run and only in the fact's statement in another, such as the contractors, customers and partners a risk assessment covers.
+
 ### Prose answers
 
 `evaluation/run.py` asks the 10 cases of `golden.jsonl`, 3 from school operations and 7 from workplace safety, and terra judges whether an answer states every claim of the case's expected response. An expected response therefore states only the facts its question asks for: no example its source gives with "such as", no fact found only on an optional page and no note on a wrong answer. `--case` runs only the named cases, and each run prints every case's verdicts and the effort its answer was written at. A run asks over the corpus documents already in the app and names each one missing from its space, and only `--reindex` uploads.

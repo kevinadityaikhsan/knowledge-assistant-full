@@ -33,7 +33,6 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Agent prompt quality
 
 - Extend English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
-- State the extraction prompt's entity kinds by their concepts instead of the named concepts it gives as examples, and measure extraction on `evaluation/kg_golden.json` before and after.
 
 ## Spreadsheet analysis tools
 
