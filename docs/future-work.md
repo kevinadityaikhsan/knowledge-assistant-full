@@ -42,7 +42,7 @@ This file contains pending work. Remove an item when its implementation and veri
   - CPU, memory, process, time and output limits, preferably under a gVisor runtime
   - a pool of sandboxes for concurrency.
   Documents are admin-reviewed, so the isolation guards against mistakes in model-written code.
-- Measure the table queries on spreadsheet questions: joins across tables, period comparisons, worksheets with several tables and Indonesian questions.
+- Measure table queries on a worksheet that holds several data tables. No workbook in the corpus has one, so the measurement needs a workbook added to the corpus.
 
 ## Visual answers
 
