@@ -34,6 +34,10 @@ This file contains pending work. Remove an item when its implementation and veri
 
 - Extend English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
 
+## Graph retrieval
+
+- Retrieve through the graph once real use shows an answer whose facts lie on several pages or in several documents that a further search misses: make it a case of `golden.jsonl`, choose among proven graph retrievers, such as neo4j-graphrag's, GraphRAG's local search and HippoRAG, by measuring them on it, then measure extraction against what the chosen retriever reads, entity identity across documents included.
+
 ## Spreadsheet analysis tools
 
 - Add `run_python` for analysis SQL can't express, such as statistics, forecasting and reshaping. It runs in a separate sandbox service:

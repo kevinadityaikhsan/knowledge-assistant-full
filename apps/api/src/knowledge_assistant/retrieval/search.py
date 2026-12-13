@@ -4,6 +4,7 @@ import logging
 from itertools import zip_longest
 
 from bson import ObjectId
+from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
@@ -16,6 +17,8 @@ from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 CANDIDATES = 40
 # Characters of passages an answer reads, about 7,000 tokens.
 EVIDENCE_CHARS = 28_000
+# Characters one further search adds, two or three passages, so it never crowds out the evidence.
+SEARCH_CHARS = 8_000
 # A passage that only defines a term or code the question names can score well under one half.
 RELEVANT = 0.1
 RELEVANCE = {
@@ -38,6 +41,23 @@ RELEVANCE = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+class SearchDocuments(BaseModel):
+    """Search the documents in scope again for what the answer needs and its passages lack."""
+
+    query: str = Field(
+        max_length=300, description="What to find, named in the words the documents would use."
+    )
+
+
+SEARCH_GUIDANCE = """## Searching further (SearchDocuments)
+The numbered passages were found for the question as asked, and the answer can need a fact they
+do not hold, one that the question or the passages make necessary. Before writing the answer, call
+SearchDocuments for each such fact, with a query naming it. It returns the passages found for that
+query, numbered after the ones you have, to cite as [N], or says that none was found. State that
+the documents do not give a fact only after a search for it found nothing. When the passages hold
+the whole answer, answer from them."""
 
 CHUNK_FIELDS = """c.id AS chunk_id, c.document_id AS document_id, c.filename AS filename,
 c.page_start AS page_start, c.page_end AS page_end, c.section AS section, c.text AS text,
@@ -145,11 +165,11 @@ async def relevant(question: str, passages: list[dict]) -> list[dict]:
     return [{**passage, "relevance": score} for score, passage in ranked if score >= RELEVANT]
 
 
-def fitting(passages: list[dict]) -> list[dict]:
-    """The passages that fit in EVIDENCE_CHARS, taken in order."""
+def fitting(passages: list[dict], limit: int = EVIDENCE_CHARS) -> list[dict]:
+    """The passages that fit in `limit` characters, taken in order."""
     kept, used = [], 0
     for passage in passages:
-        if used + len(passage["text"]) <= EVIDENCE_CHARS:
+        if used + len(passage["text"]) <= limit:
             used += len(passage["text"])
             kept.append(passage)
     return kept
@@ -167,3 +187,11 @@ async def search(
     ranked = await gather_calls(one(question) for question in questions)
     turns = [passage for turn in zip_longest(*ranked) for passage in turn if passage]
     return fitting(list({passage["chunk_id"]: passage for passage in turns}.values()))
+
+
+async def further(
+    query: str, space_ids: list[str], document_ids: list[str] | None, held: set[str]
+) -> list[dict]:
+    """The passages a further search finds for `query` that the answer does not hold yet."""
+    found = await relevant(query, await candidates(query, space_ids, document_ids))
+    return fitting([p for p in found if p["chunk_id"] not in held], SEARCH_CHARS)

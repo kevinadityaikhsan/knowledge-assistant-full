@@ -1,4 +1,4 @@
-"""The answer loop: table queries and one visual from the visual agent, then the prose."""
+"""The answer loop: further searches, table queries and one visual, then the prose."""
 
 import asyncio
 import json
@@ -16,15 +16,16 @@ from pydantic import BaseModel, Field, ValidationError
 from knowledge_assistant import tracing
 from knowledge_assistant.chat import grounding
 from knowledge_assistant.chat.analysis import visual_summary
-from knowledge_assistant.chat.prompts import RESPONSE_STYLE
+from knowledge_assistant.chat.prompts import RESPONSE_STYLE, format_sources
 from knowledge_assistant.clients.llm import chat_model
+from knowledge_assistant.retrieval.search import SEARCH_GUIDANCE, SearchDocuments, further
 from knowledge_assistant.tables.queries import TABLE_GUIDANCE, DescribeTable, RunSql, TableSession
 from knowledge_assistant.visualizations import surfaces, visual_agent
 from knowledge_assistant.visualizations.surfaces import SurfaceRefused
 
 logger = logging.getLogger(__name__)
 
-# Table calls an answer may make, apart from its one visual, which needs a call of its own.
+# Searches and table calls an answer may make, apart from its one visual, a call of its own.
 MAX_QUERIES = 8
 
 
@@ -57,9 +58,10 @@ from passages, pass their source numbers. A visual of a change between two perio
 period between them, as the path is part of the change: query them all and make that path the
 point. A visual that cannot be shown returns its reason: go on
 in prose, and when the user asked for a visual, say in one sentence that it could not be drawn.
-The prose never mentions tools or calls.
 When current_visual is present, the latest message changes that visual: query its tables again
 with RunSql when the change needs their data, then call ShowVisual with what to change."""
+
+TOOLS_UNSEEN = "The prose never mentions tools or calls."
 
 UNAVAILABLE = (
     "\nThe user requested a visual answer, but interactive visuals are unavailable for this run. "
@@ -98,6 +100,10 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list]:
     if state["analysis"].intent == "catalog":
         return system + "\n\n" + RESPONSE_STYLE, []
     tools: list = []
+    # A further search follows what passages state, and no passages go to refine_search instead.
+    if state.get("sources"):
+        tools.append(SearchDocuments)
+        system += "\n\n" + SEARCH_GUIDANCE
     if state.get("table_candidates"):
         tools += [DescribeTable, RunSql]
         system += "\n\n" + TABLE_GUIDANCE
@@ -107,6 +113,8 @@ async def authoring_context(state: dict, system: str) -> tuple[str, list]:
         system += "\n\n" + VISUAL_GUIDANCE
     elif state.get("visualization_requested"):
         system += NOTHING_TO_SHOW if state.get("ui") else UNAVAILABLE
+    if tools:
+        system += "\n\n" + TOOLS_UNSEEN
     return system + "\n\n" + RESPONSE_STYLE, tools
 
 
@@ -161,6 +169,8 @@ class Loop:
         self.visual_tried = False
         self.reminded = False
         self.calls = 0
+        # What further searches returned, which the answer's numbers may come from.
+        self.searched: list[str] = []
         # Whether the answer's text has begun, which a visual follows.
         self.answered = False
 
@@ -199,6 +209,8 @@ class Loop:
         """Runs one tool call and returns the reply the model reads."""
         name = call["name"]
         args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        if name == SearchDocuments.__name__:
+            return await self._search(args)
         step = "querying" if name in ("DescribeTable", "RunSql") else "visualizing"
         self.write({"event": "status", "data": {"step": step}})
         if name == "DescribeTable":
@@ -214,6 +226,22 @@ class Loop:
         if self.visual_tried:
             return []
         return [ShowVisual] if self.calls >= MAX_QUERIES and ShowVisual in tools else tools
+
+    async def _search(self, args: dict) -> str:
+        try:
+            query = SearchDocuments.model_validate(args).query
+        except ValidationError as error:
+            return f"Error: invalid arguments: {error.errors()[0]['msg']}"
+        spaces = self.state["space_ids"]
+        self.write({"event": "status", "data": {"step": "searching", "space_ids": spaces}})
+        held = {source["chunk_id"] for source in self.sources if source.get("chunk_id")}
+        found = await further(query, spaces, self.state.get("document_ids"), held)
+        if not found:
+            return "No further passage was found for this query."
+        text = format_sources(found, start=len(self.sources) + 1)
+        self.sources += found
+        self.searched.append(text)
+        return text
 
     async def _show(self, args: dict) -> str:
         if self.visual_tried:
@@ -323,7 +351,8 @@ async def respond(
             write({"event": "status", "data": {"step": "writing", "effort": effort}})
     finally:
         await loop.session.close()
-    evidence = grounding.allowed(messages[1].content, loop.results)
+    given = "\n\n".join([messages[1].content, *loop.searched])
+    evidence = grounding.allowed(given, loop.results)
     if missing := grounding.unsupported("".join(parts), evidence):
         # The reader sees the answer as written, and its trace keeps what no evidence holds.
         logger.info("An answer states numbers its evidence lacks: %s", ", ".join(missing))

@@ -114,6 +114,24 @@ async def test_a_spent_budget_stops_the_search(monkeypatch: pytest.MonkeyPatch) 
         await search.search(["How much leave?"], ["hr"])
 
 
+async def test_a_further_search_judges_its_own_query_and_adds_only_new_passages_that_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    async def judge(payload: dict) -> SimpleNamespace:
+        asked.append(payload["state"]["question"])
+        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+
+    third = "x" * (search.SEARCH_CHARS // 3)
+    names = ["held", "a", "b", "c", "d"]
+    _judged(monkeypatch, [_passage(name, third) for name in names], judge)
+    found = await search.further("staff of the site", ["hr"], None, {"held"})
+    assert search.rankings.await_args.args[0] == "staff of the site"
+    assert set(asked) == {"staff of the site"}
+    assert [row["chunk_id"] for row in found] == ["a", "b", "c"]
+
+
 def test_evidence_fits_its_size_and_a_long_passage_leaves_room_for_a_short_one() -> None:
     half = search.EVIDENCE_CHARS // 2
     passages = [_passage("a", "x" * half), _passage("b", "x" * (half + 1)), _passage("c", "x")]

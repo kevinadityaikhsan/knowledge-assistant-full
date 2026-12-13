@@ -89,13 +89,13 @@ GUARD_REFUSALS = {
 }
 
 
-def format_sources(sources: list[dict]) -> str:
-    """The numbered passages under their document's name, in the order a reader meets them."""
+def format_sources(sources: list[dict], start: int = 1) -> str:
+    """The passages numbered from `start` under their document's name, in reading order."""
     if not sources:
         return NO_SOURCES
     documents: dict[str, list[tuple[int, int, str]]] = {}
     names = {source["document_id"]: source["filename"] for source in sources}
-    for n, source in enumerate(sources, start=1):
+    for n, source in enumerate(sources, start=start):
         pages = f"p. {source['page_start']}"
         if source["page_end"] != source["page_start"]:
             pages = f"pp. {source['page_start']}-{source['page_end']}"

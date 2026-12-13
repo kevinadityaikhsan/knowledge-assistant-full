@@ -265,13 +265,13 @@ class IndexingTests(unittest.TestCase):
 
 class DatasetTests(unittest.TestCase):
     def test_named_cases_run_alone_and_carry_their_id(self) -> None:
-        records = dataset(["lung-problems-period"])
-        self.assertEqual([r["expectations"]["case"] for r in records], ["lung-problems-period"])
+        records = dataset(["warehouse-first-aiders"])
+        self.assertEqual([r["expectations"]["case"] for r in records], ["warehouse-first-aiders"])
         self.assertEqual(len(dataset(None)), 10)
 
     def test_an_unknown_case_stops_the_run(self) -> None:
         with self.assertRaisesRegex(SystemExit, "no-such-case"):
-            dataset(["lung-problems-period", "no-such-case"])
+            dataset(["warehouse-first-aiders", "no-such-case"])
 
 
 class EvaluateTests(unittest.TestCase):
@@ -288,7 +288,7 @@ class EvaluateTests(unittest.TestCase):
         }
         with (
             patch.dict(os.environ),
-            patch.object(sys, "argv", ["run.py", "--case", "lung-problems-period"]),
+            patch.object(sys, "argv", ["run.py", "--case", "warehouse-first-aiders"]),
             patch.object(run, "read_env", return_value=env),
             patch.object(run, "login"),
             patch.object(run, "index_documents", return_value={}),

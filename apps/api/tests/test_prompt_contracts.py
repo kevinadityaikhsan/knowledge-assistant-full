@@ -450,7 +450,9 @@ async def test_a_text_answer_sends_instructions_apart_from_every_context_field(
         sent.extend(prompt)
         yield AIMessageChunk(content="An answer [1].")
 
-    monkeypatch.setattr(generation, "chat_model", lambda *a, **k: SimpleNamespace(astream=astream))
+    model = SimpleNamespace(astream=astream)
+    model.bind_tools = lambda *a, **k: model
+    monkeypatch.setattr(generation, "chat_model", lambda *a, **k: model)
     monkeypatch.setattr(graph, "get_stream_writer", lambda: lambda _: None)
     state = {
         "question": "untrusted-question",
@@ -484,6 +486,7 @@ async def test_a_text_answer_sends_instructions_apart_from_every_context_field(
     assert system_msg.type == "system" and human_msg.type == "human"
     assert "untrusted-" not in system_msg.content and system_msg.content.endswith(RESPONSE_STYLE)
     assert "Query the workbook tables" in system_msg.content
+    assert "## Searching further" in system_msg.content
     task = json.loads(human_msg.content)
     assert task["question"] == "untrusted-question"
     assert task["resolved_question"] == "untrusted-resolved"
@@ -550,11 +553,14 @@ CANDIDATE = (
 @pytest.mark.parametrize(
     ("case", "tools"),
     [
-        ("spreadsheet_only", ["DescribeTable", "RunSql", "ShowVisual"]),
-        ("spreadsheet_visual_requested", ["DescribeTable", "RunSql", "ShowVisual"]),
-        ("passages", ["ShowVisual"]),
-        ("passages_without_renderer", []),
-        ("mixed_sources", ["DescribeTable", "RunSql", "ShowVisual"]),
+        ("spreadsheet_only", ["SearchDocuments", "DescribeTable", "RunSql", "ShowVisual"]),
+        (
+            "spreadsheet_visual_requested",
+            ["SearchDocuments", "DescribeTable", "RunSql", "ShowVisual"],
+        ),
+        ("passages", ["SearchDocuments", "ShowVisual"]),
+        ("passages_without_renderer", ["SearchDocuments"]),
+        ("mixed_sources", ["SearchDocuments", "DescribeTable", "RunSql", "ShowVisual"]),
         ("catalog", []),
         ("missing_evidence", []),
     ],
@@ -598,6 +604,8 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     system, task = request["messages"][0]["content"], request["messages"][1]["content"]
     assert "untrusted-" not in system
     assert ("## Visual answers" in system) == ("ShowVisual" in tools)
+    assert ("## Searching further" in system) == ("SearchDocuments" in tools)
+    assert (generation.TOOLS_UNSEEN in system) == bool(tools)
     assert ("no passage or table in scope" in system) == (case == "missing_evidence")
     assert ("visuals are unavailable" in system) == (case == "passages_without_renderer")
     assert ("DescribeTable" in system) == ("DescribeTable" in tools)

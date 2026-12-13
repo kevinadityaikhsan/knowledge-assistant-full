@@ -147,7 +147,7 @@ With observability and analytics running, `docker compose --profile analytics ru
 ```sh
 uv run evaluation/run.py                # routed effort, with the app and the observability profile up
 uv run evaluation/run.py --effort high  # every answer at one effort: low, medium or high
-uv run evaluation/run.py --case lung-problems-period  # only the named cases, repeatable
+uv run evaluation/run.py --case warehouse-first-aiders  # only the named cases, repeatable
 uv run evaluation/run.py --reindex      # delete and upload the public corpus
 uv run evaluation/kg_eval.py            # the knowledge graph of the public corpus
 ```

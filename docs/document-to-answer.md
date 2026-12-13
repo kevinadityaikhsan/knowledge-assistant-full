@@ -163,6 +163,7 @@ flowchart TB
   write["Write the answer<br>from the evidence,<br>with a stronger model for visuals"]:::llm <--> tools
   subgraph tools[Checked tools]
     direction TB
+    more["Search again for a fact<br>the passages lack"]:::vec
     sql["Calculate with SQL<br>on the original values"]:::code
     chart["Draw a chart<br>from a query result"]:::code
     clauses["Compare rules using<br>quotes found in the text"]:::code

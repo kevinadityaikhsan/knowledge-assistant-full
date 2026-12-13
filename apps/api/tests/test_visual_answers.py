@@ -234,7 +234,7 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     state["sources"] = [{"text": "Absence by site."}]
     result = await generation.respond(state, "Answer.", "medium", events.append)
     kinds = [e["event"] for e in events if e["event"] != "status"]
-    assert writer.bound == [["ShowVisual"], []]
+    assert writer.bound == [["SearchDocuments", "ShowVisual"], []]
     if refused:
         assert kinds == ["token", "token"] and result["visualization"] is None
         return
@@ -350,7 +350,11 @@ async def test_a_call_with_invalid_arguments_can_be_corrected_before_the_visual(
     monkeypatch.setattr(visual_agent, "draw", draw)
     state = answer_state(ui=UI, draws=True, sources=[{"text": "Report online."}])
     result = await generation.respond(state, "Answer.", "medium", lambda _: None)
-    assert writer.bound == [["ShowVisual"], ["ShowVisual"], []]
+    assert writer.bound == [
+        ["SearchDocuments", "ShowVisual"],
+        ["SearchDocuments", "ShowVisual"],
+        [],
+    ]
     assert result["visualization"]["activities"] == [activity]
 
 
