@@ -154,6 +154,7 @@ def ask(client: httpx.Client, chatroom_id: str, question: str, effort: str | Non
 def answering(
     client: httpx.Client, effort: str | None, spaces: dict[str, str] | None = None
 ) -> Callable[[str, str, list[str]], dict]:
+    @mlflow.trace
     def predict(space: str, question: str, history: list[str]) -> dict:
         chatroom = client.post(
             "/chatrooms", json={"space_ids": [(spaces or {}).get(space, space)]}
@@ -337,6 +338,8 @@ def main() -> None:
     os.environ["OPENAI_API_KEY"] = env["LITELLM_KEY_EVALUATION"]
     os.environ["OPENAI_BASE_URL"] = "http://localhost:4000/v1"
     os.environ.setdefault("MLFLOW_GENAI_EVAL_MAX_WORKERS", "4")
+    # Each answer traces itself, so MLflow need not ask the first case once more to check.
+    os.environ["MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION"] = "true"
     mlflow.set_tracking_uri("http://localhost:5000")
     experiment = mlflow.set_experiment("knowledge-assistant-evaluation")
 

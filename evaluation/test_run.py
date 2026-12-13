@@ -4,12 +4,20 @@
 # ///
 """Offline checks for indexing completion through the evaluation API client."""
 
+import io
 import json
+import os
+import sys
 import unittest
-from unittest.mock import patch
+from contextlib import redirect_stdout
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import httpx
+from mlflow.genai.utils.data_validation import check_model_prediction
+from mlflow.genai.utils.trace_utils import NoOpTracerPatcher
 
+import run
 from corpus import resolve_spaces
 from run import (
     _cited,
@@ -264,6 +272,46 @@ class DatasetTests(unittest.TestCase):
     def test_an_unknown_case_stops_the_run(self) -> None:
         with self.assertRaisesRegex(SystemExit, "no-such-case"):
             dataset(["lung-problems-period", "no-such-case"])
+
+
+class EvaluateTests(unittest.TestCase):
+    def test_each_answer_traces_itself_so_mlflow_asks_no_trial_answer(self) -> None:
+        seen: dict = {}
+
+        def evaluate(data: list, predict_fn: object, scorers: list) -> SimpleNamespace:
+            seen["skip"] = os.environ.get("MLFLOW_GENAI_EVAL_SKIP_TRACE_VALIDATION")
+            seen["predict"] = predict_fn
+            return SimpleNamespace(metrics={})
+
+        env = {
+            k: "x" for k in ("LITELLM_KEY_EVALUATION", "FIRST_ADMIN_EMAIL", "FIRST_ADMIN_PASSWORD")
+        }
+        with (
+            patch.dict(os.environ),
+            patch.object(sys, "argv", ["run.py", "--case", "lung-problems-period"]),
+            patch.object(run, "read_env", return_value=env),
+            patch.object(run, "login"),
+            patch.object(run, "index_documents", return_value={}),
+            patch.object(run, "evaluation_user"),
+            patch.object(run, "case_results", return_value=[]),
+            patch.multiple(
+                run.mlflow,
+                set_tracking_uri=MagicMock(),
+                set_experiment=MagicMock(),
+                start_run=MagicMock(),
+                log_params=MagicMock(),
+                log_dict=MagicMock(),
+            ),
+            patch.object(run.mlflow.genai, "evaluate", evaluate),
+            redirect_stdout(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")),
+        ):
+            run.main()
+            self.assertEqual(seen["skip"], "true")
+            run.evaluation_user.return_value.post.return_value.json.return_value = {"id": "room"}
+            question = {"space": "workplace-safety", "question": "Question?", "history": []}
+            with patch.object(run, "ask", return_value={}), NoOpTracerPatcher() as counter:
+                check_model_prediction(seen["predict"], question)
+        self.assertEqual(counter.count, 1)
 
 
 if __name__ == "__main__":
