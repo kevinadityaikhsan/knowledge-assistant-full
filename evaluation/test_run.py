@@ -18,6 +18,7 @@ from run import (
     cites_expected_pages,
     dataset,
     evaluation_user,
+    index_documents,
     wait_until_indexed,
 )
 
@@ -164,6 +165,30 @@ class ConversationTests(unittest.TestCase):
 
 
 class IndexingTests(unittest.TestCase):
+    def test_without_reindex_the_run_uploads_nothing_and_names_missing_documents(self) -> None:
+        held = {"A": [{"id": "a", "filename": "A.pdf", "status": "processing"}], "B": []}
+        manifest = {"documents": [{"path": "safety/A.pdf"}, {"path": "safety/B.pdf"}]}
+        methods = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            methods.append(request.method)
+            return httpx.Response(200, json={"items": held[request.url.params["q"]]})
+
+        with (
+            httpx.Client(
+                base_url="http://fixture", transport=httpx.MockTransport(answer)
+            ) as client,
+            patch("run.MANIFEST", manifest),
+            patch("run.resolve_spaces", return_value={"safety": "space"}) as spaces,
+            patch("run.wait_until_indexed") as wait,
+            patch("builtins.print") as shown,
+        ):
+            index_documents(client, reindex=False)
+        self.assertEqual(methods, ["GET", "GET"])
+        spaces.assert_called_once_with(client, create=False)
+        wait.assert_called_once_with(client, ["a"])
+        shown.assert_called_once_with("Not in the app, so cases citing it can fail: safety/B.pdf")
+
     def test_waits_for_exact_ids_without_owner_or_page_filters(self) -> None:
         paths = []
         states = iter(["processing", "indexed", "indexed"])

@@ -60,9 +60,9 @@ def wait_until_indexed(admin: httpx.Client, document_ids: list[str]) -> None:
 
 
 def index_documents(admin: httpx.Client, reindex: bool) -> dict[str, str]:
-    """Uploads corpus documents their space doesn't hold yet, then waits for indexing."""
-    spaces = resolve_spaces(admin, create=True)
-    waiting = []
+    """Waits for the corpus documents in the app, or deletes and uploads them all to reindex."""
+    spaces = resolve_spaces(admin, create=reindex)
+    waiting, missing = [], []
     for source in MANIFEST["documents"]:
         path = source_path(source)
         space = spaces[path.parent.name]
@@ -73,12 +73,12 @@ def index_documents(admin: httpx.Client, reindex: bool) -> dict[str, str]:
             if document["filename"] == path.name
             and document["status"] in ("queued", "processing", "indexed")
         ]
-        if reindex:
-            for document in current:
-                admin.delete(f"/documents/{document['id']}").raise_for_status()
-        elif current:
+        if not reindex:
             waiting += [d["id"] for d in current if d["status"] != "indexed"]
+            missing += [] if current else [f"{path.parent.name}/{path.name}"]
             continue
+        for document in current:
+            admin.delete(f"/documents/{document['id']}").raise_for_status()
         response = admin.post(
             "/documents",
             data={"space_id": space},
@@ -87,6 +87,8 @@ def index_documents(admin: httpx.Client, reindex: bool) -> dict[str, str]:
         response.raise_for_status()
         waiting.append(response.json()["id"])
         print(f"Uploaded {space}/{path.name}")
+    for name in missing:
+        print(f"Not in the app, so cases citing it can fail: {name}")
     wait_until_indexed(admin, waiting)
     return spaces
 
@@ -324,7 +326,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--effort", choices=EFFORTS, help="answer every question at this effort")
     parser.add_argument(
-        "--reindex", action="store_true", help="delete and re-upload the corpus documents"
+        "--reindex", action="store_true", help="delete and upload again every corpus document"
     )
     parser.add_argument("--case", action="append", help="run only this case id, repeatable")
     args = parser.parse_args()
