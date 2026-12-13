@@ -398,11 +398,11 @@ async def test_memory_intent_defaults_to_read_only_and_respects_guard(
         listing.assert_awaited_once()
 
 
-def test_each_decision_has_five_cases_labelled_with_one_of_its_answers() -> None:
+def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
     sets = json.loads(
         (Path(__file__).parents[3] / "evaluation/decision_cases.json").read_text("utf-8")
     )
-    assert set(sets) == set(ASKED) | {"merge"}
+    assert set(sets) == set(ASKED) | {"merge", "conflicts"}
     ids = [case["id"] for name in ASKED for case in sets[name]]
     assert len(ids) == len(set(ids))
     for name, question in ASKED.items():
@@ -416,6 +416,8 @@ def test_each_decision_has_five_cases_labelled_with_one_of_its_answers() -> None
         if question["type"] == "noul":
             assert {case["expected"] for case in sets[name]} == answers, name
     assert len(sets["merge"]) == 5
+    assert len(sets["conflicts"]) == 10
+    assert {case["contradict"] for case in sets["conflicts"]} == {True, False}
 
 
 async def test_a_catalog_answer_clears_selected_view_focus(

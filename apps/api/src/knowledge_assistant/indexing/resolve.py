@@ -8,13 +8,13 @@ from typing import cast
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
-from knowledge_assistant.clients.neo4j import driver
+from knowledge_assistant.clients.neo4j import driver, vector_score
 from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.knowledge.identity import entity_id, identity_key
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
-# Similarity selects candidates, and the identity judge decides whether they merge.
+# Names this alike by vector cosine are candidates, and the identity judge decides if they merge.
 CANDIDATE_SIMILARITY = 0.78
 NEIGHBOURS = 3
 PAIRS_PER_CALL = 40
@@ -158,7 +158,7 @@ async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, di
                 NEAREST, vector=item["embedding"], space_id=space_id, k=NEIGHBOURS
             )
             for row in [record.data() async for record in result]:
-                if comparable(item, row) and row["score"] >= CANDIDATE_SIMILARITY:
+                if comparable(item, row) and row["score"] >= vector_score(CANDIDATE_SIMILARITY):
                     pairs.append((item, {**row, "aliases": row["aliases"] or [], "existing": True}))
     return pairs
 

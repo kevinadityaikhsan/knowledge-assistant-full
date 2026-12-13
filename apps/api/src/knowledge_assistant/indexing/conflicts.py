@@ -15,7 +15,7 @@ from pymongo import UpdateOne
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model, gather_calls
 from knowledge_assistant.clients.mongo import conflicts, documents
-from knowledge_assistant.clients.neo4j import driver, rows
+from knowledge_assistant.clients.neo4j import driver, rows, vector_score
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.shared.time import now
@@ -26,8 +26,8 @@ logger = logging.getLogger(__name__)
 
 PAIRS_PER_CALL = 15
 MAX_PAIRS = 120
-# Statements this close in meaning state one rule even when their subjects are named differently.
-SIMILAR = 0.85
+# Statements this alike by vector cosine state one rule even when their subjects differ in name.
+SIMILAR = 0.70
 # Nearest statements searched per fact, including the fact itself and its own document's facts.
 NEAR = 20
 # Relations that state a rule, since table values and loose links differ between documents.
@@ -151,6 +151,19 @@ def contradictions(verdicts: Verdicts, pairs: list[dict]) -> list[dict]:
     return found
 
 
+async def review(batch: list[dict], tracker: UsageTracker) -> list[dict]:
+    """The pairs of one call that the judge finds contradict, with its explanation."""
+    model = chat_model("review").with_structured_output(Verdicts, method="json_schema")
+    verdicts: Verdicts = await model.ainvoke(
+        [("system", JUDGE_SYSTEM), ("human", listing(batch))],
+        config={"callbacks": tracing.callbacks(tracker)},
+    )
+    numbers = [verdict.pair for verdict in verdicts.verdicts]
+    if len(numbers) != len(batch) or set(numbers) != set(range(1, len(batch) + 1)):
+        raise ValueError("Conflict review must return one verdict per pair.")
+    return contradictions(verdicts, batch)
+
+
 def _side(fact: dict, source: dict) -> dict:
     return {
         "statement": fact["statement"],
@@ -191,21 +204,13 @@ async def find_conflicts(
         "limit": MAX_PAIRS,
     }
     pairs = await rows(CANDIDATES, **params)
-    pairs += await rows(SIMILAR_STATEMENTS, near=NEAR, similar=SIMILAR, **params)
+    pairs += await rows(SIMILAR_STATEMENTS, near=NEAR, similar=vector_score(SIMILAR), **params)
     unique = list({pair_key(pair): pair for pair in pairs}.values())
-    model = chat_model("review").with_structured_output(Verdicts, method="json_schema")
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
 
     async def judge(batch: list[dict]) -> list[dict]:
         async with semaphore:
-            verdicts: Verdicts = await model.ainvoke(
-                [("system", JUDGE_SYSTEM), ("human", listing(batch))],
-                config={"callbacks": tracing.callbacks(tracker)},
-            )
-        numbers = [verdict.pair for verdict in verdicts.verdicts]
-        if len(numbers) != len(batch) or set(numbers) != set(range(1, len(batch) + 1)):
-            raise ValueError("Conflict review must return one verdict per pair.")
-        return contradictions(verdicts, batch)
+            return await review(batch, tracker)
 
     batches = batched(unique, PAIRS_PER_CALL, strict=False)
     judged = await gather_calls(judge(list(batch)) for batch in batches)

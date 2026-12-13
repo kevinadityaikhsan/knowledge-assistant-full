@@ -34,6 +34,10 @@ This file contains pending work. Remove an item when its implementation and veri
 
 - Extend English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
 
+## Entity identity
+
+- Judge a pair of names with a passage naming each, as Graphiti's deduplication gives its judge the source passage, which on 81 sampled pairs set every pair naming one thing apart from all but one distinct pair at about 2.5 times the tokens. Its bar, near 0.65, rests on 9 such pairs: measure it on a larger labelled sample holding more of them, and give the merge set's pairs their passages, before indexing uses it.
+
 ## Graph retrieval
 
 - Retrieve through the graph once real use shows an answer whose facts lie on several pages or in several documents that a further search misses: make it a case of `golden.jsonl`, choose among proven graph retrievers, such as neo4j-graphrag's, GraphRAG's local search and HippoRAG, by measuring them on it, then measure extraction against what the chosen retriever reads, entity identity across documents included.

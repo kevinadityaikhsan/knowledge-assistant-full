@@ -158,7 +158,7 @@ The runner asks the questions in `evaluation/golden.jsonl` through the API over 
 
 `kg_eval.py` scores graph fact recall, grounded precision, entity merges and cross-document links against `evaluation/kg_golden.json` in the `knowledge-assistant-kg` experiment. MLflow records the model configuration, scores, latency and cost for each run.
 
-`evaluation/decision_cases.json` holds 5 labelled English and Indonesian messages for each decision of Jev's analysis, one set per decision scored on that decision alone, and 5 pairs of names for entity identity in its `merge` set. The check runs the routing sets, `--decision` only the named ones, or the merge set, calls TypeSafe, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong labels, latency and usage:
+`evaluation/decision_cases.json` holds 5 labelled English and Indonesian messages for each decision of Jev's analysis, one set per decision scored on that decision alone, 5 pairs of names for entity identity in its `merge` set, and 10 pairs of statements from different documents in its `conflicts` set, judged by the `review` model as indexing judges them. The check runs the routing sets, `--decision` only the named ones, the merge set or the conflicts set, billed to the API's LiteLLM key, and reports the decisions accepted, those left to `gpt-6-luna`, wrong labels, latency and usage:
 
 ```sh
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live --set routing

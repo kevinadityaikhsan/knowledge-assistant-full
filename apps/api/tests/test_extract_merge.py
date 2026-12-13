@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
+from knowledge_assistant.indexing import resolve
 from knowledge_assistant.indexing.extract import (
     ExtractedEntity,
     ExtractedFact,
@@ -317,3 +320,40 @@ def test_a_name_joins_its_own_entity_and_a_shared_alias_is_judged() -> None:
     assert _attached([parents], _meet([parents]), stored) == ({"parent": "ent_parent"}, [])
     existing, pairs = _attached([parents], _meet([parents]), [carer])
     assert existing == {} and [b["id"] for _, b in pairs] == ["ent_carer"]
+
+
+async def test_space_neighbours_need_the_same_cosine_as_names_in_one_document(monkeypatch) -> None:
+    class Result:
+        def __init__(self, rows: list[dict]) -> None:
+            self.rows = rows
+
+        def __aiter__(self):
+            async def records():
+                for row in self.rows:
+                    yield SimpleNamespace(data=lambda row=row: row)
+
+            return records()
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def run(self, *_: object, **__: object) -> Result:
+            near = {"id": "ent_near", "name": "Slips, trips and falls", "type": "concept"}
+            loose = {"id": "ent_loose", "name": "Markings", "type": "concept"}
+            return Result(
+                [near | {"aliases": None, "score": 0.95}, loose | {"aliases": None, "score": 0.85}]
+            )
+
+    monkeypatch.setattr(resolve, "driver", SimpleNamespace(session=Session))
+    item = {
+        "key": "slips and trip",
+        "name": "Slips and trips",
+        "type": "concept",
+        "embedding": [1.0],
+    }
+    pairs = await resolve._space_pairs([item], "space")
+    assert [other["id"] for _, other in pairs] == ["ent_near"]

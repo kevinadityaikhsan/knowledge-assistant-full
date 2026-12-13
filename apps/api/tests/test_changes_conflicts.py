@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from knowledge_assistant.clients.neo4j import vector_score
 from knowledge_assistant.indexing import changes, conflicts
 from knowledge_assistant.indexing.changes import Change, Changes, checked, differing, sentences
 from knowledge_assistant.indexing.conflicts import Verdict, Verdicts, contradictions, pair_key
@@ -316,3 +317,12 @@ async def test_table_row_passages_are_left_to_the_table_comparison(
     new = [{**rows, "text": 'A2="Taxi allowed after ten in the evening for staff."'}]
     assert await changes.compare(old, new, UsageTracker()) == []
     model.ainvoke.assert_not_awaited()
+
+
+async def test_similar_statements_are_searched_at_neo4j_score_for_their_cosine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    searched = AsyncMock(side_effect=[[], []])
+    monkeypatch.setattr(conflicts, "rows", searched)
+    await conflicts.find_conflicts("space", None, UsageTracker())
+    assert searched.await_args_list[1].kwargs["similar"] == vector_score(conflicts.SIMILAR)

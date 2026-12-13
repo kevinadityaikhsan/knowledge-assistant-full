@@ -48,6 +48,11 @@ SCHEMA = [
 ]
 
 
+def vector_score(cosine: float) -> float:
+    """Neo4j's vector index score for a cosine similarity, which it reports as (1 + cosine) / 2."""
+    return (1 + cosine) / 2
+
+
 async def rows(cypher: str, **params: object) -> list[dict]:
     async with driver.session() as session:
         result = await session.run(cypher, params)
