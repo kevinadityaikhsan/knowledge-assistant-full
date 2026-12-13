@@ -36,7 +36,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Entity identity
 
-- Judge a pair of names with a passage naming each, as Graphiti's deduplication gives its judge the source passage, which on 81 sampled pairs set every pair naming one thing apart from all but one distinct pair at about 2.5 times the tokens. Its bar, near 0.65, rests on 9 such pairs: measure it on a larger labelled sample holding more of them, and give the merge set's pairs their passages, before indexing uses it.
+- Give the identity judge each name's stored descriptions once they stay in their passage's language, which on 281 sampled pairs ranked one name worded differently above distinct names better than names alone at about 1.5 times the tokens. Set its bar on a labelled sample holding enough such pairs, as 281 held 6, before indexing uses it.
 
 ## Graph retrieval
 

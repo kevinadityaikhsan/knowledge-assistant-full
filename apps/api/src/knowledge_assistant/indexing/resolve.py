@@ -25,13 +25,14 @@ SIMILAR_NAME = 0.95
 # The judgment of every pair, stated in each pair's question.
 SAME = {
     "true": (
-        "Both name one role, department, organization, process, policy, form, system, document or "
-        "concept: its name in another language, its abbreviation, or another wording or spelling "
-        "of its name."
+        "Both are one name worded differently: its words in another order, form or spelling, its "
+        "abbreviation, its translation into another language, or a word added or dropped that "
+        "its meaning already implies."
     ),
     "false": (
         "They are related but distinct: a part and its whole, a specific case and the general "
-        "one, before and after, limited and unlimited, versions or years, names that share words "
+        "one, before and after, limited and unlimited, versions or years, a word swapped for "
+        "another of similar meaning, names that share words "
         "but name different roles or bodies, or forms and documents that may be different ones, "
         "such as forms with different codes. Also false when unsure."
     ),
