@@ -117,11 +117,13 @@ Open, as no available library, product or published method solves it:
 
 ### Prose answers
 
-`evaluation/run.py` asks the 10 cases of `golden.jsonl`, 5 from each space, and terra judges whether an answer states every claim of the case's expected response. An expected response therefore states only the facts its question asks for: no example its source gives with "such as", no fact found only on an optional page and no note on a wrong answer. `--case` runs only the named cases, and each run prints every case's verdicts and the effort its answer was written at.
+`evaluation/run.py` asks the 10 cases of `golden.jsonl`, 5 from each space, and terra judges whether an answer states every claim of the case's expected response. An expected response therefore states only the facts its question asks for: no example its source gives with "such as", no fact found only on an optional page and no note on a wrong answer. `--case` runs only the named cases, and each run prints every case's verdicts and the effort its answer was written at. A run asks over the corpus documents already in the app and names each one missing from its space, and only `--reindex` uploads.
 
 Reasoning effort, 2026-12-11, USD 0.26: 6 cases were each answered 3 times at low or high and 3 times at medium, and every answer was read by hand against its key. The 3 cases answered at low were complete in 8 of 9 answers at low and 8 of 9 at medium, and the 3 answered at high in 5 of 9 at high and 7 of 9 at medium. Read as the level nearest its score, Jev sets 2 of the 10 cases low, 2 high and 6 medium, the 4 it sets apart among these 6. Each answer cost about USD 0.003 with a median first token of 5.5 to 6.1 seconds in both arms. Answers at high are longer, and every fact missed at either effort was one item of a list left out.
 
 A query reply that shows values rounded from the table's exact values says so, and a sum or difference worked out in SQL shows the decimals its cells show, so the change from 44.9% to 47.4% is answered as 2.4 percentage points, worked out from 44.94265 and 47.3704. The note names what to do with such values: answers worked the difference out in SQL in 2 of 2 runs with it, 0 of 1 with a note stating only that the values are rounded, and 0 of 2 without a note.
+
+Workbook questions, 2026-12-13, USD 0.015: the 3 cases on the pupil absence workbook, as indexed at high effort, met every check and each answer, read against its key, was complete. The change in share was worked out in SQL from the row its section heading names, the enrolment question in Indonesian read its two rows by SQL, and the year label question was answered from the worksheet's passage.
 
 Terra judged 4 of 34 answers incomplete that state every fact in other words, such as "regularly" for "often" or a referral without the word statutory, and none the other way, and judged the same 10 answers differently twice in 2. A verdict is confirmed by reading the answer against its key.
 
