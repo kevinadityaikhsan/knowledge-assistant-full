@@ -2,6 +2,7 @@
 
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.shared.time import iso
+from knowledge_assistant.usage.pricing import usage_out
 
 
 def chatroom_out(chatroom: dict) -> dict:
@@ -11,7 +12,7 @@ def chatroom_out(chatroom: dict) -> dict:
         "section_id": chatroom.get("section_id"),
         "space_ids": chatroom["space_ids"],
         "documents": chatroom.get("documents", []),
-        "usage": chatroom["usage"],
+        "usage": usage_out(chatroom["usage"]),
         "created_at": iso(chatroom["created_at"]),
         "updated_at": iso(chatroom["updated_at"]),
         "last_message_at": iso(chatroom["last_message_at"]),
@@ -60,7 +61,7 @@ def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
                 citation_out(c, document_statuses.get(c["document_id"], "deleted"))
                 for c in message["citations"]
             ],
-            "usage": message["usage"],
+            "usage": usage_out(message["usage"]),
             "latency": message["latency"],
             "reasoning_effort": message.get("reasoning_effort"),
             "feedback": message["feedback"],

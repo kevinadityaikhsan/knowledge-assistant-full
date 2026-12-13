@@ -9,7 +9,7 @@ from knowledge_assistant.metrics import RATE_LIMITED
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import iso, jakarta_day_start, jakarta_next_midnight
-from knowledge_assistant.usage.pricing import zero_usage
+from knowledge_assistant.usage.pricing import usage_out, zero_usage
 
 
 async def usage_by_user(user_ids: list[ObjectId], since: datetime | None = None) -> dict:
@@ -31,7 +31,7 @@ async def usage_by_user(user_ids: list[ObjectId], since: datetime | None = None)
     totals = {user_id: zero_usage() for user_id in user_ids}
     async for row in await messages.aggregate(pipeline):
         user_id = row.pop("_id")
-        totals[user_id] = {**row, "cost_usd": round(row["cost_usd"], 6)}
+        totals[user_id] = usage_out(row)
     return totals
 
 

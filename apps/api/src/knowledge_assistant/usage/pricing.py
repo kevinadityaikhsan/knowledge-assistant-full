@@ -60,3 +60,8 @@ def cost_usd(
 
 def zero_usage() -> dict:
     return {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+
+
+def usage_out(usage: dict) -> dict:
+    """A usage total as returned, whose cost adding rounded costs leaves with float error."""
+    return {**usage, "cost_usd": round(usage["cost_usd"], 6)}

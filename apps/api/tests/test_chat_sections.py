@@ -9,6 +9,7 @@ from knowledge_assistant.chat import router as chat_router
 from knowledge_assistant.chatrooms import router, sections, service
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.usage.pricing import zero_usage
 
 
 @pytest.fixture
@@ -152,7 +153,7 @@ async def test_a_document_limited_chat_takes_its_spaces_from_its_documents(
         "title": "Chat",
         "space_ids": ["finance"],
         "documents": documents if limited else [],
-        "usage": {},
+        "usage": zero_usage(),
         "created_at": now(),
         "updated_at": now(),
         "last_message_at": None,

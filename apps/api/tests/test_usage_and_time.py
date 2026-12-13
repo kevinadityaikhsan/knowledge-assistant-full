@@ -61,6 +61,35 @@ def test_a_cache_read_beyond_the_input_never_makes_a_negative_cost() -> None:
     assert cost_usd("chat", 10, 0, cache_read=100) >= 0
 
 
+def test_every_returned_usage_total_rounds_away_the_error_of_adding_costs() -> None:
+    from bson import ObjectId
+
+    from knowledge_assistant.chatrooms.views import chatroom_out, message_out
+    from knowledge_assistant.documents.views import document_out
+
+    # Adding stored costs in MongoDB leaves float error, as here.
+    usage = {"input_tokens": 3, "output_tokens": 1, "cost_usd": 0.1 + 0.2}
+    when, actor = datetime(2026, 12, 13, tzinfo=UTC), {"user_id": ObjectId(), "name": "Admin"}
+    room = {"_id": ObjectId(), "title": "Room", "space_ids": [], "usage": usage}
+    room |= {"created_at": when, "updated_at": when, "last_message_at": when}
+    message = {"_id": ObjectId(), "chatroom_id": room["_id"], "role": "assistant", "usage": usage}
+    message |= {"content": "Answer.", "created_at": when, "status": "completed", "space_ids": []}
+    message |= {"language": "en", "citations": [], "latency": {}, "feedback": None}
+    processing = dict.fromkeys(("stage", "progress", "queued_at", "started_at", "finished_at"))
+    processing |= {"attempts": 1, "duration_ms": 1, "error": None, "stages": []}
+    document = {"_id": ObjectId(), "space_id": "s", "filename": "a.pdf", "source_format": "pdf"}
+    document |= {"size_bytes": 1, "page_count": 1, "summary": "", "knowledge": {}, "usage": usage}
+    document |= {"status": "indexed", "status_history": [], "uploaded_by": actor}
+    document |= {"uploaded_at": when, "reviewed_by": None, "reviewed_at": None, "review_note": None}
+    document |= {"replaced_by": None, "replaced_at": None, "processing": processing}
+    shown = [
+        chatroom_out(room)["usage"],
+        message_out(message, {})["usage"],
+        document_out(document, {"_id": ObjectId(), "role": "admin"}, [], None)["usage"],
+    ]
+    assert shown == [{"input_tokens": 3, "output_tokens": 1, "cost_usd": 0.3}] * 3
+
+
 async def test_a_flex_call_costs_half_and_its_tier_named_cache_reads_count() -> None:
     def result(tier: str, details: dict) -> LLMResult:
         usage = {"input_tokens": 1000, "output_tokens": 100, "total_tokens": 1100}

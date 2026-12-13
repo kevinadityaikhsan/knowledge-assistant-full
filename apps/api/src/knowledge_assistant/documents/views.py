@@ -1,6 +1,7 @@
 """Document representations, whose cost fields go only to the uploader and admins."""
 
 from knowledge_assistant.shared.time import iso
+from knowledge_assistant.usage.pricing import usage_out
 
 COST_FIELDS = ("input_tokens", "output_tokens", "cost_usd")
 
@@ -99,5 +100,5 @@ def document_out(
         "processing": _processing_out(document["processing"], with_cost, queue_position),
     }
     if with_cost:
-        out["usage"] = document["usage"]
+        out["usage"] = usage_out(document["usage"])
     return out
