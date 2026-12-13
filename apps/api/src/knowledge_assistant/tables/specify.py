@@ -213,6 +213,12 @@ def _table_faults(spec: TableSpec, sheet: Sheet, grid: dict, left_out: list[str]
     }
     if not data:
         return [*faults, f"{where} holds no data row below its header rows."]
+    numbered = {column for (row, column), cell in grid.items() if row in data and is_number(cell)}
+    faults += [
+        f"Column {get_column_letter(column)} of {where} holds no number in its data rows, so it "
+        "is a label column."
+        for column in sorted(values - numbered)
+    ]
     named = {column_index_from_string(letter) for letter in letters}
     headed = _named_by_header(spec, sheet, grid, named, data)
     faults += [

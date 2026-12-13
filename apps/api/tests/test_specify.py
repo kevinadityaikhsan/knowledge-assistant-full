@@ -62,6 +62,7 @@ def test_a_heading_group_carries_to_its_rows_and_a_title_and_notes_stay_outside(
 
 WIDE = [[*row, "Days" if n == 0 else n] for n, row in enumerate(LONG)]
 WORDS = [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]]
+CODES = [["Year", "Section", "Injuries"], ["2020", "A-U", 9], ["2020", "A", 4], ["2020", "(d)", 5]]
 
 
 @pytest.mark.parametrize(
@@ -71,6 +72,7 @@ WORDS = [COLUMNS[0], role("B", "count", "B"), COLUMNS[2]]
         (LONG, [table("A1:C4", COLUMNS)], "Numbers in C5:C7 lie outside every table"),
         (WIDE, [table("A1:D7", COLUMNS)], "Column D of A1:D7 holds numbers under"),
         (LONG, [table("A1:C7", WORDS)], "words"),
+        (CODES, [table("A1:C4", WORDS)], "Column B of A1:C4 holds no number in its data rows"),
         (LONG, [table("A1:C7", COLUMNS, header_rows=[2])], "Start the range of A1:C7 at its"),
         (LONG, [table("A1:C7", COLUMNS[:2])], "Numbers in C2:C7 lie outside every table"),
         (
@@ -206,7 +208,7 @@ async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_i
         "chat_model",
         lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
-    with pytest.raises(ApiError, match="could not be read: B2 holds words in a value column"):
+    with pytest.raises(ApiError, match="could not be read: Column B of A1:C7 holds no number"):
         await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())
     monkeypatch.setattr(specify, "MAX_VIEW_CHARS", 100)
     with pytest.raises(ApiError, match="Worksheet Injuries is too large to read its tables"):
