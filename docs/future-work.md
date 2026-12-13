@@ -34,7 +34,7 @@ This file contains pending work. Remove an item when its implementation and veri
 ## Agent prompt quality
 
 - Extend English/Indonesian prompt evaluations across OCR, extraction, retrieval, memory, visual edits and quality judges. Measure task accuracy, injected-instruction resistance, uncertainty handling, latency and cost against the prompt quality standard.
-- State the table structure prompt's marks, column names and labels, the visual agent's flowchart decisions and the identity judge's named pairs, by their concepts instead of examples taken from the corpus's workbooks, cases and names, and measure table structure and merges on their labelled sets before and after.
+- State the visual agent's flowchart decisions and the identity judge's named pairs by their concepts instead of examples taken from the corpus's documents, cases and names, and measure flowcharts and merges on their labelled sets before and after.
 - Assert the assembled requests of search refinement, visual effort, issue detection, OCR, table specification, visual-edit generation and the graph evaluation judges in the prompt contract tests.
 
 ## Spreadsheet analysis tools
