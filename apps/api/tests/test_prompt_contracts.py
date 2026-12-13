@@ -244,10 +244,10 @@ async def test_entity_merging_states_its_judgment_in_each_question(
 
 
 class Recorder:
-    """A chat model that records each request and returns one reply."""
+    """A chat model that records each request and returns its replies in turn, then the last."""
 
-    def __init__(self, reply: object) -> None:
-        self.reply = reply
+    def __init__(self, *replies: object) -> None:
+        self.replies = replies
         self.sent: list[list] = []
 
     def bind(self, **options: object) -> "Recorder":
@@ -258,11 +258,11 @@ class Recorder:
 
     async def ainvoke(self, messages: list, **kwargs: object) -> object:
         self.sent.append(messages)
-        return self.reply
+        return self.replies[min(len(self.sent), len(self.replies)) - 1]
 
 
-def recorded(monkeypatch: pytest.MonkeyPatch, module: object, reply: object) -> Recorder:
-    model = Recorder(reply)
+def recorded(monkeypatch: pytest.MonkeyPatch, module: object, *replies: object) -> Recorder:
+    model = Recorder(*replies)
     monkeypatch.setattr(module, "chat_model", lambda *a, **k: model)
     return model
 
@@ -365,6 +365,32 @@ async def test_indexing_reviews_send_their_inputs_as_named_fields(
             }
         ]
     }
+
+
+async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_a_fault_beside_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from table_specs import role, sheet, table
+
+    from knowledge_assistant.tables import specify, structure
+    from knowledge_assistant.tables.view import view
+
+    found = sheet([["Area", "N"], ["untrusted-Leeds", 4], ["untrusted-York", 5]])
+    columns = [role("A", "category", "Area"), role("B", "count", "N")]
+    short, whole = (
+        structure.SheetSpec(tables=[table(cell_range, columns)], left_out=[])
+        for cell_range in ("A1:B2", "A1:B3")
+    )
+    model = recorded(monkeypatch, specify, short, whole)
+    await specify.specify(found, "untrusted-notes", UsageTracker())
+    first, correction = model.sent
+    data = {"worksheet": view(found), "workbook_notes": "untrusted-notes"}
+    assert "untrusted-York" in data["worksheet"]
+    assert task_data(SimpleNamespace(sent=[first])) == data
+    assert correction[0] == first[0] == ("system", specify.SPEC_SYSTEM)
+    fault = task_data(SimpleNamespace(sent=[correction]))
+    assert fault == {**data, "previous_error": fault["previous_error"]}
+    assert "Numbers in B3:B3 lie outside every table" in fault["previous_error"]
 
 
 def test_each_fallback_field_carries_its_decision_question_whole() -> None:
