@@ -3,8 +3,11 @@ from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
+from neo4j.exceptions import ServiceUnavailable
 
+from knowledge_assistant.indexing import extract as extracting
 from knowledge_assistant.indexing import pipeline, rebuild, suggest
+from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -87,25 +90,33 @@ async def test_a_rebuild_skips_a_document_deleted_while_it_runs(
     checked.assert_awaited_once()
 
 
-async def test_a_rebuild_keeps_the_extractions_its_chunks_hold(
+async def test_a_rebuild_keeps_each_extraction_when_a_later_step_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    chunks = [{"id": "c", "text": "Old rule"}]
+    chunks = [{"id": "c", "text": "Visitors sign in.", "section": None}]
     monkeypatch.setattr(rebuild, "document_chunks", AsyncMock(return_value=chunks))
 
-    async def extract(found: list[dict], *_: object) -> list:
-        found[0] |= {"extraction": "{}", "extraction_key": "k"}
-        return []
+    class Model:
+        def with_structured_output(self, *_: object, **__: object) -> "Model":
+            return self
 
-    monkeypatch.setattr(rebuild, "extract", extract)
+        async def ainvoke(self, *_: object, **__: object) -> extracting.Extraction:
+            return extracting.Extraction(entities=[], facts=[])
+
+    monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
+    kept = AsyncMock()
+    monkeypatch.setattr(extracting, "keep_extraction", kept)
     monkeypatch.setattr(
-        rebuild, "build_knowledge", AsyncMock(return_value={"stats": {}, "facts": []})
+        rebuild, "build_knowledge", AsyncMock(side_effect=RuntimeError("Judge failed"))
     )
-    publish = AsyncMock()
-    monkeypatch.setattr(rebuild, "replace_knowledge", publish)
-    saved = SimpleNamespace(matched_count=0)
-    monkeypatch.setattr(
-        rebuild, "documents", SimpleNamespace(update_one=AsyncMock(return_value=saved))
-    )
-    await rebuild.rebuild_document({"_id": ObjectId(), "filename": "Policy.pdf"})
-    assert publish.await_args.args[2][0]["extraction_key"] == "k"
+    monkeypatch.setattr(rebuild, "documents", SimpleNamespace(update_one=AsyncMock()))
+    with pytest.raises(RuntimeError, match="Judge failed"):
+        await rebuild.rebuild_document({"_id": ObjectId(), "filename": "Policy.pdf"})
+    assert kept.await_args.args[0]["extraction_key"] == chunks[0]["extraction_key"]
+
+
+async def test_a_failed_save_of_an_extraction_keeps_the_extraction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(graph_store, "rows", AsyncMock(side_effect=ServiceUnavailable("down")))
+    await graph_store.keep_extraction({"id": "c", "extraction": "{}", "extraction_key": "k"})

@@ -84,7 +84,6 @@ Upgrade from 1.91 once 2.0 is released rather than a release candidate:
 - Run the policy-matrix meaning cases live in English and Indonesian: a wrong paraphrase of a correct quotation, *must* in place of *should*, a dropped condition, an exception such as "unless approved", two documents and missing evidence.
 - Keep react-markdown for answers: a streamed comparison table measured a layout-shift total of 0.0001 over three runs (`streaming-layout.spec.ts`), so Streamdown has no shift to remove, and its raw-HTML rendering would need its own image rule. Revisit when streamed code blocks or long documents show visible jumps.
 - Measure over repeated live runs how many of a cell's points a policy matrix quotes, in English and Indonesian, against the duties its passages state.
-- Index and verify the remaining school behaviour and medical guidance and the HSE guide *Managing for health and safety* in individually costed batches.
 - Extend grounded-answer, citation and abstention checks to the remaining corpus and English/Indonesian questions, including mixed editions, topic switches and visual edits. Validate labels against the originals and keep answer keys outside indexed spaces.
 - Add a public native presentation and verify its conversion, chart labels and physical citation pages.
 - **Retrieval at scale:** measure evidence recall among the fused candidates with facts and entities indexed and in a space of several hundred documents, and raise `CANDIDATES` if labelled evidence falls outside them. Measure the relevance judgment's cost and latency there.

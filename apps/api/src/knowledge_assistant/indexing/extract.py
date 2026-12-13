@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model, gather_calls
+from knowledge_assistant.knowledge.graph_store import keep_extraction
 from knowledge_assistant.knowledge.identity import (
     canonical,
     identity_key,
@@ -150,6 +151,7 @@ async def extract(
                 config={"callbacks": tracing.callbacks(tracker)},
             )
         chunk["extraction"], chunk["extraction_key"] = result.model_dump_json(), key
+        await keep_extraction(chunk)
         await progress(1)
         return result
 

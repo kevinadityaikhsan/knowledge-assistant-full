@@ -376,12 +376,19 @@ async def test_a_chunk_reuses_its_extraction_only_for_the_same_request(monkeypat
         return None
 
     monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
+    kept: list[str] = []
+
+    async def keep(found: dict) -> None:
+        kept.append(found["id"])
+
+    monkeypatch.setattr(extracting, "keep_extraction", keep)
     chunk = {"id": "c", "text": "Visitors sign in.", "section": None}
     rows = {"id": "r", "text": "| a | 1 |", "section": None, "kind": "rows"}
     context = {"title": "Policy", "description": "-"}
     await extracting.extract([chunk, rows], context, UsageTracker(), progress)
     await extracting.extract([chunk, rows], context, UsageTracker(), progress)
     assert len(asked) == 1 and chunk["extraction_key"] and "extraction" not in rows
+    assert kept == ["c"]
     await extracting.extract(
         [chunk], {**context, "description": "Site rules"}, UsageTracker(), progress
     )

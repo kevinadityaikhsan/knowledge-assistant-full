@@ -5,11 +5,12 @@ from collections import Counter
 
 from bson import ObjectId
 from neo4j import AsyncManagedTransaction
+from neo4j.exceptions import DriverError, Neo4jError
 from pymongo import ReturnDocument
 
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import driver
+from knowledge_assistant.clients.neo4j import driver, rows
 from knowledge_assistant.knowledge.identity import canonical, identity_keys, pick_name
 from knowledge_assistant.shared.errors import ApiError
 
@@ -121,9 +122,8 @@ RETURN c.id AS id, c.seq AS seq, c.text AS text, c.page_start AS page_start,
        c.extraction AS extraction, c.extraction_key AS extraction_key
 ORDER BY seq, page_start"""
 
-KEEP_EXTRACTIONS = """UNWIND $chunks AS chunk
-MATCH (c:Chunk|InactiveChunk {id: chunk.id})
-SET c.extraction = chunk.extraction, c.extraction_key = chunk.extraction_key"""
+KEEP_EXTRACTION = """MATCH (c:Chunk|InactiveChunk {id: $id})
+SET c.extraction = $extraction, c.extraction_key = $extraction_key"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
 SET d._search_lock = true
@@ -226,8 +226,8 @@ async def repair_entities(document_id: str, affected: list[str]) -> None:
     )
 
 
-async def replace_knowledge(document: dict, knowledge: dict, chunks: list[dict]) -> None:
-    """Switch prepared facts, mentions and chunk extractions together, keeping active state."""
+async def replace_knowledge(document: dict, knowledge: dict) -> None:
+    """Switch prepared facts and mentions together, preserving the chunks' current active state."""
     document_id = str(document["_id"])
     async with driver.session() as session:
         result = await session.run(TOUCHED, document_id=document_id)
@@ -240,11 +240,6 @@ async def replace_knowledge(document: dict, knowledge: dict, chunks: list[dict])
         )
         if pending is None:
             raise ApiError(409, "INVALID_STATE", "The document is no longer available for rebuild.")
-        held = [
-            {key: chunk[key] for key in ("id", "extraction", "extraction_key")}
-            for chunk in chunks
-            if chunk.get("extraction")
-        ]
 
         async def work(tx: AsyncManagedTransaction) -> None:
             result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
@@ -255,7 +250,6 @@ async def replace_knowledge(document: dict, knowledge: dict, chunks: list[dict])
             for statement in REMOVE_KNOWLEDGE:
                 await tx.run(statement, document_id=document_id)
             await _write_knowledge(tx, document, knowledge, state["active"])
-            await tx.run(KEEP_EXTRACTIONS, chunks=held)
 
         await session.execute_write(work)
     try:
@@ -275,6 +269,20 @@ async def write_document(
     async with driver.session() as session:
         await session.run(WRITE_CHUNKS.format(**labels(active)), chunks=chunks, **params)
     await write_knowledge(document, knowledge, active)
+
+
+async def keep_extraction(chunk: dict) -> None:
+    """Holds an extraction on its chunk as soon as it returns, when the chunk is already stored."""
+    # A lost save costs one later extraction, while a raised error would cancel the calls in flight.
+    try:
+        await rows(
+            KEEP_EXTRACTION,
+            id=chunk["id"],
+            extraction=chunk["extraction"],
+            extraction_key=chunk["extraction_key"],
+        )
+    except (DriverError, Neo4jError):
+        logger.exception("Holding the extraction of chunk %s failed", chunk["id"])
 
 
 async def document_chunks(document_id: str) -> list[dict]:

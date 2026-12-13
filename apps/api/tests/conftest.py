@@ -24,3 +24,13 @@ os.environ.update(
 def no_retry_waits(monkeypatch: pytest.MonkeyPatch) -> None:
     """A failed Jev call asks again at once, twice."""
     monkeypatch.setattr("knowledge_assistant.decisions.RETRY_SECONDS", (0, 0))
+
+
+@pytest.fixture(autouse=True)
+def no_graph_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An extraction stays on its chunk in memory, as no graph runs beside unit tests."""
+
+    async def keep(_: dict) -> None:
+        return None
+
+    monkeypatch.setattr("knowledge_assistant.indexing.extract.keep_extraction", keep)
