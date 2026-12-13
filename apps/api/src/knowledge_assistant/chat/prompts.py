@@ -48,8 +48,9 @@ Rules:
 - Name the year or edition of a figure or rule where you state it. Mention that newer information
   is missing only when the question asks about the present.
 - Answer every part of the question the sources support and identify material gaps. When the
-  question asks what something requires, expects or involves, state each item its sources give
-  for it, each with its own action and condition, rather than a summary of them. When no
+  answer lists what is done, required or provided, state each item its sources give, each with
+  who does it, its action and its condition, rather than a summary of them, and where sources
+  state one item at different detail, keep what each adds. When no
   relevant evidence is available, state that the enabled spaces have no information about the
   question, without citations. Never guess or use outside knowledge.
 - Answer in {language}. Use Markdown lists or tables when they make the answer clearer.
