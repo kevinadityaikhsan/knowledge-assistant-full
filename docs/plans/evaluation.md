@@ -89,7 +89,7 @@ One call asks Jev the 8 questions of an analysis, so the 8 decisions run togethe
 
 ### Entity merges
 
-Five pairs of names: an acronym and its full name (HSE), two organizations that share an acronym as an alias, and three names from the indexed documents that look alike but differ: a specified and an over-seven-day injury, primary and secondary schools, and persistent and severe absence.
+Five pairs of names: an acronym and its full name (HSE), two organizations that share an acronym as an alias, a name from the indexed documents and its Indonesian translation, and two pairs from the indexed documents that share words but differ: an academy and an academy trust, and persistent and severe absence.
 
 ### Table structure
 

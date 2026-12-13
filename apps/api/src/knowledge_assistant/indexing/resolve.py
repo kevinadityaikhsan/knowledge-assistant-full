@@ -26,14 +26,14 @@ SIMILAR_NAME = 0.95
 SAME = {
     "true": (
         "Both name one role, department, organization, process, policy, form, system, document or "
-        "concept: a translation (Petty cash and Kas kecil), an abbreviation (HR and Human "
-        "Resources), or another wording or spelling of the same name."
+        "concept: its name in another language, its abbreviation, or another wording or spelling "
+        "of its name."
     ),
     "false": (
         "They are related but distinct: a part and its whole, a specific case and the general "
-        "one, before and after, limited and unlimited, versions or years, roles that share a word "
-        "(Finance Manager and Finance), or forms and documents that may be different ones, such "
-        "as forms with different codes. Also false when unsure."
+        "one, before and after, limited and unlimited, versions or years, names that share words "
+        "but name different roles or bodies, or forms and documents that may be different ones, "
+        "such as forms with different codes. Also false when unsure."
     ),
 }
 

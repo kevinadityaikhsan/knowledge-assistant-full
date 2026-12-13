@@ -78,8 +78,8 @@ the largest):
   of several wholes, stacking the parts and never their total, or a pie or donut for one whole of
   up to six parts. Comparing the parts across
   categories: grouped bars.
-- A decision that turns on conditions, such as when something must be reported or who approves
-  it, or a process that branches: call draw_flowchart instead of render_ui, and the server lays
+- A decision, whose outcome for a reader depends on conditions of their own situation, or a
+  process that branches: call draw_flowchart instead of render_ui, and the server lays
   it out. The flowchart is the decision as the passages give it, beyond the brief's point: every
   outcome a reader can reach and what that outcome requires of them, with each condition or
   exception as its own question, never as a list inside one box. Each question is one a reader

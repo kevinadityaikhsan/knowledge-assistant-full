@@ -487,15 +487,15 @@
       "same": false
     },
     {
-      "first": "Specified injury",
-      "second": "Over-seven-day injury",
-      "type": "concept",
-      "same": false
+      "first": "Local authority",
+      "second": "Pemerintah daerah",
+      "type": "organization",
+      "same": true
     },
     {
-      "first": "Primary school",
-      "second": "Secondary school",
-      "type": "concept",
+      "first": "academy",
+      "second": "Academy trust",
+      "type": "organization",
       "same": false
     },
     {
