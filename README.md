@@ -164,6 +164,12 @@ The runner asks the questions in `evaluation/golden.jsonl` through the API over 
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live --set routing
 ```
 
+`check_ocr.py` transcribes each page of `evaluation/ocr_cases.json` through the app's own transcription, from the PDF the app stores for its indexed document, and scores its phrases, the items a row or path holds on one line, its reading order and, where a case lists them, the only numbers the page prints. `--case` runs only the named cases, `--record <file>` saves each transcript and `--replay <file>` scores recorded transcripts without a model call:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /evaluation --entrypoint python api check_ocr.py --live
+```
+
 `check_tables.py` reads the workbooks of `evaluation/table_cases.json` with the app's own parsing, reads the tables on each case's worksheet through the app's specification read, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, shared and distinct labels, each listed row's kind, group, unit and labels, and the values of listed cells. `--case` runs only the named cases, `--alias` names the model alias that writes the specification, `--record <file>` saves each answer the model returns by worksheet, and `--replay <file>` scores recorded answers through the same checks without a model call:
 
 ```sh

@@ -1,0 +1,288 @@
+[
+  {
+    "id": "flowchart-annex-a",
+    "document": "Supporting pupils with medical conditions - December 2015.pdf",
+    "page": 28,
+    "verbatim": [
+      "newly diagnosed",
+      "co-ordinates meeting to discuss child",
+      "Input from healthcare professional must be provided",
+      "School staff training needs identified",
+      "commissions/delivers training",
+      "signed-off as competent",
+      "review date agreed",
+      "IHCP implemented and circulated to all relevant staff",
+      "reviewed annually or when condition changes",
+      "Parent or healthcare professional to initiate"
+    ],
+    "together": [
+      [
+        "reviewed annually",
+        "meeting"
+      ]
+    ],
+    "ordered": [
+      "newly diagnosed",
+      "co-ordinates meeting",
+      "Develop IHCP in partnership",
+      "School staff training needs identified",
+      "implemented and circulated",
+      "reviewed annually"
+    ]
+  },
+  {
+    "id": "charts-without-printed-values",
+    "document": "Health and safety statistics Great Britain - November 2026.pdf",
+    "page": 5,
+    "verbatim": [
+      "477,000",
+      "172,000",
+      "7.5 million",
+      "These estimates are restricted to ill health in current or most recent job",
+      "Estimates shown do not sum to 477,000 due to rounding",
+      "No ill health data was collected in 2002/03 or 2012/13"
+    ],
+    "together": [
+      [
+        "Back",
+        "38%",
+        "182,000"
+      ],
+      [
+        "Upper limbs or neck",
+        "37%",
+        "177,000"
+      ],
+      [
+        "Lower limbs",
+        "25%",
+        "119,000"
+      ]
+    ],
+    "printed_numbers": [
+      "477,000",
+      "2025/26",
+      "172,000",
+      "7.5",
+      "25%",
+      "119,000",
+      "38%",
+      "182,000",
+      "37%",
+      "177,000",
+      "2023/24",
+      "0",
+      "500",
+      "1,000",
+      "1,500",
+      "2,000",
+      "2,500",
+      "100,000",
+      "2001/02",
+      "2019/20",
+      "2021/22",
+      "95%",
+      "2002/03",
+      "2012/13",
+      "12",
+      "2026",
+      "5",
+      "10"
+    ]
+  },
+  {
+    "id": "table-with-merged-hazard-cells",
+    "document": "Example risk assessment - shop - November 2019.pdf",
+    "page": 2,
+    "verbatim": [
+      "Superfast Store",
+      "BA Johnson",
+      "3 October 2019",
+      "Wet floor warning signs always used",
+      "Newspaper returns bundles kept to manageable sizes"
+    ],
+    "together": [
+      [
+        "Remind staff that deliveries",
+        "Manager and staff",
+        "10/10/19",
+        "9/10/19"
+      ],
+      [
+        "Regular checks to make sure that high shelves",
+        "Manager",
+        "From now on"
+      ],
+      [
+        "Staff to keep an eye on the area around the freezer",
+        "All staff",
+        "8/10/19",
+        "7/10/19"
+      ],
+      [
+        "Remind staff stocking shelves",
+        "Manager",
+        "8/10/19",
+        "7/10/19"
+      ]
+    ]
+  },
+  {
+    "id": "question-and-answer-table",
+    "document": "First aid at work INDG214 - March 2018.pdf",
+    "page": 6,
+    "verbatim": [
+      "Working arrangements",
+      "Non-employees",
+      "A written agreement between employers is strongly recommended"
+    ],
+    "together": [
+      [
+        "work remotely or work alone",
+        "issuing personal first-aid kits"
+      ],
+      [
+        "work shifts or work out of hours",
+        "adequate first-aid provision at all times"
+      ],
+      [
+        "remote from emergency medical services",
+        "emergency transport requirements"
+      ],
+      [
+        "members of the public visit",
+        "no legal duty to provide first aid for non-employees"
+      ]
+    ]
+  },
+  {
+    "id": "nested-lists",
+    "document": "Managing for health and safety HSG65 - 2013.pdf",
+    "page": 8,
+    "verbatim": [
+      "'paperwork' on its own is not a good performance measure",
+      "Investigate the causes of accidents, incidents or near misses",
+      "Take action on lessons learned, including from audit and inspection reports",
+      "Revisit plans, policy documents and risk assessments to see if they need updating"
+    ],
+    "ordered": [
+      "Identify your risk profile",
+      "Organise your activities to deliver your plan",
+      "Implement your plan",
+      "Measure your performance",
+      "Review your performance"
+    ]
+  },
+  {
+    "id": "prose-with-formula-and-source-error",
+    "document": "Pupil absence - England 2018-2019.pdf",
+    "page": 5,
+    "verbatim": [
+      "8.4 days",
+      "92.1%",
+      "91.6%",
+      "10% or more of their possible sessions",
+      "decreased from 11.2% in 2017/18 to 10.9% in 2018/19",
+      "19.1% in 2018/19",
+      "4.7%",
+      "39.3% of all absence in 2018/19",
+      "up from 38.5% in 2018/19",
+      "54.7%",
+      "52.6%"
+    ],
+    "together": [
+      [
+        "Number of enrolments classed as persistent absentees",
+        "Number of enrolments",
+        "100"
+      ]
+    ]
+  },
+  {
+    "id": "four-column-table",
+    "document": "School attendance responsibilities - August 2024.pdf",
+    "page": 10,
+    "verbatim": [
+      "Support for pupils with medical conditions or SEND with poor attendance",
+      "EHCP",
+      "who because of health reasons would not otherwise receive a suitable education"
+    ],
+    "together": [
+      [
+        "Parents are expected to",
+        "Schools are expected to",
+        "Academy trustees and governing bodies are expected to",
+        "Local authorities are expected to"
+      ],
+      [
+        "Work with the school and local authority",
+        "Maintain the same ambition for attendance",
+        "Regularly review attendance data",
+        "Work closely with relevant services"
+      ]
+    ]
+  },
+  {
+    "id": "lists-with-negations",
+    "document": "Reporting accidents and incidents at work RIDDOR INDG453 - October 2013.pdf",
+    "page": 2,
+    "verbatim": [
+      "Suicides are not reportable",
+      "a fracture, other than to fingers, thumbs and toes",
+      "covering more than 10% of the body",
+      "for more than 24 hours",
+      "more than seven consecutive days",
+      "(not counting the day of the accident)",
+      "RIDDOR 2013 (regulation 4)",
+      "www.hse.gov.uk/riddor/do-i-need-to-report.htm",
+      "it is likely that a report will not be required"
+    ],
+    "ordered": [
+      "What must be reported?",
+      "Types of reportable injury",
+      "Specified injuries to workers",
+      "Over-seven-day injuries to workers"
+    ]
+  },
+  {
+    "id": "callout-box-in-reading-order",
+    "document": "How to tackle work-related stress INDG430 - October 2009.pdf",
+    "page": 4,
+    "verbatim": [
+      "Try not to rely on one set of data",
+      "www.hse.gov.uk/stress",
+      "Number of referrals to occupational health",
+      "delivering questionnaires with pay slips",
+      "'states to be achieved'"
+    ],
+    "ordered": [
+      "Decide who might be harmed and how",
+      "Information from existing staff forums",
+      "What works at work?",
+      "Communication is crucial",
+      "Existing data",
+      "Evaluate the risks"
+    ]
+  },
+  {
+    "id": "blank-form-from-word",
+    "document": "Medical conditions templates.docx",
+    "page": 4,
+    "verbatim": [
+      "Template A: individual healthcare plan",
+      "Medical diagnosis or condition",
+      "Relationship to child",
+      "Who is responsible for providing support in school"
+    ],
+    "ordered": [
+      "Review date",
+      "Family Contact Information",
+      "Clinic/Hospital Contact",
+      "G.P.",
+      "Who is responsible for providing support in school"
+    ],
+    "printed_numbers": [
+      "4"
+    ]
+  }
+]

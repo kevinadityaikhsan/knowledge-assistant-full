@@ -22,6 +22,7 @@ Each part of the system whose output rests on a model's judgement is measured on
 | Routing decisions | Jev, `decide` | `evaluation/check_decisions.py --set routing` | Each message's answer to its set's decision matches its label | `decision_cases.json`, one set per decision |
 | Entity merges | Jev, `merge` | `evaluation/check_decisions.py --set merge` | Each pair is merged or kept apart as labelled | `decision_cases.json`, `merge` |
 | Conflict review | `review` (luna, Flex) at indexing | `evaluation/check_decisions.py --set conflicts` | Each pair of statements is kept as a contradiction or left out as labelled | `decision_cases.json`, `conflicts` |
+| Transcription | `ocr` (luna, Flex) at indexing | `evaluation/check_ocr.py` | Each page holds its labelled phrases, rows and paths on one line, sections in reading order and no number it does not print | `ocr_cases.json` |
 | Table structure | `specify` (luna, Flex) at indexing | `evaluation/check_tables.py` | Each case's table holds its rows and cells, types its columns, and gives its rows their kind, group, unit and plain labels as labelled | `table_cases.json` |
 | Facts | `extract` (terra) at indexing, judged by `judge` (terra) | `evaluation/kg_eval.py` | Each expected fact is in the graph indexing built, proven by its passage | `kg_golden.json` |
 

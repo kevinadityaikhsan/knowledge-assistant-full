@@ -24,7 +24,7 @@ What each feature promises its reader, what checks that promise, and what is not
 | Feature | Promise | Checks | Status | Open |
 |---|---|---|---|---|
 | Upload and review | Only reviewed, supported files within the limits are indexed, a Word file with tracked changes is refused, and a spreadsheet is stored as its original without a PDF | `test_document_transitions.py`, `test_revisions.py`, `test_upload_recovery.py`, `access.spec.ts`, `workspace-layout.spec.ts` | Tested | |
-| Conversion and OCR | Every page of a PDF or Word file is transcribed in reading order | `test_conversion.py`, `test_ocr_window.py`, `test_pdf_stream.py`, `apps/api/notebooks/indexing_pipeline.ipynb` for inspection | Tested | Transcription accuracy on labelled pages |
+| Conversion and OCR | Every page of a PDF or Word file is transcribed in reading order, its wording, table rows and diagram paths kept whole and no value added that the page does not print | `test_conversion.py`, `test_ocr_window.py`, `test_pdf_stream.py`, `evaluation/ocr_cases.json` (10 pages) with `check_ocr.py` (paid), `apps/api/notebooks/indexing_pipeline.ipynb` for inspection | Measured | See [Transcription](#transcription) |
 | Passages | Passages keep their pages, headings and table headers | `test_chunking.py`, `test_spreadsheets.py` | Tested | |
 | Facts and identity | Facts are proven by their passage's words and numbers, and one name means one entity | `test_extract_merge.py`, `evaluation/test_kg.py`, `evaluation/kg_golden.json` (7 cases) with `kg_eval.py` (paid) | Tested | `kg_golden.json` is small, and its latest result is not recorded here. Different wordings of one thing stay apart in 6 of 9 sampled pairs; see [Routing decisions](#routing-decisions) |
 | Worksheet tables | A workbook's tables keep their types, units, hidden rows and displayed text, a cell marking a missing value, such as `[x]`, keeps its row and column in the table, a table over several periods holds every filled cell once, under its period, a group's own row that adds up its parts is counted once, and a worksheet whose tables cannot be read fails indexing with its reason | `test_specify.py`, `test_tables.py`, `test_table_types.py`, `test_numbers.py`, `evaluation/table_cases.json` (10 tables) with `check_tables.py` (paid) | Measured | See [Worksheet structure](#worksheet-structure) and [Worksheet totals](#worksheet-totals) |
@@ -119,6 +119,13 @@ Open, as no available library, product or published method solves it:
 - A total of rounded percentages, or one its layout alone shows, is left to the specification. [AggreCol](https://openproceedings.org/2022/conf/edbt/paper-44.pdf) finds totals by arithmetic with a tolerance for rounding, at an average F1 of 0.795, only within one row or column, with false matches where zeros are common. [Strudel](https://hpi.de/oldsite/fileadmin/user_upload/fachgebiete/naumann/publications/PDFs/2021_jiang_structure.pdf) adds a list of total words, at an F1 of 0.36 to 0.83 for total rows. The general agent in [SpreadsheetAgent](https://aclanthology.org/2026.acl-long.86.pdf) solves 38% of SpreadsheetBench.
 - The standards leave the mark to the author: [SDMX](https://sdmx.org/wp-content/uploads/SDMX_Guidelines_for_CDCL-1.docx) gives a total its own code, `_T`, and the [EU data guide](https://data.europa.eu/apps/data-visualisation-guide/duplicates-aggregates-and-totals) keeps totals out of the data.
 - An answer cannot warn of a total that nothing found. Its citation names the cells it read.
+
+### Transcription
+
+`check_ocr.py` transcribes 10 labelled pages as indexing does, from the PDF the app stores for each document: a flowchart with a loop, a page of charts whose bars print no values, a table with merged hazard cells, a question-and-answer table, nested lists, prose with a formula and a source error, a four-column table, lists with negations, a callout box and a blank form converted from Word. Each page is checked for its phrases word for word, the items a row or path holds on one line, an indented line counting as part of the list item it continues, the reading order of its sections, and, on the chart and form pages, any number the page does not print. Latest result, 2026-12-13, USD 0.0025: all 10 pages met every check, the source's own error kept as written and no chart value estimated.
+
+Open:
+- A bar chart that prints no values is transcribed as its category names, without the words on its bars' sizes that the prompt asks for, on 1 of 1 such pages.
 
 ### Facts and entities
 
