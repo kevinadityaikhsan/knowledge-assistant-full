@@ -399,6 +399,29 @@ async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_a_fault_
     assert "Numbers in B3:B3 lie outside every table" in fault["previous_error"]
 
 
+async def test_a_search_refinement_sends_the_failed_query_and_catalog_as_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = recorded(monkeypatch, analysis, analysis.SearchQuery(question="Refined question"))
+    catalog = [{"filename": "untrusted-file", "text": "untrusted-summary " * 100}]
+    monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=catalog))
+    state = {
+        "question": "untrusted-question",
+        "space_ids": ["test"],
+        "space_names": {"test": "untrusted-space"},
+        "history": [("human", "untrusted-history")],
+        "analysis": analysis.Analysis.model_construct(question="untrusted-query", parts=["part"]),
+    }
+    refined = await analysis.refine_question(state)
+    data = task_data(model)
+    assert data["unsuccessful_query"] == "untrusted-query"
+    assert data["latest_message"] == "untrusted-question"
+    assert data["history"] == [["human", "untrusted-history"]]
+    [entry] = data["catalog"]
+    assert entry["filename"] == "untrusted-file" and len(entry["summary"]) == 600
+    assert refined.question == "Refined question" and refined.parts == []
+
+
 def test_each_fallback_field_carries_its_decision_question_whole() -> None:
     for name, question in analysis.QUESTIONS.items():
         description = analysis.Analysis.model_fields[name].description

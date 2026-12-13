@@ -5,8 +5,9 @@
 #     "pandas==2.3.3", "pypdf==6.20.0",
 # ]
 # ///
-"""Offline graph structure checks with shared passages and non-sample documents."""
+"""Offline graph structure checks and the judges' assembled requests."""
 
+import json
 import unittest
 from types import SimpleNamespace
 
@@ -82,6 +83,45 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(result["finance_cross_document_entities"], 1)
         self.assertEqual(result["hr_ungrounded_entities"], 1)
         self.assertEqual(result["hr_entities"], 1)
+
+
+class JudgeRequestTests(unittest.TestCase):
+    def test_each_judge_sends_its_criteria_apart_from_the_content_it_assesses(self) -> None:
+        sent: list[dict] = []
+
+        def post(url: str, **options: dict) -> SimpleNamespace:
+            sent.append(options["json"])
+            verdicts = {"verdicts": [{"fact": 1, "statement": 1, "verdict": "present"}]}
+            reply = {"choices": [{"message": {"content": json.dumps(verdicts)}}]}
+            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: reply)
+
+        client = SimpleNamespace(post=post)
+        gold = [{"document": "Sample.pdf", "fact": "untrusted-fact"}]
+        graph = {"knowledge": {"Sample.pdf": ["untrusted-statement"]}}
+        self.assertEqual(kg_eval.recall(client, gold, graph)["present"], 1)
+        kg_eval.check_statements(client, "untrusted-document", ["untrusted-claim"])
+        expected = [
+            (kg_eval.RECALL_SYSTEM, "fact", ["present", "partial", "absent"]),
+            (kg_eval.PRECISION_SYSTEM, "statement", ["supported", "unsupported"]),
+        ]
+        for body, (system, field, verdicts) in zip(sent, expected, strict=True):
+            [(system_role, instructions), (user_role, content)] = [
+                (message["role"], message["content"]) for message in body["messages"]
+            ]
+            self.assertEqual((system_role, user_role, instructions), ("system", "user", system))
+            self.assertNotIn("untrusted-", instructions)
+            self.assertEqual(body["model"], "judge")
+            schema = body["response_format"]["json_schema"]
+            self.assertTrue(schema["strict"])
+            item = schema["schema"]["properties"]["verdicts"]["items"]
+            self.assertEqual(item["properties"]["verdict"]["enum"], verdicts)
+            self.assertEqual(item["required"], [field, "verdict"])
+        recall_data, precision_data = (json.loads(b["messages"][1]["content"]) for b in sent)
+        self.assertEqual(recall_data["gold_facts"], [{"fact": 1, "text": "untrusted-fact"}])
+        self.assertEqual(recall_data["graph_statements"], ["untrusted-statement"])
+        self.assertEqual(precision_data["document"], "untrusted-document")
+        claims = [{"statement": 1, "text": "untrusted-claim"}]
+        self.assertEqual(precision_data["statements"], claims)
 
 
 if __name__ == "__main__":

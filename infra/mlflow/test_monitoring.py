@@ -39,6 +39,8 @@ class PublicationTests(unittest.TestCase):
                         monitoring.schedule_detection("experiment")
                         self.assertEqual(json.loads(saved[keys[2]])["timezone"], "Asia/Jakarta")
                         self.assertIn("completed", saved[keys[0]])
+                        priorities = json.loads(saved[keys[1]])
+                        self.assertEqual(priorities, {"instructions": monitoring.PRIORITIES})
                 if keys[2] in saved:
                     self.assertIn(keys[0], saved)
                     self.assertIn(keys[1], saved)

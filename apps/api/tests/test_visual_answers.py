@@ -102,8 +102,13 @@ async def test_an_edit_reads_the_visual_it_changes_without_its_rows(
     drawn = await visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Rates?", "en", None)
     state = {"visualization_context": {"visualization": {"activities": [drawn.activity]}}}
     current = generation._current_surface(state)
-    await visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Only the north", "en", current)
-    [operation] = json.loads(drawer.prompts[1][1].content)["current_visual"]
+    edit = brief | {"point": "untrusted-point"}
+    await visual_agent.draw(edit, UI, {"q1": RESULT}, [], "untrusted-question", "en", current)
+    system, human = drawer.prompts[1][:2]
+    task = json.loads(human.content)
+    assert "untrusted-" not in system.content
+    assert (task["question"], task["point"]) == ("untrusted-question", "untrusted-point")
+    [operation] = task["current_visual"]
     chart = bars()["operations"][0]["createSurface"]["components"]
     assert operation["createSurface"]["components"] == chart
     assert operation["createSurface"]["dataModel"] == {}
