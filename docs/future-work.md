@@ -15,7 +15,7 @@ This file contains pending work. Remove an item when its implementation and veri
 - Measure peak memory and Docker engine availability during image builds with the full stack running; define reliable local and CI build workflows.
 - **Graph layout:** run the complete hub layout in a browser worker with the same iterations and settings. Keep every document hub, discard obsolete results, and terminate work when the map is hidden or disposed. Test navigation responsiveness with thousands of shared-document hubs.
 - **Question history lookup:** persist and index normalized questions by room for full-history suggestion exclusion. Preserve punctuation and bilingual matching, and cover records without the normalized field.
-- **Worksheet passage tokens:** worksheet passages write each cell as `A2="value"`, which roughly doubles their tokens and their CPU embedding time. Measure a compact row form that keeps cell citations, checking retrieval on spreadsheet questions before changing it.
+- **Worksheet passage tokens:** worksheet passages write each cell as `A2="value"`. A form writing each row's number once and each cell as its column letter and plain text takes 16% fewer embedding tokens and 12% fewer answer-model tokens on the corpus workbooks, whose headings and column names fill most of each passage. Change it together with another change that re-indexes the workbooks, checking retrieval on spreadsheet questions first.
 - **Trace span tiers:** MLflow spans price Flex-first aliases at Flex rates, so a call that fell back to the standard tier shows half its cost there. Record the reported service tier on the span and price from it.
 
 ## Generated document apps
