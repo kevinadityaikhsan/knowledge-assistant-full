@@ -133,6 +133,8 @@ The extraction prompt states each kind of entity, the form of a name and a fact'
 
 Open:
 - The people a list names as covered by a rule are entities in one run and only in the fact's statement in another, such as the contractors, customers and partners a risk assessment covers.
+- 114 of 5,013 facts, 2026-12-13, repeat another fact of their document in every field, mostly where neighbouring chunks of one page overlap, and Explore's fact search can list such a statement twice.
+- An entity's description is written in another language than its English passage in 23 of 3,887 stored descriptions, 2026-12-13, and never a statement: the extraction drifts at random, as the three inputs that drifted, extracted again 3 times each, drifted in 1 of 9 runs. Only Explore's entity detail shows descriptions, and a reader that judges with them needs this fixed first.
 
 ### Prose answers
 
