@@ -94,7 +94,7 @@ async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) 
         "state": {"claim": claim, **stated},
         "questions": {name: _question(name) for name in stated},
     }
-    result = await decide.ainvoke(payload, config={"callbacks": [tracker]})
+    result = await decide.ainvoke(payload, config={"callbacks": tracing.callbacks(tracker)})
     judged = {name: result.answers[name] for name in stated}
     return [
         stated[name]

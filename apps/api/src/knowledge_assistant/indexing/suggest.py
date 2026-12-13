@@ -6,6 +6,7 @@ from typing import Literal
 from bson import ObjectId
 from pydantic import BaseModel, Field
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import rows
@@ -132,7 +133,7 @@ async def well_asked(questions: list[dict], tracker: UsageTracker) -> list[dict]
         for name, question in _pair_questions(number).items()
     }
     payload = {"model": "decide", "state": state, "questions": asked}
-    result = await decide.ainvoke(payload, config={"callbacks": [tracker]})
+    result = await decide.ainvoke(payload, config={"callbacks": tracing.callbacks(tracker)})
 
     def chance(name: str) -> float:
         answer = result.answers[name]
@@ -163,7 +164,7 @@ async def suggest(title: str, facts: list[dict], tracker: UsageTracker) -> dict:
     model = chat_model("suggest").with_structured_output(Suggestions, method="json_schema")
     result: Suggestions = await model.ainvoke(
         [("system", SUGGEST_SYSTEM.format(count=count)), ("human", listing)],
-        config={"callbacks": [tracker]},
+        config={"callbacks": tracing.callbacks(tracker)},
     )
     return {
         "language": result.language,

@@ -73,7 +73,7 @@ async def check_coverage(
         with tracing.follow_up_trace("answer_coverage", str(chatroom_id), str(message_id)):
             result: Coverage = await model.ainvoke(
                 [("system", COVERAGE_SYSTEM), ("human", json.dumps(task, ensure_ascii=False))],
-                config={"callbacks": [tracker]},
+                config={"callbacks": tracing.callbacks(tracker)},
             )
     except Exception:
         logger.warning("Checking the coverage of %s failed", message_id, exc_info=True)

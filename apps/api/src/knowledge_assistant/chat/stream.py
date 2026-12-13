@@ -200,7 +200,7 @@ class AnswerRun:
             async for mode, chunk in graph.astream(
                 state,
                 stream_mode=["custom", "values"],
-                config={"callbacks": [self.tracker]},
+                config={"callbacks": tracing.callbacks(self.tracker)},
                 context=RunContext(ui=self.ui),
             ):
                 if mode == "custom" and chunk["event"] == "token":

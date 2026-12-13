@@ -9,6 +9,7 @@ from typing import Literal
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, Field
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.knowledge.graph_store import document_chunks
@@ -128,7 +129,8 @@ async def compare(
     )
     model = chat_model("review").with_structured_output(Changes, method="json_schema")
     result: Changes = await model.ainvoke(
-        [("system", REVIEW_SYSTEM), ("human", listing)], config={"callbacks": [tracker]}
+        [("system", REVIEW_SYSTEM), ("human", listing)],
+        config={"callbacks": tracing.callbacks(tracker)},
     )
     return checked(result, passages)
 

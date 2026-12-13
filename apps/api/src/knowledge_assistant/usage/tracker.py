@@ -28,21 +28,11 @@ class UsageTracker(AsyncCallbackHandler):
 
     async def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         purpose = self._finish(run_id)
-        message = _message(response)
+        message = reply(response)
         if message is None:
             return
         usage = message.usage_metadata
-        tier = message.response_metadata.get("service_tier") or "default"
-        # LangChain names a Flex or priority call's cache counts after its tier.
-        details = usage.get("input_token_details") or {}
-        cost = cost_usd(
-            purpose,
-            usage["input_tokens"],
-            usage["output_tokens"],
-            cache_read=details.get("cache_read") or details.get(f"{tier}_cache_read") or 0,
-            cache_write=details.get("cache_creation") or details.get(f"{tier}_cache_creation") or 0,
-            tier=tier,
-        )
+        cost = sum(reply_cost(purpose, message))
         self.input_tokens += usage["input_tokens"]
         self.output_tokens += usage["output_tokens"]
         self.cost += cost
@@ -79,7 +69,7 @@ class UsageTracker(AsyncCallbackHandler):
         return purpose
 
 
-def _message(response: LLMResult) -> AIMessage | None:
+def reply(response: LLMResult) -> AIMessage | None:
     """The first generated message that reports its token usage."""
     for generations in response.generations:
         for generation in generations:
@@ -87,3 +77,17 @@ def _message(response: LLMResult) -> AIMessage | None:
             if message is not None and message.usage_metadata:
                 return message
     return None
+
+
+def reply_cost(purpose: str, message: AIMessage) -> tuple[float, float]:
+    """The input and output cost of a reply at the service tier that answered it."""
+    usage = message.usage_metadata
+    tier = message.response_metadata.get("service_tier") or "default"
+    # LangChain names a Flex or priority call's cache counts after its tier.
+    details = usage.get("input_token_details") or {}
+    cache_read = details.get("cache_read") or details.get(f"{tier}_cache_read") or 0
+    cache_write = details.get("cache_creation") or details.get(f"{tier}_cache_creation") or 0
+    return (
+        cost_usd(purpose, usage["input_tokens"], 0, cache_read, cache_write, tier),
+        cost_usd(purpose, 0, usage["output_tokens"], tier=tier),
+    )

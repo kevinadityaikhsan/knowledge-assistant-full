@@ -1,13 +1,20 @@
 """Tracing turns on once the server answers, and model-call spans carry the billed cost."""
 
+import ast
+from pathlib import Path
 from unittest.mock import MagicMock
+from uuid import UUID, uuid4
 
 import pytest
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, LLMResult
+from mlflow.langchain.langchain_tracer import MlflowLangchainTracer
 from mlflow.tracing.constant import SpanAttributeKey
 
 from knowledge_assistant import tracing
-from knowledge_assistant.tracing import price_span, slim_span
+from knowledge_assistant.tracing import PricedTracer, slim_span
 from knowledge_assistant.usage.pricing import cost_usd
+from knowledge_assistant.usage.tracker import UsageTracker
 
 
 class Span:
@@ -36,28 +43,82 @@ def test_tracing_waits_for_a_tracking_server_that_starts_later(
     assert tracing.enabled and sleeps == [tracing.RETRY_SECONDS] * 3
     assert mlflow.set_experiment.call_count == 2
     mlflow.langchain.autolog.assert_called_once_with(run_tracer_inline=True)
-    mlflow.tracing.configure.assert_called_once_with(span_processors=[price_span, slim_span])
+    mlflow.tracing.configure.assert_called_once_with(span_processors=[slim_span])
 
 
-def test_an_alias_call_is_priced_with_its_cached_tokens() -> None:
-    usage = {"input_tokens": 6000, "output_tokens": 400, "cache_read_input_tokens": 1000}
-    span = Span(**{SpanAttributeKey.MODEL: "chat", SpanAttributeKey.CHAT_USAGE: usage})
-    price_span(span)
-    cost = span.attributes[SpanAttributeKey.LLM_COST]
-    assert cost["total_cost"] == cost["input_cost"] + cost["output_cost"]
-    assert abs(cost["total_cost"] - cost_usd("chat", 6000, 400, cache_read=1000)) < 1e-12
-    assert abs(cost["output_cost"] - 400 * 0.50 / 1_000_000) < 1e-12
+def answered(tier: str, details: dict) -> LLMResult:
+    usage = {"input_tokens": 6000, "output_tokens": 400, "total_tokens": 6400}
+    message = AIMessage(
+        content="ok",
+        usage_metadata={**usage, "input_token_details": details},
+        response_metadata={"service_tier": tier},
+    )
+    return LLMResult(generations=[[ChatGeneration(message=message)]])
 
 
-def test_spans_without_an_alias_or_usage_are_left_to_mlflow() -> None:
-    usage = {"input_tokens": 800, "output_tokens": 0}
-    for span in (
-        Span(**{SpanAttributeKey.MODEL: "jev-1.14.0", SpanAttributeKey.CHAT_USAGE: usage}),
-        Span(**{SpanAttributeKey.MODEL: "chat"}),
-        Span(),
+def traced(monkeypatch: pytest.MonkeyPatch, span: Span, response: LLMResult) -> None:
+    """Ends a model run through the priced tracer, which hands the run on to MLflow's tracer."""
+    ended: list[UUID] = []
+    monkeypatch.setattr(PricedTracer, "_get_span_by_run_id", lambda self, run_id: span)
+    monkeypatch.setattr(
+        MlflowLangchainTracer, "on_llm_end", lambda self, _, run_id, **__: ended.append(run_id)
+    )
+    run = uuid4()
+    PricedTracer().on_llm_end(response, run_id=run)
+    assert ended == [run]
+
+
+def test_a_call_is_priced_at_the_tier_that_answered_it_with_its_cached_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    costs = []
+    # A Flex alias's fallback reports the default tier, and LangChain names Flex cache counts.
+    for tier, details in [("default", {"cache_read": 1000}), ("flex", {"flex_cache_read": 1000})]:
+        span = Span(**{SpanAttributeKey.MODEL: "extract"})
+        traced(monkeypatch, span, answered(tier, details))
+        costs.append(span.attributes[SpanAttributeKey.LLM_COST])
+    standard, flex = costs
+    assert standard["total_cost"] == standard["input_cost"] + standard["output_cost"]
+    assert standard["total_cost"] == pytest.approx(cost_usd("extract", 6000, 400, cache_read=1000))
+    assert standard["output_cost"] == pytest.approx(400 * 5.00 / 1_000_000)
+    assert flex == pytest.approx({key: value / 2 for key, value in standard.items()})
+
+
+def test_spans_without_an_alias_or_usage_are_left_to_mlflow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for span, response in (
+        (Span(**{SpanAttributeKey.MODEL: "jev-1.14.0"}), answered("default", {})),
+        (Span(**{SpanAttributeKey.MODEL: "chat"}), LLMResult(generations=[[]])),
+        (Span(), answered("default", {})),
     ):
-        price_span(span)
+        traced(monkeypatch, span, response)
         assert SpanAttributeKey.LLM_COST not in span.attributes
+
+
+def test_a_model_run_carries_the_priced_tracer_only_while_tracing_is_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tracker = UsageTracker()
+    monkeypatch.setattr(tracing, "enabled", False)
+    assert tracing.callbacks(tracker) == [tracker]
+    monkeypatch.setattr(tracing, "enabled", True)
+    found, tracer = tracing.callbacks(tracker)
+    assert found is tracker and isinstance(tracer, PricedTracer) and tracer.run_inline
+
+
+def test_every_model_run_takes_its_handlers_from_the_tracing_helper() -> None:
+    package = Path(tracing.__file__).parent
+    offenders = [
+        f"{path.relative_to(package).as_posix()}:{node.lineno}"
+        for path in package.rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Dict)
+        for key, value in zip(node.keys, node.values, strict=True)
+        if isinstance(key, ast.Constant) and key.value == "callbacks"
+        if not (isinstance(value, ast.Call) and ast.unparse(value.func) == "tracing.callbacks")
+    ]
+    assert offenders == []
 
 
 def test_an_answer_leaves_one_retriever_span_with_every_source(

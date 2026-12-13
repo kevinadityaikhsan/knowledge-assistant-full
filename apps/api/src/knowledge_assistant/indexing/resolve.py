@@ -5,6 +5,7 @@ import re
 from itertools import batched
 from typing import cast
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.neo4j import driver
@@ -111,7 +112,7 @@ async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) ->
                     "state": {"pairs": candidates},
                     "questions": questions,
                 },
-                config={"callbacks": [tracker]},
+                config={"callbacks": tracing.callbacks(tracker)},
             )
         return [
             cast(NoulAnswer, result.answers[f"pair_{n}"]).noul

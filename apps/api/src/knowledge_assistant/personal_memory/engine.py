@@ -101,7 +101,7 @@ class MemoryModel:
             raise ValueError("The memory model only extracts memories from a new message.")
         response = self.model.invoke(
             [("system", EXTRACTION_SYSTEM), ("user", messages[1]["content"])],
-            config={"callbacks": [self.tracker]},
+            config={"callbacks": tracing.callbacks(self.tracker)},
         )
         return response.text
 

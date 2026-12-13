@@ -2,6 +2,7 @@
 
 import json
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -31,6 +32,6 @@ async def describe(filename: str, page_texts: list[str], tracker: UsageTracker) 
                 ),
             ),
         ],
-        config={"callbacks": [tracker]},
+        config={"callbacks": tracing.callbacks(tracker)},
     )
     return " ".join(message.text.split())

@@ -5,15 +5,20 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
+from uuid import UUID
 
 import httpx
 import mlflow
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import LLMResult
 from mlflow.entities import LiveSpan, SpanType
+from mlflow.langchain.langchain_tracer import MlflowLangchainTracer
 from mlflow.tracing.constant import SpanAttributeKey
 
-from knowledge_assistant.clients.llm import FLEX_TIMEOUTS
 from knowledge_assistant.settings import settings
-from knowledge_assistant.usage.pricing import PRICES, cost_usd
+from knowledge_assistant.usage.pricing import PRICES
+from knowledge_assistant.usage.tracker import UsageTracker, reply, reply_cost
 
 logger = logging.getLogger(__name__)
 
@@ -41,26 +46,30 @@ def slim_span(span: LiveSpan) -> None:
         span.set_outputs(None)
 
 
-def price_span(span: LiveSpan) -> None:
-    """Prices a model call by its alias as the app bills it, since MLflow can't price an alias."""
-    alias = span.get_attribute(SpanAttributeKey.MODEL)
-    usage = span.get_attribute(SpanAttributeKey.CHAT_USAGE)
-    if alias not in PRICES or not usage:
-        return
-    cached = usage.get("cache_read_input_tokens") or 0
-    written = usage.get("cache_creation_input_tokens") or 0
-    # shortcut: MLflow drops the reported tier, so a fallback span shows half until spans carry it.
-    tier = "flex" if alias in FLEX_TIMEOUTS else "default"
-    input_cost = cost_usd(alias, usage.get("input_tokens") or 0, 0, cached, written, tier)
-    output_cost = cost_usd(alias, 0, usage.get("output_tokens") or 0, tier=tier)
-    span.set_attribute(
-        SpanAttributeKey.LLM_COST,
-        {
-            "input_cost": input_cost,
-            "output_cost": output_cost,
-            "total_cost": input_cost + output_cost,
-        },
-    )
+class PricedTracer(MlflowLangchainTracer):
+    """MLflow's LangChain tracer, pricing each model call by its alias as the app bills it."""
+
+    def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
+        span = self._get_span_by_run_id(run_id)
+        alias = span.get_attribute(SpanAttributeKey.MODEL)
+        message = reply(response)
+        if alias in PRICES and message is not None:
+            input_cost, output_cost = reply_cost(alias, message)
+            span.set_attribute(
+                SpanAttributeKey.LLM_COST,
+                {
+                    "input_cost": input_cost,
+                    "output_cost": output_cost,
+                    "total_cost": input_cost + output_cost,
+                },
+            )
+        super().on_llm_end(response, run_id=run_id, **kwargs)
+
+
+def callbacks(tracker: UsageTracker) -> list[BaseCallbackHandler]:
+    """A model run's handlers: its usage tracker, and the priced tracer while tracing is on."""
+    # Autolog adds no tracer of its own to a run that already carries one.
+    return [tracker, PricedTracer(run_inline=True)] if enabled else [tracker]
 
 
 def reachable(uri: str) -> bool:
@@ -80,7 +89,7 @@ def connect(uri: str, experiment: str = EXPERIMENT) -> None:
                 mlflow.set_experiment(experiment)
                 # Inline tracing keeps the context, so spans opened inside a runnable nest under it.
                 mlflow.langchain.autolog(run_tracer_inline=True)
-                mlflow.tracing.configure(span_processors=[price_span, slim_span])
+                mlflow.tracing.configure(span_processors=[slim_span])
                 enabled = True
                 logger.info("MLflow tracing is on: %s", uri)
                 return

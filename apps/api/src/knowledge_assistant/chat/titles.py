@@ -45,7 +45,8 @@ async def retitle(chatroom: dict, current: str | None, tracker: UsageTracker) ->
     )
     with tracing.follow_up_trace("chat_title", str(chatroom["_id"])):
         message = await chat_model("title").ainvoke(
-            [("system", TITLE_SYSTEM), ("human", prompt)], config={"callbacks": [tracker]}
+            [("system", TITLE_SYSTEM), ("human", prompt)],
+            config={"callbacks": tracing.callbacks(tracker)},
         )
     return clean(message.text) or None
 

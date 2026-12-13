@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from pymongo import UpdateOne
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model, gather_calls
 from knowledge_assistant.clients.mongo import conflicts, documents
 from knowledge_assistant.clients.neo4j import driver, rows
@@ -199,7 +200,7 @@ async def find_conflicts(
         async with semaphore:
             verdicts: Verdicts = await model.ainvoke(
                 [("system", JUDGE_SYSTEM), ("human", listing(batch))],
-                config={"callbacks": [tracker]},
+                config={"callbacks": tracing.callbacks(tracker)},
             )
         numbers = [verdict.pair for verdict in verdicts.verdicts]
         if len(numbers) != len(batch) or set(numbers) != set(range(1, len(batch) + 1)):

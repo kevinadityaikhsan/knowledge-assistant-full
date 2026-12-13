@@ -5,6 +5,7 @@ import json
 from openpyxl.utils.cell import column_index_from_string, get_column_letter
 from pydantic import ValidationError
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet, invalid, is_number
 from knowledge_assistant.tables.joins import joined_tables
@@ -464,7 +465,7 @@ async def specify(sheet: Sheet, notes: str, tracker: UsageTracker) -> list[Table
         try:
             spec: SheetSpec | None = await model.ainvoke(
                 [("system", SPEC_SYSTEM), ("human", json.dumps(request, ensure_ascii=False))],
-                config={"callbacks": [tracker]},
+                config={"callbacks": tracing.callbacks(tracker)},
             )
             if spec is None:
                 raise ValueError("Return the specification.")

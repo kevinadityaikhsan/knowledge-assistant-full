@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel, Field
 
+from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model, gather_calls
 from knowledge_assistant.knowledge.identity import (
     canonical,
@@ -133,7 +134,8 @@ async def extract(
         )
         async with semaphore:
             result = await model.ainvoke(
-                [("system", EXTRACT_SYSTEM), ("human", content)], config={"callbacks": [tracker]}
+                [("system", EXTRACT_SYSTEM), ("human", content)],
+                config={"callbacks": tracing.callbacks(tracker)},
             )
         await progress(1)
         return result
