@@ -751,6 +751,28 @@ def test_a_version_diff_pairs_repeated_labels_and_ignores_blank_cells() -> None:
     ]
 
 
+def test_a_kept_worksheet_divided_into_other_tables_still_reports_its_changes() -> None:
+    old = counted([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Counts")
+    rows = [["Area", "Pupils"], ["Leeds", 5], ["York", 7], [None], ["City", "Budget"], ["Bath", 9]]
+    sheet = grid(rows, "Counts")
+    first = plain_table(sheet, cell_range="A1:B3")
+    second = plain_table(sheet, header_rows=(5,), cell_range="A5:B6")
+    first.layout.region, second.layout.region = "table 1", "table 2"
+    changes = versions([old], [first, second])
+    found = {(c["kind"], c["summary"], c["before"], c["after"]) for c in changes}
+    assert found == {
+        ("changed", "Counts · York · Pupils", "3", "7"),
+        ("added", "Counts · Bath", None, "Budget: 9"),
+    }
+
+
+def test_a_column_another_reading_labels_otherwise_is_no_change() -> None:
+    rows = [["Area", "Pupils"], ["Leeds", 5], ["York", 3]]
+    old, new = counted(rows), counted(rows)
+    new.columns = [dataclasses.replace(column, label="Enrolled") for column in new.columns]
+    assert versions([old], [new]) == []
+
+
 def test_a_version_diff_shares_its_list_fairly_and_in_document_order() -> None:
     first = [["Area", "Pupils"], *([f"A{n}", n] for n in range(150))]
     busy = counted(first, "Busy")
@@ -1045,7 +1067,7 @@ def test_two_tables_on_one_sheet_keep_their_own_rows_and_headers(named: bool) ->
         assert first.layout.title == ["Sales report"]
 
 
-def test_each_table_has_its_own_passage_range_and_table_change() -> None:
+def test_each_table_has_its_own_passage_range_and_its_change_names_the_worksheet() -> None:
     [old] = two_tables(named=False)
     tables = report_tables(old, named=False)
     contexts = {("Report", t.layout.region): search_inputs(t.layout) for t in tables}
@@ -1055,7 +1077,7 @@ def test_each_table_has_its_own_passage_range_and_table_change() -> None:
     budget = next(cell for row in new.rows for cell in row if cell.coordinate == "B11")
     budget.value, budget.text = 950, "950"
     changes = versions(tables, report_tables(new, named=False))
-    assert [item["summary"] for item in changes] == ["Report · table 2 · Jakarta · Budget"]
+    assert [item["summary"] for item in changes] == ["Report · Jakarta · Budget"]
 
 
 def test_an_unrendered_value_still_compares() -> None:

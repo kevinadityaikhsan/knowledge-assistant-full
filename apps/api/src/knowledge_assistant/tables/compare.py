@@ -25,25 +25,24 @@ class Row(NamedTuple):
 
 
 class Found(NamedTuple):
-    sheet: str
     page: int
     title: str
     rows: list[Row]
 
 
 def _headers(columns: list[dict]) -> dict[str, str]:
-    """Each value column's label, numbered where two columns share one."""
+    """Each value column's header as the sheet writes it, numbered where two columns share one."""
     named, seen = {}, defaultdict(int)
     for column in (c for c in columns if c["type"] in VALUE_TYPES):
-        header = column["label"] or column["header"] or column["name"]
+        header = column["header"] or column["label"] or column["name"]
         seen[header] += 1
         named[column["name"]] = header if seen[header] == 1 else f"{header} ({seen[header]})"
     return named
 
 
 def tables(cards: list[dict], rows: dict[str, list[dict]]) -> dict[str, Found]:
-    """Each stored table's page, title and rows of shown values, in document order."""
-    found = {}
+    """Each worksheet's page, first title and rows of shown values from all its tables."""
+    found: dict[str, Found] = {}
     for card in cards:
         labels = [c["name"] for c in card["columns"] if c["type"] not in VALUE_TYPES]
         headers = _headers(card["columns"])
@@ -55,9 +54,9 @@ def tables(cards: list[dict], rows: dict[str, list[dict]]) -> dict[str, Found]:
             )
             for row in rows[card["table"]]
         ]
-        # A worksheet's tables are told apart by their regions.
-        key = f"{card['worksheet']} · {card['region']}" if card["region"] else card["worksheet"]
-        found[key] = Found(card["worksheet"], card["page"], card["title"], listed)
+        # A worksheet's rows are compared together, however each version divides it into tables.
+        sheet = found.setdefault(card["worksheet"], Found(card["page"], card["title"], []))
+        sheet.rows.extend(listed)
     return found
 
 
@@ -134,17 +133,17 @@ def _capped(items: list[dict], worksheet: str, limit: int, what: str) -> list[di
 def changes(
     before: dict[str, Found], after: dict[str, Found], old_sheets: set[str], new_sheets: set[str]
 ) -> list[dict]:
-    """The added, removed and changed tables, rows and values from the old tables to the new."""
+    """The worksheets added and removed and the rows and values changed between two versions."""
     items = []
-    # A table stored in only one version of a kept worksheet is compared through its passages.
+    # A kept worksheet holding tables in only one version is compared through its passages.
     for worksheet, found in after.items():
-        if found.sheet not in old_sheets:
+        if worksheet not in old_sheets:
             items.append(_item("added", worksheet, None, found.title or None, found.page))
         elif worksheet in before:
             listed = _row_changes(worksheet, found.page, before[worksheet].rows, found.rows)
             items += _capped(listed, f"{worksheet} · ", MAX_SHEET_CHANGES, "changes")
     for worksheet, found in before.items():
-        if found.sheet not in new_sheets:
+        if worksheet not in new_sheets:
             items.append(_item("removed", worksheet, found.title or None, None, found.page))
     return _capped(items, "", MAX_CHANGES, "table changes")
 
