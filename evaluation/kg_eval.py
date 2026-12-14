@@ -53,9 +53,6 @@ MATCH (f)-[:SUBJECT]->(s:Entity)
 OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
 RETURN c.filename AS document, s.name AS subject, f.predicate AS predicate, o.name AS object,
        f.value AS value, f.condition AS condition, f.statement AS statement"""
-MENTIONS = """MATCH (c)-[m:MENTIONS]->(e:Entity)
-WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files AND c.space_id IN $spaces
-RETURN c.filename AS document, e.name AS name, m.description AS description"""
 ENTITIES = """MATCH (c)-[m:MENTIONS]->(e:Entity) WHERE c:Chunk OR c:InactiveChunk
 RETURN e.space_id AS space, e.id AS id, e.name AS name, e.type AS type,
        e.keys AS keys,
@@ -92,14 +89,8 @@ def render_fact(row: dict) -> str:
 def load_graph(session: Session, files: list[str], spaces: list[str]) -> dict:
     """The graph's statements per sample document, every entity, and fact counts per space."""
     statements: dict[str, list[str]] = defaultdict(list)
-    knowledge: dict[str, list[str]] = defaultdict(list)
     for row in session.run(FACTS, files=files, spaces=spaces).data():
-        rendered = render_fact(row)
-        statements[row["document"]].append(rendered)
-        knowledge[row["document"]].append(rendered)
-    for row in session.run(MENTIONS, files=files, spaces=spaces).data():
-        if row["description"]:
-            knowledge[row["document"]].append(f"{row['name']}: {row['description']}")
+        statements[row["document"]].append(render_fact(row))
     facts = {row["space"]: row["facts"] for row in session.run(FACT_COUNTS).data()}
     chunks = {row["id"]: key(row["text"]) for row in session.run(CHUNKS)}
     entities = []
@@ -115,7 +106,6 @@ def load_graph(session: Session, files: list[str], spaces: list[str]) -> dict:
         entities.append(entity)
     return {
         "statements": statements,
-        "knowledge": knowledge,
         "entities": entities,
         "facts": facts,
     }
@@ -168,7 +158,7 @@ def recall(client: httpx.Client, gold: list[dict], graph: dict) -> dict[str, int
         prompt = json.dumps(
             {
                 "gold_facts": numbered("fact", facts),
-                "graph_statements": graph["knowledge"].get(document, []),
+                "graph_statements": graph["statements"].get(document, []),
             },
             ensure_ascii=False,
         )

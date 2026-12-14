@@ -193,9 +193,6 @@ export function EntityPanel({ spaceId, entityId, documentId, selected, selectedR
           {entity.documents.map((doc) => (
             <li key={doc.document_id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border p-2.5">
               <Link href={`/document/${doc.document_id}`} className="font-medium wrap-anywhere hover:underline">{doc.filename}</Link>
-              {doc.descriptions.map((description) => (
-                <p key={description} className="text-xs leading-relaxed text-muted-foreground">{description}</p>
-              ))}
               <div className="flex flex-wrap gap-1">
                 {doc.pages.map((page) => (
                   <PageChip key={page} documentId={doc.document_id} filename={doc.filename} page={page} />

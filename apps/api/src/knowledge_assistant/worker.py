@@ -12,11 +12,9 @@ from pymongo import ReturnDocument
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.service import (
-    GRAPH_STATUSES,
     KNOWLEDGE_STATUSES,
     WORKER,
     change_status,
-    clean_graph,
     clean_orphaned_uploads,
     clean_up,
     retire,
@@ -58,8 +56,6 @@ async def claim() -> dict | None:
                 "processing.started_at": claimed,
                 "processing.heartbeat_at": claimed,
             },
-            # Each attempt starts by removing what an earlier one left in the graph.
-            "$unset": {"graph_cleanup_pending": ""},
             "$inc": {"processing.attempts": 1},
             "$push": {"status_history": _history("processing")},
         },
@@ -104,7 +100,6 @@ async def requeue_abandoned() -> None:
                     "processing.stage": None,
                     "processing.progress": None,
                     "processing.error": note if final else None,
-                    **({"graph_cleanup_pending": True} if final else {}),
                 },
                 "$push": {"status_history": _history(status, note)},
             },
@@ -116,18 +111,12 @@ async def requeue_abandoned() -> None:
 
 
 async def finish_cleanup() -> None:
-    """Finishes removing what retired documents and unfinished attempts left behind."""
+    """Finishes removing what retired documents left behind."""
     async for document in documents.find({"cleanup_pending": True}, {"_id": 1}):
         try:
             await clean_up(document["_id"])
         except Exception:
             logger.exception("Cleaning up %s failed", document["_id"])
-    unfinished = {"graph_cleanup_pending": True, "status": {"$nin": list(GRAPH_STATUSES)}}
-    async for document in documents.find(unfinished, {"_id": 1}):
-        try:
-            await clean_graph(document["_id"])
-        except Exception:
-            logger.exception("Removing the graph data of %s failed", document["_id"])
 
 
 SUPERSEDED = [
@@ -210,7 +199,7 @@ async def finish_documents() -> None:
 
 
 async def handle_failure(document: dict, error: Exception) -> None:
-    """Requeues a failed attempt, or ends indexing and removes what it left in the graph."""
+    """Requeues a failed attempt, or ends indexing, keeping what it stored for an admin's retry."""
     message = f"{type(error).__name__}: {error}"[:300]
     if isinstance(error, ApiError) and error.code == "REPLACE_CONFIRMATION_REQUIRED":
         await change_status(
@@ -227,10 +216,8 @@ async def handle_failure(document: dict, error: Exception) -> None:
                 "processing.progress": None,
                 "processing.error": None,
                 "processing.queued_at": None,
-                "graph_cleanup_pending": True,
             },
         )
-        await _clean_graph(document["_id"])
         return
     # A client error, such as an invalid workbook, fails the same way on every attempt.
     final = document["processing"]["attempts"] >= MAX_ATTEMPTS or (
@@ -246,21 +233,12 @@ async def handle_failure(document: dict, error: Exception) -> None:
                 "processing.stage": None,
                 "processing.progress": None,
                 "processing.error": message,
-                **({"graph_cleanup_pending": True} if final else {}),
             },
             "$push": {"status_history": _history(status, message)},
         },
     )
     if final and result.modified_count:
         DOCUMENTS_PROCESSED.labels("failed").inc()
-        await _clean_graph(document["_id"])
-
-
-async def _clean_graph(document_id: ObjectId) -> None:
-    try:
-        await clean_graph(document_id)
-    except Exception:
-        logger.exception("Removing the graph data of %s remains pending", document_id)
 
 
 async def hourly() -> None:

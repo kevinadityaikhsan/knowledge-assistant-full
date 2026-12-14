@@ -290,9 +290,7 @@ export interface Conflict {
   id: string;
   space_id: SpaceId;
   entity: { id: string; name: string };
-  predicate: string;
   statements: { statement: string; quote: string; document_id: string; filename: string; page: number }[];
-  explanation: string;
   status: "open" | "dismissed";
   found_at: string;
 }
@@ -404,7 +402,7 @@ export interface Entity extends EntityRef {
   space_id: SpaceId;
   aliases: string[];
   facts: Fact[];
-  documents: { document_id: string; filename: string; pages: number[]; descriptions: string[] }[];
+  documents: { document_id: string; filename: string; pages: number[] }[];
   /** Questions the documents answer about it, in the user's chat language. */
   questions: string[];
 }

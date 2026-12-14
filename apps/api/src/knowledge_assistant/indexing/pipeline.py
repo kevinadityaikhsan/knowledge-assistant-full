@@ -20,7 +20,6 @@ from knowledge_assistant.documents.service import (
     KNOWLEDGE_STATUSES,
     WORKER,
     change_status,
-    clean_graph,
     confirmed_versions,
     retire,
 )
@@ -32,7 +31,13 @@ from knowledge_assistant.indexing.knowledge import build_knowledge, context
 from knowledge_assistant.indexing.ocr import split_pages, transcribe
 from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.indexing.summary import describe
-from knowledge_assistant.knowledge.graph_store import set_searchable, write_document
+from knowledge_assistant.knowledge.graph_store import (
+    document_chunks,
+    replace_knowledge,
+    set_searchable,
+    store_chunks,
+    store_embeddings,
+)
 from knowledge_assistant.metrics import INDEXING_PROGRESS, INDEXING_STAGE
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
@@ -205,19 +210,34 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
     return list(openings.values()), prepared
 
 
+async def _store_passages(document: dict) -> str:
+    """Reads, describes and cuts a document, storing its passages last, and returns its summary."""
+    texts, native_chunks = await _read_document(document)
+
+    async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
+        summary = await describe(document["filename"], texts, tracker)
+        await documents.update_one({"_id": document["_id"]}, {"$set": {"summary": summary}})
+        return summary
+
+    async def chunk_stage(_: UsageTracker, __: Progress) -> None:
+        prepared = native_chunks if native_chunks is not None else chunk_pages(texts)
+        chunks = [{**c, "id": uuid.uuid4().hex, "seq": n} for n, c in enumerate(prepared)]
+        await store_chunks(document, chunks)
+
+    summary = await run_stage(document, "summarize", None, summarize_stage)
+    await run_stage(document, "chunk", None, chunk_stage)
+    return summary
+
+
 async def index_document(document: dict) -> None:
     await confirmed_versions(document)
     document_id = str(document["_id"])
     with tracing.document_trace(document_id):
-        # A previous attempt may have left partial graph data and conflicts behind.
-        await clean_graph(document["_id"])
-        texts, native_chunks = await _read_document(document)
-
-        async def chunk(_: UsageTracker, __: Progress) -> list[dict]:
-            prepared = native_chunks if native_chunks is not None else chunk_pages(texts)
-            return [{**c, "id": uuid.uuid4().hex, "seq": n} for n, c in enumerate(prepared)]
-
-        chunks = await run_stage(document, "chunk", None, chunk)
+        chunks = await document_chunks(document_id)
+        # A retry starts from the passages and extractions that an earlier attempt stored.
+        if not chunks:
+            document = {**document, "summary": await _store_passages(document)}
+            chunks = await document_chunks(document_id)
         embedded = [0]
 
         async def embed_stage(_: UsageTracker, __: Progress) -> None:
@@ -225,33 +245,25 @@ async def index_document(document: dict) -> None:
                 embedded[0] += step
 
             await _embed_chunks(chunks, document["filename"], count)
+            await store_embeddings(chunks)
 
-        # The local encoder embeds the chunks while the summary and extraction wait on the model.
+        # The local encoder embeds the chunks while extraction waits on the model.
         embedding = asyncio.ensure_future(
             run_stage(document, "embed", len(chunks), embed_stage, shown=False)
         )
 
-        async def summarize_stage(tracker: UsageTracker, _: Progress) -> str:
-            summary = await describe(document["filename"], texts, tracker)
-            await documents.update_one({"_id": document["_id"]}, {"$set": {"summary": summary}})
-            return summary
+        async def extract_stage(tracker: UsageTracker, progress: Progress) -> list:
+            return await extract(chunks, context(document), tracker, progress)
 
-        async def read() -> tuple[dict, list]:
-            summary = await run_stage(document, "summarize", None, summarize_stage)
-            texts.clear()
-            described = {**document, "summary": summary}
-
-            async def extract_stage(tracker: UsageTracker, progress: Progress) -> list:
-                return await extract(chunks, context(described), tracker, progress)
-
+        async def read() -> list:
             extractions = await run_stage(document, "extract", len(chunks), extract_stage)
             await _show_until_done(document, "embed", embedding, embedded, len(chunks))
-            return described, extractions
+            return extractions
 
-        _, (described, extractions) = await gather_calls([embedding, read()])
+        _, extractions = await gather_calls([embedding, read()])
 
         async def merge_stage(tracker: UsageTracker, _: Progress) -> dict:
-            knowledge = await build_knowledge(described, chunks, extractions, tracker)
+            knowledge = await build_knowledge(document, chunks, extractions, tracker)
             await documents.update_one(
                 {"_id": document["_id"]}, {"$set": {"knowledge": knowledge["stats"]}}
             )
@@ -261,12 +273,12 @@ async def index_document(document: dict) -> None:
         extractions.clear()
 
         async def write_stage(_: UsageTracker, __: Progress) -> None:
-            await write_document(document, chunks, knowledge, active=False)
+            await replace_knowledge(document, knowledge)
 
         await run_stage(document, "write", None, write_stage)
 
         async def suggest_stage(tracker: UsageTracker, _: Progress) -> None:
-            title = context(described)["title"]
+            title = context(document)["title"]
             await write_questions(document["_id"], title, knowledge["facts"], tracker)
 
         await run_optional_stage(document, "suggest", suggest_stage)

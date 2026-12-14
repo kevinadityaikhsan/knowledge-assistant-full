@@ -167,17 +167,3 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
     assert "cleanup_pending" not in document
     assert document["cleanup_entities"] == []
     removed_conflicts.assert_awaited_once_with({"document_ids": str(document_id)})
-
-
-async def test_an_unfinished_attempt_leaves_neither_graph_data_nor_conflicts(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    document_id = ObjectId()
-    removed, conflicts, updated = AsyncMock(), AsyncMock(), AsyncMock()
-    monkeypatch.setattr(service, "remove_document", removed)
-    monkeypatch.setattr(service, "conflicts", SimpleNamespace(delete_many=conflicts))
-    monkeypatch.setattr(service, "documents", SimpleNamespace(update_one=updated))
-    await service.clean_graph(document_id)
-    removed.assert_awaited_once_with(str(document_id))
-    conflicts.assert_awaited_once_with({"document_ids": str(document_id)})
-    assert updated.await_args.args[1] == {"$unset": {"graph_cleanup_pending": ""}}

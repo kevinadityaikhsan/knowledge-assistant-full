@@ -14,9 +14,9 @@ for (const width of [360, 1280]) {
     await page.route("**/api/v1/insights/gaps?**", (route) => route.fulfill({ json: [gap] }));
     const filename = "A very long policy document filename ".repeat(8) + ".pdf";
     await page.route("**/api/v1/insights/conflicts?**", (route) => route.fulfill({ json: [{
-      id: "conflict", space_id: "finance", entity: { id: "entity", name: "Travel" }, predicate: "has_limit",
+      id: "conflict", space_id: "finance", entity: { id: "entity", name: "Travel" },
       statements: ["a", "b"].map((id) => ({ document_id: id, filename, page: 1, statement: "The travel limit is USD 100.", quote: "USD 100" })),
-      explanation: "The limits differ.", status: "open", found_at: date,
+      status: "open", found_at: date,
     }] }));
     await page.goto("/admin/insights");
     const usage = page.getByRole("region", { name: "Usage", exact: true });

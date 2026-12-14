@@ -22,9 +22,10 @@ from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
+from knowledge_assistant.usage.tracker import UsageTracker
 
 # The LiteLLM aliases of the System One tasks, also their usage purposes.
-TASKS = ("decide", "merge")
+TASKS = ("decide", "decide_indexing")
 # Items one request judges, each by a question of its own, within the model's context.
 JUDGED_TOGETHER = 4
 JUDGED_CHARS = 30_000
@@ -236,12 +237,12 @@ async def decide(payload: dict) -> DecisionResult:
     return result
 
 
-def _together(items: list[dict]) -> Iterator[list[dict]]:
-    """The items in order, up to JUDGED_TOGETHER and JUDGED_CHARS to a group."""
+def _together(items: list[dict], count: int) -> Iterator[list[dict]]:
+    """The items in order, up to `count` and JUDGED_CHARS to a group."""
     group: list[dict] = []
     for item in items:
         size = len(str([*group, item]))
-        if group and (len(group) == JUDGED_TOGETHER or size > JUDGED_CHARS):
+        if group and (len(group) == count or size > JUDGED_CHARS):
             yield group
             group = []
         group.append(item)
@@ -249,8 +250,20 @@ def _together(items: list[dict]) -> Iterator[list[dict]]:
         yield group
 
 
-async def chances(question: dict, name: str, items: list[dict], /, **context: str) -> list[float]:
+async def chances(
+    question: dict,
+    name: str,
+    items: list[dict],
+    /,
+    *,
+    task: str = "decide",
+    together: int = JUDGED_TOGETHER,
+    tracker: UsageTracker | None = None,
+    **context: str | dict,
+) -> list[float]:
     """The chance that a yes-or-no question about `name` holds for each item."""
+    # Inside a chat the calls count in its own run, while indexing passes its stage's tracker.
+    asked = decide.with_config(callbacks=tracing.callbacks(tracker)) if tracker else decide
 
     async def judge(group: list[dict]) -> list[float]:
         named = {f"{name}_{n}": item for n, item in enumerate(group, 1)}
@@ -258,10 +271,10 @@ async def chances(question: dict, name: str, items: list[dict], /, **context: st
         questions = {
             key: {**question, "instructions": text.replace(f"`{name}", f"`{key}")} for key in named
         }
-        result = await decide.ainvoke(
-            {"model": "decide", "state": {**context, **named}, "questions": questions}
+        result = await asked.ainvoke(
+            {"model": task, "state": {**context, **named}, "questions": questions}
         )
         return [cast(NoulAnswer, result.answers[key]).noul for key in named]
 
-    judged = await gather_calls(judge(group) for group in _together(items))
+    judged = await gather_calls(judge(group) for group in _together(items, together))
     return [chance for group in judged for chance in group]

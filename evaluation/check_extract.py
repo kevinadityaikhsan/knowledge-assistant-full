@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import re
 from pathlib import Path
 
 from knowledge_assistant.indexing.extract import Extraction, check, extract
@@ -16,22 +17,24 @@ def _holds(names: list[str], spellings: list[str]) -> bool:
     return any(spelling in name for name in names for spelling in spellings)
 
 
+def _says(stated: list[str], rule: str) -> bool:
+    return any(re.search(rule, statement) for statement in stated)
+
+
 def misses(case: dict, extraction: Extraction) -> list[str]:
     """What the passage's checked extraction lacks or adds against the case, one sentence each."""
     chunk = {"id": case["id"], "text": case["passage"]}
     about = f"{case['title']} {case['description']}"
-    mentions, facts, _ = check(chunk, extraction, case["title"], about)
+    mentions, facts, _ = check(chunk, extraction, case["description"], case.get("previous", ""))
     names = [" | ".join([m["name"], *m["aliases"]]).casefold() for m in mentions]
-    ends = {key for fact in facts for key in (fact["subject"], fact["object"]) if key}
-    linked = [name for name, m in zip(names, mentions, strict=True) if m["key"] in ends]
-    found = [f"Not named: {group}" for group in case["named"] if not _holds(names, group)]
+    stated = [f"{fact['statement']} {fact['condition'] or ''}".casefold() for fact in facts]
+    found = [f"Not named by a fact: {group}" for group in case["named"] if not _holds(names, group)]
+    found += [f"Not stated: {rule}" for rule in case.get("states", []) if not _says(stated, rule)]
+    found += [f"Stated: {rule}" for rule in case.get("never_states", []) if _says(stated, rule)]
     found += [
         f"Named: {m['name']}"
         for m in mentions
         if any(text in m["name"].casefold() for text in case["never_named"])
-    ]
-    found += [
-        f"Not linked by a fact: {group}" for group in case["linked"] if not _holds(linked, group)
     ]
     found += [
         f"A list named as one entity: {m['name']}"
@@ -61,8 +64,10 @@ async def check_cases(cases: list[dict], recorded: dict[str, dict] | None) -> tu
             outputs[case["id"]] = Extraction.model_validate(recorded[case["id"]])
             continue
         chunk = {"id": case["id"], "text": case["passage"], "section": case["section"]}
+        # The passage before a case's own was read with its page, so it is not asked for again.
+        read = {"text": case.get("previous", ""), "section": None, "kind": "rows"}
         context = {"title": case["title"], "description": case["description"]}
-        outputs[case["id"]] = (await extract([chunk], context, tracker, _no_progress))[0]
+        outputs[case["id"]] = (await extract([read, chunk], context, tracker, _no_progress))[1]
     results = [{"id": case["id"], "misses": misses(case, outputs[case["id"]])} for case in cases]
     wrong = [result for result in results if result["misses"]]
     report = {"cases": len(cases), "errors": len(wrong), "results": wrong}

@@ -20,17 +20,6 @@ MAX_CHARS = 200
 ALIKE = 0.75
 # The chance from which Jev judges a question to be answered in full by yes or no alone.
 CLOSED = 0.3
-# Facts that state a rule come first, and table values and loose links fill what is left.
-RULES = [
-    "approves",
-    "requires",
-    "responsible_for",
-    "has_deadline",
-    "has_limit",
-    "applies_to",
-    "uses",
-    "defined_as",
-]
 
 SUGGEST_SYSTEM = """You write the questions readers ask that a source document answers.
 The user message holds the document's title and its facts, numbered. Write up to {count} questions:
@@ -48,7 +37,7 @@ DOCUMENT_FACTS = """MATCH (c)-[:STATES]->(f)
 WHERE c.document_id = $document_id AND (c:Chunk OR c:InactiveChunk)
 MATCH (f)-[:SUBJECT]->(s:Entity)
 OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
-RETURN f.statement AS statement, f.predicate AS predicate, s.id AS subject, o.id AS object
+RETURN f.statement AS statement, s.id AS subject, o.id AS object
 ORDER BY c.page_start"""
 
 
@@ -66,13 +55,9 @@ class Suggestions(BaseModel):
 
 
 def pick_facts(facts: list[dict]) -> list[dict]:
-    """Up to MAX_FACTS facts, those that state a rule first, otherwise in document order."""
-
-    def rank(fact: dict) -> int:
-        predicate = fact["predicate"]
-        return RULES.index(predicate) if predicate in RULES else len(RULES)
-
-    return sorted(facts, key=rank)[:MAX_FACTS]
+    """Up to MAX_FACTS facts, taken evenly through the document."""
+    count = min(len(facts), MAX_FACTS)
+    return [facts[number * len(facts) // count] for number in range(count)]
 
 
 def checked(suggestions: Suggestions, facts: list[dict]) -> list[dict]:
@@ -132,7 +117,7 @@ async def well_asked(questions: list[dict], tracker: UsageTracker) -> list[dict]
         for number in range(1, len(questions) + 1)
         for name, question in _pair_questions(number).items()
     }
-    payload = {"model": "decide", "state": state, "questions": asked}
+    payload = {"model": "decide_indexing", "state": state, "questions": asked}
     result = await decide.ainvoke(payload, config={"callbacks": tracing.callbacks(tracker)})
 
     def chance(name: str) -> float:

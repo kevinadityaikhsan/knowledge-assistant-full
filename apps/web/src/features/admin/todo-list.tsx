@@ -117,7 +117,7 @@ export function ConflictItem({ conflict, done }: { conflict: Conflict; done: boo
   const [back, forth] = done ? ["dismiss", "reopen"] : ["reopen", "dismiss"];
   return (
     <Item title={conflict.entity.name} at={conflict.found_at} done={done}
-      detail={<span className="line-clamp-2 text-sm text-muted-foreground">{conflict.explanation}</span>}
+      detail={<span className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">{conflict.statements.map((statement) => statement.filename).join(" · ")}</span>}
       onTick={(change) => post(`/insights/conflicts/${conflict.id}/${change ? forth : back}`)}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         {conflict.statements.map((statement) => (

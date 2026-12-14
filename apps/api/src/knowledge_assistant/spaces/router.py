@@ -94,10 +94,9 @@ WHERE c.document_id IN $published_ids
 RETURN {FACT_FIELDS}
 ORDER BY predicate, filename, page"""
 
-MENTIONS_QUERY = """MATCH (c:Chunk)-[m:MENTIONS]->(:Entity {id: $entity_id})
+MENTIONS_QUERY = """MATCH (c:Chunk)-[:MENTIONS]->(:Entity {id: $entity_id})
 WHERE c.document_id IN $published_ids
-RETURN c.document_id AS document_id, c.filename AS filename, c.page_start AS page,
-       m.description AS description
+RETURN c.document_id AS document_id, c.filename AS filename, c.page_start AS page
 ORDER BY filename, page"""
 
 COUNTS_QUERY = """MATCH (c:Chunk {space_id: $space_id})
@@ -296,7 +295,7 @@ async def search_entities(
 
 
 def _by_document(mentions: list[dict]) -> list[dict]:
-    """The documents that mention an entity, with their pages and what each says about it."""
+    """The documents that mention an entity, with their pages."""
     by_document: dict[str, dict] = {}
     for mention in mentions:
         item = by_document.setdefault(
@@ -305,13 +304,10 @@ def _by_document(mentions: list[dict]) -> list[dict]:
                 "document_id": mention["document_id"],
                 "filename": mention["filename"],
                 "pages": [],
-                "descriptions": [],
             },
         )
         if mention["page"] not in item["pages"]:
             item["pages"].append(mention["page"])
-        if mention["description"] and mention["description"] not in item["descriptions"]:
-            item["descriptions"].append(mention["description"])
     return list(by_document.values())
 
 

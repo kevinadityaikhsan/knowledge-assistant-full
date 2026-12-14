@@ -45,7 +45,6 @@ def knowledge(document: dict, label: str) -> dict:
                 "surface": label,
                 "aliases": [],
                 "type": "concept",
-                "description": label,
             }
         ],
         "facts": [
@@ -72,6 +71,14 @@ async def fact_ids(document_id: ObjectId) -> list[str]:
     return sorted(row["id"] for row in found)
 
 
+async def publish(document: dict, chunks: list[dict], prepared: dict) -> None:
+    """Stores a document as indexing does and makes it searchable."""
+    await graph_store.store_chunks(document, chunks)
+    await graph_store.store_embeddings(chunks)
+    await graph_store.replace_knowledge(document, prepared)
+    await graph_store.set_searchable(str(document["_id"]), True)
+
+
 async def check_graph() -> None:
     document = {
         "_id": ObjectId(),
@@ -85,6 +92,7 @@ async def check_graph() -> None:
     await mongo.documents.insert_one(document)
     chunk = {
         "id": document["chunk_id"],
+        "seq": 0,
         "text": "Old rule. New rule.",
         "page_start": 1,
         "page_end": 1,
@@ -93,7 +101,7 @@ async def check_graph() -> None:
     }
     old = knowledge(document, "Old rule")
     new = knowledge(document, "New rule")
-    await graph_store.write_document(document, [chunk], old)
+    await publish(document, [chunk], old)
 
     await asyncio.gather(
         *(
@@ -330,7 +338,7 @@ async def check_upload_reservations() -> None:
     print("Upload reservation expiry fences publication and preserves committed sources.")
 
 
-async def check_failure_cleanup() -> None:
+async def check_retry_after_failure() -> None:
     document = {
         "_id": ObjectId(),
         "space_id": CHECK_DB,
@@ -345,35 +353,42 @@ async def check_failure_cleanup() -> None:
     chunk = {
         "id": document["chunk_id"],
         "seq": 0,
-        "text": "Stale rule.",
+        "text": "First rule. Second rule.",
         "page_start": 1,
         "page_end": 1,
         "section": None,
         "embedding": VECTOR,
     }
-    prepared = knowledge(document, "Stale rule")
-    await graph_store.write_document(document, [chunk], prepared, active=False)
-    with (
-        patch.object(service, "remove_document", AsyncMock(side_effect=RuntimeError("Neo down"))),
-        patch("knowledge_assistant.worker.logger.exception"),
-    ):
-        await handle_failure(document, RuntimeError("Extraction failed"))
-    stored = await mongo.documents.find_one({"_id": document["_id"]})
-    assert stored["status"] == "failed" and stored["graph_cleanup_pending"], stored
+    document_id = str(document["_id"])
+    await graph_store.store_chunks(document, [chunk])
+    await graph_store.keep_extraction({**chunk, "extraction": "{}", "extraction_key": "asked"})
+    await graph_store.replace_knowledge(document, knowledge(document, "First rule"))
+    await handle_failure(document, RuntimeError("Publication failed"))
     await maintain()
-    assert "graph_cleanup_pending" not in await mongo.documents.find_one({"_id": document["_id"]})
-    left = await neo4j.rows(
+    assert (await mongo.documents.find_one({"_id": document["_id"]}))["status"] == "failed"
+    [stored] = await graph_store.document_chunks(document_id)
+    assert stored["extraction_key"] == "asked", stored
+    searched = {"vector": VECTOR, "document_ids": [document_id], "k": 3}
+    assert not await neo4j.rows(search.SCOPED_VECTOR_QUERY, space_ids=[CHECK_DB], **searched)
+
+    await mongo.documents.update_one({"_id": document["_id"]}, {"$set": {"status": "processing"}})
+    again = knowledge(document, "Second rule")
+    await graph_store.store_embeddings([chunk])
+    await graph_store.replace_knowledge(document, again)
+    await graph_store.set_searchable(document_id, True)
+    assert await fact_ids(document["_id"]) == [again["facts"][0]["id"]]
+    assert len(await neo4j.rows(search.SCOPED_VECTOR_QUERY, space_ids=[CHECK_DB], **searched)) == 1
+    await service.clean_up(document["_id"])
+    assert not await neo4j.rows(
         "MATCH (n:Chunk|InactiveChunk|Fact|InactiveFact {document_id: $id}) RETURN n",
-        id=str(document["_id"]),
+        id=document_id,
     )
-    assert not left and not await neo4j.rows(
-        "MATCH (e:Entity {id: $id}) RETURN e", id=prepared["entities"][0]["id"]
-    )
-    print("A failed indexing attempt's graph data is removed, also after a failed first try.")
+    print("A failed attempt stays hidden, and a retry continues from its passages.")
 
 
 async def check_chunk_order() -> None:
     document = {"_id": ObjectId(), "space_id": CHECK_DB, "filename": "Order.pdf"}
+    document |= {"status": "processing"}
     await mongo.documents.insert_one(document)
     chunks = [
         {
@@ -388,7 +403,7 @@ async def check_chunk_order() -> None:
         for n in range(6)
     ]
     empty = {"entities": [], "mentions": [], "facts": []}
-    await graph_store.write_document(document, chunks[::-1], empty)
+    await publish(document, chunks[::-1], empty)
     stored = await graph_store.document_chunks(str(document["_id"]))
     assert [c["text"] for c in stored] == [f"Part {n}" for n in range(6)], stored
     scoped = {"vector": VECTOR, "document_ids": [str(document["_id"])], "k": 3}
@@ -413,7 +428,6 @@ async def check_entity_drop_waits_for_new_mentions() -> None:
         "surface": "Late",
         "aliases": [],
         "type": "concept",
-        "description": "Late",
     }
     # The writer's statements: entities are locked before mentions are added.
     async with neo4j.driver.session() as session:
@@ -433,35 +447,53 @@ async def check_entity_drop_waits_for_new_mentions() -> None:
 
 
 async def check_conflict_queries() -> None:
-    first, second = f"{CHECK_DB}_a", f"{CHECK_DB}_b"
+    first, second, older = (f"{CHECK_DB}_{name}" for name in ("a", "b", "older"))
+    space = f"{CHECK_DB}_rules"
     await neo4j.rows(
-        "CREATE (s:Entity {id: $first + '_s', space_id: $space, name: 'Claim'}), "
-        "(o:Entity {id: $first + '_o', space_id: $space, name: 'Manager'}) "
-        "WITH s, o UNWIND [[$first, 'Limit is 1.'], [$second, 'Limit is 2.']] AS side "
-        "CREATE (c:Chunk {id: side[0], document_id: side[0], space_id: $space, page_start: 1, "
-        "filename: side[0]})-[:STATES]->(f:Fact {id: side[0] + '_f', document_id: side[0], "
-        "space_id: $space, predicate: 'has_limit', statement: side[1], quote: side[1]}), "
-        "(f)-[:SUBJECT]->(s), (f)-[:OBJECT]->(o)",
+        "MERGE (s:Entity {id: $first + '_s'}) SET s.space_id = $space, s.name = 'Claim' "
+        "WITH s UNWIND $stated AS side "
+        "MERGE (d:Document {id: side[0]}) SET d.space_id = $space "
+        "CREATE (d)<-[:PART_OF]-(:Chunk {id: side[0] + side[1], document_id: side[0], seq: 0, "
+        "space_id: $space, page_start: 1, filename: side[0]})-[:STATES]->(f:Fact {id: side[0] + "
+        "side[1] + '_f', document_id: side[0], space_id: $space, statement: side[1], "
+        "quote: side[1]})-[:SUBJECT]->(s) "
+        "WITH f CALL db.create.setNodeVectorProperty(f, 'embedding', $vector)",
         first=first,
-        second=second,
-        space=CHECK_DB,
+        stated=[
+            [first, "Limit is 1."],
+            *([first, f"Limit is 1, part {n}."] for n in range(conflicts.NEIGHBOURS)),
+            [second, "Limit is 2."],
+            [older, "Limit is 3."],
+        ],
+        vector=VECTOR,
+        space=space,
     )
-    pairs = await neo4j.rows(
-        conflicts.CANDIDATES,
-        space_id=CHECK_DB,
+    await neo4j.rows("CALL db.awaitIndexes()")
+    near = await neo4j.rows(
+        conflicts.NEAREST_RULES,
+        space_id=space,
+        document_id=first,
+        exclude=[older],
+        neighbours=conflicts.NEIGHBOURS,
+    )
+    assert len(near) == conflicts.NEIGHBOURS + 1, near
+    assert all([o["statement"] for o in row["near"]] == ["Limit is 2."] for row in near)
+    whole = await neo4j.rows(
+        conflicts.NEAREST_RULES,
+        space_id=space,
         document_id=None,
         exclude=[],
-        rules=conflicts.RULES,
-        limit=10,
+        neighbours=conflicts.NEIGHBOURS,
     )
-    assert len(pairs) == 1, pairs
+    [last] = [row for row in whole if row["rule"]["document_id"] == older]
+    assert len(last["near"]) == conflicts.NEIGHBOURS, last
     sides = [
         {"key": "kept", "document_id": first, "statement": "Limit is 1."},
         {"key": "reworded", "document_id": first, "statement": "The limit is 1."},
     ]
     stated = {row["key"]: row["stated"] for row in await neo4j.rows(conflicts.STATED, sides=sides)}
     assert stated == {"kept": True, "reworded": False}, stated
-    print("Conflict pairs come once per statement pair, and reworded statements are detected.")
+    print("A rule's neighbours come from other documents, and reworded statements are detected.")
 
 
 async def main() -> None:
@@ -475,13 +507,15 @@ async def main() -> None:
         await check_entity_metadata()
         await check_upload_reservations()
         with patch.object(graph_store, "embed", vectors):
-            await check_failure_cleanup()
+            await check_retry_after_failure()
             await check_chunk_order()
         await check_entity_drop_waits_for_new_mentions()
         await check_conflict_queries()
     finally:
         assert CHECK_DB.startswith("knowledge_check_") and len(CHECK_DB) == 48
-        await neo4j.rows("MATCH (n {space_id: $space}) DETACH DELETE n", space=CHECK_DB)
+        await neo4j.rows(
+            "MATCH (n) WHERE n.space_id STARTS WITH $space DETACH DELETE n", space=CHECK_DB
+        )
         await mongo.client.drop_database(CHECK_DB)
         await mongo.client.close()
         await neo4j.driver.close()

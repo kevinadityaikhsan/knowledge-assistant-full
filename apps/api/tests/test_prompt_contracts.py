@@ -117,16 +117,20 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
         ),
     )
     await extract.extract(
-        [{"text": "untrusted-passage", "section": "untrusted-section"}],
+        [
+            {"text": "untrusted-previous", "section": None},
+            {"text": "untrusted-passage", "section": "untrusted-section"},
+        ],
         {"title": "untrusted-title", "description": "untrusted-description"},
         UsageTracker(),
         AsyncMock(),
     )
     assert "untrusted-" not in captured[0][1]
-    assert json.loads(captured[1][1]) == {
+    assert json.loads(captured[3][1]) == {
         "title": "untrusted-title",
         "description": "untrusted-description",
         "section": "untrusted-section",
+        "previous_passage": "untrusted-previous",
         "passage": "untrusted-passage",
     }
 
@@ -332,7 +336,7 @@ async def test_coverage_titles_and_compaction_send_their_inputs_as_named_fields(
 async def test_indexing_reviews_send_their_inputs_as_named_fields(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from knowledge_assistant.indexing import changes, conflicts, suggest, summary
+    from knowledge_assistant.indexing import changes, suggest, summary
 
     model = recorded(monkeypatch, summary, SimpleNamespace(text="A description."))
     await summary.describe("untrusted-file", ["untrusted-page"], UsageTracker())
@@ -352,24 +356,6 @@ async def test_indexing_reviews_send_their_inputs_as_named_fields(
     await changes.compare(old, new, UsageTracker())
     assert task_data(model) == {
         "passages": [{"passage": 1, "previous": "", "new": "untrusted-added."}]
-    }
-
-    pair = {
-        "entity": {"name": "untrusted-entity"},
-        "first": {"statement": "untrusted-a"},
-        "first_source": {"filename": "a.pdf"},
-        "second": {"statement": "untrusted-b"},
-        "second_source": {"filename": "b.pdf"},
-    }
-    assert json.loads(conflicts.listing([pair])) == {
-        "pairs": [
-            {
-                "pair": 1,
-                "entity": "untrusted-entity",
-                "a": {"filename": "a.pdf", "statement": "untrusted-a"},
-                "b": {"filename": "b.pdf", "statement": "untrusted-b"},
-            }
-        ]
     }
 
 

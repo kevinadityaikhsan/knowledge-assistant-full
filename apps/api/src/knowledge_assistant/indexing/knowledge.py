@@ -6,7 +6,7 @@ from pathlib import PurePath
 
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
-from knowledge_assistant.indexing.extract import Extraction, check, group
+from knowledge_assistant.indexing.extract import Extraction, check, group, preceding
 from knowledge_assistant.indexing.resolve import embed_groups, resolve
 from knowledge_assistant.knowledge.identity import entity_id
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -36,8 +36,8 @@ async def build_knowledge(
     mentions: list[dict] = []
     facts: list[dict] = []
     rejected: Counter = Counter()
-    for chunk, extraction in zip(chunks, extractions, strict=True):
-        found, stated, dropped = check(chunk, extraction, title, about)
+    for chunk, extraction, before in zip(chunks, extractions, preceding(chunks), strict=True):
+        found, stated, dropped = check(chunk, extraction, about, before)
         mentions += found
         facts += stated
         rejected += dropped

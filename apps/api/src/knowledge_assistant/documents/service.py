@@ -21,8 +21,6 @@ WORKER = {"user_id": None, "name": "worker"}
 PDF_STATUSES = ("pending_review", "queued", "processing", "indexed", "inactive", "failed")
 # Indexed documents, searchable or not, which a new version with the same name replaces.
 KNOWLEDGE_STATUSES = ("indexed", "inactive")
-# Documents whose graph data is in use or being written.
-GRAPH_STATUSES = ("processing", *KNOWLEDGE_STATUSES)
 # The statuses every user sees, while other stages are for the uploader and the admins.
 SHARED_STATUSES = (*KNOWLEDGE_STATUSES, "replaced")
 
@@ -266,12 +264,5 @@ async def clean_up(document_id: ObjectId) -> None:
     await conflicts.delete_many({"document_ids": str(document_id)})
     await documents.update_one(
         {"_id": document_id},
-        {"$unset": {"cleanup_pending": "", "graph_cleanup_pending": "", "tables": ""}},
+        {"$unset": {"cleanup_pending": "", "tables": ""}},
     )
-
-
-async def clean_graph(document_id: ObjectId) -> None:
-    """Clears an unfinished attempt's graph and conflicts, once `graph_cleanup_pending` is set."""
-    await remove_document(str(document_id))
-    await conflicts.delete_many({"document_ids": str(document_id)})
-    await documents.update_one({"_id": document_id}, {"$unset": {"graph_cleanup_pending": ""}})

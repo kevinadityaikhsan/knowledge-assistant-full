@@ -69,7 +69,7 @@ flowchart TB
   subgraph before[Before publishing]
     direction TB
     changes["What changed since<br>the version it replaces"]:::llm
-    conflicts["Contradictions with<br>other documents"]:::llm
+    conflicts{{"Contradictions with<br>other documents?"}}:::jev
     starters["Questions<br>it can answer"]:::llm
   end
   class before group

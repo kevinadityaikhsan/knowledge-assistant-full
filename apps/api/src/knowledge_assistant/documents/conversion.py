@@ -35,8 +35,6 @@ SIGNATURES: dict[str, bytes | None] = {
     "csv": None,
 }
 
-SPREADSHEETS = {"csv", "xls", "xlsx"}
-
 
 def clean_filename(filename: str) -> str:
     """The name without folders or control characters, cut to 200 characters with its extension."""
@@ -89,7 +87,7 @@ async def to_pdf(filename: str, file_format: str, data: bytes) -> bytes:
     if file_format == "pdf":
         return data
     try:
-        return await convert_to_pdf(filename, data, one_page_per_sheet=file_format in SPREADSHEETS)
+        return await convert_to_pdf(filename, data)
     except httpx.HTTPError as exc:
         logger.warning("Conversion failed for %s: %s", filename, exc)
         raise ApiError(422, "CONVERSION_FAILED", "The file couldn't be converted to PDF.") from exc

@@ -132,9 +132,7 @@ def _conflict_out(conflict: dict) -> dict:
         "id": str(conflict["_id"]),
         "space_id": conflict["space_id"],
         "entity": conflict["entity"],
-        "predicate": conflict["predicate"],
         "statements": conflict["statements"],
-        "explanation": conflict["explanation"],
         "status": conflict["status"],
         "found_at": iso(conflict["found_at"]),
     }

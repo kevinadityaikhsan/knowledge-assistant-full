@@ -15,7 +15,7 @@ REQUESTS_PER_SECOND = 80
 TOKENS_PER_SECOND = 100_000
 CHARS_PER_TOKEN = 3
 # Seconds of work each task may put ahead of now, so indexing waits while chat has calls.
-HEADROOM = {"decide": 1.0, "merge": 0.0}
+HEADROOM = {"decide": 1.0, "decide_indexing": 0.0}
 # Added to an indexing call's number, so every waiting chat call goes first.
 AFTER_CHAT = 10**12
 # A caller asks at least once a second, so one silent for longer has ended.
@@ -58,7 +58,7 @@ class Place:
 
 async def join(task: str) -> Place:
     number = await redis.incr(NUMBERS)
-    return Place(uuid4().hex, number + (AFTER_CHAT if task == "merge" else 0))
+    return Place(uuid4().hex, number + (AFTER_CHAT if task == "decide_indexing" else 0))
 
 
 async def turn(place: Place, payload: dict) -> None:

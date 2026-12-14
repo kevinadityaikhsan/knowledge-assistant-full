@@ -37,7 +37,7 @@ SCHEMA = [
     ),
     (
         "CYPHER 25 CREATE VECTOR INDEX fact_embedding IF NOT EXISTS "
-        f"FOR (f:Fact) ON f.embedding WITH [f.space_id] {VECTOR_OPTIONS}"
+        f"FOR (f:Fact) ON f.embedding WITH [f.space_id, f.document_id] {VECTOR_OPTIONS}"
     ),
     "CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]",
     (

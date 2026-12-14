@@ -416,8 +416,9 @@ def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
         if question["type"] == "noul":
             assert {case["expected"] for case in sets[name]} == answers, name
     assert len(sets["merge"]) == 5
-    assert len(sets["conflicts"]) == 10
-    assert {case["contradict"] for case in sets["conflicts"]} == {True, False}
+    assert len(sets["conflicts"]) == 5
+    labels = [{other["contradicts"] for other in case["others"]} for case in sets["conflicts"]]
+    assert sorted(labels, key=len) == [{False}, *[{True, False}] * 4]
 
 
 async def test_a_catalog_answer_clears_selected_view_focus(

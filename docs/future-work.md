@@ -36,7 +36,7 @@ This file contains pending work. Remove an item when its implementation and veri
 
 ## Entity identity
 
-- Give the identity judge each name's stored descriptions once they stay in their passage's language, which on 281 sampled pairs ranked one name worded differently above distinct names better than names alone at about 1.5 times the tokens. Set its bar on a labelled sample holding enough such pairs, as 281 held 6, before indexing uses it.
+- Give the identity judge a passage naming each name, which on 281 sampled pairs ranked one name worded differently above distinct names better than names alone, with an area under the curve of 0.97 against 0.96. Set its bar on a labelled sample holding enough such pairs, as 281 held 6, before indexing uses it.
 
 ## Graph retrieval
 

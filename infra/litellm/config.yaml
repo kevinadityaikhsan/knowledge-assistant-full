@@ -81,7 +81,7 @@ model_list:
     model_info: *terra-price
   - model_name: decide
     litellm_params: *jev
-  - model_name: merge
+  - model_name: decide_indexing
     litellm_params: *jev
 
 litellm_settings:
@@ -109,7 +109,7 @@ router_settings:
       InternalServerErrorRetries: 0
       ServiceUnavailableErrorRetries: 0
       DefaultRetries: 0
-    merge: *jev-retries
+    decide_indexing: *jev-retries
 
 general_settings:
   # Daily totals per key and model stay, while each call's own record is dropped.

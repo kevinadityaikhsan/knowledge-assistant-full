@@ -109,7 +109,7 @@ async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) ->
         async with semaphore:
             result = await decide.ainvoke(
                 {
-                    "model": "merge",
+                    "model": "decide_indexing",
                     "state": {"pairs": candidates},
                     "questions": questions,
                 },

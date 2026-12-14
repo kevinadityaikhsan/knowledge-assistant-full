@@ -1126,7 +1126,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "merge"
+              "options": "decide_indexing"
             },
             "properties": [
               {
@@ -1297,7 +1297,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "merge"
+              "options": "decide_indexing"
             },
             "properties": [
               {
@@ -1476,7 +1476,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "merge"
+              "options": "decide_indexing"
             },
             "properties": [
               {

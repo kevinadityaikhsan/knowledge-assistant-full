@@ -227,7 +227,7 @@ async def test_entity_merge_requires_a_conclusive_probability(
 
     def respond(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
-        assert payload["model"] == "merge"
+        assert payload["model"] == "decide_indexing"
         assert len(payload["state"]["pairs"]) == len(probabilities)
         raw = decision_response(payload).json()
         for name, probability in zip(payload["questions"], probabilities, strict=True):

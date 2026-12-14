@@ -14,7 +14,10 @@ async def test_indexing_calls_stand_behind_every_chat_call(monkeypatch: pytest.M
     monkeypatch.setattr(
         decision_queue, "redis", SimpleNamespace(incr=AsyncMock(side_effect=[1, 2]))
     )
-    indexing, chat = await decision_queue.join("merge"), await decision_queue.join("decide")
+    indexing, chat = (
+        await decision_queue.join("decide_indexing"),
+        await decision_queue.join("decide"),
+    )
     assert chat.number < indexing.number
 
 
@@ -25,7 +28,7 @@ async def test_a_call_waits_until_the_queue_gives_it_a_turn(
     monkeypatch.setattr(decision_queue.asyncio, "sleep", AsyncMock(side_effect=waits.append))
     redis = SimpleNamespace(eval=AsyncMock(side_effect=["0.25", "30", "0"]), zrem=AsyncMock())
     monkeypatch.setattr(decision_queue, "redis", redis)
-    payload = {"model": "merge", "state": "x" * 3 * decision_queue.TOKENS_PER_SECOND}
+    payload = {"model": "decide_indexing", "state": "x" * 3 * decision_queue.TOKENS_PER_SECOND}
     await decision_queue.turn(decision_queue.Place("a", 7), payload)
     assert waits == [0.25, decision_queue.ASK_SECONDS]
     # A call takes as long as its share of the tokens a second allows.

@@ -9,7 +9,6 @@ export const REJECTIONS: Record<string, string> = {
   number_not_in_quote: "values not in the quote",
   number_not_in_text: "conditions not in the text",
   unknown_entity: "facts about unknown entities",
-  this_document: "the document itself",
 };
 
 export function KnowledgeField({ knowledge }: { knowledge: NonNullable<KnowledgeDocument["knowledge"]> }) {

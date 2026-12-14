@@ -114,7 +114,6 @@ The model's context stays bounded by the briefs, one card per DescribeTable call
   - Graph data carries its attempt, and publishing activates only the current attempt's data.
   - More workers then run, with claims rotating across spaces so that one bulk upload leaves room for others. Concurrent model calls across workers stay within the provider's rate limits.
 - **Entity merging.** In-document pairs are scored with matrix products in blocks, each keeping its groups' nearest neighbours, so memory stays bounded. NumPy is declared as a dependency, and the space lookups run as one batched query ([resolve.py](../../apps/api/src/knowledge_assistant/indexing/resolve.py)).
-- **Conflict coverage.** Candidate pairs are ordered by similarity, and the document records when the pair limit cut the list ([conflicts.py](../../apps/api/src/knowledge_assistant/indexing/conflicts.py)).
 - **Extraction model.**
   - Knowledge extraction is the largest indexing cost.
   - Before a large ingestion, the evaluation corpus is indexed once per extraction configuration, each into its own evaluation spaces, with each run's indexing usage recorded.
@@ -162,7 +161,7 @@ The reader keeps raw values with their displayed text. It marks hidden sheets, r
 - *Gate:* the gate in section 3.
 
 **I3: throughput.**
-- *Work:* stage reuse, encoder priority, fenced workers, entity merging and conflict coverage, then the extraction-model evaluation.
+- *Work:* stage reuse, encoder priority, fenced workers and entity merging, then the extraction-model evaluation.
 - *Gate:*
   - A worker stopped during extraction resumes without repeating a completed call.
   - Two workers never both publish or delete one document, including a claim that expires during a write.

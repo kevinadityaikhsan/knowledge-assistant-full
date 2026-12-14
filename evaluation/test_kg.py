@@ -117,7 +117,7 @@ class JudgeRequestTests(unittest.TestCase):
 
         client = SimpleNamespace(post=post)
         gold = [{"document": "Sample.pdf", "fact": "untrusted-fact"}]
-        graph = {"knowledge": {"Sample.pdf": ["untrusted-statement"]}}
+        graph = {"statements": {"Sample.pdf": ["untrusted-statement"]}}
         self.assertEqual(kg_eval.recall(client, gold, graph)["present"], 1)
         kg_eval.check_statements(client, "untrusted-document", ["untrusted-claim"])
         expected = [

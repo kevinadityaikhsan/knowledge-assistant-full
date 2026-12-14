@@ -291,7 +291,7 @@ metadata:
     analyze: '#eb6834'
     ocr: '#1baf7a'
     extract: '#eda100'
-    merge: '#e87ba4'
+    decide_indexing: '#e87ba4'
     judge: '#008300'
     summarize: '#6250d6'
     title: '#e34948'

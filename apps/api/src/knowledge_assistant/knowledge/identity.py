@@ -21,8 +21,8 @@ SYMBOLS = str.maketrans(
 )
 
 
-# Table pipes, emphasis, code marks and rules, which transcribed pages carry and quotes leave out.
-MARKUP = re.compile(r"[|*#`_]+|-{3,}")
+# Table pipes, cell line breaks, emphasis, code marks and rules, which quotes leave out.
+MARKUP = re.compile(r"[|*#`_]+|-{3,}|<br\s*/?>", re.I)
 # A blockquote marker opens a line, and a > before a number there is a comparison.
 QUOTE_MARK = re.compile(r"^[ \t]*(?:>[ \t]?)+(?![ \t]*=?[ \t]*[-+]?[$£€¥]?[\d.])", re.M)
 
@@ -31,7 +31,10 @@ CODE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d[A-Za-z0-9]*\b")
 
 
 ARTICLES = {"the", "a", "an"}
-NUMBER = re.compile(r"[+-]?\d[\d.,]*")
+# A dash after a letter or digit joins words or a range, so only a free one is a sign.
+NUMBER = re.compile(r"(?:(?<!\w)[+-])?\d[\d.,]*")
+# Footnote marks, which Unicode normalization would turn into digits of the number before them.
+SUPERSCRIPTS = str.maketrans("", "", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 
 def unquoted(text: str) -> str:
@@ -51,7 +54,7 @@ def squash(text: str) -> str:
 
 def numeric_tokens(text: str) -> set[str]:
     """The numbers in `text` with their separators, which must match the source's format."""
-    return {number.rstrip(".,") for number in NUMBER.findall(squash(text))}
+    return {number.rstrip(".,") for number in NUMBER.findall(squash(text.translate(SUPERSCRIPTS)))}
 
 
 def canonical(name: str) -> str:

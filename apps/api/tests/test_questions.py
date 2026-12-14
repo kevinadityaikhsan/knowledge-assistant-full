@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,23 +17,21 @@ from knowledge_assistant.usage.tracker import UsageTracker
 from knowledge_assistant.users import router as users_router
 
 
-def _fact(predicate: str, subject: str = "ent_a", object_: str | None = None) -> dict:
-    return {
-        "statement": f"{predicate} fact.",
-        "predicate": predicate,
-        "subject": subject,
-        "object": object_,
-    }
+def _fact(subject: str = "ent_a", object_: str | None = None) -> dict:
+    return {"statement": "A fact.", "subject": subject, "object": object_}
 
 
-def test_rules_come_before_table_values() -> None:
-    facts = [_fact("has_value"), _fact("related_to"), _fact("approves"), _fact("has_deadline")]
+@pytest.mark.parametrize("count", [0, 3, 60, 61, 119, 1265])
+def test_questions_are_written_from_facts_of_the_whole_document(count: int) -> None:
+    picked = pick_facts(list(range(count)))
 
-    assert [fact["predicate"] for fact in pick_facts(facts)][:2] == ["approves", "has_deadline"]
+    assert len(picked) == min(count, 60) == len(set(picked))
+    gaps = [after - before for before, after in pairwise([*picked, count])]
+    assert all(1 <= gap <= count // 60 + 1 for gap in gaps)
 
 
 def test_questions_need_real_facts_both_languages_and_no_repeats() -> None:
-    facts = [_fact("approves", "ent_role", "ent_claim"), _fact("has_deadline", "ent_claim")]
+    facts = [_fact("ent_role", "ent_claim"), _fact("ent_claim")]
     suggestions = Suggestions(
         language="en",
         questions=[

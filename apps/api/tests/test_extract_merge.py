@@ -11,6 +11,7 @@ from knowledge_assistant.indexing.extract import (
     _distinct,
     check,
     group,
+    preceding,
 )
 from knowledge_assistant.indexing.resolve import _attached, _document_pairs, _find, _join, _meet
 from knowledge_assistant.knowledge.graph_store import entity_row
@@ -28,7 +29,7 @@ CHUNK = {
 
 
 def entity(name: str, surface: str, type_: str) -> ExtractedEntity:
-    return ExtractedEntity(name=name, surface=surface, type=type_, description=f"About {name}.")
+    return ExtractedEntity(name=name, surface=surface, type=type_)
 
 
 def fact(subject: str, predicate: str, quote: str, **fields: str | None) -> ExtractedFact:
@@ -44,7 +45,6 @@ EXTRACTION = Extraction(
         entity("Expense Claim Form (EC-01)", "Expense Claim Form (EC-01)", "form"),
         entity("Manager", "Manager", "role"),
         entity("Ghost", "Ghost entity", "concept"),
-        entity("Travel and Expense Policy", "Travel and Expense Policy", "policy"),
     ],
     facts=[
         fact(
@@ -97,7 +97,7 @@ def test_identity_keys_ignore_case_dashes_articles_and_plurals() -> None:
 
 
 def test_check_keeps_what_the_chunk_shows() -> None:
-    mentions, facts, rejected = check(CHUNK, EXTRACTION, "Travel and Expense Policy")
+    mentions, facts, rejected = check(CHUNK, EXTRACTION)
 
     assert sorted(m["name"] for m in mentions) == [
         "Expense Claim Form (EC-01)",
@@ -106,7 +106,6 @@ def test_check_keeps_what_the_chunk_shows() -> None:
     ]
     assert dict(rejected) == {
         "entity_not_in_text": 1,
-        "this_document": 1,
         "number_not_in_quote": 1,
         "unknown_entity": 2,
         "quote_not_in_text": 1,
@@ -130,7 +129,7 @@ def test_a_definition_without_a_second_entity_stays_a_definition() -> None:
     stated = Extraction(
         entities=[accident], facts=[fact("Accident", "defined_as", chunk["text"], value=meaning)]
     )
-    [kept] = check(chunk, stated, "Reporting guide")[1]
+    [kept] = check(chunk, stated)[1]
     assert (kept["predicate"], kept["value"]) == ("defined_as", meaning)
 
 
@@ -146,7 +145,7 @@ def test_an_organization_carries_duties_and_a_concept_does_not(type_: str, kept:
         ],
         facts=[fact("School", "responsible_for", chunk["text"], object="Attendance register")],
     )
-    assert check(chunk, extraction, "Attendance guide")[1][0]["predicate"] == kept
+    assert check(chunk, extraction)[1][0]["predicate"] == kept
 
 
 def test_mentions_group_by_identity_key() -> None:
@@ -215,10 +214,9 @@ def test_an_entity_is_derived_from_its_mentions() -> None:
 
 
 def test_article_and_punctuation_aliases_give_no_identity_key() -> None:
-    manager = ExtractedEntity(
-        name="Manager", surface="Manager", type="role", description="A role.", aliases=["The", "-"]
-    )
-    mentions, _, _ = check(CHUNK, Extraction(entities=[manager], facts=[]), "Handbook")
+    manager = ExtractedEntity(name="Manager", surface="Manager", type="role", aliases=["The", "-"])
+    rate = fact("Manager", "has_value", "Manager | 600,000", value="600,000")
+    mentions, _, _ = check(CHUNK, Extraction(entities=[manager], facts=[rate]))
     assert mentions[0]["aliases"] == []
     assert group(mentions)[0]["keys"] == ["manager"]
     record = {
@@ -237,9 +235,9 @@ def test_empty_names_and_surfaces_do_not_invent_entities() -> None:
             entity("", "Manager", "role"),
             entity("Manager", "", "role"),
         ],
-        facts=[],
+        facts=[fact("Manager", "has_value", "Manager | 600,000", value="600,000")],
     )
-    mentions, _, rejected = check(CHUNK, extraction, "Handbook")
+    mentions, _, rejected = check(CHUNK, extraction)
     assert [(m["name"], m["surface"]) for m in mentions] == [("Manager", "Manager")]
     assert rejected["entity_not_in_text"] == 2
 
@@ -250,7 +248,7 @@ def test_empty_normalized_quotes_are_rejected(quote: str) -> None:
         entities=[entity("Manager", "Manager", "role")],
         facts=[fact("Manager", "has_value", quote, value="Unlimited paid leave")],
     )
-    _, facts, rejected = check(CHUNK, extraction, "Handbook")
+    _, facts, rejected = check(CHUNK, extraction)
     assert facts == []
     assert rejected["quote_not_in_text"] == 1
 
@@ -266,6 +264,10 @@ def test_empty_normalized_quotes_are_rejected(quote: str) -> None:
         ("1.500,25", "1.500,25", True),
         ("-15", "15", False),
         ("−15", "-15", True),
+        ("2025/26.¹ The", "2025/26", True),
+        ("1996/97–2013", "2013", True),
+        ("early-2020", "-2020", False),
+        ("2018/19 (3)", "2017/18", False),
     ],
 )
 def test_numeric_validation_preserves_source_separators(
@@ -276,9 +278,18 @@ def test_numeric_validation_preserves_source_separators(
         entities=[entity("Manager", "Manager", "role")],
         facts=[fact("Manager", "has_value", chunk["text"], value=f"{value} USD per kilometre")],
     )
-    _, facts, rejected = check(chunk, extraction, "Handbook")
+    _, facts, rejected = check(chunk, extraction)
     assert bool(facts) == kept
     assert rejected["number_not_in_quote"] == (0 if kept else 1)
+
+
+def test_a_quote_may_leave_out_the_line_breaks_of_its_table_cell() -> None:
+    chunk = {"id": "c1", "text": "| Manager | Holds<br> team meetings<br/>weekly |"}
+    extraction = Extraction(
+        entities=[entity("Manager", "Manager", "role")],
+        facts=[fact("Manager", "responsible_for", "Holds team meetings weekly")],
+    )
+    assert len(check(chunk, extraction)[1]) == 1
 
 
 def test_groups_that_share_a_code_meet_and_those_sharing_a_name_are_judged() -> None:
@@ -308,10 +319,48 @@ def test_the_party_a_document_addresses_carries_its_duties_without_its_pronoun()
         ],
         facts=[fact("Employer", "responsible_for", chunk["text"], object="First-aid needs")],
     )
-    mentions, facts, _ = check(chunk, extraction, "First aid", "A leaflet on employers' duties.")
+    mentions, facts, _ = check(chunk, extraction, "A leaflet on employers' duties.")
     assert [item["subject"] for item in facts] == ["employer"]
     assert "You" not in [name for m in mentions for name in (m["surface"], *m["aliases"])]
-    assert check(chunk, extraction, "First aid")[2]["unknown_entity"] == 0
+    assert check(chunk, extraction)[2]["unknown_entity"] == 0
+
+
+def test_an_entity_no_kept_fact_names_is_left_out() -> None:
+    extraction = Extraction(
+        entities=[entity("Manager", "Manager", "role"), entity("Expense claim", "Claims", "form")],
+        facts=[
+            fact("Manager", "has_value", "Manager | 600,000", value="600,000"),
+            fact("Expense claim", "requires", "Claims need a receipt"),
+        ],
+    )
+    mentions, _, rejected = check(CHUNK, extraction)
+    assert [m["name"] for m in mentions] == ["Manager"]
+    assert rejected == {"quote_not_in_text": 1}
+
+
+def test_a_rule_cut_by_the_passage_break_is_proven_by_both_passages() -> None:
+    before = "Governing bodies have duties from 1 September 2014. They must"
+    chunk = {"id": "c2", "text": "make reasonable adjustments for disabled pupils."}
+    extraction = Extraction(
+        entities=[entity("Governing body", "Governing bodies", "organization")],
+        facts=[
+            fact("Governing body", "responsible_for", chunk["text"], condition="From 2014"),
+            fact("Governing body", "responsible_for", "Governing bodies have duties"),
+            fact("Governing body", "has_value", chunk["text"], value="2014"),
+        ],
+    )
+    mentions, facts, rejected = check(chunk, extraction, before=before)
+    assert [m["surface"] for m in mentions] == ["Governing body"]
+    assert [item["quote"] for item in facts] == [chunk["text"]]
+    assert rejected == {"quote_not_in_text": 1, "number_not_in_quote": 1}
+    assert check(chunk, extraction)[1] == []
+
+
+def test_each_passage_is_read_after_the_one_before_it_unless_it_is_a_worksheets() -> None:
+    pages = [{"text": "One"}, {"text": "Two"}, {"text": "Three"}]
+    assert preceding(pages) == ["", "One", "Two"]
+    assert preceding([{"text": t, "worksheet": "S"} for t in ("A", "B")]) == ["", ""]
+    assert preceding([]) == []
 
 
 def test_two_rules_between_the_same_entities_are_both_kept_and_a_repeat_is_not() -> None:
@@ -323,9 +372,7 @@ def test_two_rules_between_the_same_entities_are_both_kept_and_a_repeat_is_not()
         )
         for quote in ("Employers inform employees.", "Employers consult employees.")
     )
-    _, facts, _ = check(
-        chunk, Extraction(entities=entities, facts=[inform, consult, inform]), "Staff guide"
-    )
+    _, facts, _ = check(chunk, Extraction(entities=entities, facts=[inform, consult, inform]))
     assert [item["statement"] for item in facts] == [inform.statement, consult.statement]
 
 

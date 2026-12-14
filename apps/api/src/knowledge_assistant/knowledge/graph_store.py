@@ -16,18 +16,20 @@ from knowledge_assistant.shared.errors import ApiError
 
 logger = logging.getLogger(__name__)
 
-WRITE_CHUNKS = """MERGE (d:Document {{id: $document_id}})
+WRITE_CHUNKS = """MERGE (d:Document {id: $document_id})
 SET d.space_id = $space_id, d.filename = $filename
 WITH d
 UNWIND $chunks AS chunk
-CREATE (c:{chunk} {{
+CREATE (c:InactiveChunk {
   id: chunk.id, seq: chunk.seq, space_id: $space_id, document_id: $document_id, filename: $filename,
   page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text,
   worksheet: chunk.worksheet, cell_range: chunk.cell_range, cells: chunk.cells,
-  kind: chunk.kind, extraction: chunk.extraction, extraction_key: chunk.extraction_key
-}})
-CREATE (c)-[:PART_OF]->(d)
-WITH c, chunk
+  kind: chunk.kind
+})
+CREATE (c)-[:PART_OF]->(d)"""
+
+WRITE_EMBEDDINGS = """UNWIND $chunks AS chunk
+MATCH (c:InactiveChunk {id: chunk.id})
 CALL db.create.setNodeVectorProperty(c, 'embedding', chunk.embedding)"""
 
 WRITE_ENTITIES = """UNWIND $entities AS entity
@@ -44,8 +46,9 @@ REMOVE e._metadata_lock"""
 
 WRITE_MENTIONS = """UNWIND $mentions AS m
 MATCH (c:{chunk} {{id: m.chunk_id}}), (e:Entity {{id: m.entity_id}})
-CREATE (c)-[:MENTIONS {{name: m.name, surface: m.surface, aliases: m.aliases, type: m.type,
-                        description: m.description}}]->(e)"""
+CREATE (c)-[:MENTIONS {{
+  name: m.name, surface: m.surface, aliases: m.aliases, type: m.type
+}}]->(e)"""
 
 WRITE_FACTS = """UNWIND $facts AS fact
 MATCH (c:{chunk} {{id: fact.chunk_id}}), (s:Entity {{id: fact.subject}})
@@ -201,24 +204,6 @@ async def _write_knowledge(
     await tx.run(WRITE_FACTS.format(**names), facts=knowledge["facts"], **params)
 
 
-async def write_knowledge(document: dict, knowledge: dict, active: bool = True) -> None:
-    """Writes a stored document's entities, mentions and facts, marking its entities for repair."""
-    affected = [entity["id"] for entity in knowledge["entities"]]
-    await documents.update_one(
-        {"_id": document["_id"]}, {"$addToSet": {"cleanup_entities": {"$each": affected}}}
-    )
-
-    async def work(tx: AsyncManagedTransaction) -> None:
-        await _write_knowledge(tx, document, knowledge, active)
-
-    async with driver.session() as session:
-        await session.execute_write(work)
-    try:
-        await repair_entities(str(document["_id"]), affected)
-    except Exception:
-        logger.exception("Entity metadata repair for %s remains pending", document["_id"])
-
-
 async def repair_entities(document_id: str, affected: list[str]) -> None:
     await refresh_entities(affected)
     await documents.update_one(
@@ -227,19 +212,19 @@ async def repair_entities(document_id: str, affected: list[str]) -> None:
 
 
 async def replace_knowledge(document: dict, knowledge: dict) -> None:
-    """Switch prepared facts and mentions together, preserving the chunks' current active state."""
+    """Switches a document's facts and mentions together, as searchable as its chunks are."""
     document_id = str(document["_id"])
     async with driver.session() as session:
         result = await session.run(TOUCHED, document_id=document_id)
         touched = (await result.single())["ids"]
         affected = sorted(set(touched) | {entity["id"] for entity in knowledge["entities"]})
         pending = await documents.find_one_and_update(
-            {"_id": document["_id"], "status": {"$in": ["indexed", "inactive"]}},
+            {"_id": document["_id"], "status": {"$in": ["processing", "indexed", "inactive"]}},
             {"$addToSet": {"cleanup_entities": {"$each": affected}}},
             return_document=ReturnDocument.AFTER,
         )
         if pending is None:
-            raise ApiError(409, "INVALID_STATE", "The document is no longer available for rebuild.")
+            raise ApiError(409, "INVALID_STATE", "The document is no longer available.")
 
         async def work(tx: AsyncManagedTransaction) -> None:
             result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
@@ -258,21 +243,24 @@ async def replace_knowledge(document: dict, knowledge: dict) -> None:
         logger.exception("Entity metadata repair for %s remains pending", document_id)
 
 
-async def write_document(
-    document: dict, chunks: list[dict], knowledge: dict, active: bool = True
-) -> None:
-    params = {
-        "document_id": str(document["_id"]),
-        "space_id": document["space_id"],
-        "filename": document["filename"],
-    }
-    async with driver.session() as session:
-        await session.run(WRITE_CHUNKS.format(**labels(active)), chunks=chunks, **params)
-    await write_knowledge(document, knowledge, active)
+async def store_chunks(document: dict, chunks: list[dict]) -> None:
+    """Stores a document's passages together, hidden from search until the document is published."""
+    await rows(
+        WRITE_CHUNKS,
+        chunks=chunks,
+        document_id=str(document["_id"]),
+        space_id=document["space_id"],
+        filename=document["filename"],
+    )
+
+
+async def store_embeddings(chunks: list[dict]) -> None:
+    embedded = [{"id": chunk["id"], "embedding": chunk["embedding"]} for chunk in chunks]
+    await rows(WRITE_EMBEDDINGS, chunks=embedded)
 
 
 async def keep_extraction(chunk: dict) -> None:
-    """Holds an extraction on its chunk as soon as it returns, when the chunk is already stored."""
+    """Holds an extraction on its chunk as soon as it returns, so no later step repeats its call."""
     # A lost save costs one later extraction, while a raised error would cancel the calls in flight.
     try:
         await rows(

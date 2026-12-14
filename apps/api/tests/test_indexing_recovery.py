@@ -7,6 +7,7 @@ from bson import ObjectId
 
 from knowledge_assistant import worker
 from knowledge_assistant.clients.llm import gather_calls
+from knowledge_assistant.indexing import extract as extracting
 from knowledge_assistant.indexing import pipeline
 from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.shared.errors import ApiError
@@ -76,57 +77,81 @@ class Documents:
 
 
 @pytest.mark.parametrize(
-    ("attempts", "error"),
+    ("attempts", "error", "status"),
     [
-        (1, RuntimeError("extraction failed")),
-        (3, RuntimeError("extraction failed")),
+        (1, RuntimeError("extraction failed"), "queued"),
+        (3, RuntimeError("extraction failed"), "failed"),
         # An invalid file fails the same way again, so its first failure is final.
-        (1, ApiError(422, "SPREADSHEET_INVALID", "The workbook is invalid.")),
+        (1, ApiError(422, "SPREADSHEET_INVALID", "The workbook is invalid."), "failed"),
     ],
 )
-async def test_a_final_failure_removes_the_graph_data_its_attempt_left(
-    monkeypatch: pytest.MonkeyPatch, attempts: int, error: Exception
+async def test_a_failed_attempt_is_repeated_until_the_last_or_a_client_error(
+    monkeypatch: pytest.MonkeyPatch, attempts: int, error: Exception, status: str
 ) -> None:
     stored = Documents()
-    clean = AsyncMock()
     monkeypatch.setattr(worker, "documents", stored)
-    monkeypatch.setattr(worker, "clean_graph", clean)
-    document = {"_id": ObjectId(), "processing": {"attempts": attempts}}
-    await worker.handle_failure(document, error)
-    marked = stored.updates[0][1]["$set"].get("graph_cleanup_pending")
-    if attempts == worker.MAX_ATTEMPTS or isinstance(error, ApiError):
-        assert marked is True
-        clean.assert_awaited_once_with(document["_id"])
-    else:
-        assert marked is None
-        clean.assert_not_awaited()
+    await worker.handle_failure({"_id": ObjectId(), "processing": {"attempts": attempts}}, error)
+    assert [update["$set"]["status"] for _, update in stored.updates] == [status]
 
 
-async def test_a_returned_review_removes_the_graph_data_even_when_removal_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    transition = AsyncMock()
-    monkeypatch.setattr(worker, "change_status", transition)
-    monkeypatch.setattr(worker, "clean_graph", AsyncMock(side_effect=RuntimeError("Neo down")))
-    error = ApiError(409, "REPLACE_CONFIRMATION_REQUIRED", "Confirm the replacement.")
-    await worker.handle_failure({"_id": ObjectId(), "processing": {"attempts": 1}}, error)
-    assert transition.await_args.kwargs["extra"]["graph_cleanup_pending"] is True
+async def test_a_retry_repeats_no_paid_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second attempt starts from the stored passages after the first one's merge failed."""
+    store: dict = {"chunks": [], "summary": None}
 
+    async def update_one(_: dict, change: dict) -> None:
+        store["summary"] = change.get("$set", {}).get("summary", store["summary"])
 
-async def test_maintenance_never_removes_graph_data_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
-    stored = Documents()
-    monkeypatch.setattr(worker, "documents", stored)
-    await worker.finish_cleanup()
-    assert stored.queries[1] == {
-        "graph_cleanup_pending": True,
-        "status": {"$nin": ["processing", "indexed", "inactive"]},
-    }
+    async def store_chunks(_: dict, chunks: list[dict]) -> None:
+        store["chunks"] = [dict(chunk) for chunk in chunks]
+
+    async def keep(chunk: dict) -> None:
+        held = next(c for c in store["chunks"] if c["id"] == chunk["id"])
+        held |= {key: chunk[key] for key in ("extraction", "extraction_key")}
+
+    asked: list[str] = []
+
+    class Model:
+        def with_structured_output(self, *_: object, **__: object) -> "Model":
+            return self
+
+        async def ainvoke(self, *_: object, **__: object) -> extracting.Extraction:
+            asked.append("extract")
+            return extracting.Extraction(entities=[], facts=[])
+
+    async def stored_chunks(_: str) -> list[dict]:
+        return [dict(chunk) for chunk in store["chunks"]]
+
+    async def describe(*_: object) -> str:
+        asked.append("summarize")
+        return "A summary."
+
+    read = AsyncMock(return_value=(["Visitors sign in."], None))
+    monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=update_one))
+    monkeypatch.setattr(pipeline, "confirmed_versions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(pipeline, "_read_document", read)
+    monkeypatch.setattr(pipeline, "describe", describe)
+    monkeypatch.setattr(pipeline, "document_chunks", stored_chunks)
+    monkeypatch.setattr(pipeline, "store_chunks", store_chunks)
+    monkeypatch.setattr(pipeline, "store_embeddings", AsyncMock())
+    monkeypatch.setattr(pipeline, "embed", AsyncMock(return_value=[[1.0]]))
+    monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
+    monkeypatch.setattr(extracting, "keep_extraction", keep)
+    merge = AsyncMock(side_effect=RuntimeError("Judge failed"))
+    monkeypatch.setattr(pipeline, "build_knowledge", merge)
+    document = {"_id": ObjectId(), "filename": "Guide.pdf", "processing": {"attempts": 1}}
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="Judge failed"):
+            await pipeline.index_document({**document, "summary": store["summary"]})
+    assert asked == ["summarize", "extract"] and read.await_count == 1
+    described, _, extractions, _ = merge.await_args.args
+    assert described["summary"] == "A summary." and len(extractions) == 1
 
 
 async def test_an_entity_refresh_failure_keeps_the_written_knowledge_marked_for_repair(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stored = Documents()
+    marked = AsyncMock(return_value={"cleanup_entities": ["ent_a"]})
+    pulled = AsyncMock()
     written: list[object] = []
 
     class Session:
@@ -136,20 +161,24 @@ async def test_an_entity_refresh_failure_keeps_the_written_knowledge_marked_for_
         async def __aexit__(self, *_: object) -> None:
             return None
 
+        async def run(self, *_: object, **__: object) -> SimpleNamespace:
+            return SimpleNamespace(single=AsyncMock(return_value={"ids": []}))
+
         async def execute_write(self, work: object) -> None:
             written.append(work)
 
+    stored = SimpleNamespace(find_one_and_update=marked, update_one=pulled)
     monkeypatch.setattr(graph_store, "documents", stored)
     monkeypatch.setattr(graph_store, "driver", SimpleNamespace(session=Session))
     monkeypatch.setattr(
         graph_store, "refresh_entities", AsyncMock(side_effect=RuntimeError("mentions changed"))
     )
     document = {"_id": ObjectId(), "space_id": "finance"}
-    await graph_store.write_knowledge(document, {"entities": [{"id": "ent_a"}], "mentions": []})
-    assert written
-    assert stored.updates == [
-        ({"_id": document["_id"]}, {"$addToSet": {"cleanup_entities": {"$each": ["ent_a"]}}})
-    ]
+    await graph_store.replace_knowledge(document, {"entities": [{"id": "ent_a"}], "mentions": []})
+    query, update = marked.await_args.args
+    assert written and "processing" in query["status"]["$in"]
+    assert update == {"$addToSet": {"cleanup_entities": {"$each": ["ent_a"]}}}
+    pulled.assert_not_awaited()
 
 
 async def test_finalizing_skips_a_predecessor_deleted_meanwhile(
@@ -245,7 +274,7 @@ async def test_facts_embed_while_entities_resolve(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(knowledge, "resolve", resolve)
     document = {"filename": "RIDDOR.xlsx", "space_id": "s"}
     built = await knowledge.build_knowledge(
-        document, [{"id": "c1", "section": ""}], [None], UsageTracker()
+        document, [{"id": "c1", "text": "", "section": ""}], [None], UsageTracker()
     )
     assert built["facts"][0]["embedding"] == [1.0] and built["facts"][0]["subject"] == "e1"
 
@@ -278,9 +307,9 @@ async def test_chunks_embed_while_extraction_runs_and_then_show_their_progress(
     monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=update_one))
     monkeypatch.setattr(pipeline, "PROGRESS_SECONDS", 0.01)
     monkeypatch.setattr(pipeline, "confirmed_versions", AsyncMock(return_value=[]))
-    monkeypatch.setattr(pipeline, "clean_graph", AsyncMock())
-    monkeypatch.setattr(pipeline, "_read_document", AsyncMock(return_value=(["Page one."], None)))
-    monkeypatch.setattr(pipeline, "describe", AsyncMock(return_value="A summary."))
+    stored = AsyncMock(return_value=[{"id": "c", "text": "Page one.", "section": None}])
+    monkeypatch.setattr(pipeline, "document_chunks", stored)
+    monkeypatch.setattr(pipeline, "store_embeddings", AsyncMock())
     monkeypatch.setattr(pipeline, "embed", embed)
     monkeypatch.setattr(pipeline, "extract", extract)
     monkeypatch.setattr(pipeline, "build_knowledge", finish_up)

@@ -11,15 +11,14 @@ CASE = {
     "title": "Guide",
     "description": "Duties of employers.",
     "passage": "Employers must assess risks to employees and contractors.",
-    "named": [["employer"]],
+    "named": [["employer"], ["employee"], ["contractor"]],
     "never_named": ["guide"],
-    "linked": [["employee"], ["contractor"]],
     "joined": ["employees and contractors"],
 }
 
 
 def entity(name: str, kind: str = "role") -> dict:
-    return {"name": name, "surface": name, "type": kind, "description": "-", "aliases": []}
+    return {"name": name, "surface": name, "type": kind, "aliases": []}
 
 
 def fact(subject: str, target: str) -> dict:
@@ -50,7 +49,7 @@ class Scorer(unittest.TestCase):
 
     def test_a_listed_entity_only_in_a_statement_is_not_linked(self) -> None:
         kept = extraction(GOOD.model_dump()["entities"], [fact("Employer", "Employee")])
-        self.assertEqual(misses(CASE, kept), ["Not linked by a fact: ['contractor']"])
+        self.assertEqual(misses(CASE, kept), ["Not named by a fact: ['contractor']"])
 
     def test_a_list_named_as_one_entity_is_reported(self) -> None:
         joined = extraction(
@@ -64,12 +63,30 @@ class Scorer(unittest.TestCase):
             "description": "Duties of owners and trustees.",
             "passage": "You must assess risks to employees and contractors.",
             "named": [],
-            "linked": [],
         }
-        one = extraction([entity("Owner"), entity("Employee")], [])
-        both = extraction([entity("Owner"), entity("Trustee")], [])
+        assess = fact("Owner", "Employee") | {"quote": case["passage"]}
+        one = extraction([entity("Owner"), entity("Employee")], [assess])
+        both = extraction(
+            [entity("Owner"), entity("Trustee"), entity("Employee")],
+            [assess, assess | {"subject": "Trustee"}],
+        )
         self.assertEqual(misses(case, one), [])
         self.assertEqual(misses(case, both), ["Several parties addressed: Owner, Trustee"])
+
+    def test_a_rule_left_out_or_cut_short_is_reported(self) -> None:
+        case = CASE | {"states": ["assesses.*contractor"], "never_states": ["risks to employee"]}
+        self.assertEqual(misses(case, GOOD), ["Stated: risks to employee"])
+        self.assertIn("Not stated: assesses.*contractor", misses(case, extraction([], [])))
+
+    def test_a_rule_the_passage_before_begins_may_name_its_party_there(self) -> None:
+        case = CASE | {"previous": "Employers must", "passage": "assess risks."}
+        cut = fact("Employer", "Employer") | {"quote": "assess risks.", "object": None}
+        kept = extraction([entity("Employer")], [cut])
+        case |= {"description": "A guide.", "named": [["employer"]]}
+        self.assertEqual(misses(case, kept), [])
+        self.assertEqual(
+            misses(case | {"previous": ""}, kept), ["Not named by a fact: ['employer']"]
+        )
 
     def test_facts_from_a_passage_that_states_none_are_reported(self) -> None:
         found = misses(CASE | {"no_facts": True}, GOOD)
@@ -80,7 +97,7 @@ class Scorer(unittest.TestCase):
         self.assertEqual(len(cases), 10)
         self.assertEqual(len({case["id"] for case in cases}), 10)
         for case in cases:
-            self.assertLessEqual({"named", "never_named", "linked", "joined", "passage"}, set(case))
+            self.assertLessEqual({"named", "never_named", "joined", "passage"}, set(case))
 
 
 if __name__ == "__main__":
