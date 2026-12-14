@@ -52,7 +52,7 @@ def upload_records(monkeypatch: pytest.MonkeyPatch) -> UploadRecords:
     records = UploadRecords()
     monkeypatch.setattr(router, "documents", records)
     monkeypatch.setattr(service, "documents", records)
-    monkeypatch.setattr(router, "indexed_versions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(router, "current_versions", AsyncMock(return_value=[]))
     monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
     monkeypatch.setattr(router, "page_count", lambda _: 1)
     monkeypatch.setattr(router, "document_view", AsyncMock(return_value={}))

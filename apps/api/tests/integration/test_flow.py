@@ -356,12 +356,12 @@ def test_document_to_cited_answer(
     assert first["id"] not in [c["document_id"] for group in citations for c in group]
     assert admin.post(f"/documents/{first['id']}/activate").json()["status"] == "indexed"
 
-    # An admin's same-name upload needs confirmation, then replaces the indexed version.
+    # An upload that names the document it replaces needs confirmation, whatever its own name.
     updated = _docx(f"{name}", "Reimbursement claims must be submitted within 14 days.")
     newer = admin.post(
         "/documents",
-        data={"space_id": space},
-        files={"file": (f"{name}.docx", updated, "application/octet-stream")},
+        data={"space_id": space, "replaces": first["id"]},
+        files={"file": (f"Second edition {name}.docx", updated, "application/octet-stream")},
     ).json()
     assert newer["status"] == "pending_review"
     assert [ref["id"] for ref in newer["would_replace"]] == [first["id"]]

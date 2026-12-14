@@ -35,7 +35,7 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     async def view(document: dict, _: dict) -> dict:
         return document
 
-    monkeypatch.setattr(router, "indexed_versions", AsyncMock(return_value=[]))
+    monkeypatch.setattr(router, "current_versions", AsyncMock(return_value=[]))
     monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
     monkeypatch.setattr(router, "page_count", lambda _: 1)
     monkeypatch.setattr(router, "documents", SimpleNamespace(insert_one=insert))
@@ -86,7 +86,7 @@ async def test_replacement_confirmation_is_bound_to_the_versions_shown(
         "status": "pending_review",
     }
     monkeypatch.setattr(router, "get_document", AsyncMock(return_value=pending))
-    monkeypatch.setattr(router, "indexed_versions", AsyncMock(return_value=[current]))
+    monkeypatch.setattr(router, "current_versions", AsyncMock(return_value=[current]))
     transition = AsyncMock(return_value=pending)
     monkeypatch.setattr(router, "change_status", transition)
     monkeypatch.setattr(router, "document_view", AsyncMock(return_value={}))
@@ -106,6 +106,42 @@ async def test_replacement_confirmation_is_bound_to_the_versions_shown(
         admin,
     )
     assert transition.await_args.kwargs["extra"]["replacement_ids"] == [current["_id"]]
+
+
+async def test_an_upload_names_the_document_it_replaces_and_waits_for_confirmation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = {"_id": ObjectId(), "space_id": "finance", "status": "indexed", "filename": "A.pdf"}
+    stored: list[dict] = []
+    asked = AsyncMock(return_value=[current])
+    monkeypatch.setattr(service, "get_document", AsyncMock(return_value=current))
+    monkeypatch.setattr(router, "current_versions", asked)
+    monkeypatch.setattr(router, "page_count", lambda _: 1)
+    monkeypatch.setattr(
+        router, "documents", SimpleNamespace(insert_one=AsyncMock(side_effect=stored.append))
+    )
+    monkeypatch.setattr(router, "finish_upload", AsyncMock(side_effect=lambda document: document))
+    monkeypatch.setattr(
+        router, "document_view", AsyncMock(side_effect=lambda document, _: document)
+    )
+    monkeypatch.setattr(router.storage, "put_file", AsyncMock())
+    monkeypatch.setattr(router, "require_space", AsyncMock())
+    admin = {"_id": ObjectId(), "role": "admin", "name": "Admin"}
+
+    async def upload(space: str) -> dict:
+        file = UploadFile(filename="Second edition.pdf", file=io.BytesIO(b"%PDF fixture"))
+        return await router.upload(admin, file, space, str(current["_id"]))
+
+    uploaded = await upload("finance")
+    assert uploaded["status"] == "pending_review"
+    assert uploaded["replaces"] == asked.await_args.args[0]["replaces"] == current["_id"]
+    with pytest.raises(ApiError) as other_space:
+        await upload("school")
+    current["status"] = "processing"
+    with pytest.raises(ApiError) as unfinished:
+        await upload("finance")
+    assert (other_space.value.status, unfinished.value.code) == (404, "INVALID_STATE")
+    assert len(stored) == 1
 
 
 async def test_a_new_predecessor_requires_review_before_any_indexing_call(
@@ -128,7 +164,7 @@ async def test_a_new_predecessor_requires_review_before_any_indexing_call(
         "processing": {"attempts": 1},
         "replacement_ids": [],
     }
-    monkeypatch.setattr(service, "indexed_versions", AsyncMock(return_value=[previous]))
+    monkeypatch.setattr(service, "current_versions", AsyncMock(return_value=[previous]))
     read_pdf = AsyncMock()
     monkeypatch.setattr(pipeline.storage, "get_file", read_pdf)
     with pytest.raises(ApiError) as error:

@@ -22,7 +22,7 @@ from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.retrieval import search
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
-from knowledge_assistant.worker import handle_failure, maintain
+from knowledge_assistant.worker import handle_failure, maintain, retire_superseded
 
 CHECK_DB = os.environ["MONGODB_DB"]
 assert mongo.db.name == CHECK_DB, "Service checks require a fresh process with isolated settings."
@@ -161,6 +161,7 @@ async def check_versions() -> None:
         "space_id": CHECK_DB,
         "filename": "Version.pdf",
         "filename_key": "version",
+        "replaces": None,
         "status": "queued",
         "uploaded_by": service.WORKER,
         "processing": {"attempts": 1, "finished_at": None},
@@ -196,6 +197,48 @@ async def check_versions() -> None:
     assert reviewed["status"] == "pending_review"
     assert reviewed["processing"]["attempts"] == 0
     print("Mongo version reservation and renewed replacement review passed.")
+
+
+async def check_chosen_versions() -> None:
+    def document(name: str, status: str, **fields: object) -> dict:
+        return {
+            "_id": ObjectId(),
+            "space_id": CHECK_DB,
+            "filename": f"{name}.pdf",
+            "filename_key": name,
+            "status": status,
+            "replaces": None,
+            "replacement_ids": [],
+            "status_history": [],
+            **fields,
+        }
+
+    async def ids(upload: dict) -> list[ObjectId]:
+        return [version["_id"] for version in await service.current_versions(upload)]
+
+    first = document("edition 2022", "indexed")
+    namesake = document("edition 2026", "inactive")
+    elsewhere = document("edition 2026", "indexed", space_id=f"{CHECK_DB}_other")
+    await mongo.documents.insert_many([namesake, first, elsewhere])
+    upload = document("edition 2026", "pending_review", replaces=first["_id"])
+    assert await ids(upload) == [first["_id"], namesake["_id"]]
+    assert await ids({**upload, "replaces": None}) == [namesake["_id"]]
+    # Another edition took the chosen document's place, and its own replacement took that one's.
+    third = document("edition 2025", "indexed", replacement_ids=[first["_id"]])
+    second = document("edition 2024", "replaced", replaced_by=third["_id"])
+    await mongo.documents.insert_many([second, third])
+    await mongo.documents.update_one(
+        {"_id": first["_id"]}, {"$set": {"status": "replaced", "replaced_by": second["_id"]}}
+    )
+    assert await ids(upload) == [third["_id"], namesake["_id"]]
+    # A worker stopped between publishing the new version and retiring the one it replaced.
+    await mongo.documents.update_one({"_id": first["_id"]}, {"$set": {"status": "indexed"}})
+    await retire_superseded()
+    retired = await mongo.documents.find_one({"_id": first["_id"]})
+    kept = await mongo.documents.find_one({"_id": namesake["_id"]})
+    assert (retired["status"], retired["replaced_by"]) == ("replaced", third["_id"])
+    assert kept["status"] == "inactive"
+    print("Chosen, succeeded and interrupted replacements under other names passed.")
 
 
 async def check_entity_cleanup() -> None:
@@ -503,6 +546,7 @@ async def main() -> None:
         with patch.object(graph_store, "embed", vectors):
             await check_graph()
         await check_versions()
+        await check_chosen_versions()
         await check_entity_cleanup()
         await check_entity_metadata()
         await check_upload_reservations()

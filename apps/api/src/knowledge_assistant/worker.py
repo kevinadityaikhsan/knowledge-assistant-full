@@ -119,38 +119,21 @@ async def finish_cleanup() -> None:
             logger.exception("Cleaning up %s failed", document["_id"])
 
 
-SUPERSEDED = [
-    {"$match": {"status": {"$in": list(KNOWLEDGE_STATUSES)}}},
-    {
-        "$project": {
-            "space_id": 1,
-            "filename_key": 1,
-            "processing.finished_at": 1,
-            "status": 1,
-            "replacement_ids": 1,
-        }
-    },
-    {"$sort": {"processing.finished_at": -1}},
-    {"$group": {"_id": ["$space_id", "$filename_key"], "versions": {"$push": "$$ROOT"}}},
-    {"$match": {"versions.1": {"$exists": True}}},
-]
-
-
 async def retire_superseded() -> None:
-    """Retires the older versions of a name that an interrupted replacement left indexed."""
-    async for group in await documents.aggregate(SUPERSEDED):
-        newest, *older = group["versions"]
-        for version in older:
-            if version["_id"] not in newest.get("replacement_ids", []):
-                logger.warning("Replacement of %s has not been confirmed", version["_id"])
-                continue
+    """Retires the confirmed older versions that an interrupted replacement left indexed."""
+    knowledge = {"$in": list(KNOWLEDGE_STATUSES)}
+    async for newer in documents.find(
+        {"status": knowledge, "replacement_ids.0": {"$exists": True}}, {"replacement_ids": 1}
+    ):
+        replaced = {"_id": {"$in": newer["replacement_ids"]}, "status": knowledge}
+        async for version in documents.find(replaced, {"status": 1}):
             try:
                 await retire(
                     version,
                     KNOWLEDGE_STATUSES,
                     "replaced",
                     WORKER,
-                    extra={"replaced_by": newest["_id"], "replaced_at": now()},
+                    extra={"replaced_by": newer["_id"], "replaced_at": now()},
                 )
             except Exception:
                 logger.exception("Retiring %s failed", version["_id"])

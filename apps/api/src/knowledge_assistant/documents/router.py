@@ -35,11 +35,12 @@ from knowledge_assistant.documents.service import (
     PDF_STATUSES,
     actor,
     change_status,
+    chosen_version,
+    current_versions,
     document_view,
     finish_upload,
     get_document,
     get_visible_document,
-    indexed_versions,
     indexing_version,
     invalid_state,
     pending_uploads,
@@ -96,7 +97,13 @@ class RejectBody(BaseModel):
 
 
 def _new_document(
-    document_id: ObjectId, user: dict, space_id: str, filename: str, file_format: str, size: int
+    document_id: ObjectId,
+    user: dict,
+    space_id: str,
+    filename: str,
+    file_format: str,
+    size: int,
+    replaces: ObjectId | None,
 ) -> dict:
     return {
         "_id": document_id,
@@ -113,6 +120,7 @@ def _new_document(
         "reviewed_by": None,
         "reviewed_at": None,
         "review_note": None,
+        "replaces": replaces,
         "replaced_by": None,
         "replaced_at": None,
         "replacement_ids": [],
@@ -164,8 +172,14 @@ async def _check_upload_slots(user: dict) -> None:
 
 
 @router.post("/documents", status_code=201)
-async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceId, Form()]) -> dict:
+async def upload(
+    user: CurrentUser,
+    file: UploadFile,
+    space_id: Annotated[SpaceId, Form()],
+    replaces: Annotated[str | None, Form()] = None,
+) -> dict:
     await require_space(space_id)
+    chosen = await chosen_version(replaces, space_id, user) if replaces else None
     if user["role"] != "admin":
         await _check_upload_slots(user)
     data = await file.read(settings.max_upload_bytes + 1)
@@ -181,7 +195,7 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
     if file_format == "docx":
         await asyncio.to_thread(revisions.check, data)
     document_id = ObjectId()
-    document = _new_document(document_id, user, space_id, filename, file_format, len(data))
+    document = _new_document(document_id, user, space_id, filename, file_format, len(data), chosen)
     pdf = None
     if file_format in FORMATS:
         # A workbook past the reader's cell limit is refused here, before it is stored.
@@ -191,10 +205,10 @@ async def upload(user: CurrentUser, file: UploadFile, space_id: Annotated[SpaceI
         pdf = await to_pdf(filename, file_format, data)
         document["page_count"] = _pages(pdf)
     document["original_available"] = pdf is None
-    # Matching indexed, inactive, queued, or processing versions require review.
+    # An upload that replaces a document, or whose name is being indexed, requires review.
     direct = (
         user["role"] == "admin"
-        and not await indexed_versions(space_id, document["filename_key"])
+        and not await current_versions(document)
         and not await indexing_version(space_id, document["filename_key"])
     )
     status = "queued" if direct else "pending_review"
@@ -269,7 +283,7 @@ async def read_document(document_id: str, user: CurrentUser) -> dict:
 @router.post("/documents/{document_id}/approve")
 async def approve(document_id: str, body: ApproveBody, admin: AdminUser) -> dict:
     document = await get_document(document_id)
-    older = await indexed_versions(document["space_id"], document["filename_key"])
+    older = await current_versions(document)
     confirmed = body.replace_confirmed and {str(version["_id"]) for version in older} <= set(
         body.replacement_ids
     )

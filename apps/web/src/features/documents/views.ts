@@ -42,7 +42,7 @@ export const VIEWS: Record<string, DocumentView> = {
   },
   replaced: {
     title: "Replaced",
-    description: "Older versions that a newer upload with the same name replaced.",
+    description: "Older versions that a newer upload replaced.",
     statuses: ["replaced"],
     empty: "No replaced versions.",
   },

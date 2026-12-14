@@ -68,7 +68,7 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
   return (
     <Section title="What changed in this version">
       <p className="text-xs text-muted-foreground">
-        Compared with the version indexed {formatDate(changes.previous.indexed_at)}.
+        Compared with <span className="wrap-anywhere">{changes.previous.filename}</span>, indexed {formatDate(changes.previous.indexed_at)}.
       </p>
       {!changes.tables_compared && <p className="text-sm text-destructive">The table values could not be compared.</p>}
       {changes.items.length === 0 ? (

@@ -5,6 +5,7 @@ import { CloudUpload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { QueryError } from "@/components/query-error";
 import { FileIcon, StatusBadge } from "@/features/documents/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,9 +19,11 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, api, post, upload } from "@/lib/api";
 import { useSpaces, DEFAULT_SPACE_ID } from "@/lib/catalogs";
 import { useMe } from "@/lib/auth";
+import { closestNames, useReplaceable } from "@/lib/documents";
 import { ACCEPTED_FILES, formatBytes, formatPageCount } from "@/lib/format";
 import { invalidateKnowledge } from "@/lib/query-keys";
 import type { KnowledgeDocument, SpaceId } from "@/lib/types";
@@ -28,9 +31,12 @@ import { cn } from "@/lib/utils";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const EXTENSIONS = ACCEPTED_FILES.split(",");
+const BY_NAME = "by-name";
 
 interface Item {
   file: File;
+  /** The document it is uploaded to replace, or null to replace only one of its own name. */
+  replaces: string | null;
   state: "ready" | "uploading" | "done" | "error";
   progress: number;
   error: string | null;
@@ -44,7 +50,7 @@ function toItem(file: File): Item {
     : file.size > MAX_BYTES
       ? "The file is larger than 20 MB."
       : null;
-  return { file, state: error ? "error" : "ready", progress: 0, error, result: null };
+  return { file, replaces: null, state: error ? "error" : "ready", progress: 0, error, result: null };
 }
 
 /** A drop zone for dropped or chosen files, laid out as one row when `compact`. */
@@ -109,7 +115,34 @@ export function DropZone({ onFiles, compact = false, className }: {
   );
 }
 
-function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploading: boolean; onRemove: () => void; onResult: (result: KnowledgeDocument) => void }) {
+/** Which document a file replaces, as its name alone cannot tell a new edition from another document. */
+function ReplacesSelect({ item, documents, onChange }: { item: Item; documents: KnowledgeDocument[]; onChange: (id: string | null) => void }) {
+  const options = [
+    { value: BY_NAME, label: "Only a document with the same name" },
+    ...closestNames(documents, item.file.name).map(({ id, filename }) => ({ value: id, label: filename })),
+  ];
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      Replaces
+      <Select value={item.replaces ?? BY_NAME} items={options}
+        onValueChange={(value) => onChange(value === BY_NAME ? null : value)}>
+        <SelectTrigger size="sm" aria-label={`Document that ${item.file.name} replaces`} className="min-w-0 flex-1 text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent align="start" alignItemWithTrigger={false} className="max-h-72">
+          {options.map(({ value, label }) => <SelectItem key={value} value={value} className="text-xs"><span className="min-w-0 whitespace-normal wrap-anywhere">{label}</span></SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function ItemRow({ item, documents, uploading, onRemove, onReplaces, onResult }: {
+  item: Item;
+  documents: KnowledgeDocument[];
+  uploading: boolean;
+  onRemove: () => void;
+  onReplaces: (id: string | null) => void;
+  onResult: (result: KnowledgeDocument) => void;
+}) {
   const me = useMe();
   const queryClient = useQueryClient();
   const result = item.result;
@@ -140,6 +173,7 @@ function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploadin
           <span className="truncate text-sm font-medium">{item.file.name}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{formatBytes(item.file.size)}</span>
         </div>
+        {item.state === "ready" && !uploading && documents.length > 0 && <ReplacesSelect item={item} documents={documents} onChange={onReplaces} />}
         {item.state === "uploading" && (
           <div className="grid gap-1">
             <Progress value={item.progress} label={`Uploading ${item.file.name}`} />
@@ -153,7 +187,7 @@ function ItemRow({ item, uploading, onRemove, onResult }: { item: Item; uploadin
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <StatusBadge status={result.status} />
             {formatPageCount(result)}
-            {replaces.length > 0 && <span>· replaces the current version when approved</span>}
+            {replaces.length > 0 && <span className="wrap-anywhere">· replaces {replaces.map((version) => version.filename).join(" and ")} when approved</span>}
             {me.data?.user.role === "admin" && result.status === "pending_review" && replaces.length > 0 && (
               <Button size="xs" variant="soft" disabled={approve.isPending} onClick={() => approve.mutate(result)}>Approve and replace</Button>
             )}
@@ -176,6 +210,7 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
   const spaces = useSpaces();
   const choices = (spaces.data ?? []).map(({ id, name }) => ({ value: id, label: name }));
   const [space, setSpace] = useState<SpaceId>(DEFAULT_SPACE_ID);
+  const replaceable = useReplaceable(space);
   const admin = me.data?.user.role === "admin";
   const quota = me.data?.quota;
   // A lowered limit can leave more uploads waiting than it allows.
@@ -194,6 +229,12 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
     return () => controller.abort();
   }, []);
 
+  function chooseSpace(next: SpaceId) {
+    setSpace(next);
+    // A document is replaced by one of its own space.
+    setItems((current) => current.map((item) => ({ ...item, replaces: null })));
+  }
+
   function update(index: number, changes: Partial<Item>) {
     setItems((current) => current.map((item, i) => (i === index ? { ...item, ...changes } : item)));
   }
@@ -210,6 +251,7 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
         const form = new FormData();
         form.append("file", item.file);
         form.append("space_id", space);
+        if (item.replaces) form.append("replaces", item.replaces);
         try {
           const result = await upload<KnowledgeDocument>("/documents", form, (progress) => update(index, { progress }), signal);
           update(index, { state: "done", progress: 100, result });
@@ -240,10 +282,11 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
           {!started && (
             <div className="grid gap-1.5">
               <span className="text-sm font-medium">Space</span>
-              <SegmentedControl className="max-w-full flex-wrap [&_button]:min-w-0 [&_button]:max-w-full [&_button]:truncate" label="Space" options={choices} value={space} onChange={setSpace} />
+              <SegmentedControl className="max-w-full flex-wrap [&_button]:min-w-0 [&_button]:max-w-full [&_button]:truncate" label="Space" options={choices} value={space} onChange={chooseSpace} />
             </div>
           )}
           {!started && <DropZone onFiles={(files) => setItems((current) => [...current, ...files.map(toItem)])} />}
+          {replaceable.error && !started && <QueryError error={replaceable.error} retry={() => void replaceable.refetch()} />}
           {slotsLeft !== null && !started && (
             <Alert className={cn(slotsLeft < ready && "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200")}>
               <AlertDescription>
@@ -256,7 +299,8 @@ export function UploadDialog({ initialFiles, onClose }: { initialFiles: File[]; 
           {items.length > 0 && (
             <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border px-3">
               {items.map((item, index) => (
-                <ItemRow key={`${item.file.name}-${index}`} item={item} uploading={uploading}
+                <ItemRow key={`${item.file.name}-${index}`} item={item} documents={replaceable.data ?? []} uploading={uploading}
+                  onReplaces={(replaces) => update(index, { replaces })}
                   onRemove={() => setItems((current) => current.filter((_, i) => i !== index))}
                   onResult={(result) => update(index, { result })} />
               ))}

@@ -143,7 +143,7 @@ async def run_optional_stage(
 
 
 async def _finalize(document: dict, older: list[dict]) -> None:
-    """Publishes the document before retiring older versions, so its name always has one."""
+    """Publishes the document before retiring older versions, so one is always searchable."""
     await set_searchable(str(document["_id"]), True)
     finished = now()
     started = document["processing"]["started_at"]

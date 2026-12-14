@@ -27,7 +27,7 @@ Chunks are cut per page ([chunking.py](../../apps/api/src/knowledge_assistant/in
 
 ## 2. Edition review and history
 
-A file with the same name as an indexed document is a new edition of it. Today it is approved once and indexed in full. It is then compared with the previous edition near the end of indexing and published, and the previous edition's passages and files are removed.
+A file with the same name as an indexed document, or uploaded to replace one of another name, is a new edition of it. Today it is approved once and indexed in full. It is then compared with the previous edition near the end of indexing and published, and the previous edition's passages and files are removed.
 
 **States of a new edition:**
 1. `pending_review` until the first approval. For an admin's own upload, confirming the replacement in the upload dialog is the first approval.

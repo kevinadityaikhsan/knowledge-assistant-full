@@ -1,4 +1,4 @@
-"""Document records: status changes, same-name versions, and retiring a document."""
+"""Document records: status changes, versions of one document, and retiring a document."""
 
 import logging
 from datetime import timedelta
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 WORKER = {"user_id": None, "name": "worker"}
 PDF_STATUSES = ("pending_review", "queued", "processing", "indexed", "inactive", "failed")
-# Indexed documents, searchable or not, which a new version with the same name replaces.
+# Indexed documents, searchable or not, which a new version replaces.
 KNOWLEDGE_STATUSES = ("indexed", "inactive")
 # The statuses every user sees, while other stages are for the uploader and the admins.
 SHARED_STATUSES = (*KNOWLEDGE_STATUSES, "replaced")
@@ -62,15 +62,33 @@ async def get_document(document_id: str) -> dict:
     return document
 
 
-async def indexed_versions(space_id: str, key: str, exclude: ObjectId | None = None) -> list[dict]:
-    query: dict = {
-        "space_id": space_id,
-        "filename_key": key,
-        "status": {"$in": list(KNOWLEDGE_STATUSES)},
-    }
-    if exclude is not None:
-        query["_id"] = {"$ne": exclude}
-    return await documents.find(query).to_list()
+async def chosen_version(document_id: str, space_id: str, user: dict) -> ObjectId:
+    """The document an upload to this space is meant to replace, whatever the file is named."""
+    document = await get_visible_document(document_id, user)
+    if document["space_id"] != space_id:
+        raise not_found()
+    if document["status"] not in KNOWLEDGE_STATUSES:
+        raise invalid_state(document)
+    return document["_id"]
+
+
+async def current_versions(document: dict) -> list[dict]:
+    """The indexed documents it would replace: the one chosen for it first, then any of its name."""
+    chosen = document["replaces"]
+    # Another version can have replaced the chosen document since, and then stands in its place.
+    while passed := await documents.find_one(
+        {"_id": chosen, "status": "replaced"}, {"replaced_by": 1}
+    ):
+        chosen = passed["replaced_by"]
+    found = await documents.find(
+        {
+            "_id": {"$ne": document["_id"]},
+            "space_id": document["space_id"],
+            "status": {"$in": list(KNOWLEDGE_STATUSES)},
+            "$or": [{"_id": chosen}, {"filename_key": document["filename_key"]}],
+        }
+    ).to_list()
+    return sorted(found, key=lambda version: version["_id"] != chosen)
 
 
 async def indexing_version(space_id: str, key: str) -> bool:
@@ -101,7 +119,7 @@ def replacement_confirmation(older: list[dict]) -> ApiError:
 
 
 async def confirmed_versions(document: dict) -> list[dict]:
-    older = await indexed_versions(document["space_id"], document["filename_key"], document["_id"])
+    older = await current_versions(document)
     confirmed = set(document.get("replacement_ids", []))
     if any(version["_id"] not in confirmed for version in older):
         raise replacement_confirmation(older)
@@ -133,10 +151,7 @@ async def document_view(document: dict, viewer: dict) -> dict:
     would_replace: list[dict] = []
     queue_position = None
     if document["status"] in ("pending_review", "queued"):
-        found = await indexed_versions(
-            document["space_id"], document["filename_key"], exclude=document["_id"]
-        )
-        would_replace = [document_ref(d) for d in found]
+        would_replace = [document_ref(d) for d in await current_versions(document)]
     if document["status"] == "queued":
         ahead = await documents.count_documents(
             {

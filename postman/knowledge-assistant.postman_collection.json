@@ -5522,10 +5522,17 @@
                   "key": "space_id",
                   "value": "{{space_id}}",
                   "type": "text"
+                },
+                {
+                  "key": "replaces",
+                  "value": "{{document_id}}",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                 }
               ]
             },
-            "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts a page document to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. A CSV/XLS/XLSX spreadsheet is never converted: it is read natively, refused past 250,000 populated cells with `SPREADSHEET_INVALID`, and stored as its original, with `page_count` counting its worksheets. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+            "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts a page document to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. A CSV/XLS/XLSX spreadsheet is never converted: it is read natively, refused past 250,000 populated cells with `SPREADSHEET_INVALID`, and stored as its original, with `page_count` counting its worksheets. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
           },
           "response": [
             {
@@ -5555,10 +5562,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Created",
               "code": 201,
@@ -5603,10 +5617,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Created",
               "code": 201,
@@ -5651,10 +5672,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Content Too Large",
               "code": 413,
@@ -5699,10 +5727,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Unsupported Media Type",
               "code": 415,
@@ -5747,10 +5782,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5795,10 +5837,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5843,10 +5892,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5891,10 +5947,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Conflict",
               "code": 409,
@@ -5939,10 +6002,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts it to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Unprocessable Content",
               "code": 422,
@@ -5987,10 +6057,17 @@
                       "key": "space_id",
                       "value": "{{space_id}}",
                       "type": "text"
+                    },
+                    {
+                      "key": "replaces",
+                      "value": "{{document_id}}",
+                      "type": "text",
+                      "disabled": true,
+                      "description": "Optional ID of the indexed or inactive document of this space that the file replaces, whatever its name"
                     }
                   ]
                 },
-                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts a page document to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. A CSV/XLS/XLSX spreadsheet is never converted: it is read natively, refused past 250,000 populated cells with `SPREADSHEET_INVALID`, and stored as its original, with `worksheets` listing each worksheet's name, the cells of the grid the in-app viewer draws and whether it is hidden, and `page_count` counting worksheets. Page documents have `worksheets` null. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically when no matching indexed, inactive, queued, or processing version exists in the same space. Matching versions and concurrent uploads that lose the queue reservation enter review.\n\n`would_replace` lists indexed and inactive predecessors by space and normalized filename stem, ignoring the extension. Approval confirms the IDs of those predecessors."
+                "description": "Validates the file size and format, refuses a .docx whose body, headers, footers or notes hold tracked changes (`DOCUMENT_HAS_REVISIONS`; resolve them in Word, and resolve a .doc's before upload), converts a page document to PDF without comments, checks the page count (at least 1, at most 100), and stores the PDF used for transcription and viewing. A CSV/XLS/XLSX spreadsheet is never converted: it is read natively, refused past 250,000 populated cells with `SPREADSHEET_INVALID`, and stored as its original, with `worksheets` listing each worksheet's name, the cells of the grid the in-app viewer draws and whether it is hidden, and `page_count` counting worksheets. Page documents have `worksheets` null. The stored name drops folders and control characters and keeps its extension within 200 characters.\n\nRegular uploads enter `pending_review` and occupy one of five upload slots until approval, rejection, or withdrawal. Admin uploads enter `queued` automatically unless they replace a document or a version of the same name is queued or processing. Those, and concurrent uploads that lose the queue reservation, enter review.\n\nAn upload replaces the indexed and inactive documents of its space that have its filename stem, ignoring case and extension, and the one `replaces` names. A `replaces` outside the space returns `NOT_FOUND`, and one that is neither indexed nor inactive returns `INVALID_STATE`. `would_replace` lists them, the chosen one first and followed to its current version, and approval confirms their IDs."
               },
               "status": "Unprocessable Content",
               "code": 422,

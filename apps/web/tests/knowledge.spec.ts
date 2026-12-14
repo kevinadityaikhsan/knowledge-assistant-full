@@ -292,3 +292,49 @@ for (const width of [390, 1440]) {
     }
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`an upload can replace a document of another name at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page);
+    const names = ["Attendance - August 2024.pdf", "Behaviour in schools - February 2024.pdf", "Example risk assessment for a warehouse with a long name - November 2019.pdf"];
+    const indexed = names.map((filename, index) => ({ ...documentFixture, id: `old-${index}`, filename }));
+    const sent: string[] = [];
+    await page.route("**/api/v1/documents?**", (route) => {
+      const number = Number(new URL(route.request().url()).searchParams.get("page"));
+      // The second page holds the last document, as a space can hold more than one page of them.
+      return route.fulfill({ json: { items: number === 1 ? indexed.slice(0, 2) : indexed.slice(2), page: number, page_size: 2, total: 3 } });
+    });
+    await page.route("**/api/v1/documents", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      sent.push(route.request().postDataBuffer()!.toString());
+      const { uploaded_by, processing } = documentFixture;
+      return route.fulfill({ status: 201, json: { ...documentFixture, id: "new", filename: "Behaviour_in_schools_2026.pdf", status: "pending_review",
+        would_replace: [{ id: "old-1", filename: names[1], status: "indexed", uploaded_by, indexed_at: processing.finished_at }] } });
+    });
+    await page.goto("/documents");
+    await page.locator('input[type="file"]').first().setInputFiles(
+      [{ name: "Behaviour_in_schools_2026.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF fixture") }]);
+    const dialog = page.getByRole("dialog", { name: "Upload documents" });
+    const choice = dialog.getByRole("combobox", { name: "Document that Behaviour_in_schools_2026.pdf replaces" });
+    await expect(choice).toContainText("Only a document with the same name");
+    await choice.click();
+    await expect(page.getByRole("option")).toHaveText(["Only a document with the same name", names[1], names[0], names[2]]);
+    if (process.env.SHOTS) for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: `${process.env.SHOTS}/replaces-${width}-${colorScheme}.png` });
+    }
+    await page.getByRole("option", { name: names[1] }).click();
+    // Another space holds other documents, so the choice starts again.
+    await dialog.getByRole("radio", { name: "HR" }).or(dialog.getByRole("button", { name: "HR" })).first().click();
+    await expect(choice).toContainText("Only a document with the same name");
+    await choice.click();
+    await page.getByRole("option", { name: names[1] }).click();
+    await dialog.getByRole("button", { name: "Upload file" }).click();
+    await expect(dialog.getByText(`replaces ${names[1]} when approved`)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Approve and replace" })).toBeVisible();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/name="replaces"\s+old-1/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

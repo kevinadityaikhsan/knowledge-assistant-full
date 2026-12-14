@@ -13,11 +13,11 @@
     <figcaption>Main review and indexing states. The worker also returns a document to review when its predecessor needs fresh confirmation. Replacement and deletion are retirement operations.</figcaption>
   </figure>
   <h3>Who approves the document</h3>
-  <p>A regular user's upload enters <code>pending_review</code>. Admin uploads enter <code>queued</code> automatically when there is no matching indexed, inactive, queued, or processing version in that space. Otherwise, they enter review. Admins inspect the PDF and metadata, approve indexing, or reject the upload with a note. The uploader can withdraw their own pending proposal.</p>
+  <p>A regular user's upload enters <code>pending_review</code>. Admin uploads enter <code>queued</code> automatically unless they replace a document or a version of the same name is queued or processing in that space; those enter review. Admins inspect the PDF and metadata, approve indexing, or reject the upload with a note. The uploader can withdraw their own pending proposal.</p>
   <p>The five-slot pending limit is checked before conversion. Concurrent requests can observe the same count; upload slots do not use an atomic reservation. Approval, rejection, and withdrawal remove a document from the pending count.</p>
   <p>Document lists and details share lifecycle actions. Failed reads offer a retry while cached records remain visible.</p>
   <h3>Replacement is consent to specific predecessors</h3>
-  <p>A version key is the normalized filename stem within one space: lower-case text with collapsed whitespace, independent of extension. <code>Policy.docx</code> and <code>Policy.pdf</code> therefore share a version identity. Review responses expose indexed/inactive predecessors in <code>would_replace</code>.</p>
+  <p>An upload replaces the indexed or inactive documents of its own name, and the one its uploader chose in <code>replaces</code>. Names match on the filename stem within one space, in lower case with collapsed whitespace, so <code>Policy.docx</code> replaces <code>Policy.pdf</code>. A new edition often has another name, such as a new year, and neither names nor shared text tell it from an unrelated document, so a person chooses and the upload dialog only lists the closest names first. When another version has replaced the chosen document since, that version stands in its place. Review responses list the predecessors in <code>would_replace</code>, the chosen one first, which is the one the new version is compared with.</p>
   <p class="code-label">Approval body for a displayed predecessor</p>
   <pre><code>{
   "replace_confirmed": true,
@@ -29,6 +29,6 @@
   <div class="sources">
     <p><strong>Code entry points</strong></p>
     <p><a data-source="apps/api/src/knowledge_assistant/documents/router.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/router.py">documents/router.py: upload(), approve(), reject()</a> · <a data-source="apps/api/src/knowledge_assistant/documents/conversion.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/conversion.py">documents/conversion.py: format and PDF validation</a></p>
-    <p><a data-source="apps/api/src/knowledge_assistant/documents/service.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/service.py">documents/service.py: confirmed_versions(), change_status()</a> · <a data-source="apps/api/src/knowledge_assistant/clients/mongo.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/clients/mongo.py">clients/mongo.py: one_indexing_version index</a></p>
+    <p><a data-source="apps/api/src/knowledge_assistant/documents/service.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/documents/service.py">documents/service.py: chosen_version(), current_versions(), confirmed_versions(), change_status()</a> · <a data-source="apps/api/src/knowledge_assistant/clients/mongo.py" href="https://github.com/kevinadityaikhsan/knowledge-assistant-full/blob/main/apps/api/src/knowledge_assistant/clients/mongo.py">clients/mongo.py: one_indexing_version index</a></p>
   </div>
 </section>
