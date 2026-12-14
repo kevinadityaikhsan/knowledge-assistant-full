@@ -176,6 +176,12 @@ docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /eval
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /evaluation --entrypoint python api check_extract.py --live
 ```
 
+`check_changes.py` compares each pair of page sets in `evaluation/change_cases.json` through the app's own version comparison and scores the labelled changes, each shown by the sentences that make it, any change the versions do not make where a case labels them all, and a summary in another language or with another force than the document's. `--case` runs only the named cases:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /evaluation --entrypoint python api check_changes.py --live
+```
+
 `check_tables.py` reads the workbooks of `evaluation/table_cases.json` with the app's own parsing, reads the tables on each case's worksheet through the app's specification read, and scores the rows as they are stored: the table holding the case's cell, its row count, column types, periods and parents, shared and distinct labels, each listed row's kind, group, unit and labels, and the values of listed cells. `--case` runs only the named cases, `--alias` names the model alias that writes the specification, `--record <file>` saves each answer the model returns by worksheet, and `--replay <file>` scores recorded answers through the same checks without a model call:
 
 ```sh

@@ -45,10 +45,8 @@ A file with the same name as an indexed document is a new edition of it. Today i
 - Replacing an edition keeps its files, and deleting the document removes every edition's.
 - Every format's upload is kept. Spreadsheet originals stay downloadable as today, and the others are kept for the record.
 - `PDF_STATUSES` in [documents/service.py](../../apps/api/src/knowledge_assistant/documents/service.py) gains `replaced`, and the citation card offers a replaced workbook's original as well. Archived editions open for readers who can open the active edition, and stay out of retrieval.
-- Each edition stores, as a storage artifact, the full computed difference from its predecessor: every differing passage, unclipped, with its page in both editions.
-- Beside it, the edition stores the reviewed list of meaningful changes: the model's one-sentence summaries, with quotations checked in code. It also stores a coverage record:
-  - whether the review read every differing passage;
-  - whether the tables were compared, cut, not applicable, unavailable or failed.
+- Each edition stores, as a storage artifact, the full computed difference from its predecessor: every differing passage, with its page in both editions.
+- Beside it, the edition stores the reviewed list of meaningful changes: the model's one-sentence summaries, each with the documents' own sentences. It also stores whether the tables were compared, cut, not applicable, unavailable or failed.
 - The status history records who uploaded each edition, and who approved each step and when.
 - The document page lists the editions newest first, each with its changes.
 
@@ -59,7 +57,6 @@ A file with the same name as an indexed document is a new edition of it. Today i
 
 **Required cases:**
 - a deleted clause from a different page of the old edition;
-- more differing passages than the review reads, and a coverage record that states it;
 - a table moved within its sheet in a new edition, with one value changed, so only that region reports a change;
 - a failed table comparison;
 - two approvals racing, a retried publication, and a rejected prepared edition;
@@ -186,6 +183,6 @@ Each milestone updates [architecture.md](../architecture.md), the engineering gu
 | Area | Method | Pass condition |
 |---|---|---|
 | Fidelity | The acceptance test and per-format fixtures | The same answer and an openable citation in every format. Clauses continued across pages are whole and cite their own page, and company number formats render as specified. |
-| Edition review | Endpoint tests through upload, both approvals, rejection and races | Changes are ready before the second approval. Every edition opens from the history for authorized readers, and coverage is stated whenever a list was cut. |
+| Edition review | Endpoint tests through upload, both approvals, rejection and races | Changes are ready before the second approval. Every edition opens from the history for authorized readers, and a cut table list is stated. |
 | Discovery | Corpora of 10, 100 and 200 workbooks across several spaces | Target tables are found beyond 100 workbooks and behind out-of-scope matches. Candidates, card bytes, model input and workbook bytes stay within budget. |
 | Throughput | Recorded stage usage per format, with sample counts | Cost and time per page by stage, reused units per retry, chat's encoder wait during indexing, and merge memory. A gain counts when repeated runs show it. |

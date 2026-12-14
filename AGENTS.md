@@ -26,6 +26,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | Visual scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_visual_checks.py` |
 | Transcription scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_ocr_checks.py` |
 | Extraction scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_extract_checks.py` |
+| Version comparison scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_change_checks.py` |
 | Table scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_table_checks.py` |
 | Monitoring checks (MLflow image built) | `docker compose --profile observability run --rm --no-deps -v ./infra/mlflow:/checks:ro -w /checks --entrypoint python mlflow-init -m unittest test_monitoring test_online_scoring` |
 | Evaluation (stack and observability running) | `uv run evaluation/run.py`; `--effort low\|medium\|high` fixes the answer effort and `--case <id>` runs only that case |

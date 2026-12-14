@@ -30,7 +30,7 @@ What each feature promises its reader, what checks that promise, and what is not
 | Worksheet tables | A workbook's tables keep their types, units, hidden rows and displayed text, a cell marking a missing value, such as `[x]`, keeps its row and column in the table, a table over several periods holds every filled cell once, under its period, a group's own row that adds up its parts is counted once, and a worksheet whose tables cannot be read fails indexing with its reason | `test_specify.py`, `test_tables.py`, `test_table_types.py`, `test_numbers.py`, `evaluation/table_cases.json` (10 tables) with `check_tables.py` (paid) | Measured | See [Worksheet structure](#worksheet-structure) and [Worksheet totals](#worksheet-totals) |
 | Conflict review | A conflict shows two statements from different documents that cannot both hold in the same situation, each with its document and page, once however often a document repeats it | `test_changes_conflicts.py`, `apps/api/checks/document_state.py`, `evaluation/decision_cases.json` (5 rules) with `check_decisions.py --set conflicts` (paid) | Measured | See [Conflict review](#conflict-review) |
 | Retry and rebuild | A retried attempt or a rebuild switches a document's knowledge in one step, starts from its stored passages and extracts only those without an extraction or whose request changed, and what a failed attempt stored stays hidden | `test_indexing_recovery.py`, `test_rebuild_atomicity.py`, `test_extract_merge.py`, `apps/api/checks/document_state.py` | Tested | A spreadsheet whose tables stage fails is read again in full |
-| Version changes | A new version lists what changed in its passages and in each kept worksheet's values, matched by worksheet and row labels however each version divides the worksheet into tables, and says when its tables could not be compared | `test_tables.py`, `test_changes_conflicts.py` | Tested | |
+| Version changes | A new version lists what changed in meaning anywhere in its text, each change shown by the documents' own sentences, and in each kept worksheet's values, matched by worksheet and row labels however each version divides the worksheet into tables, and says when its tables could not be compared | `test_tables.py`, `test_changes_conflicts.py`, `knowledge.spec.ts`, `evaluation/change_cases.json` with `check_changes.py` (paid) | Measured | See [Version changes](#version-changes) |
 | Summaries | A summary states what a document covers in its own language | `test_prompt_contracts.py` | Unmeasured | A labelled check of faithfulness |
 | Suggested questions | Each question is answered in full from its document, in the language it is asked in, and its English and Indonesian ask the same open question | `test_questions.py`, `evaluation/check_suggestions.py` (paid) | Measured | See [Suggested questions](#suggested-questions) |
 
@@ -151,6 +151,18 @@ Open:
 - Alternatives or parts joined inside one name stay one entity, such as an air-powered or 110 V alternative.
 - One extraction can leave a rule out by chance: of 4 extractions of the RIDDOR leaflet's last passage, 2026-12-14, one left out that following the guidance is not compulsory, and a rule about the whole document went by a different subject in each of the other 3. Search still finds the passage.
 - 118 statements of 5,013 facts, 2026-12-14, recur word for word in 172 further facts of their document, 47 of them alike in every field: 41 recur inside one chunk, 30 in neighbouring chunks, whose text overlaps, and 47 in chunks further apart. Explore's fact search can list such a statement twice.
+
+### Version changes
+
+`check_changes.py` compares 10 labelled pairs of page sets through the app's own comparison: a phone ban among pages wrapped differently, renumbered pages that mean the same, detention rules rewritten, isolation rooms replaced by removal rules, a list item moved from what may be claimed to what may not, one cell of a table, a duty turned into advice, an Indonesian policy with a new deadline and a lost exception, an exception added inside a long sentence, and an approver and a way of counting days changed among rewordings. Each case met its expectations on 2026-12-14, USD 0.009 over every run, the first answer alone.
+
+Two real pairs of Department for Education behaviour guidance, transcribed as indexing does, 2026-12-14, USD 0.07 over every method. Between the 2022 and 2024 editions only the rules on mobile phones change, beside some 160 passages that differ in wrapping, numbering or layout: every one of 6 runs reported that change and no false one. The 2016 edition was rewritten: of 21 changes written before any run, 4 of 5 runs found all in their first answer and one missed 3. Asked once for what the list still lacks, 3 of 3 runs on each pair added true changes or none, among them the behaviour policy's new item on phones, which one first answer had left out. Asking until nothing new came ran past six answers and split changes it had already listed.
+
+When the model quotes the passages instead of naming their sentences, 12 of 14 true changes of the rewritten edition are lost because a quote skips a sentence. A summary asked for in the document's language came out in Spanish in 5 of 13 runs on these English documents, and in none of 29 once the model first names the language.
+
+Open:
+- A rewritten document longer than 35 pages is unmeasured.
+- A sentence cut by a page break is compared as two parts, each on its page.
 
 ### Prose answers
 

@@ -107,8 +107,8 @@ def _pairs(before: list[Row], after: list[Row]) -> tuple[dict[int, Row], list[Ro
     return paired, sorted(removed, key=lambda row: row.number)
 
 
-def _row_changes(worksheet: str, page: int, before: list[Row], after: list[Row]) -> list[dict]:
-    counts = [Counter(row.key for row in rows) for rows in (before, after)]
+def _row_changes(worksheet: str, before: Worksheet, after: Worksheet) -> list[dict]:
+    counts = [Counter(row.key for row in version.rows) for version in (before, after)]
 
     def name(row: Row) -> str:
         label = " · ".join(str(part) for part in row.key if part)
@@ -117,18 +117,18 @@ def _row_changes(worksheet: str, page: int, before: list[Row], after: list[Row])
             label = f"{label} (row {row.number})" if label else f"row {row.number}"
         return f"{worksheet} · {label}"
 
-    paired, removed = _pairs(before, after)
+    paired, removed = _pairs(before.rows, after.rows)
     items = []
-    for at, row in enumerate(after):
+    for at, row in enumerate(after.rows):
         old = paired.get(at)
         if old is None:
-            items.append(_item("added", name(row), None, _values(row.shown), page))
+            items.append(_item("added", name(row), None, _values(row.shown), after.page))
             continue
         for header in dict.fromkeys([*row.shown, *old.shown]):
             was, now = old.shown.get(header), row.shown.get(header)
             if was != now:
-                items.append(_item("changed", f"{name(row)} · {header}", was, now, page))
-    items += [_item("removed", name(row), _values(row.shown), None, page) for row in removed]
+                items.append(_item("changed", f"{name(row)} · {header}", was, now, after.page))
+    items += [_item("removed", name(row), _values(row.shown), None, before.page) for row in removed]
     return items
 
 
@@ -153,7 +153,7 @@ def changes(
         if worksheet not in old_sheets:
             items.append(_item("added", worksheet, None, found.title or None, found.page))
         elif worksheet in before:
-            listed = _row_changes(worksheet, found.page, before[worksheet].rows, found.rows)
+            listed = _row_changes(worksheet, before[worksheet], found)
             items += _capped(listed, f"{worksheet} · ", MAX_SHEET_CHANGES, "changes")
     for worksheet, found in before.items():
         if worksheet not in new_sheets:

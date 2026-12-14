@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -6,7 +7,7 @@ import pytest
 from knowledge_assistant import decisions
 from knowledge_assistant.decisions import DecisionResult, NoulAnswer
 from knowledge_assistant.indexing import changes, conflicts
-from knowledge_assistant.indexing.changes import Change, Changes, checked, differing, sentences
+from knowledge_assistant.indexing.changes import Change, Changes, differing, sentences, shown
 from knowledge_assistant.indexing.conflicts import distinct, pair_key, unasked
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -15,46 +16,140 @@ def _chunks(*texts: str) -> list[dict]:
     return [{"text": text, "page_start": page} for page, text in enumerate(texts, 1)]
 
 
-def test_only_differing_sentences_are_passed_on_with_their_page() -> None:
-    old = _chunks(
-        "# Leave\n\nEmployees get 12 days. Leave is requested in the portal.", "Sick leave is paid."
-    )
-    new = _chunks(
-        "LEAVE\n\nEmployees get 15 days. Leave is requested in the portal.", "Sick leave is paid."
-    )
-
-    passages = differing(sentences(old), sentences(new))
-
-    assert [(p["before"], p["after"], p["page"]) for p in passages] == [
-        ("Leave Employees get 12 days.", "LEAVE Employees get 15 days.", 1)
+def _words(old: list[dict], new: list[dict]) -> list[tuple[str, str]]:
+    """The wording of both versions in each differing run."""
+    return [
+        (" ".join(s.text for s in before), " ".join(s.text for s in after))
+        for before, after in differing(sentences(old), sentences(new))
     ]
 
 
-def test_the_same_wording_needs_no_review() -> None:
-    chunks = _chunks("Employees get 12 days.")
+def test_only_differing_sentences_are_passed_on_with_their_page() -> None:
+    old = _chunks("# Leave\n\nEmployees get 12 days. Leave is requested.", "Sick leave is paid.")
+    new = _chunks("LEAVE\n\nEmployees get 15 days. Leave is requested.", "Sick leave is unpaid.")
 
-    assert differing(sentences(chunks), sentences(chunks)) == []
+    assert _words(old, new) == [
+        ("Employees get 12 days.", "Employees get 15 days."),
+        ("Sick leave is paid.", "Sick leave is unpaid."),
+    ]
+    runs = differing(sentences(old), sentences(new))
+    assert [s.page for _, after in runs for s in after] == [1, 2]
 
 
-def test_changes_must_quote_their_passage() -> None:
-    passages = [{"before": "Employees get 12 days.", "after": "Employees get 15 days.", "page": 2}]
-    changes = Changes(
-        changes=[
-            Change(
-                kind="changed",
-                summary="15 days now.",
-                before="get 12 days",
-                after="get 15 days",
-                passage=1,
-            ),
-            Change(kind="added", summary="Invented.", before="", after="get 20 days", passage=1),
-            Change(kind="changed", summary="Wrong passage.", before="12", after="15", passage=4),
-        ]
+def test_a_short_answer_turned_around_differs() -> None:
+    old, new = (
+        _chunks("Are visitors insured?\n\nYes.\n\n---"),
+        _chunks("Are visitors insured?\n\nNo."),
     )
 
-    kept = checked(changes, passages)
+    assert _words(old, new) == [("Yes.", "No.")]
 
-    assert [(item["summary"], item["page"]) for item in kept] == [("15 days now.", 2)]
+
+def test_a_paragraph_wrapped_over_lines_reads_as_one_on_a_single_line() -> None:
+    wrapped = _chunks(
+        "## Phones\nPupils may not\nuse phones at school.\n- in class\n  or at\nlunch"
+    )
+    single = _chunks("## Phones\nPupils may not use phones at school.\n- in class or at lunch")
+
+    assert _words(wrapped, single) == []
+    assert [s.text for s in sentences(wrapped)] == [
+        "Phones",
+        "Pupils may not use phones at school.",
+        "- in class or at lunch",
+    ]
+
+
+def test_headings_list_items_and_table_rows_keep_their_own_lines() -> None:
+    text = "# Claims\nSend them in\n1) by post\nb) by email\n| Role | Days |\n| Clerk | 5 |\nAsk HR"
+
+    assert [s.text for s in sentences(_chunks(text))] == [
+        "Claims",
+        "Send them in",
+        "1) by post",
+        "b) by email",
+        "Role Days",
+        "Clerk 5",
+        "Ask HR",
+    ]
+
+
+def test_a_sentence_carries_the_heading_and_lead_in_it_stands_under() -> None:
+    claims = "Cover page\n\n## Claims\nYou may not claim:\n\n- fines;\n- taxis;\n\nKeep receipts."
+
+    assert [(s.text, s.under) for s in sentences(_chunks(claims, "## Pay\nMonthly."))] == [
+        ("Cover page", ""),
+        ("Claims", ""),
+        ("You may not claim:", "Claims"),
+        ("- fines;", "Claims You may not claim:"),
+        ("- taxis;", "Claims You may not claim:"),
+        ("Keep receipts.", "Claims"),
+        ("Pay", ""),
+        ("Monthly.", "Pay"),
+    ]
+
+
+def _change(previous: list[str], new: list[str]) -> Change:
+    return Change(previous=previous, new=new, summary="It changed.")
+
+
+def _shown(*found: Change) -> list[dict]:
+    old = sentences(_chunks("Old one. Old two. Old three.", "Old four."))
+    new = sentences(_chunks("New one. New two.", "New three."))
+    return shown(list(found), old, new)
+
+
+def test_a_change_shows_the_documents_own_sentences_and_what_kind_it_is() -> None:
+    items = _shown(_change(["p2", "p0"], ["n1", "n2"]), _change([], ["n2"]), _change(["p3"], []))
+
+    assert [(i["kind"], i["before"], i["after"], i["page"]) for i in items] == [
+        ("changed", "Old one. … Old three.", "New two. New three.", 1),
+        ("added", None, "New three.", 2),
+        ("removed", "Old four.", None, 2),
+    ]
+
+
+@pytest.mark.parametrize("change", [_change(["p9"], []), _change(["n0"], []), _change([], [])])
+def test_a_change_no_sentence_shows_fails_the_comparison(change: Change) -> None:
+    with pytest.raises(ValueError, match="version comparison"):
+        _shown(change)
+
+
+def _reviewer(monkeypatch: pytest.MonkeyPatch, *answers: list[Change]) -> SimpleNamespace:
+    """A review model that gives these answers in turn."""
+    replies = [Changes(language="English", changes=answer) for answer in answers]
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=replies))
+    built = SimpleNamespace(with_structured_output=lambda *_, **__: model)
+    monkeypatch.setattr(changes, "chat_model", lambda *_, **__: built)
+    return model
+
+
+async def test_a_change_the_first_answer_leaves_out_is_asked_for_and_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = _reviewer(monkeypatch, [_change(["p0"], ["n0"])], [_change([], ["n1"])])
+
+    items = await changes.compare(
+        _chunks("Claim in 30 days."), _chunks("Claim in 14 days. Keep receipts."), UsageTracker()
+    )
+
+    assert [item["after"] for item in items] == ["Claim in 14 days.", "Keep receipts."]
+    asked = model.ainvoke.await_args.args[0]
+    assert [role for role, _ in asked] == ["system", "human", "ai", "human"]
+    assert json.loads(asked[2][1])["changes"][0]["new"] == ["n0"]
+
+
+async def test_every_difference_of_a_long_document_reaches_the_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = _reviewer(monkeypatch, [], [])
+    old = [f"Rule {n} stays. Limit {n} is {n} days{' and more' * 300}." for n in range(90)]
+    new = [text.replace("days", "weeks") for text in old]
+
+    await changes.compare(_chunks(*old), _chunks(*new), UsageTracker())
+
+    passages = json.loads(model.ainvoke.await_args_list[0].args[0][1][1])["passages"]
+    assert len(passages) == 90
+    assert passages[89]["new"] == {"n179": f"Limit 89 is 89 weeks{' and more' * 300}."}
 
 
 async def test_passage_changes_are_kept_when_the_tables_cannot_be_compared(
@@ -80,8 +175,7 @@ def test_a_comparison_keeps_its_sign_and_a_blockquote_marker_does_not() -> None:
     assert squash("> 10 sessions") != squash("10 sessions")
     old = _chunks("> Absence > 10% is persistent.\n>= 5 sessions are flagged.")
     new = _chunks("Absence 10% is persistent.\n5 sessions are flagged.")
-    passages = differing(sentences(old), sentences(new))
-    assert [(p["before"], p["after"]) for p in passages] == [
+    assert _words(old, new) == [
         (
             "Absence > 10% is persistent. >= 5 sessions are flagged.",
             "Absence 10% is persistent. 5 sessions are flagged.",
@@ -94,7 +188,7 @@ def test_an_edition_turning_10_into_more_than_10_is_a_change() -> None:
         _chunks("Absence of 10 sessions is reviewed."),
         _chunks("Absence of > 10 sessions is reviewed."),
     )
-    assert [(p["before"], p["after"]) for p in differing(sentences(old), sentences(new))] == [
+    assert _words(old, new) == [
         ("Absence of 10 sessions is reviewed.", "Absence of > 10 sessions is reviewed.")
     ]
 
@@ -104,7 +198,8 @@ def test_a_comparison_before_a_currency_or_after_a_colon_keeps_its_sign() -> Non
 
     assert unmarked("> $100 threshold") == "> $100 threshold"
     assert unmarked("> £50 fine") == "> £50 fine"
-    assert sentences(_chunks("Rule: > average score")) == [("Rule:", 1), ("> average score", 1)]
+    found = sentences(_chunks("Rule: > average score"))
+    assert [s.text for s in found] == ["Rule:", "> average score"]
 
 
 async def test_table_row_passages_are_left_to_the_table_comparison(
@@ -114,7 +209,7 @@ async def test_table_row_passages_are_left_to_the_table_comparison(
     monkeypatch.setattr(
         changes,
         "chat_model",
-        lambda _: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+        lambda *_, **__: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
     rows = {"kind": "rows", "page_start": 1}
     old = [{**rows, "text": 'A2="Taxi allowed after nine in the evening for staff."'}]

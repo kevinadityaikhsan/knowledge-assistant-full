@@ -3,6 +3,7 @@ import io
 from collections.abc import Iterator
 from contextlib import closing
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -90,6 +91,18 @@ async def test_ocr_serializes_a_sliding_window_and_preserves_order_and_failure(
             slow.set()
             assert await task == [str(number) for number in range(1, 10)]
     assert maximum == 2 and active == 0
+
+
+async def test_a_transcription_holds_characters_rather_than_html_entities(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def progress(_: int) -> None:
+        return None
+
+    page = AIMessage("Terms &amp; pay&nbsp;&lt; 5 days", response_metadata={"status": "completed"})
+    model = SimpleNamespace(ainvoke=AsyncMock(return_value=page))
+    monkeypatch.setattr(ocr, "chat_model", lambda _: model)
+    assert await ocr.transcribe([b"page"], UsageTracker(), progress) == ["Terms & pay\xa0< 5 days"]
 
 
 @pytest.mark.parametrize(

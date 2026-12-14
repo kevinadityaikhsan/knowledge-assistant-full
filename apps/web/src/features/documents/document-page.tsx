@@ -31,6 +31,8 @@ const ORDER = Object.keys(RELATIONS);
 // Relations folded by default, so the ones that state rules open first.
 const FOLDED = ["has_value", "part_of", "uses", "related_to"];
 const ENTITIES_SHOWN = 24;
+// Characters of a change's wording shown without folding it.
+const WORDING_SHOWN = 300;
 const KINDS: Record<DocumentChange["kind"], { label: string; className: string }> = {
   added: { label: "Added", className: "bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-300" },
   removed: { label: "Removed", className: "bg-red-50 text-red-800 dark:bg-red-400/10 dark:text-red-300" },
@@ -43,6 +45,21 @@ function Section({ title, children, className }: { title: string; children: Reac
       <h2 className="text-sm font-semibold">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** A version's own words for a change, long ones folded to their first lines. */
+function Wording({ label, text }: { label: string; text: string }) {
+  const words = <><span className="font-medium">{label}:</span> “{text}”</>;
+  if (text.length <= WORDING_SHOWN) return <p className="text-xs text-muted-foreground">{words}</p>;
+  return (
+    <details className="group text-xs text-muted-foreground">
+      <summary className="cursor-pointer list-none">
+        <span className="line-clamp-2 group-open:line-clamp-none">{words}</span>
+        <span className="font-medium text-primary group-open:hidden">Show all</span>
+        <span className="hidden font-medium text-primary group-open:inline">Show less</span>
+      </summary>
+    </details>
   );
 }
 
@@ -65,10 +82,14 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
                   {KINDS[change.kind].label}
                 </span>
                 <span className="min-w-0 flex-1 font-medium">{change.summary}</span>
-                <PageChip documentId={document.id} filename={document.filename} page={change.page} />
+                {change.kind === "removed" ? (
+                  <span className="text-xs text-muted-foreground">was on p. {change.page}</span>
+                ) : (
+                  <PageChip documentId={document.id} filename={document.filename} page={change.page} />
+                )}
               </p>
-              {change.before && <p className="text-xs text-muted-foreground"><span className="font-medium">Before:</span> “{change.before}”</p>}
-              {change.after && <p className="text-xs text-muted-foreground"><span className="font-medium">Now:</span> “{change.after}”</p>}
+              {change.before && <Wording label="Before" text={change.before} />}
+              {change.after && <Wording label="Now" text={change.after} />}
             </li>
           ))}
         </ul>

@@ -1,6 +1,7 @@
 """Page splitting and OCR: each PDF page goes inline to the LLM, which returns Markdown."""
 
 import base64
+import html
 import io
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 
@@ -62,7 +63,8 @@ def _complete(message: AIMessage, number: int) -> str:
     )
     if refused or message.response_metadata.get("status") == "incomplete":
         raise ValueError(f"The transcription of page {number} is incomplete.")
-    return message.text
+    # The model writes some spaces and signs as HTML entities.
+    return html.unescape(message.text)
 
 
 async def transcribe(

@@ -30,7 +30,7 @@ FLEX_TIMEOUTS = {
     "ocr": 180,
     "extract": 180,
     "suggest": 180,
-    "review": 180,
+    "review": 900,
     "coverage": 180,
     "specify": 900,
 }

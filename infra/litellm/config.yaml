@@ -54,10 +54,11 @@ model_list:
   - model_name: suggest-standard
     litellm_params: { <<: *terra, reasoning_effort: low }
     model_info: *terra-price
+  # A rewritten document's changes take minutes to write.
   - model_name: review
-    litellm_params: { <<: [*luna, *flex], reasoning_effort: medium }
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: medium, timeout: 900 }
   - model_name: review-standard
-    litellm_params: { <<: *luna, reasoning_effort: medium }
+    litellm_params: { <<: *luna, reasoning_effort: medium, timeout: 900 }
   - model_name: coverage
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
   - model_name: coverage-standard

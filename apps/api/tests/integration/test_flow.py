@@ -296,8 +296,9 @@ def test_document_to_cited_answer(
     # A request can set the reasoning effort of its answer.
     question = {"content": f"Who approves claims under the {name}?", "reasoning_effort": "high"}
     forced = read_events(user.post(f"/chatrooms/{chatroom['id']}/messages", json=question).text)
-    writing = [data for kind, data in forced if kind == "status" and data["step"] == "writing"]
-    assert writing == [{"step": "writing", "effort": "high"}]
+    # Each search made while writing starts another writing step.
+    steps = [data for kind, data in forced if kind == "status"]
+    assert {step["effort"] for step in steps if step["step"] == "writing"} == {"high"}
     latest = user.get(f"/chatrooms/{chatroom['id']}/messages", params={"limit": 1}).json()
     assert latest["items"][0]["reasoning_effort"] == "high"
 

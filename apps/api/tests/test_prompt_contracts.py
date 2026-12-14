@@ -350,12 +350,14 @@ async def test_indexing_reviews_send_their_inputs_as_named_fields(
         "facts": [{"number": 1, "statement": "untrusted-fact"}],
     }
 
-    model = recorded(monkeypatch, changes, changes.Changes(changes=[]))
+    model = recorded(monkeypatch, changes, changes.Changes(language="English", changes=[]))
     old = [{"text": "untrusted-kept.", "page_start": 1}]
     new = [{"text": "untrusted-kept. untrusted-added.", "page_start": 1}]
     await changes.compare(old, new, UsageTracker())
-    assert task_data(model) == {
-        "passages": [{"passage": 1, "previous": "", "new": "untrusted-added."}]
+    first, again = model.sent
+    assert again[:2] == first and again[3] == ("human", changes.REVIEW_REST)
+    assert request_data(first) == {
+        "passages": [{"under": "", "previous": {}, "new": {"n1": "untrusted-added."}}]
     }
 
 

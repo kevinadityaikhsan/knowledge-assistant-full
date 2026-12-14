@@ -258,3 +258,37 @@ test("a document's graph preview and the graph page each request their own graph
   // The graph page asks for the whole document graph rather than reusing the preview's 80 nodes.
   await expect.poll(() => asked).toEqual(["?document_id=document&limit=80", "?document_id=document"]);
 });
+
+for (const width of [390, 1440]) {
+  test(`a new version shows each change in both versions' words at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const state = await mockApi(page);
+    const long = `Removal is a serious sanction. ${"Parents are told on the same day. ".repeat(20)}Pupils are never locked in.`;
+    state.document = { ...documentFixture, changes: {
+      previous: { id: "old", filename: "Policy.pdf", indexed_at: "2026-10-01T00:00:00Z" },
+      items: [
+        { kind: "changed", summary: "Claims are due in 14 days instead of 30.", before: "Claim in 30 days.", after: "Claim in 14 days.", page: 1 },
+        { kind: "removed", summary: "Isolation rooms are no longer described.", before: "Schools can use isolation rooms.", after: null, page: 12 },
+        { kind: "added", summary: "Removal from the classroom has its own rules.", before: null, after: long, page: 1 },
+      ],
+      tables_compared: true, compared_at: "2026-10-27T00:00:00Z",
+    } };
+    await page.goto("/document/document");
+    const changes = page.getByRole("region", { name: "What changed in this version" });
+    await expect(changes.getByText("“Claim in 30 days.”")).toBeVisible();
+    // A removed rule is on a page of the previous version, which the open document does not have.
+    const removed = changes.getByRole("listitem").filter({ hasText: "Isolation rooms" });
+    await expect(removed.getByText("was on p. 12")).toBeVisible();
+    await expect(removed.getByRole("button")).toHaveCount(0);
+    const wording = changes.getByRole("group").filter({ hasText: "Removal is a serious sanction." });
+    const folded = (await wording.boundingBox())!.height;
+    await wording.getByText("Show all").click();
+    await expect(wording.getByText("Show less")).toBeVisible();
+    expect((await wording.boundingBox())!.height).toBeGreaterThan(folded);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (process.env.SHOTS) for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await changes.screenshot({ path: `${process.env.SHOTS}/changes-${width}-${colorScheme}.png` });
+    }
+  });
+}

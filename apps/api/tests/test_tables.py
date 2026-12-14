@@ -677,6 +677,14 @@ def test_a_new_version_reports_its_table_changes_value_by_value() -> None:
     ]
 
 
+def test_a_removed_row_is_found_on_the_previous_versions_page() -> None:
+    first = counted([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Counts")
+    counts = counted([["Area", "Pupils"], ["Leeds", 5]], "Counts")
+    cover = counted([["Area", "Pupils"], ["Hull", 1]], "Cover")
+    items = versions([first], [cover, counts])
+    assert [item["page"] for item in items if item["kind"] == "removed"] == [1]
+
+
 def test_the_same_workbook_twice_has_no_table_changes(sheets: dict) -> None:
     tables = [specified(sheets, name) for name in SPECIFIED]
     assert versions(tables, tables) == []
