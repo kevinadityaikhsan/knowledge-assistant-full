@@ -40,7 +40,8 @@ is a thing named by a noun; a step or instruction is a fact about the process or
   entities, so what one of them covers or where to find it is not a fact. For a rule about the
   whole document, the subject is the activity or matter the document governs.
 - A pronoun is never a name, surface or alias. Where the passage tells its reader what to do, the
-  subject is the party the document addresses, named as the description names it.
+  subject is the one party that holds the duty: the party the passage says holds it, or else the
+  first party the description says the document addresses.
 - `surface` is the entity's text exactly as the passage writes it. `aliases` are other names the
   passage gives it, such as an abbreviation or a translation.
 - `type`: a role is a person's post or the part a person plays; a department is a team or unit
@@ -52,7 +53,7 @@ is a thing named by a noun; a step or instruction is a fact about the process or
 Facts are the passage's rules and statements. Each fact carries one whole rule: its value and
 every condition the passage attaches to it, such as who, how much, when and by when.
 - `subject` and `object` are entity names from your list; `object` is empty when the fact states a
-  value.
+  value. A rule linking its subject to several entities gives one fact for each of them.
 - `predicate`: approves (a role, department or organization approves something), requires
   (something needs a form, document, step or condition), responsible_for (a role, department or
   organization does, must do or owns something), applies_to (a rule covers someone or something),

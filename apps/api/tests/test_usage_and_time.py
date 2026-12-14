@@ -130,17 +130,12 @@ def test_background_aliases_use_flex_and_fall_back_to_their_standard_twin() -> N
         assert [chosen.get(k) for k in same] == [twin.get(k) for k in same]
 
 
-def test_indexing_runs_at_temperature_0_and_temperature_runs_without_reasoning() -> None:
+def test_transcription_runs_at_temperature_0_and_temperature_runs_without_reasoning() -> None:
     config = yaml.safe_load(
         (Path(__file__).parents[3] / "infra/litellm/config.yaml").read_text(encoding="utf-8")
     )
     deployments = {entry["model_name"]: entry["litellm_params"] for entry in config["model_list"]}
-    for alias in ("ocr", "extract"):
-        assert (
-            deployments[alias]["temperature"]
-            == deployments[f"{alias}-standard"]["temperature"]
-            == 0
-        )
+    assert deployments["ocr"]["temperature"] == deployments["ocr-standard"]["temperature"] == 0
     for params in deployments.values():
         if "temperature" in params:
             assert params["reasoning_effort"] == "none"

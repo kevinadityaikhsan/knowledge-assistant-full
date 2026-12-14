@@ -22,7 +22,7 @@ x-flex: &flex
   service_tier: flex
   timeout: 180
 
-# Indexing runs at temperature 0, which these models accept only without reasoning.
+# Transcription runs at temperature 0, which its model accepts only without reasoning.
 x-steady: &steady
   reasoning_effort: none
   temperature: 0
@@ -43,10 +43,10 @@ model_list:
   - model_name: ocr-standard
     litellm_params: { <<: [*luna, *steady] }
   - model_name: extract
-    litellm_params: { <<: [*terra, *flex, *steady] }
+    litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
     model_info: *terra-price
   - model_name: extract-standard
-    litellm_params: { <<: [*terra, *steady], timeout: 600 }
+    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 600 }
     model_info: *terra-price
   - model_name: suggest
     litellm_params: { <<: [*terra, *flex], reasoning_effort: low }

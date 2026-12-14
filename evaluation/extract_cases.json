@@ -1,0 +1,373 @@
+[
+ {
+  "id": "minimum-first-aid-provision",
+  "title": "First aid at work INDG214 - March 2018",
+  "description": "This Health and Safety Executive leaflet answers common questions about providing first aid at work, particularly for small and medium-sized employers. It outlines legal duties, assessing workplace needs, first-aid equipment and training, staffing levels, and informing employees about arrangements.",
+  "section": "Q2: What do I need to do?",
+  "passage": "# First aid at work\n\n## Your questions answered\n\nThis leaflet answers some basic questions about first-aid provision at work.\n\nIt is aimed at employers in small and medium-sized workplaces, but may be useful to all employers, managers and others involved in first aid at work.\n\n### Q1: What is first aid at work?\n\nPeople at work can suffer injuries or be taken ill. It doesn’t matter whether the injury or illness is caused by the work they do or not, it is important to give them immediate attention and call an ambulance in serious cases. You should make arrangements to ensure this happens. It can save lives and prevent minor injuries becoming major ones.\n\n### Q2: What do I need to do?\n\nThe Health and Safety (First-Aid) Regulations 1981 require you to provide adequate and appropriate first-aid equipment, facilities and people so your employees can be given immediate help if they are injured or taken ill at work.\n\nWhat is ‘adequate and appropriate’ will depend on the circumstances in your workplace and you should assess what your first-aid needs are (see Q3).\n\nThe minimum first-aid provision on any work site is:\n\n- a suitably stocked first-aid kit (see Q4);\n- an appointed person to take charge of first-aid arrangements (see Q5);\n- information for employees about first-aid arrangements (see Q9).\n\nIt is important to remember that accidents and illness can happen at any time. Provision for first aid needs to be available at all times people are at work.\n\n### Q3: What should I consider when assessing first-aid needs?\n\nSome small workplaces with low-level hazards may need only the minimum provision for first aid. But there are circumstances and factors that will mean you need greater provision. You, as an employer, are well placed to decide the provision you need.\n\nThe checklist in Table 1 covers the points you should consider. Case studies are also available on the HSE website (www.hse.gov.uk/firstaid/resources.htm).\n\nThis is a web-friendly version of leaflet INDG214(rev2), published 05/14\n\n*First aid at work – your questions answered*  \nPage 1 of 8",
+  "named": [
+   [
+    "employer"
+   ],
+   [
+    "employee"
+   ],
+   [
+    "first-aid) regulations 1981",
+    "first-aid regulations"
+   ],
+   [
+    "first-aid kit"
+   ],
+   [
+    "appointed person"
+   ]
+  ],
+  "never_named": [
+   "q3",
+   "q4",
+   "q5",
+   "q9",
+   "leaflet",
+   "indg214"
+  ],
+  "linked": [
+   [
+    "first-aid kit"
+   ],
+   [
+    "appointed person"
+   ]
+  ],
+  "joined": []
+ },
+ {
+  "id": "first-aid-needs-checklist-table",
+  "title": "First aid at work INDG214 - March 2018",
+  "description": "This Health and Safety Executive leaflet answers common questions about providing first aid at work, particularly for small and medium-sized employers. It outlines legal duties, assessing workplace needs, first-aid equipment and training, staffing levels, and informing employees about arrangements.",
+  "section": "Table 1 Checklist for assessment of first-aid needs",
+  "passage": "Health and Safety\nExecutive\n\n## Table 1 Checklist for assessment of first-aid needs\n\n| Point to consider | Impact on first-aid provision |\n|---|---|\n| **Hazards** (use the findings of your general risk assessment and take account of any parts of your workplace with different work activities/hazards that may require different levels of first-aid provision) | |\n| Does your workplace have low-level hazards, eg the ones you might find in offices and shops? | The minimum provision is:<br>• an appointed person to take charge of first-aid arrangements;<br>• a suitably stocked first-aid kit. |\n| Does your workplace have higher-level hazards, such as chemicals or dangerous machinery? Do your work activities involve special hazards, such as hydrofluoric acid or confined spaces? | You should consider:<br>• providing first-aiders;<br>• additional training for first-aiders to deal with injuries caused by special hazards;<br>• additional first-aid equipment;<br>• precise location of first-aid equipment;<br>• providing a first-aid room;<br>• informing the emergency services in advance. |\n| **Employees** | |\n| How many people are employed on site? | The minimum provision is:<br>• an appointed person to take charge of first-aid arrangements;<br>• a suitably stocked first-aid box.<br><br>Depending on your circumstances, you should consider providing:<br>• first-aiders;<br>• additional first-aid equipment;<br>• a first-aid room. |\n| Are there inexperienced workers on site (including those on ‘work experience’), or employees with disabilities or particular health problems? | You should consider:<br>• additional training for first-aiders;<br>• additional first-aid equipment;<br>• location of first-aid equipment. |\n| **Accidents and ill-health records** | |\n| What injuries and illness have occurred in your workplace and where did they happen? | Make sure your first-aid provision caters for the type of injuries and illness that might occur in your workplace. Monitor accidents and ill health, and review your first-aid provision as appropriate. |\n\nFirst aid at work – your questions answered  \nPage 5 of 8",
+  "named": [
+   [
+    "appointed person"
+   ],
+   [
+    "first-aider"
+   ],
+   [
+    "first-aid room"
+   ],
+   [
+    "emergency services"
+   ],
+   [
+    "first-aid equipment"
+   ]
+  ],
+  "never_named": [
+   "table 1"
+  ],
+  "linked": [
+   [
+    "first-aider"
+   ],
+   [
+    "first-aid room"
+   ],
+   [
+    "first-aid equipment"
+   ],
+   [
+    "emergency service"
+   ],
+   [
+    "appointed person"
+   ],
+   [
+    "first-aid kit",
+    "first-aid box"
+   ],
+   [
+    "employer"
+   ]
+  ],
+  "joined": []
+ },
+ {
+  "id": "first-aid-personnel-table",
+  "title": "First aid at work INDG214 - March 2018",
+  "description": "This Health and Safety Executive leaflet answers common questions about providing first aid at work, particularly for small and medium-sized employers. It outlines legal duties, assessing workplace needs, first-aid equipment and training, staffing levels, and informing employees about arrangements.",
+  "section": "Table 2 Suggested numbers of first-aid personnel to be available at all times people are at work",
+  "passage": "Health and Safety Executive\n\n## Table 2 Suggested numbers of first-aid personnel to be available at all times people are at work\n\n| From your risk assessment, what degree of hazard is associated with your work activities? | How many employees do you have? | What first-aid personnel do you need? |\n|---|---|---|\n| Low-hazard, eg offices, shops, libraries | Fewer than 25 | At least one appointed person |\n| Low-hazard, eg offices, shops, libraries | 25–50 | At least one first-aider trained in EFAW |\n| Low-hazard, eg offices, shops, libraries | More than 50 | At least one first-aider trained in FAW for every 100 employed (or part thereof) |\n| Higher-hazard, eg light engineering and assembly work, food processing, warehousing, extensive work with dangerous machinery or sharp instruments, construction, chemical manufacture | Fewer than 5 | At least one appointed person |\n| Higher-hazard, eg light engineering and assembly work, food processing, warehousing, extensive work with dangerous machinery or sharp instruments, construction, chemical manufacture | 5–50 | At least one first-aider trained in EFAW or FAW depending on the type of injuries that might occur |\n| Higher-hazard, eg light engineering and assembly work, food processing, warehousing, extensive work with dangerous machinery or sharp instruments, construction, chemical manufacture | More than 50 | At least one first-aider trained in FAW for every 50 employed (or part thereof) |\n\nNB This table refers to FAW and EFAW – but you may choose some other level of training appropriate for your circumstances.\n\nFirst aid at work – your questions answered  \nPage 7 of 8",
+  "named": [
+   [
+    "appointed person"
+   ],
+   [
+    "first-aider"
+   ],
+   [
+    "efaw",
+    "emergency first aid"
+   ],
+   [
+    "faw",
+    "first aid at work"
+   ]
+  ],
+  "never_named": [
+   "table 2",
+   "fewer than",
+   "more than"
+  ],
+  "linked": [],
+  "joined": []
+ },
+ {
+  "id": "office-risk-assessment-table",
+  "title": "Example risk assessment - office - November 2019",
+  "description": "An example risk assessment for an office-based business, outlining how hazards were identified and how the assessment should be reviewed. It records hazards, potential harms, existing controls and further actions for issues including slips and trips, display screen equipment, stress, electrical safety, asbestos, fire and lone working.",
+  "section": "Risk assessment",
+  "passage": "| What are the hazards? | Who might be harmed and how? | What are you already doing to control the risks? | What further action do you need to take to control the risks? | Who needs to carry out the action? | When is the action needed by? | Done |\n|---|---|---|---|---|---|---|\n| **Display screen equipment** | Staff risk posture problems and pain, discomfort or injuries, eg to their hands/arms, from overuse or improper use or from poorly designed workstations or work environments. Headaches or sore eyes can also occur, eg if the lighting is poor. | • DSE training and assessments of workstation carried out by all new starters. Actions carried out asap.<br>• Reassessment to be carried out at any change to work feature, eg equipment, furniture or the work environment such as lighting.<br>• Workstation and equipment set to ensure good posture and to avoid glare and reflections on the screen.<br>• Shared workstations are assessed for all users.<br>• Work planned to include regular breaks or change of activity.<br>• Lighting and temperature suitably controlled.<br>• Adjustable blinds at window to control natural light on screen<br>• Noise levels controlled.<br>• Eye tests provided when needed, dutyholder to pay for basic spectacles specific for regular users of visual displays..<br>• Laptop users trained to carry out own DSE assessment for use away from office. When used at office, laptop should be used with docking station, screen, keyboard and mouse. | Tell staff that they are to inform their manager of any pain they have that may be linked to computer use. | All staff | 21/10/19 | 21/10/19 |\n| **Display screen equipment** | Staff risk posture problems and pain, discomfort or injuries, eg to their hands/arms, from overuse or improper use or from poorly designed workstations or work environments. Headaches or sore eyes can also occur, eg if the lighting is poor. | • DSE training and assessments of workstation carried out by all new starters. Actions carried out asap.<br>• Reassessment to be carried out at any change to work feature, eg equipment, furniture or the work environment such as lighting.<br>• Workstation and equipment set to ensure good posture and to avoid glare and reflections on the screen.<br>• Shared workstations are assessed for all users.<br>• Work planned to include regular breaks or change of activity.<br>• Lighting and temperature suitably controlled.<br>• Adjustable blinds at window to control natural light on screen<br>• Noise levels controlled.<br>• Eye tests provided when needed, dutyholder to pay for basic spectacles specific for regular users of visual displays..<br>• Laptop users trained to carry out own DSE assessment for use away from office. When used at office, laptop should be used with docking station, screen, keyboard and mouse. | Broken window blind near accounts section – letter to landlord. | Company secretary | 4/10/19 | 2/10/19 |",
+  "named": [
+   [
+    "display screen equipment",
+    "dse"
+   ],
+   [
+    "manager"
+   ],
+   [
+    "company secretary"
+   ],
+   [
+    "landlord"
+   ]
+  ],
+  "never_named": [
+   "21/10/19",
+   "4/10/19",
+   "2/10/19"
+  ],
+  "linked": [],
+  "joined": []
+ },
+ {
+  "id": "motor-repair-risk-assessment-table",
+  "title": "Example risk assessment - motor vehicle repair - November 2019",
+  "description": "A November 2019 example risk assessment for a motor vehicle repair workshop employing mechanics and apprentices. It identifies workshop hazards—including hazardous substances, fire, electrical equipment, lifting equipment, compressed air, airbags and moving vehicles—and records existing controls and further actions.",
+  "section": "Risk assessment",
+  "passage": "| What are the hazards? | Who might be harmed and how? | What are you already doing to control the risks? | What further action do you need to take to control the risks? | Who needs to carry out the action? | When is the action needed by? | Done |\n|---|---|---|---|---|---|---|\n| **Electrical equipment**<br><br>Portable appliances, eg hand lamps | Workers could get electrical shocks or burns from faulty electrical equipment or on installation.<br><br>Electrical faults can also lead to fires. | • Low-voltage 24 V hand lamps used.<br>• Residual current device (RCD) built into main switchboard.<br>• A few 240 V tools are used. All have industrial plugs and leads.<br>• Testing carried out annually on all portable 240 V tools and workers are trained to carry out pre-use visual checks and report defects.<br>• Safety checks of the electrical equipment and installations are carried out to ensure that equipment continues to be safe. Where necessary, this is done by a competent electrician. | Manager to assess suitability of replacing 240 V tools with air-powered or 110 V alternatives. | Manager | 18/10/19 | 17/10/19 |\n| **Mechanical equipment**<br><br>Use of grinding equipment | Workers may suffer serious injury from unguarded moving parts of machinery.<br><br>Workers can also get cut on sharp edges or scald themselves on hot parts. | • All mechanical equipment checked before use and faults reported to supervisor.<br>• Equipment not to be left running unattended.<br>• Guarding provided.<br>• Ear defenders and safety goggles provided and worn.<br>• Grinding wheels changed by trained person. | No further action required. |  |  |  |",
+  "named": [
+   [
+    "manager"
+   ],
+   [
+    "supervisor"
+   ],
+   [
+    "electrician"
+   ],
+   [
+    "residual current device",
+    "rcd"
+   ],
+   [
+    "worker"
+   ]
+  ],
+  "never_named": [
+   "18/10/19"
+  ],
+  "linked": [
+   [
+    "ear defender"
+   ],
+   [
+    "goggle"
+   ]
+  ],
+  "joined": [
+   "ear defenders and",
+   "defenders and safety"
+  ]
+ },
+ {
+  "id": "blank-risk-assessment-template",
+  "title": "Risk assessment template - 2019",
+  "description": "A Health and Safety Executive risk assessment template for recording company and assessment details and identifying workplace hazards. Its table captures who may be harmed, existing controls, further actions, responsible people, deadlines, and completion status.",
+  "section": "Risk assessment template",
+  "passage": "# Risk assessment template\n\n**Company name:**  \n**Assessment carried out by:**\n\n**Date of next review:**  \n**Date assessment was carried out:**\n\n| What are the hazards? | Who might be harmed and how? | What are you already doing to control the risks? | What further action do you need to take to control the risks? | Who needs to carry out the action? | When is the action needed by? | Done |\n|---|---|---|---|---|---|---|\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |",
+  "named": [],
+  "never_named": [
+   "company name",
+   "date of next review",
+   "date assessment"
+  ],
+  "linked": [],
+  "joined": [],
+  "no_facts": true
+ },
+ {
+  "id": "employee-duties-list",
+  "title": "Health and safety policy template - December 2018",
+  "description": "A Health and Safety Executive template for documenting an organisation’s health and safety policy. It includes a statement of intent, assigned responsibilities, employee expectations, and arrangements covering risk assessment, training, consultation, and evacuation.",
+  "section": "4 All employees should:",
+  "passage": "Health and Safety  \nExecutive\n\n## Part 2: Responsibilities for health and safety\n\n### 1 Overall and final responsibility for health and safety:\n\n### 2 Day-to-day responsibility for ensuring this policy is put into practice:\n\n### 3 To ensure health and safety standards are maintained/improved, the following people have responsibility in the following areas:\n\n### 4 All employees should:\n- co-operate with supervisors and managers on health and safety matters;\n- take reasonable care of their own health and safety; and\n- report all health and safety concerns to an appropriate person (as detailed above).",
+  "named": [
+   [
+    "employee"
+   ],
+   [
+    "supervisor"
+   ],
+   [
+    "manager"
+   ]
+  ],
+  "never_named": [
+   "part 2"
+  ],
+  "linked": [
+   [
+    "supervisor"
+   ],
+   [
+    "manager"
+   ]
+  ],
+  "joined": [
+   "supervisors and managers",
+   "supervisor and manager"
+  ]
+ },
+ {
+  "id": "legal-duties-with-covered-parties",
+  "title": "Managing for health and safety HSG65 - 2013",
+  "description": "This HSE guide explains how leaders, owners, trustees and managers can establish and oversee effective workplace health and safety arrangements. It presents the Plan, Do, Check, Act approach, covering legal duties, risk assessment and control, organising and training, monitoring and investigating incidents, reviewing performance, and supporting resources.",
+  "section": "Legal duties",
+  "passage": "Health and Safety  \nExecutive\n\n## Legal duties\n\nAll organisations have management processes or arrangements to deal with payroll, personnel issues, finance and quality control – managing health and safety is no different.\n\nThe Management of Health and Safety at Work Regulations 1999 require employers to put in place arrangements to control health and safety risks. As a minimum, you should have the processes and procedures required to meet the legal requirements, including:\n\n- a written health and safety policy (if you employ five or more people);\n- assessments of the risks to employees, contractors, customers, partners, and any other people who could be affected by your activities – and record the significant findings in writing (if you employ five or more people). Any risk assessment must be ‘suitable and sufficient’;\n- arrangements for the effective planning, organisation, control, monitoring and review of the preventive and protective measures that come from risk assessment;\n- access to competent health and safety advice, for example see the Occupational Safety and Health Consultants Register (OSHCR) at www.hse.gov.uk/oshcr;\n- providing employees with information about the risks in your workplace and how they are protected;\n- instruction and training for employees in how to deal with the risks;\n- ensuring there is adequate and appropriate supervision in place;\n- consulting with employees about their risks at work and current preventive and protective measures.\n\n## Risk profiling\n\nEffective leaders and line managers know the risks their organisations face, rank them in order of importance and take action to control them. The range of risks goes beyond health and safety risks to include quality, environmental and asset damage, but issues in one area could impact in another.\n\nAlthough you may not use these precise terms, you will most likely have built a risk profile that covers:\n\n- the nature and level of the risks faced by your organisation;\n- the likelihood of adverse effects occurring and the level of disruption;\n- the costs associated with each type of risk;\n- the effectiveness of the controls in place to manage those risks.\n\n## Find out more\n\nFor more advice on risk profiling see pages 13–14 and 26–30.\n\nManagement of Health and Safety at Work Regulations 1999:  \nwww.legislation.gov.uk/uksi/1999/3242/contents/made\n\nHSE provides advice and templates on these processes – see our risk management site (www.hse.gov.uk/risk) for more information.\n\nManaging for health and safety | Page 11 of 62",
+  "named": [
+   [
+    "management of health and safety at work regulations"
+   ],
+   [
+    "employer"
+   ],
+   [
+    "health and safety policy"
+   ],
+   [
+    "risk assessment"
+   ],
+   [
+    "oshcr",
+    "occupational safety and health consultants register"
+   ]
+  ],
+  "never_named": [
+   "page",
+   "pages 13"
+  ],
+  "linked": [
+   [
+    "employee"
+   ],
+   [
+    "contractor"
+   ],
+   [
+    "customer"
+   ],
+   [
+    "partner"
+   ]
+  ],
+  "joined": [
+   "leaders, owners",
+   "owners, trustees",
+   "employees, contractors",
+   "process or arrangement",
+   "processes or arrangements"
+  ]
+ },
+ {
+  "id": "plan-do-check-act-table",
+  "title": "Managing for health and safety HSG65 - 2013",
+  "description": "This HSE guide explains how leaders, owners, trustees and managers can establish and oversee effective workplace health and safety arrangements. It presents the Plan, Do, Check, Act approach, covering legal duties, risk assessment and control, organising and training, monitoring and investigating incidents, reviewing performance, and supporting resources.",
+  "section": "The Plan, Do, Check, Act approach",
+  "passage": "Health and Safety Executive\n\n# The Plan, Do, Check, Act approach\n\nHSE has moved away from using the POPMAR (Policy, Organising, Planning, Measuring performance, Auditing and Review) model of managing health and safety to a ‘Plan, Do, Check, Act’ approach.\n\nThe move towards Plan, Do, Check, Act achieves a balance between the systems and behavioural aspects of management. It also treats health and safety management as an integral part of good management generally, rather than as a stand-alone system.\n\nThe high-level descriptions may vary, depending on the industry or sector you are working in, but a summary of the actions involved in delivering effective arrangements and how they are frequently described is given in Table 1, under the headings of Plan, Do, Check, Act.\n\n**Table 1** The read-across between Plan, Do, Check, Act and other management systems\n\n| Plan, Do, Check, Act | Conventional health and safety management | Process safety |\n|---|---|---|\n| Plan | Determine your policy/Plan for implementation | Define and communicate acceptable performance and resources needed |\n| Do | Profile risks/Organise for health and safety/Implement your plan | Identify and assess risks/Identify controls/Record and maintain process safety knowledge<br><br>Implement and manage control measures |\n| Check | Measure performance (monitor before events, investigate after events) | Measure and review performance/Learn from measurements and findings of investigations |\n| Act | Review performance/Act on lessons learned | Measure and review performance/Learn from measurements and findings of investigations |\n\n## Plan\n\n- Think about where you are now and where you need to be.\n- Say what you want to achieve, who will be responsible for what, how you will achieve your aims, and how you will measure your success. You may need to write down this policy and your plan to deliver it.\n- Decide how you will measure performance. Think about ways to do this that go beyond looking at accident figures; look for leading indicators as well as lagging indicators. These are also called active and reactive indicators (see ‘Types of monitoring’ on page 49).\n- Consider fire and other emergencies. Co-operate with anyone who shares your workplace and co-ordinate plans with them.\n- Remember to plan for changes and identify any specific legal requirements that apply to you.\n\nManaging for health and safety — Page 7 of 62",
+  "named": [
+   [
+    "plan, do, check, act"
+   ],
+   [
+    "popmar"
+   ],
+   [
+    "hse",
+    "health and safety executive"
+   ],
+   [
+    "leading indicator",
+    "active indicator"
+   ],
+   [
+    "lagging indicator",
+    "reactive indicator"
+   ]
+  ],
+  "never_named": [
+   "table 1",
+   "page 49"
+  ],
+  "linked": [
+   [
+    "leader"
+   ]
+  ],
+  "joined": [
+   "leaders, owners",
+   "owners, trustees"
+  ]
+ },
+ {
+  "id": "incident-reporting-duties",
+  "title": "Managing for health and safety HSG65 - 2013",
+  "description": "This HSE guide explains how leaders, owners, trustees and managers can establish and oversee effective workplace health and safety arrangements. It presents the Plan, Do, Check, Act approach, covering legal duties, risk assessment and control, organising and training, monitoring and investigating incidents, reviewing performance, and supporting resources.",
+  "section": "Reporting incidents",
+  "passage": "Plan  Do  Check  Act\n\nHealth and Safety Executive\n\nInvestigating near misses and undesired circumstances, where no one has been harmed, is as useful as, and may be easier than, investigating accidents.\n\nIn workplaces where a trade union is recognised, appointed health and safety representatives have the right to:\n\n- investigate potential hazards and dangerous occurrences in the workplace;\n- examine causes of workplace accidents.\n\n## Reporting incidents\n\nAll employers, the self-employed and people in control of work premises have duties under the Reporting of Injuries, Diseases and Dangerous Occurrences Regulations (RIDDOR).\n\nThey must report certain work-related injuries, cases of ill health and dangerous occurrences. RIDDOR applies to all work activities but not all incidents are reportable.\n\nReporting incidents should not stop employers undertaking their own investigation to ensure risks are controlled effectively.\n\nFurther information about what must be reported and how to report it can be found on HSE’s RIDDOR site (see below).\n\n## Find out more\n\nInvestigating accidents and incidents: A workbook for employers, unions, safety representatives and safety professionals HSG245 HSE Books  \nISBN 978 0 7176 2827 8 www.hse.gov.uk/pubns/books/hsg245.htm\n\nHSE’s RIDDOR website: www.hse.gov.uk/riddor\n\nManaging for health and safety Page 52 of 62",
+  "named": [
+   [
+    "riddor",
+    "reporting of injuries"
+   ],
+   [
+    "employer"
+   ],
+   [
+    "health and safety representative"
+   ],
+   [
+    "self-employed"
+   ]
+  ],
+  "never_named": [
+   "page"
+  ],
+  "linked": [
+   [
+    "employer"
+   ],
+   [
+    "self-employed"
+   ],
+   [
+    "control of work premises"
+   ]
+  ],
+  "joined": [
+   "employers, the self-employed"
+  ]
+ }
+]

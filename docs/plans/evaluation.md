@@ -24,6 +24,7 @@ Each part of the system whose output rests on a model's judgement is measured on
 | Conflict review | `review` (luna, Flex) at indexing | `evaluation/check_decisions.py --set conflicts` | Each pair of statements is kept as a contradiction or left out as labelled | `decision_cases.json`, `conflicts` |
 | Transcription | `ocr` (luna, Flex) at indexing | `evaluation/check_ocr.py` | Each page holds its labelled phrases, rows and paths on one line, sections in reading order and no number it does not print | `ocr_cases.json` |
 | Table structure | `specify` (luna, Flex) at indexing | `evaluation/check_tables.py` | Each case's table holds its rows and cells, types its columns, and gives its rows their kind, group, unit and plain labels as labelled | `table_cases.json` |
+| Extraction | `extract` (terra, Flex) at indexing | `evaluation/check_extract.py` | Each passage names its labelled entities and none it must not, links each listed entity by a fact, names no list as one entity, gives an addressed duty one holder and states no fact where the passage states none | `extract_cases.json` |
 | Facts | `extract` (terra) at indexing, judged by `judge` (terra) | `evaluation/kg_eval.py` | Each expected fact is in the graph indexing built, proven by its passage | `kg_golden.json` |
 
 Search judgments are measured on the prose answers' searches, so they follow that set. Suggested questions are checked over every indexed document rather than chosen cases, and `check_suggestions.py` stays as it is. Worksheet totals are scored in the table structure set.
