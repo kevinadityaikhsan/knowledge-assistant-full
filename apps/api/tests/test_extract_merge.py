@@ -110,7 +110,6 @@ def test_check_keeps_what_the_chunk_shows() -> None:
         "number_not_in_quote": 1,
         "unknown_entity": 2,
         "quote_not_in_text": 1,
-        "no_object_or_value": 1,
     }
     found = {(f["subject"], f["predicate"], f["object"], f["value"]) for f in facts}
     assert found == {
@@ -120,7 +119,19 @@ def test_check_keeps_what_the_chunk_shows() -> None:
         ("manager", "approves", "expense claim", None),
         # Only a role or a department approves, so another subject relates instead.
         ("expense claim", "related_to", "manager", None),
+        ("expense claim", "requires", None, None),
     }
+
+
+def test_a_definition_without_a_second_entity_stays_a_definition() -> None:
+    chunk = {"id": "c1", "text": "An accident is an unintended incident that causes injury."}
+    accident = entity("Accident", "accident", "concept")
+    meaning = "an unintended incident that causes injury"
+    stated = Extraction(
+        entities=[accident], facts=[fact("Accident", "defined_as", chunk["text"], value=meaning)]
+    )
+    [kept] = check(chunk, stated, "Reporting guide")[1]
+    assert (kept["predicate"], kept["value"]) == ("defined_as", meaning)
 
 
 @pytest.mark.parametrize(
@@ -301,6 +312,21 @@ def test_the_party_a_document_addresses_carries_its_duties_without_its_pronoun()
     assert [item["subject"] for item in facts] == ["employer"]
     assert "You" not in [name for m in mentions for name in (m["surface"], *m["aliases"])]
     assert check(chunk, extraction, "First aid")[2]["unknown_entity"] == 0
+
+
+def test_two_rules_between_the_same_entities_are_both_kept_and_a_repeat_is_not() -> None:
+    chunk = {"id": "c1", "text": "Employers inform employees. Employers consult employees."}
+    entities = [entity("Employer", "Employers", "role"), entity("Employee", "employees", "role")]
+    inform, consult = (
+        fact("Employer", "responsible_for", quote, object="Employee").model_copy(
+            update={"statement": quote}
+        )
+        for quote in ("Employers inform employees.", "Employers consult employees.")
+    )
+    _, facts, _ = check(
+        chunk, Extraction(entities=entities, facts=[inform, consult, inform]), "Staff guide"
+    )
+    assert [item["statement"] for item in facts] == [inform.statement, consult.statement]
 
 
 def test_a_note_repeated_across_worksheet_tables_is_extracted_once() -> None:

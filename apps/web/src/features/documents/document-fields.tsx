@@ -9,7 +9,6 @@ export const REJECTIONS: Record<string, string> = {
   number_not_in_quote: "values not in the quote",
   number_not_in_text: "conditions not in the text",
   unknown_entity: "facts about unknown entities",
-  no_object_or_value: "facts without an object or value",
   this_document: "the document itself",
 };
 

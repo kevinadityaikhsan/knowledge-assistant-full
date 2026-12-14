@@ -71,7 +71,6 @@ Extract every rule in the passage. Write descriptions and statements in the pass
 
 # Dense tables need a longer extraction timeout than interactive chat.
 EXTRACT_TIMEOUT = 600
-VALUE_PREDICATES = {"has_limit", "has_deadline", "has_value"}
 ACTOR_PREDICATES = {"approves", "responsible_for"}
 ACTORS = {"role", "department", "organization"}
 
@@ -213,10 +212,6 @@ def _fact(
     predicate = item.predicate
     if subject is None or (item.object and target is None):
         return "unknown_entity"
-    if target is None and predicate not in VALUE_PREDICATES:
-        predicate = "has_value"
-    if predicate in VALUE_PREDICATES and value is None:
-        return "no_object_or_value"
     if predicate in ACTOR_PREDICATES and mentions[subject]["type"] not in ACTORS:
         predicate = "related_to"
     if not squash(item.quote) or squash(item.quote) not in text:
@@ -247,12 +242,13 @@ def check(
     mentions, names = _mentions(chunk, extraction, title, text, squash(about), rejected)
     facts: list[dict] = []
     seen: set[tuple] = set()
+    fields = ("subject", "predicate", "object", "value", "condition", "statement")
     for item in extraction.facts:
         fact = _fact(item, chunk["id"], text, mentions, names)
         if isinstance(fact, str):
             rejected[fact] += 1
             continue
-        signature = tuple(fact[k] for k in ("subject", "predicate", "object", "value", "condition"))
+        signature = tuple(fact[k] for k in fields)
         if signature not in seen:
             seen.add(signature)
             facts.append(fact)
