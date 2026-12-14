@@ -138,6 +138,18 @@ def test_evidence_fits_its_size_and_a_long_passage_leaves_room_for_a_short_one()
     assert [row["chunk_id"] for row in search.fitting(passages)] == ["a", "c"]
 
 
+async def test_a_further_search_returns_its_best_passage_however_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def judge(payload: dict) -> SimpleNamespace:
+        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+
+    long = "x" * (search.SEARCH_CHARS + 1)
+    _judged(monkeypatch, [_passage("a", long), _passage("b", long)], judge)
+    found = await search.further("staff of the site", ["hr"], None, set())
+    assert [row["chunk_id"] for row in found] == ["a"]
+
+
 async def test_many_passages_share_requests_in_order_and_a_long_one_fills_its_own(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

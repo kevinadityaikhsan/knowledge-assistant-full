@@ -17,7 +17,7 @@ from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 CANDIDATES = 40
 # Characters of passages an answer reads, about 7,000 tokens.
 EVIDENCE_CHARS = 28_000
-# Characters one further search adds, two or three passages, so it never crowds out the evidence.
+# Characters one further search adds, a few passages, so it never crowds out the evidence.
 SEARCH_CHARS = 8_000
 # A passage that only defines a term or code the question names can score well under one half.
 RELEVANT = 0.1
@@ -166,10 +166,10 @@ async def relevant(question: str, passages: list[dict]) -> list[dict]:
 
 
 def fitting(passages: list[dict], limit: int = EVIDENCE_CHARS) -> list[dict]:
-    """The passages that fit in `limit` characters, taken in order."""
+    """The first passage and those that fit with it in `limit` characters, taken in order."""
     kept, used = [], 0
     for passage in passages:
-        if used + len(passage["text"]) <= limit:
+        if not kept or used + len(passage["text"]) <= limit:
             used += len(passage["text"])
             kept.append(passage)
     return kept

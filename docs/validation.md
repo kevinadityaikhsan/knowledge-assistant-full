@@ -131,10 +131,10 @@ Open:
 
 ### Passage sizes
 
-Of the corpus's 244 pages outside worksheets, 8 pass 3,000 characters. Ranked by meaning and by words over the whole corpus, 2026-12-15, without the app's ranking by facts, 29 of the 32 evidence pages of the labelled questions stand among the 40 passages offered to the relevance judgment whether passages hold a whole page, 3,000 characters or 1,500, with or without repeated text, and 28 at 800. The stored facts number about 9 for each 1,000 characters in passages of 1,500 to 3,000 characters.
+The longest of the corpus's 244 pages outside worksheets holds 7,252 characters, so none is cut. Ranked by meaning and by words over the whole corpus, 2026-12-15, without the app's ranking by facts, 29 of the 32 evidence pages of the labelled questions stand among the 40 passages offered to the relevance judgment whether passages hold a whole page, 3,000 characters or 1,500, and 28 at 800. Three pages of risk assessment tables, each 3,807 to 7,252 characters, were extracted once whole and once cut at 3,000 characters, USD 0.08: whole, they gave 78 facts against 133, as each part of a cut table stated its merged cells again, and their facts held 58 of the 59 distinct controls and actions by shared words, the other stated in other words. The relevance judgment scored each of 8 whole pages past 3,000 characters at 0.97 or more for a question it answers.
 
 Open:
-- No labelled question has its evidence on a page cut in several.
+- No labelled question has its evidence on a page past 3,000 characters.
 
 ### Facts and entities
 

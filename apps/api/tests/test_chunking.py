@@ -15,13 +15,21 @@ def test_short_document_is_one_chunk_on_its_page() -> None:
 
 def _page(name: str) -> str:
     paragraph = (f"{name} paragraph sentence. " * 15).strip()
-    return "\n\n".join([paragraph] * 12)
+    return "\n\n".join([paragraph] * 30)
 
 
 def test_short_pages_stay_separate_chunks() -> None:
     chunks = chunk_pages(["# Leave\n\nAnnual leave is 12 days.", "Sick leave needs a note."])
 
     assert [(c["page_start"], c["page_end"]) for c in chunks] == [(1, 1), (2, 2)]
+
+
+def test_a_table_writing_one_merged_cell_in_each_row_stays_one_chunk() -> None:
+    hazard = "Display screen equipment strains staff at a badly set workstation. " * 15
+    rows = [f"| {hazard} | Action {n} | Manager |" for n in range(6)]
+    page = "| Hazard | Action | Who |\n|---|---|---|\n" + "\n".join(rows)
+
+    assert [c["text"] for c in chunk_pages([page])] == [page]
 
 
 def test_long_pages_split_without_losing_or_repeating_text() -> None:
@@ -51,7 +59,7 @@ def test_section_is_the_nearest_heading_above_even_on_an_earlier_page() -> None:
 def test_table_continuations_retain_column_headers_on_their_page() -> None:
     header = "| Area | Primary overall absence, % | Secondary overall absence, % |\n"
     separator = "|---|---:|---:|\n"
-    rows = [f"| Local authority {i:03d} | 4.0 | 5.5 |" for i in range(200)]
+    rows = [f"| Local authority {i:03d} | 4.0 | 5.5 |" for i in range(400)]
     page = "# Table 9\n\n" + header + separator + "\n".join(rows)
     chunks = chunk_pages(["# Cover", page, "# Notes\n\nNot a table."])
     tables = [chunk for chunk in chunks if "Local authority" in chunk["text"]]

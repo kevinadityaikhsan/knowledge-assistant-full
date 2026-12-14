@@ -4,7 +4,8 @@ import re
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-CHUNK_SIZE = 3000
+# Characters past which a page is cut, as each part of a cut table can state a merged cell again.
+CHUNK_SIZE = 8000
 SEPARATORS = ["\n# ", "\n## ", "\n### ", "\n\n", "\n", ". ", " ", ""]
 HEADING = re.compile(r"^#{1,6}\s+(.+)$", re.MULTILINE)
 TABLE = re.compile(
