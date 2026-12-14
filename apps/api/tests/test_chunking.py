@@ -24,14 +24,15 @@ def test_short_pages_stay_separate_chunks() -> None:
     assert [(c["page_start"], c["page_end"]) for c in chunks] == [(1, 1), (2, 2)]
 
 
-def test_long_pages_split_with_overlap_within_the_page() -> None:
-    chunks = chunk_pages([_page("One"), _page("Two"), _page("Three")])
+def test_long_pages_split_without_losing_or_repeating_text() -> None:
+    pages = [_page("One"), _page("Two"), _page("Three")]
+    chunks = chunk_pages(pages)
 
     assert all(c["page_start"] == c["page_end"] for c in chunks)
     assert [c["page_start"] for c in chunks] == sorted(c["page_start"] for c in chunks)
     assert len([c for c in chunks if c["page_start"] == 1]) > 1
     assert all(len(c["text"]) <= CHUNK_SIZE for c in chunks)
-    assert chunks[0]["text"][-50:] in chunks[1]["text"]
+    assert "".join("".join(c["text"].split()) for c in chunks) == "".join("".join(pages).split())
 
 
 def test_section_is_the_nearest_heading_above_even_on_an_earlier_page() -> None:
@@ -58,7 +59,7 @@ def test_table_continuations_retain_column_headers_on_their_page() -> None:
     assert all(header + separator in chunk["text"] for chunk in tables)
     assert all(chunk["section"] == "Table 9" for chunk in tables)
     assert all(chunk["page_start"] == chunk["page_end"] == 2 for chunk in tables)
-    assert all(any(row in chunk["text"] for chunk in tables) for row in rows)
+    assert [row for chunk in tables for row in rows if row in chunk["text"]] == rows
     assert chunks[-1]["text"] == "# Notes\n\nNot a table."
 
 

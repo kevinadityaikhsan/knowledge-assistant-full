@@ -5,7 +5,6 @@ import re
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 CHUNK_SIZE = 3000
-CHUNK_OVERLAP = 400
 SEPARATORS = ["\n# ", "\n## ", "\n### ", "\n\n", "\n", ". ", " ", ""]
 HEADING = re.compile(r"^#{1,6}\s+(.+)$", re.MULTILINE)
 TABLE = re.compile(
@@ -17,7 +16,8 @@ TABLE = re.compile(
 
 _splitter = RecursiveCharacterTextSplitter(
     chunk_size=CHUNK_SIZE,
-    chunk_overlap=CHUNK_OVERLAP,
+    # Extraction reads each chunk with the one before it, so the cuts repeat no text.
+    chunk_overlap=0,
     separators=SEPARATORS,
     add_start_index=True,
 )
