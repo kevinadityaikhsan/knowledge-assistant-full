@@ -16,6 +16,8 @@ x-app-env: &app-env
   # mock answers every model call with canned responses and needs no provider key.
   LLM_MODE: ${LLM_MODE:-live}
   USER_DAILY_COST_LIMIT_USD: ${USER_DAILY_COST_LIMIT_USD:-1.00}
+  # Each HTTP server outlasts the idle connections its callers reuse, NGINX for 60 seconds at most.
+  UVICORN_TIMEOUT_KEEP_ALIVE: "75"
 
 x-healthcheck: &healthcheck
   interval: 10s
@@ -87,6 +89,8 @@ services:
     image: knowledge-assistant/web:dev
     environment:
       API_ORIGIN: http://api:8000
+      # In milliseconds.
+      KEEP_ALIVE_TIMEOUT: "75000"
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
@@ -203,6 +207,7 @@ services:
     image: knowledge-assistant/embedding:dev
     environment:
       MALLOC_ARENA_MAX: "2"
+      UVICORN_TIMEOUT_KEEP_ALIVE: "75"
     volumes:
       - models:/models
     # The indexing pipeline notebook on the host reaches the encoder here.
@@ -227,6 +232,7 @@ services:
       OPENBLAS_NUM_THREADS: "1"
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      KEEPALIVE_TIMEOUT: "75"
     volumes:
       - ./infra/litellm:/app/config:ro
     ports:

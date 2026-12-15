@@ -181,6 +181,8 @@ Python uses type hints, absolute imports and Ruff with a 100-character line limi
 
 `docker compose up -d --build` starts application services. Observability and analytics use their profiles. Named volumes survive `docker compose down`; credentials must remain consistent with persisted data.
 
+Services reuse connections between requests: httpx and the OpenAI client for up to 5 idle seconds, NGINX for 60. The API, web, embedding, LiteLLM and Mem0 servers close one only after 75, so a caller never sends a request on a connection its server is closing.
+
 `compose.dev.yaml` mounts application sources into API, worker and Mem0. The API reloads; worker and Mem0 load source changes at process startup. Infrastructure adapters require image rebuilds. Stop NGINX and web before running the frontend development server on port 3000.
 
 For an HTTPS tunnel, point it at NGINX, enable secure cookies and sign in through HTTPS. Domain/TLS automation and multi-replica coordination are deployment work in `docs/future-work.md`.
@@ -191,7 +193,7 @@ Size hosts from concurrent indexing, evaluation and analytics latency, anonymous
 
 The [README](../README.md#tests) and `AGENTS.md` list commands. Unit tests and browser fixtures run without paid model calls. Container checks exercise document lifecycle, hybrid memory CRUD, embedding cancellation and gateway routing using isolated data or stubs.
 
-The live integration suite exercises catalog permissions, group assignment and document lifecycle through the API. Each run creates its own space and group and deletes them with their documents afterwards, and reuses two fixed accounts (`flow@example.com`, `flow-other@example.com`), whose chats it deletes and which it leaves disabled. `INTEGRATION_API_URL` selects its target; integration and evaluation share token renewal and SSE parsing. Isolated stacks use matching MongoDB databases across API, worker and Mem0, with separate storage buckets, Redis namespaces and memory storage.
+The live integration suite exercises catalog permissions, group assignment and document lifecycle through the API, and that each server keeps the idle connections its callers reuse. Each run creates its own space and group and deletes them with their documents afterwards, and reuses two fixed accounts (`flow@example.com`, `flow-other@example.com`), whose chats it deletes and which it leaves disabled. `INTEGRATION_API_URL` selects its target; integration and evaluation share token renewal and SSE parsing. Isolated stacks use matching MongoDB databases across API, worker and Mem0, with separate storage buckets, Redis namespaces and memory storage.
 
 Integration tests, golden-set evaluation, decision checks, graph rebuilds and conflict review can use provider credits. Run these only with explicit authorization. Golden-set accounts disable cross-chat memory to isolate cases; cases distinguish required citation pages from optional supporting context. Spreadsheet answer keys verify worksheet/page mappings and cached source cells offline, with expected answers using displayed precision and explicit missing-data or conflicting-label semantics. MLflow records model configuration and measured scores for each evaluation run.
 

@@ -55,6 +55,7 @@ What each feature promises its reader, what checks that promise, and what is not
 | Explore | Search, map and facts share one bar, and each view opens again without an error | `explore.spec.ts`, `knowledge.spec.ts`, `insights-graph.spec.ts`, `workspace-layout.spec.ts` | Tested | |
 | Insights | Admins see usage, gaps, ratings and disagreements for the chosen period and space | `test_insight_usage.py`, `test_insight_feedback.py`, `insights.spec.ts` | Tested | |
 | Accounts and limits | Only admins manage accounts, and a daily limit stops questions at its cost | `test_admin_accounts.py`, `test_auth_boundaries.py`, `test_usage_and_time.py`, `access.spec.ts` | Tested | |
+| Service connections | A request never fails because the connection it reuses sat idle | `tests/integration/test_connections.py`, against the running stack | Tested | The web server's limit is set the same way and has no check |
 
 ## Measurements
 
