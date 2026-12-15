@@ -231,7 +231,7 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     monkeypatch.setattr(visual_agent, "draw", draw)
     events: list[dict] = []
     state = answer_state(ui=UI, query_results={"q1": RESULT}, draws=True)
-    state["sources"] = [{"text": "Absence by site."}]
+    state["sources"] = [{"document_id": "d1", "text": "Absence by site."}]
     result = await generation.respond(state, "Answer.", "medium", events.append)
     kinds = [e["event"] for e in events if e["event"] != "status"]
     assert writer.bound == [["SearchDocuments", "ShowVisual"], []]
@@ -348,7 +348,9 @@ async def test_a_call_with_invalid_arguments_can_be_corrected_before_the_visual(
         return visual_agent.Drawn(activity, "a list of steps", [1])
 
     monkeypatch.setattr(visual_agent, "draw", draw)
-    state = answer_state(ui=UI, draws=True, sources=[{"text": "Report online."}])
+    state = answer_state(
+        ui=UI, draws=True, sources=[{"document_id": "d1", "text": "Report online."}]
+    )
     result = await generation.respond(state, "Answer.", "medium", lambda _: None)
     assert writer.bound == [
         ["SearchDocuments", "ShowVisual"],
@@ -382,7 +384,10 @@ async def test_a_visual_asked_for_or_expected_that_the_answer_forgot_is_offered_
 
     monkeypatch.setattr(visual_agent, "draw", draw)
     state = answer_state(
-        ui=UI, draws=draws, sources=[{"text": "Report."}], visualization_requested=requested
+        ui=UI,
+        draws=draws,
+        sources=[{"document_id": "d1", "text": "Report."}],
+        visualization_requested=requested,
     )
     result = await generation.respond(state, "Answer.", "medium", lambda _: None)
     assert (result["visualization"] is not None) is reminded
@@ -409,7 +414,7 @@ async def test_a_visual_records_the_tables_it_read_for_a_follow_up_to_query_agai
     state = answer_state(
         ui=UI,
         draws=True,
-        sources=[{"text": "Rates."}],
+        sources=[{"document_id": "d1", "text": "Rates."}],
         table_candidates={"a1": (document, {"table": "Table 1.1"})},
         query_results={"q1": {**RESULT, "tables": ["a1"]}},
     )
@@ -441,7 +446,10 @@ async def test_a_visual_called_before_the_answer_waits_for_its_sentence(
     monkeypatch.setattr(visual_agent, "draw", draw)
     events: list[dict] = []
     state = answer_state(
-        ui=UI, draws=True, sources=[{"text": "Rates."}], query_results={"q1": RESULT}
+        ui=UI,
+        draws=True,
+        sources=[{"document_id": "d1", "text": "Rates."}],
+        query_results={"q1": RESULT},
     )
     result = await generation.respond(state, "Answer.", "medium", events.append)
     order = [e["event"] for e in events if e["event"] in ("token", "activity")]
@@ -517,7 +525,7 @@ async def test_a_decision_is_sent_as_its_graph_after_one_correction(
     drawer = Drawer([unlabelled, FLOW])
     monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
     brief = {"point": "When to report", "queries": [], "sources": [1]}
-    sources = [{"text": "Report an injury, and record every accident."}]
+    sources = [{"document_id": "d1", "text": "Report an injury, and record every accident."}]
     drawn = await visual_agent.draw(brief, UI, {}, sources, "When?", "en", None)
     refusal = drawer.prompts[1][-1]
     assert isinstance(refusal, ToolMessage) and "labelled apart" in refusal.content

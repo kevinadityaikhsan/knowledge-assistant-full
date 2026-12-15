@@ -557,6 +557,7 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     monkeypatch: pytest.MonkeyPatch, case: str, tools: list[str]
 ) -> None:
     requests = provider(monkeypatch)
+    monkeypatch.setattr(generation, "told", AsyncMock(return_value=[]))
     state: dict = {
         "question": "untrusted-question",
         "analysis": SimpleNamespace(

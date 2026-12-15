@@ -160,6 +160,7 @@ flowchart TB
 
   evidence[/"Numbered passages<br>and tables"/]:::data --> write
   context[/"Conversation and<br>saved memories"/]:::data --> write
+  known[/"Contradictions found<br>between these passages"/]:::data --> write
   write["Write the answer<br>from the evidence,<br>with a stronger model for visuals"]:::llm <--> tools
   subgraph tools[Checked tools]
     direction TB

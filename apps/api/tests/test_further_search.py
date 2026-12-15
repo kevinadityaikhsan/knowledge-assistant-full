@@ -52,6 +52,7 @@ async def test_searched_passages_continue_the_numbering_and_their_numbers_count_
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: writer)
     further = AsyncMock(return_value=[FOUND])
     monkeypatch.setattr(generation, "further", further)
+    monkeypatch.setattr(generation, "told", AsyncMock(return_value=[]))
     tags: list[dict] = []
     monkeypatch.setattr(generation.tracing, "tag_trace", tags.append)
     events: list[dict] = []

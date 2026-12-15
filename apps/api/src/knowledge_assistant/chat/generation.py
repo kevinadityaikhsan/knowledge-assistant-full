@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 from knowledge_assistant import tracing
 from knowledge_assistant.chat import grounding
 from knowledge_assistant.chat.analysis import visual_summary
+from knowledge_assistant.chat.disagreements import told
 from knowledge_assistant.chat.prompts import RESPONSE_STYLE, format_sources
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.retrieval.search import SEARCH_GUIDANCE, SearchDocuments, further
@@ -238,8 +239,12 @@ class Loop:
         found = await further(query, spaces, self.state.get("document_ids"), held)
         if not found:
             return "No further passage was found for this query."
-        text = format_sources(found, start=len(self.sources) + 1)
+        start = len(self.sources) + 1
+        text = format_sources(found, start)
         self.sources += found
+        if disagreements := await told(self.sources, start):
+            listed = json.dumps(disagreements, ensure_ascii=False)
+            text += f"\n\nsource_disagreements: {listed}"
         self.searched.append(text)
         return text
 
@@ -319,9 +324,13 @@ async def respond(
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
     base = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
     model = base.bind_tools(tools, max_completion_tokens=16_000) if tools else base
+    task = _answer_context(state, context)
+    # The last field, as the model often overlooks it among the sources it is about.
+    if disagreements := await told(state.get("sources", [])):
+        task["source_disagreements"] = disagreements
     messages: list = [
         SystemMessage(system),
-        HumanMessage(json.dumps(_answer_context(state, context), ensure_ascii=False)),
+        HumanMessage(json.dumps(task, ensure_ascii=False)),
     ]
     loop = Loop(state, write)
     parts: list[str] = []
