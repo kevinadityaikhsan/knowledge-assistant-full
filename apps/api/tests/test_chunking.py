@@ -1,4 +1,14 @@
-from knowledge_assistant.indexing.chunking import CHUNK_SIZE, chunk_pages
+from pathlib import Path
+
+import pytest
+from openpyxl.utils.cell import get_column_letter, range_boundaries
+
+from knowledge_assistant.documents.spreadsheets import Cell, Sheet, read
+from knowledge_assistant.indexing.changes import differing, sentences
+from knowledge_assistant.indexing.chunking import CHUNK_SIZE, chunk_pages, chunk_sheets
+from knowledge_assistant.tables.index import slices
+
+WORKBOOKS = sorted((Path(__file__).parents[3] / "evaluation/documents").rglob("*.xlsx"))
 
 
 def test_short_document_is_one_chunk_on_its_page() -> None:
@@ -91,3 +101,69 @@ def test_a_chunk_is_named_by_the_heading_over_most_of_its_text() -> None:
     ]
     sections = [chunk["section"] for chunk in chunk_pages(pages)]
     assert sections == ["Training", "Suggested numbers", "Further reading"]
+
+
+def _sheet(*rows: list[str], **options: object) -> Sheet:
+    """A sheet of texts from A1, where an empty text leaves its cell out."""
+    cells = [
+        [Cell(f"{get_column_letter(c)}{r}", text, text) for c, text in enumerate(row, 1) if text]
+        for r, row in enumerate(rows, 1)
+    ]
+    return Sheet("Notes", 1, [row for row in cells if row], **options)
+
+
+def _chunks(sheet: Sheet) -> list[dict]:
+    """The chunks of a worksheet without data tables, cut as indexing cuts it."""
+    return chunk_sheets(slices([sheet], []))
+
+
+@pytest.mark.parametrize("path", WORKBOOKS, ids=lambda path: path.stem[:40])
+def test_a_worksheet_chunk_holds_the_rows_of_its_range_and_no_row_twice(path: Path) -> None:
+    for sheet in read(path.read_bytes(), "xlsx"):
+        chunks = _chunks(sheet)
+        rows = {range_boundaries(row[0].coordinate)[1]: row for row in sheet.rows}
+        held = []
+        for chunk in chunks:
+            _, top, _, bottom = range_boundaries(chunk["cell_range"])
+            inside = [row for number, row in rows.items() if top <= number <= bottom]
+            headers = {t["cell_range"].split(":")[0] for t in sheet.tables}
+            lines = chunk["text"].splitlines()[1:]
+            repeated = len(lines) - len(inside)
+            assert repeated == 0 or (repeated == 1 and headers and chunk is not chunks[0])
+            for line, row in zip(lines[repeated:], inside, strict=True):
+                assert all(" ".join(cell.text.split()) in line for cell in row)
+            held += inside
+        assert held == sheet.rows
+
+
+def test_a_row_added_to_a_worksheet_is_the_only_one_its_new_version_shows_as_changed() -> None:
+    rows = [[f"Note {n}", f"Figure {n} excludes railways."] for n in range(1, 30)]
+    added = ["Note A", "Figures are provisional."]
+    old, new = (sentences(_chunks(_sheet(*found))) for found in (rows, [added, *rows]))
+
+    [(before, after)] = differing(old, new)
+    assert before == [] and [s.text for s in after] == ["Note A Figures are provisional."]
+
+
+def test_a_cell_merged_over_rows_is_written_in_each_and_one_over_columns_once() -> None:
+    rows = [["Site rules", "", ""], ["Warehouse", "Forklift", ""], ["", "Racking", "Monthly"]]
+    [chunk] = _chunks(_sheet(*rows, merged=["A1:C1", "A2:A3"]))
+
+    assert chunk["text"].splitlines() == [
+        "# Notes",
+        "| Site rules |",
+        "| Warehouse | Forklift |",
+        "| Warehouse | Racking | Monthly |",
+    ]
+
+
+def test_a_long_list_formatted_as_a_table_keeps_its_column_names_in_each_chunk() -> None:
+    rows = [["Hazard", "Control"], *([f"Hazard {n}", "Keep it clear. " * 20] for n in range(60))]
+    named = {"name": "Register", "cell_range": "A1:B61", "columns": ["Hazard", "Control"]}
+    chunks = _chunks(_sheet(*rows, tables=[named]))
+
+    assert len(chunks) > 1
+    assert all(c["text"].startswith("# Notes\n| Hazard | Control |\n| Hazard ") for c in chunks)
+    assert all(len(c["text"]) < CHUNK_SIZE * 1.1 for c in chunks)
+    plain = _chunks(_sheet(*rows))
+    assert [c["text"].count("| Hazard | Control |") for c in plain] == [1, *[0] * (len(plain) - 1)]

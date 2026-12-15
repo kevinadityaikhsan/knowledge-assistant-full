@@ -1,4 +1,4 @@
-"""Native spreadsheet values, display formats and worksheet/cell evidence."""
+"""A workbook's worksheets read natively: each cell's value, displayed text and place."""
 
 import csv
 import io
@@ -24,9 +24,6 @@ from knowledge_assistant.shared.errors import ApiError
 FORMATS = {"xlsx", "xls", "csv"}
 MAX_CELLS = 250_000
 MAX_SCAN_CELLS = 2_000_000
-MAX_EVIDENCE_CHARS = 8_000_000
-# The repeated worksheet context stays well inside the 24,000-character excerpt limit.
-MAX_MERGED_CHARS = 2000
 # Excel's own limit for a number format code.
 MAX_FORMAT_CHARS = 255
 # A workbook's named tables share the space's table catalog, which holds 200,000 characters.
@@ -462,15 +459,6 @@ def read(data: bytes, file_format: str) -> list[Sheet]:
         ) from error
 
 
-def row_text(row: list[Cell]) -> str:
-    return " | ".join(
-        f"{c.coordinate}={json.dumps(c.text, ensure_ascii=False)}"
-        + (f" [formula: {c.formula}]" if c.formula else "")
-        + (" [hidden]" if c.hidden else "")
-        for c in row
-    )
-
-
 def is_number(cell: Cell) -> bool:
     """Whether the cell holds a finite number, which an error cell or boolean is not."""
     value = cell.value
@@ -482,118 +470,3 @@ def is_number(cell: Cell) -> bool:
         return math.isfinite(value)
     except (OverflowError, ValueError):
         return False
-
-
-def sheet_context(sheet: Sheet) -> str:
-    opening = "\n".join(row_text(row) for row in sheet.rows[:8])[:3000]
-    numeric_rows = [i for i, row in enumerate(sheet.rows) if any(map(is_number, row))]
-    footnotes = (
-        "\n".join(row_text(row) for row in sheet.rows[numeric_rows[-1] + 1 :])[:3000]
-        if numeric_rows
-        else ""
-    )
-
-    merged = ", ".join(sheet.merged)
-    if len(merged) > MAX_MERGED_CHARS:
-        merged = merged[:MAX_MERGED_CHARS].rsplit(", ", 1)[0] + f" ({len(sheet.merged)} spans)"
-    return (
-        f"Worksheet: {sheet.name}; full range: {sheet.cell_range}; hidden: {sheet.hidden}.\n"
-        f"Opening rows (repeated context):\n{opening}\n"
-        f"Merged spans: {merged}\n"
-        f"Footnotes (repeated context):\n{footnotes}\nRows:\n"
-    )
-
-
-def chunks(
-    sheets: list[Sheet],
-    tables: dict[tuple[str, str], tuple[str, list[str], str, set[int]]] | None = None,
-) -> list[dict]:
-    """The workbook's search passages, given each table's context, its cells, heading and rows."""
-    tables = tables or {}
-    result: list[dict] = []
-    total = 0
-    for sheet in sheets:
-        if (sheet.name, sheet.region) in tables:
-            context, cells, heading, chosen = tables[(sheet.name, sheet.region)]
-            found = [_context_chunk(sheet, context, cells)]
-            for run in _runs(sheet.rows, chosen):
-                found += _passages(sheet, run, heading + "\nRows:\n", "rows")
-        else:
-            found = _passages(sheet, sheet.rows, sheet_context(sheet), None)
-        result += found
-        total += sum(len(c["text"]) for c in found)
-        if total > MAX_EVIDENCE_CHARS:
-            raise invalid("The spreadsheet exceeds the evidence text limit.")
-    if not result:
-        raise invalid("The spreadsheet has no populated cells.")
-    return result
-
-
-def _runs(rows: list[list[Cell]], chosen: set[int]) -> list[list[list[Cell]]]:
-    """The chosen rows in runs of consecutive rows, so each passage cites one cell range."""
-    runs: list[list[list[Cell]]] = []
-    last = None
-    for row in rows:
-        number = range_boundaries(row[0].coordinate)[1]
-        if number not in chosen:
-            continue
-        if last is None or number != last + 1:
-            runs.append([])
-        runs[-1].append(row)
-        last = number
-    return runs
-
-
-def _passages(sheet: Sheet, rows: list[list[Cell]], context: str, kind: str | None) -> list[dict]:
-    """Rows in passages of about 3,000 characters, of `kind` or of the kind their cells show."""
-    result: list[dict] = []
-    pending: list[list[Cell]] = []
-    size = 0
-    for row in rows:
-        text = row_text(row)
-        if len(text) > 20_000:
-            raise invalid("A spreadsheet row exceeds the 20,000-character evidence limit.")
-        if pending and size + len(text) > 3000:
-            result.append(_chunk(sheet, pending, context, kind))
-            pending, size = [], 0
-        pending.append(row)
-        size += len(text)
-    if pending:
-        result.append(_chunk(sheet, pending, context, kind))
-    return result
-
-
-def _context_chunk(sheet: Sheet, text: str, cells: list[str]) -> dict:
-    return {
-        "text": text,
-        "section": sheet.name,
-        "page_start": sheet.page,
-        "page_end": sheet.page,
-        "worksheet": sheet.name,
-        "cell_range": sheet.cell_range,
-        # The title, header and note cells the passage quotes, which its citation names.
-        "cells": cells or None,
-        "kind": "table",
-    }
-
-
-def _chunk(sheet: Sheet, rows: list[list[Cell]], context: str, kind: str | None) -> dict:
-    cells = [c for row in rows for c in row]
-    bounds = [range_boundaries(c.coordinate) for c in cells]
-    cell_range = (
-        f"{get_column_letter(min(b[0] for b in bounds))}{min(b[1] for b in bounds)}:"
-        f"{get_column_letter(max(b[2] for b in bounds))}{max(b[3] for b in bounds)}"
-    )
-    text = context + "\n".join(row_text(row) for row in rows)
-    if len(text) > 24_000:
-        raise invalid("A table excerpt exceeds the 24,000-character evidence limit.")
-    return {
-        "text": text,
-        "section": sheet.name,
-        "page_start": sheet.page,
-        "page_end": sheet.page,
-        "worksheet": sheet.name,
-        "cell_range": cell_range,
-        # Rows mostly of numbers are data, which extraction leaves to search and SQL.
-        "kind": kind or ("rows" if sum(map(is_number, cells)) * 2 >= len(cells) else "text"),
-    }

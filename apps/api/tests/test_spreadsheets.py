@@ -18,6 +18,7 @@ from knowledge_assistant.documents import packages
 from knowledge_assistant.documents import spreadsheets as native
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.indexing import extract, pipeline
+from knowledge_assistant.indexing.chunking import chunk_sheets
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -170,7 +171,7 @@ async def test_native_summary_samples_worksheets_instead_of_every_row_chunk(
         {"worksheet": sheet.name, "text": sheet.name} for sheet in sheets for _ in range(500)
     ]
     monkeypatch.setattr(native, "read", lambda *args: sheets)
-    monkeypatch.setattr(native, "chunks", lambda *args: prepared)
+    monkeypatch.setattr(pipeline, "chunk_sheets", lambda *args: prepared)
     monkeypatch.setattr(pipeline.storage, "get_file", AsyncMock(return_value=b"source"))
     monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=AsyncMock()))
     monkeypatch.setattr(pipeline, "index_tables", AsyncMock(return_value=0))
@@ -198,10 +199,10 @@ def test_real_workbook_values_ranges_and_citation_metadata() -> None:
         sum(isinstance(c.value, (int, float)) for s in sheets for row in s.rows for c in row)
         == 8014
     )
-    chunks = native.chunks(sheets)
+    chunks = chunk_sheets(sheets)
     assert all(c["page_start"] == c["page_end"] for c in chunks)
-    assert any('AD14="1,596"' in c["text"] for c in chunks if c["worksheet"] == "Table 9")
-    assert any('I17="4.7"' in c["text"] for c in chunks if c["worksheet"] == "Table 1.1")
+    assert any("| 1,596 |" in c["text"] for c in chunks if c["worksheet"] == "Table 9")
+    assert any("| 4.7 |" in c["text"] for c in chunks if c["worksheet"] == "Table 1.1")
     source_chunk = {
         **chunks[-1],
         "document_id": "a" * 24,
@@ -228,7 +229,7 @@ def test_corrupt_expanded_and_oversized_inputs_fail_without_partial_evidence(
     with pytest.raises(ApiError, match="populated"):
         native.read(b"A,B\n1,2\n", "csv")
     with pytest.raises(ApiError, match="no populated"):
-        native.chunks(native.read(b"", "csv"))
+        chunk_sheets(native.read(b"", "csv"))
     monkeypatch.setattr(native, "MAX_SCAN_CELLS", 2)
     with pytest.raises(ApiError, match="row/column"):
         native.read(b"\n\n\n", "csv")
@@ -257,20 +258,6 @@ async def test_table_rows_are_not_extracted_while_worksheet_text_is(
     assert result == [empty, empty]
     model.ainvoke.assert_awaited_once()
     assert "provisional" in model.ainvoke.await_args.args[0][1][1]
-
-
-def test_repeated_worksheet_context_bounds_its_merged_spans() -> None:
-    sheet = native.Sheet(
-        "Numbers",
-        1,
-        rows=[
-            [native.Cell(f"A{i + 1}", f"Row {i}", f"Row {i}"), native.Cell(f"B{i + 1}", i, str(i))]
-            for i in range(1, 31)
-        ],
-    )
-    sheet.merged = [f"A{row}:C{row}" for row in range(1, 2200)]
-    context = native.sheet_context(sheet)
-    assert len(context) < 6000 and "(2199 spans)" in context
 
 
 @pytest.mark.parametrize("target", ["/xl/tables/../../xl/workbook.xml", "../../xl/workbook.xml"])

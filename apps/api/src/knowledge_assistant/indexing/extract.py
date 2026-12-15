@@ -101,12 +101,17 @@ class Extraction(BaseModel):
     facts: list[ExtractedFact]
 
 
+def _continues(chunk: dict, before: dict) -> bool:
+    """Whether a chunk reads on from the one before it: a page, or a further part of a sheet."""
+    same = chunk.get("worksheet") == before.get("worksheet")
+    return same and {chunk.get("kind"), before.get("kind")} <= {None, "text"}
+
+
 def preceding(chunks: list[dict]) -> list[str]:
-    """The text before each chunk, which may begin its first rule, and none for a worksheet's."""
-    before = ["", *(chunk["text"] for chunk in chunks)]
-    return [
-        "" if chunk.get("worksheet") else text for text, chunk in zip(before, chunks, strict=False)
-    ]
+    """The text each chunk reads on from, which may begin its first rule or head its rows."""
+    joins = zip(chunks[1:], chunks, strict=False)
+    found = [before["text"] if _continues(chunk, before) else "" for chunk, before in joins]
+    return ["", *found][: len(chunks)]
 
 
 def _distinct(chunks: list[dict]) -> list[str]:

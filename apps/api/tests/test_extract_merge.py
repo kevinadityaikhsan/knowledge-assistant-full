@@ -356,10 +356,12 @@ def test_a_rule_cut_by_the_passage_break_is_proven_by_both_passages() -> None:
     assert check(chunk, extraction)[1] == []
 
 
-def test_each_passage_is_read_after_the_one_before_it_unless_it_is_a_worksheets() -> None:
+def test_each_passage_is_read_after_the_page_or_part_of_a_worksheet_it_continues() -> None:
     pages = [{"text": "One"}, {"text": "Two"}, {"text": "Three"}]
     assert preceding(pages) == ["", "One", "Two"]
-    assert preceding([{"text": t, "worksheet": "S"} for t in ("A", "B")]) == ["", ""]
+    parts = [("Costs", "table"), ("Costs", "text"), ("Notes", "text"), ("Notes", "text")]
+    sheets = [{"text": str(n), "worksheet": w, "kind": k} for n, (w, k) in enumerate(parts)]
+    assert preceding(sheets) == ["", "", "", "2"]
     assert preceding([]) == []
 
 

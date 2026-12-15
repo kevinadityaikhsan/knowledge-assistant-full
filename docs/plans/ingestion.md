@@ -131,7 +131,7 @@ The reader keeps raw values with their displayed text. It marks hidden sheets, r
   - A column's decimal commas parse when its values are unambiguous. Otherwise the column stays text, and its card states the limit.
   - Both are verified against the source values.
 - **`.tsv` and `.xlsm`.** `.tsv` goes through the CSV reader. `.xlsm` is read as static values, once the preview conversion is checked to run no macro.
-- **Large text sheets.** Each passage of a text-like sheet repeats the sheet's opening rows and footnotes (`_chunk()` in [spreadsheets.py](../../apps/api/src/knowledge_assistant/documents/spreadsheets.py)). Indexing declares an encoder budget per document, and a lighter repeated context is measured before any limit rises.
+- **Large text sheets.** Indexing declares an encoder budget per document before any limit rises.
 
 ## 6. One acceptance test across formats
 

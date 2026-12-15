@@ -150,9 +150,10 @@ def label_header(grid: dict, origin: dict, header_rows: list[int], column: int) 
 
 
 def _lines(found: Layout) -> list[str]:
-    columns = [header for header in [*found.labels.values(), *found.values.values()] if header]
+    headers = [*found.labels.values(), *found.values.values()]
+    columns = [" ".join(header.split()) for header in headers if header]
     return [
-        f"Worksheet: {found.worksheet}, table {found.source_range}.",
+        f"# {found.worksheet}",
         *found.title,
         "Columns: " + " | ".join(columns),
     ]

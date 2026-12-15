@@ -85,7 +85,7 @@ def _slice(sheet: Sheet, inside: Callable[[int, int], bool], region: str) -> She
         [row for row in rows if row],
         merged,
         sheet.hidden,
-        [],
+        sheet.tables,
         sheet.hidden_rows,
         sheet.hidden_columns,
         region,

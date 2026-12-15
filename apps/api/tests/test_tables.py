@@ -30,6 +30,7 @@ from knowledge_assistant.chat import grounding
 from knowledge_assistant.clients import mock_llm
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
+from knowledge_assistant.indexing.chunking import chunk_sheets
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import (
     compare,
@@ -592,7 +593,7 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     queried = ("Table 9", "Table 3.1")
     contexts = {(name, ""): searched(sheets, name) for name in queried}
     chosen = [sheets[name] for name in ("Table 9", "Table 3.1", "Index")]
-    passages = spreadsheets.chunks(chosen, contexts)
+    passages = chunk_sheets(chosen, contexts)
     by_sheet = {p["worksheet"]: p["text"] for p in passages if p["worksheet"] in queried}
     # Titles, headers and footnotes are searchable, while the authorities' rows are not.
     assert "2017/18" in by_sheet["Table 9"] and "Darlington" not in by_sheet["Table 9"]
@@ -604,7 +605,7 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     rows = {int(cell.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for cell in table9["cells"]}
     assert {"A1", "B7", "C8", "AE9"} <= set(table9["cells"]) and {7, 8, 9} <= rows
     assert not rows & set(specified(sheets, "Table 9").layout.rows)
-    assert all("cells" not in p for p in passages if p["kind"] != "table")
+    assert all(p["cells"] is None for p in passages if p["kind"] != "table")
 
 
 async def test_a_question_naming_a_row_offers_its_table_first(
@@ -869,16 +870,17 @@ def test_a_column_without_a_header_is_named_by_its_letter() -> None:
     assert structure.slug("2019 (1)") == "c_2019"
 
 
-def test_an_edited_data_row_reaches_only_the_table_diff() -> None:
-    old = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3], ["Hull", 4]], "Counts")
-    new = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 7], ["Hull", 4]], "Counts")
-    passages = [
-        spreadsheets.chunks([sheet], {("Counts", ""): inputs(sheet)})[0]["text"]
-        for sheet in (old, new)
-    ]
-    assert passages[0] == passages[1]
-    found = versions([plain_table(old)], [plain_table(new)])
-    assert [c["summary"] for c in found] == ["Counts · York · Pupils"]
+def test_an_edited_or_added_data_row_reaches_only_the_table_diff() -> None:
+    rows = [["Area", "Pupils\non roll"], ["Leeds", 5], ["York", 3], ["Hull", 4]]
+    old, longer = grid(rows, "Counts"), grid([*rows, ["Bath", 2]], "Counts")
+    new = grid([*rows[:2], ["York", 7], rows[3]], "Counts")
+    passages = {
+        chunk_sheets([sheet], {("Counts", ""): inputs(sheet)})[0]["text"]
+        for sheet in (old, new, longer)
+    }
+    assert passages == {"# Counts\nColumns: Area | Pupils on roll"}
+    [found] = versions([plain_table(old)], [plain_table(new)])
+    assert (found["before"], found["after"]) == ("3", "7")
 
 
 def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -> None:
@@ -957,10 +959,10 @@ def test_long_names_stay_with_their_table_and_running_text_is_searched_once(year
     rows = [["Year", "Industry", "Injuries"]]
     rows += [[2020 + y, name, y + n] for y in range(years) for n, name in enumerate(INDUSTRIES)]
     sheet = grid(rows, "Injuries")
-    names = spreadsheets.chunks([sheet], {("Injuries", ""): inputs(sheet, "AB")})
+    names = chunk_sheets([sheet], {("Injuries", ""): inputs(sheet, "AB")})
     assert [p["kind"] for p in names] == ["table"]
     texts = index.search_inputs(as_text(plain_table(sheet, "AB"), "B"))
-    passages = spreadsheets.chunks([sheet], {("Injuries", ""): texts})
+    passages = chunk_sheets([sheet], {("Injuries", ""): texts})
     assert [p["kind"] for p in passages] == ["table", "rows"]
     assert passages[1]["cell_range"] == "A2:C5"
     assert all(name in passages[1]["text"] for name in INDUSTRIES)
@@ -976,7 +978,7 @@ def test_repeated_boilerplate_is_searched_once_and_each_distinct_text_once() -> 
     found = laid(sheet, "AB")
     assert text_rows(found, {"B"}) == {2, 5, 10}
     texts = index.search_inputs(as_text(plain_table(sheet, "AB"), "B"))
-    passages = spreadsheets.chunks([sheet], {("Register", ""): texts})
+    passages = chunk_sheets([sheet], {("Register", ""): texts})
     assert [p["cell_range"] for p in passages[1:]] == ["A2:C2", "A5:C5", "A10:C10"]
     assert all(p["text"].startswith(heading(found)) for p in passages[1:])
 
@@ -985,7 +987,7 @@ def test_worksheet_text_and_table_contexts_are_extracted_but_table_rows_are_not(
     notes = grid([["Notes"], ["Figures for 2025/26 are provisional and revised next year."]])
     numbers = grid([["", ""], [1, 2], [3, 4]], "Numbers")
     table = grid([["Area", "Pupils"], ["Leeds", 5], ["York", 3]], "Counts")
-    passages = spreadsheets.chunks([notes, numbers, table], {("Counts", ""): inputs(table)})
+    passages = chunk_sheets([notes, numbers, table], {("Counts", ""): inputs(table)})
     assert [(p["worksheet"], p["kind"]) for p in passages] == [
         ("Sheet", "text"),
         ("Numbers", "rows"),
@@ -1090,7 +1092,7 @@ def test_each_table_has_its_own_passage_range_and_its_change_names_the_worksheet
     [old] = two_tables(named=False)
     tables = report_tables(old, named=False)
     contexts = {("Report", t.layout.region): index.search_inputs(t) for t in tables}
-    passages = spreadsheets.chunks(index.slices([old], tables), contexts)
+    passages = chunk_sheets(index.slices([old], tables), contexts)
     assert [p["cell_range"] for p in passages] == ["A1:B8", "A10:B15"]
     [new] = two_tables(named=False)
     budget = next(cell for row in new.rows for cell in row if cell.coordinate == "B11")
