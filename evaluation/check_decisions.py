@@ -71,7 +71,11 @@ async def merge(cases: list[dict], tracker: UsageTracker) -> dict:
     pairs = [
         (
             entity(case["first"], case.get("first_aliases", []), case["type"]),
-            entity(case["second"], case.get("second_aliases", []), case["type"]),
+            entity(
+                case["second"],
+                case.get("second_aliases", []),
+                case.get("second_type", case["type"]),
+            ),
         )
         for case in cases
     ]

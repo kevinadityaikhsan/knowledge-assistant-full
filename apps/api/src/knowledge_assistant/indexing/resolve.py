@@ -59,9 +59,7 @@ def numbers(name: str) -> set[str]:
 
 
 def comparable(a: dict, b: dict) -> bool:
-    """Same type, and no differing codes or numbers: "PC-01" and "PC-02" are never one form."""
-    if a["type"] != b["type"]:
-        return False
+    """No differing codes or numbers: "PC-01" and "PC-02" are never one form."""
     first, second = numbers(a["name"]), numbers(b["name"])
     return not (first and second and first != second)
 
@@ -134,24 +132,24 @@ def _find(parent: dict[str, str], key: str) -> str:
 
 
 def _document_pairs(groups: list[dict], parent: dict[str, str]) -> list[tuple[dict, dict]]:
-    """Each group with those sharing one of its names and its nearest ones, not yet joined."""
+    """Each group with those sharing one of its names and its nearest of its type, not joined."""
     pairs: dict[tuple[str, str], tuple[dict, dict]] = {}
     for a in groups:
+        others = [b for b in groups if b is not a and comparable(a, b)]
         scored = [
-            (_cosine(a["embedding"], b["embedding"]), b)
-            for b in groups
-            if b is not a and comparable(a, b)
+            (_cosine(a["embedding"], b["embedding"]), b) for b in others if b["type"] == a["type"]
         ]
         nearest = sorted(scored, key=lambda item: item[0], reverse=True)[:NEIGHBOURS]
         close = [b for score, b in nearest if score >= CANDIDATE_SIMILARITY]
-        for b in [*close, *(b for _, b in scored if _shared(a, b))]:
+        # One thing can be given two types, so a name both use is evidence whatever their types.
+        for b in [*close, *(b for b in others if _shared(a, b))]:
             if _find(parent, a["key"]) != _find(parent, b["key"]):
                 pairs.setdefault(tuple(sorted((a["key"], b["key"]))), (a, b))
     return list(pairs.values())
 
 
 async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, dict]]:
-    """Each group with the space's nearest same-type entities."""
+    """Each group with those of the space's nearest entities that are of its type."""
     pairs = []
     async with driver.session() as session:
         for item in groups:
@@ -159,7 +157,8 @@ async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, di
                 NEAREST, vector=item["embedding"], space_id=space_id, k=NEIGHBOURS
             )
             for row in [record.data() async for record in result]:
-                if comparable(item, row) and row["score"] >= vector_score(CANDIDATE_SIMILARITY):
+                near = row["score"] >= vector_score(CANDIDATE_SIMILARITY)
+                if near and row["type"] == item["type"] and comparable(item, row):
                     pairs.append((item, {**row, "aliases": row["aliases"] or [], "existing": True}))
     return pairs
 

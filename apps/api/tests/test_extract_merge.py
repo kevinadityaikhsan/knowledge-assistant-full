@@ -186,6 +186,15 @@ def test_only_near_names_of_one_type_go_to_the_judge() -> None:
         "it desk"
     ]
 
+    # One thing can be given two types, while codes that differ are two things under any name.
+    survey = item("Labour Force Survey", "process", [1.0, 0.0]) | {"keys": ["lfs"]}
+    lfs = item("LFS", "concept", [0.0, 1.0]) | {"keys": ["lfs"]}
+    second = item("LFS-2", "concept", [0.0, 1.0]) | {"keys": ["lfs"]}
+    third = item("LFS-3", "process", [0.0, 1.0]) | {"keys": ["lfs"]}
+    named = {g["key"]: g["key"] for g in (survey, lfs, second, third)}
+    assert _document_pairs([survey, lfs], named) == [(survey, lfs)]
+    assert _document_pairs([second, third], named) == []
+
     existing: dict[str, str] = {}
     _join(parent, existing, hr, human)
     _join(parent, existing, human, {"id": "ent_known", "existing": True})
@@ -422,7 +431,7 @@ def test_a_name_joins_its_own_entity_and_a_shared_alias_is_judged() -> None:
         "type": "role",
         "mentions": [{}],
     }
-    carer = {"key": "carer", "id": "ent_carer", "name": "Carer", "type": "role"}
+    carer = {"key": "carer", "id": "ent_carer", "name": "Carer", "type": "concept"}
     stored = [carer, {"key": "parent", "id": "ent_parent", "name": "Parent", "type": "role"}]
     assert _attached([parents], _meet([parents]), stored) == ({"parent": "ent_parent"}, [])
     existing, pairs = _attached([parents], _meet([parents]), [carer])
@@ -451,9 +460,9 @@ async def test_space_neighbours_need_the_same_cosine_as_names_in_one_document(mo
         async def run(self, *_: object, **__: object) -> Result:
             near = {"id": "ent_near", "name": "Slips, trips and falls", "type": "concept"}
             loose = {"id": "ent_loose", "name": "Markings", "type": "concept"}
-            return Result(
-                [near | {"aliases": None, "score": 0.95}, loose | {"aliases": None, "score": 0.85}]
-            )
+            other = {"id": "ent_other", "name": "Slip and trip check", "type": "process"}
+            scores = ((near, 0.95), (other, 0.95), (loose, 0.85))
+            return Result([row | {"aliases": None, "score": score} for row, score in scores])
 
     monkeypatch.setattr(resolve, "driver", SimpleNamespace(session=Session))
     item = {

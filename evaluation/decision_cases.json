@@ -469,9 +469,14 @@
   ],
   "merge": [
     {
-      "first": "HSE",
-      "second": "Health and Safety Executive",
-      "type": "organization",
+      "first": "Labour Force Survey (LFS)",
+      "first_aliases": [
+        "LFS",
+        "Labour Force Survey"
+      ],
+      "second": "LFS",
+      "type": "process",
+      "second_type": "concept",
       "same": true
     },
     {
