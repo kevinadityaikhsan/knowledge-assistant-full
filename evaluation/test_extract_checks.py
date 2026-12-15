@@ -1,9 +1,11 @@
 """Offline checks of how the extraction scorer reads an extraction against its case."""
 
+import asyncio
 import json
 import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from check_extract import CASES, misses
+from check_extract import CASES, check_cases, misses
 from knowledge_assistant.indexing.extract import Extraction
 
 CASE = {
@@ -91,6 +93,18 @@ class Scorer(unittest.TestCase):
     def test_facts_from_a_passage_that_states_none_are_reported(self) -> None:
         found = misses(CASE | {"no_facts": True}, GOOD)
         self.assertEqual(found, ["Facts from a passage that states none: 2"])
+
+    def test_a_case_is_asked_with_the_passage_before_it_and_only_once(self) -> None:
+        case = CASE | {"previous": "Duties of owners.", "section": None}
+        model = MagicMock(ainvoke=AsyncMock(return_value=GOOD))
+        model.with_structured_output.return_value = model
+        with (
+            patch("knowledge_assistant.indexing.extract.chat_model", return_value=model),
+            patch("knowledge_assistant.indexing.extract.keep_extraction", AsyncMock()),
+        ):
+            asyncio.run(check_cases([case], None))
+        [request] = [json.loads(call.args[0][1][1]) for call in model.ainvoke.await_args_list]
+        self.assertEqual(request["previous_passage"], "Duties of owners.")
 
     def test_every_case_states_its_expectations(self) -> None:
         cases = json.loads(CASES.read_text(encoding="utf-8"))

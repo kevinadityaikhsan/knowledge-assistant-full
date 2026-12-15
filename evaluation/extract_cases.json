@@ -132,16 +132,16 @@
     ]
   },
   {
-    "id": "blank-risk-assessment-template",
-    "title": "Risk assessment template - 2019",
-    "description": "A Health and Safety Executive risk assessment template for recording company and assessment details and identifying workplace hazards. Its table captures who may be harmed, existing controls, further actions, responsible people, deadlines, and completion status.",
-    "section": "Risk assessment template",
-    "passage": "# Risk assessment template\n\n**Company name:**  \n**Assessment carried out by:**\n\n**Date of next review:**  \n**Date assessment was carried out:**\n\n| What are the hazards? | Who might be harmed and how? | What are you already doing to control the risks? | What further action do you need to take to control the risks? | Who needs to carry out the action? | When is the action needed by? | Done |\n|---|---|---|---|---|---|---|\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |",
+    "id": "workbook-viewing-guidance",
+    "title": "RIDDOR injuries by kind of accident - 2014-15 to 2025-26",
+    "description": "Spreadsheet of Great Britain’s work-related fatal injuries to workers and reported non-fatal injuries to employees, broken down by kind of accident and broad industry group from 2014/15 to 2025/26. It includes tables, guidance for filtering results, and notes on the data and its interpretation.",
+    "section": "Guidance",
+    "passage": "# Guidance\n| Guidance on using the spreadsheet |\n| This worksheet contains a short paragraph of text, followed by an image. Below the image is a small table on the left side and a second image on the right side. |\n| Contents |\n| Default view |\n| By default, the tables are filtered to show results for the latest year for all industries combined. To display results for other years, or to view a particular subset of the table (for example results for a particular industry for selected years) please see guidance below. |\n| Column Menu |\n| A: These are the column buttons. Left clicking on them brings up the column menu that allows you to select values (for example, the particular year(s)) that you want to display in your table. |\n| B: When a subset of values has been selected (for example a particular year) then the column button changes to this icon to show that a filter has been applied. |\n| C: Left clicking on the column button displays the column menu. This menu allows you to select the field values to display in the table (for example, which years to display). |\n| To change the table view, for example to show data for different years or to view results for an individual industry, then you need to add or remove column filter(s). |\n| D: To remove a column filter, left click the corresponding column button then left click 'Clear Filter' in the column menu. |\n| There are two ways of adding column filters, first: |\n| E: Left click the corresponding column button and search for a particular value or category by typing into the search bar; |\n| F: Left click the corresponding column button and select the individual values you wish to display using the tick boxes. (Hint: if there are no filters currently applied to this field then all boxes will show as ticked. To clear the ticks from all boxes, click the 'Select All' tickbox before before selecting the values you wish to display. Similarly, if filters are currently applied, then you need to clear them first. This can be done by either following the guidance at D or clicking twice in the 'Select All'. |",
     "named": [],
     "never_named": [
-      "company name",
-      "date of next review",
-      "date assessment"
+      "column button",
+      "column filter",
+      "tick box"
     ],
     "joined": [],
     "no_facts": true
@@ -253,32 +253,43 @@
     ]
   },
   {
-    "id": "list-cut-from-its-opening",
-    "title": "Supporting pupils with medical conditions - December 2015",
-    "description": "Statutory guidance and advice for schools in England on their duties to support pupils with medical conditions. It covers school responsibilities, individual healthcare plans, staff training and medicines, emergency arrangements, and cooperation with families and health services.",
-    "section": "Roles and responsibilities",
-    "previous": "school, parents, and a relevant healthcare professional, e.g. school nurse, specialist or children’s community nurse or paediatrician, who can best advise on the particular needs of the child. Pupils should also be involved whenever appropriate. The aim should be to capture the steps which a school should take to help the child manage their condition and overcome any potential barriers to getting the most from their education and how they might work with other statutory services. Partners should agree who will take the lead in writing the plan, but responsibility for ensuring it is finalised and implemented rests with the school.\n\nWhere the child has a special educational need identified in a statement or EHC plan, the individual healthcare plan should be linked to or become part of that statement or EHC plan.\n\nWhere a child is returning to school following a period of hospital education or alternative provision (including home tuition), schools should work with the local authority and education provider to ensure that the individual healthcare plan identifies the support the child will need to reintegrate effectively.\n\n14. When deciding what information should be recorded on individual healthcare plans, the governing body should consider the following:\n\n- the medical condition, its triggers, signs, symptoms and treatments;\n- the pupil’s resulting needs, including medication (dose, side effects and storage) and other treatments, time, facilities, equipment, testing, access to food and drink where this is used to manage their condition, dietary requirements and environmental issues, e.g. crowded corridors, travel time between lessons;\n- specific support for the pupil’s educational, social and emotional needs – for example, how absences will be managed, requirements for extra time to complete exams, use of rest periods or additional support in catching up with lessons, counselling sessions;\n- the level of support needed (some children will be able to take responsibility for their own health needs) including in emergencies. If a child is self-managing their medication, this should be clearly stated with appropriate arrangements for monitoring;\n- who will provide this support, their training needs, expectations of their role and confirmation of proficiency to provide support for the child’s medical condition from a healthcare professional; and cover arrangements for when they are unavailable;\n- who in the school needs to be aware of the child’s condition and the support required;\n\n11",
-    "passage": "- arrangements for written permission from parents and the headteacher for medication to be administered by a member of staff, or self-administered by the pupil during school hours;\n- separate arrangements or procedures required for school trips or other school activities outside of the normal school timetable that will ensure the child can participate, e.g. risk assessments;\n- where confidentiality issues are raised by the parent/child, the designated individuals to be entrusted with information about the child’s condition; and\n- what to do in an emergency, including whom to contact, and contingency arrangements. Some children may have an emergency healthcare plan prepared by their lead clinician that could be used to inform development of their individual healthcare plan.\n\n## Roles and responsibilities\n\n**15.** The governing body should ensure that the school’s policy clearly identifies the roles and responsibilities of all those involved in the arrangements they make to support pupils at school with medical conditions.\n\n**Further advice:**\n\nSupporting a child with a medical condition during school hours is not the sole responsibility of one person. A school’s ability to provide effective support will depend to an appreciable extent on working co-operatively with other agencies. Partnership working between school staff, healthcare professionals (and, where appropriate, social care professionals), local authorities, and parents and pupils will be critical. An essential requirement for any policy therefore will be to identify collaborative working arrangements between all those involved, showing how they will work in partnership to ensure that the needs of pupils with medical conditions are met effectively.\n\nSome of the most important roles and responsibilities are listed below, but schools may additionally want to cover a wider range of people in their policy.\n\n**16.** Governing bodies must make arrangements to support pupils with medical conditions in school, including making sure that a policy for supporting pupils with medical conditions in school is developed and implemented. They should ensure that sufficient staff have received suitable training and are competent before they take on responsibility to support children with medical conditions.\n\n12",
+    "id": "list-cut-between-its-items",
+    "title": "Reporting accidents and incidents at work RIDDOR INDG453 - October 2013",
+    "description": "A brief guide to the 2013 RIDDOR regulations and employers’ and others’ duties to report work-related deaths, specified injuries, occupational diseases and dangerous occurrences. It explains reportability, exemptions, record-keeping and out-of-hours reporting.",
+    "section": "Recording requirements",
+    "previous": "# Health and Safety Executive\n\n## Injuries to non-workers\n\nWork-related accidents involving members of the public or people who are not at work must be reported if a person is injured, and is taken from the scene of the accident to hospital for treatment to that injury. There is no requirement to establish what hospital treatment was actually provided, and no need to report incidents where people are taken to hospital purely as a precaution when no injury is apparent.\n\nIf the accident occurred at a hospital, the report only needs to be made if the injury is a ‘specified injury’ (see above).\n\n## Reportable occupational diseases\n\nEmployers and self-employed people must report diagnoses of certain occupational diseases, where these are likely to have been caused or made worse by their work. These diseases include (regulations 8 and 9):\n\n- carpal tunnel syndrome;\n- severe cramp of the hand or forearm;\n- occupational dermatitis;\n- hand-arm vibration syndrome;\n- occupational asthma;\n- tendonitis or tenosynovitis of the hand or forearm;\n- any occupational cancer;\n- any disease attributed to an occupational exposure to a biological agent.\n\n## Reportable dangerous occurrences\n\nDangerous occurrences are certain, specified ‘near-miss’ events (incidents with the potential to cause harm.) Not all such events require reporting. There are 27 categories of dangerous occurrences that are relevant to most workplaces. For example:\n\n- the collapse, overturning or failure of load-bearing parts of lifts and lifting equipment;\n- plant or equipment coming into contact with overhead power lines;\n- explosions or fires causing work to be stopped for more than 24 hours.\n\nCertain additional categories of dangerous occurrences apply to mines, quarries, offshore workplaces and certain transport systems (railways etc). For a full, detailed list, refer to the online guidance at: www.hse.gov.uk/riddor.\n\n## Reportable gas incidents\n\nIf you are a distributor, filler, importer or supplier of flammable gas and you learn, either directly or indirectly, that someone has died, lost consciousness, or been taken to hospital for treatment to an injury arising in connection with the gas you distributed, filled, imported or supplied, this can be reported online.\n\nIf you are a gas engineer registered with the Gas Safe Register, you must provide details of any gas appliances or fittings that you consider to be dangerous to the extent that people could die, lose consciousness or require hospital treatment. This may be due to the design, construction, installation, modification or servicing, and could result in:\n\n- an accidental leakage of gas;\n\n*Reporting accidents and incidents at work* — Page 3 of 5",
+    "passage": "Health and Safety  \nExecutive\n\n■■ inadequate combustion of gas; or  \n■■ inadequate removal of products of the combustion of gas.\n\nYou can report online.\n\n## Exemptions\n\nIn general, reports are not required (regulation 14) for deaths and injuries that result from:\n\n■■ medical or dental treatment, or an examination carried out by, or under the supervision of, a doctor or registered dentist;  \n■■ the duties carried out by a member of the armed forces while on duty; or  \n■■ road traffic accidents, unless the accident involved:\n  - the loading or unloading of a vehicle;\n  - work alongside the road, eg construction or maintenance work;\n  - the escape of a substance being conveyed by the vehicle; or\n  - a train.\n\n## Recording requirements\n\nRecords of incidents covered by RIDDOR are also important. They ensure that you collect sufficient information to allow you to properly manage health and safety risks. This information is a valuable management tool that can be used as an aid to risk assessment, helping to develop solutions to potential risks. In this way, records also help to prevent injuries and ill health, and control costs from accidental loss.\n\nYou must keep a record of:\n\n■■ any accident, occupational disease or dangerous occurrence which requires reporting under RIDDOR; and  \n■■ any other occupational accident causing injuries that result in a worker being away from work or incapacitated for more than three consecutive days (not counting the day of the accident but including any weekends or other rest days). You do not have to report over-three-day injuries, unless the incapacitation period goes on to exceed seven days.\n\nIf you are an employer who has to keep an accident book, the record you make in this will be enough.\n\nYou must produce RIDDOR records when asked by HSE, local authority or ORR inspectors.\n\n## How to report\n\n### Online\n\nGo to www.hse.gov.uk/riddor and complete the appropriate online report form. The form will then be submitted directly to the RIDDOR database. You will receive a copy for your records.\n\n### Telephone\n\nAll incidents can be reported online but a telephone service remains for reporting fatal and specified injuries only. Call the Incident Contact Centre on 0845 300 9923 (opening hours Monday to Friday 8.30 am to 5 pm).\n\nReporting accidents and incidents at work — Page 4 of 5",
     "named": [
       [
-        "individual healthcare plan"
+        "gas engineer"
       ],
       [
-        "governing bod"
+        "gas appliance",
+        "gas fitting"
+      ],
+      [
+        "employer"
+      ],
+      [
+        "road traffic accident"
+      ],
+      [
+        "incident contact centre"
       ]
     ],
     "never_named": [
       "page"
     ],
-    "joined": [
-      "parents and the headteacher"
-    ],
+    "joined": [],
     "states": [
-      "plan.*written permission|written permission.*plan",
-      "plan.*(whom|who) to contact|(whom|who) to contact.*plan",
-      "plan.*confidential|confidential.*plan"
+      "engineer.*leak",
+      "engineer.*inadequate combustion",
+      "engineer.*inadequate removal",
+      "road traffic.*unless.*unloading"
     ],
-    "never_states": []
+    "never_states": [
+      "distributor|supplier|importer"
+    ]
   },
   {
     "id": "table-row-cut-in-its-cells",

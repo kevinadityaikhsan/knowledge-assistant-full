@@ -356,12 +356,32 @@ def test_a_rule_cut_by_the_passage_break_is_proven_by_both_passages() -> None:
     assert check(chunk, extraction)[1] == []
 
 
+def test_an_entity_is_found_in_the_words_the_passage_before_writes_it_in() -> None:
+    before = "An engineer must report any boilers or fittings that could cause:"
+    chunk = {"id": "c2", "text": "poor combustion of gas."}
+    extraction = Extraction(
+        entities=[
+            entity("Engineer", "engineer", "role"),
+            entity("Boiler or fitting", "boilers or fittings", "concept"),
+            entity("Chimney", "", "concept"),
+        ],
+        facts=[
+            fact("Engineer", "responsible_for", chunk["text"], object="Boiler or fitting"),
+            fact("Engineer", "responsible_for", chunk["text"], object="Chimney"),
+        ],
+    )
+    mentions, facts, rejected = check(chunk, extraction, before=before)
+    assert [m["name"] for m in mentions] == ["Engineer", "Boiler or fitting"]
+    assert [item["object"] for item in facts] == [mentions[1]["key"]]
+    assert rejected == {"entity_not_in_text": 1, "unknown_entity": 1}
+
+
 def test_each_passage_is_read_after_the_page_or_part_of_a_worksheet_it_continues() -> None:
     pages = [{"text": "One"}, {"text": "Two"}, {"text": "Three"}]
     assert preceding(pages) == ["", "One", "Two"]
     parts = [("Costs", "table"), ("Costs", "text"), ("Notes", "text"), ("Notes", "text")]
     sheets = [{"text": str(n), "worksheet": w, "kind": k} for n, (w, k) in enumerate(parts)]
-    assert preceding(sheets) == ["", "", "", "2"]
+    assert preceding(sheets) == ["", "0", "", "2"]
     assert preceding([]) == []
 
 
