@@ -37,7 +37,7 @@ Services without profiles form the application. The `observability` profile adds
 | Store | Authority and persistent data |
 |---|---|
 | MongoDB | Accounts, hashed refresh tokens, private rooms/messages, generated app revisions, document lifecycle, background markers, usage and conflicts |
-| Neo4j | Documents, chunks, entity mentions and facts; full-text and vector indexes |
+| Neo4j | Documents, chunks, entity mentions and facts; full-text indexes and unquantized vector indexes |
 | RustFS | Document PDFs, spreadsheet originals and tables files, and MLflow artifacts through S3 |
 | Redis | Rate counters, duplicate-question guards, answer leases, Jev's queue and its answers for a day |
 | Postgres | LiteLLM, MLflow, Superset and Mem0 databases, each owned by its tool's role |

@@ -637,7 +637,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <figcaption>Neo4j stores the evidence relationships. A fact's quote and its chunk's page bounds connect a graph statement to the PDF used for transcription and viewing. Object entities are optional when the fact has a literal value.</figcaption>
   </figure>
   <h3>Rank and fuse evidence</h3>
-  <p><code>rankings()</code> embeds the standalone question, then queries several evidence views in the enabled spaces. <code>candidates()</code> filters the results to MongoDB indexed records, then deduplicates and fuses their ranks using reciprocal rank fusion with <code>k=60</code>, and keeps the best 40.</p>
+  <p><code>rankings()</code> embeds the standalone question, then queries several evidence views in the enabled spaces. The vector indexes are unquantized, as Neo4j can fail a filtered search on a quantized index when the space holds fewer nodes than the search asks for, and each search weighs 30 times the nodes it returns. <code>candidates()</code> filters the results to MongoDB indexed records, then deduplicates and fuses their ranks using reciprocal rank fusion with <code>k=60</code>, and keeps the best 40.</p>
   <table>
     <thead><tr><th>Ranking</th><th>Candidate path</th></tr></thead>
     <tbody>

@@ -221,6 +221,25 @@ Open:
 - A document that fails for a reason of its own holds the queue for 11 minutes.
 - A provider outage, a spent budget and a lost network connection are unmeasured.
 
+### Vector search
+
+Neo4j's filtered vector search on a quantized index can fail with an internal error when a space holds fewer nodes than the search asks for and nodes were removed or replaced earlier, 2026-12-16, without model calls. Over six fresh databases of Neo4j 2026.09.0, each with spaces of 0 to 300 nodes changed 4 times and searched for 40, 10 of 24 quantized indexes failed on spaces of 30 nodes or fewer and none of 24 unquantized ones did. Version 2026.11.0 fails the same way. `checks/document_state.py` reads the live indexes' options, which `CREATE … IF NOT EXISTS` leaves as a database first made them.
+
+The nearest nodes a search finds, against comparing every vector, over 150 searches in each of 2 spaces of the corpus, 365 passages, 5,019 facts and 2,995 entities, by how many times the returned nodes a search weighs:
+
+| Index | Passages, 40 asked | Facts, 40 asked | Entities, 10 asked |
+|---|---|---|---|
+| Quantized, 3 times | 0.9998 | 0.967 | 0.961 |
+| Unquantized, once | 1.000 | 0.956 | 0.874 |
+| Unquantized, 3 times | 1.000 | 0.996 | 0.965 |
+| Unquantized, 10 times | 1.000 | 1.000 | 0.996 |
+| Unquantized, 30 times | 1.000 | 1.000 | 1.000 |
+
+A search takes 8 to 18 milliseconds in every row. Comparing every vector of a space instead is exact and takes about 0.5 seconds at 20,000 vectors and 1 second at 50,000.
+
+Open:
+- Recall and time are unmeasured in a space of several hundred documents.
+
 ### Conflict review
 
 Each rule a document states is judged with the 15 nearest rules that other searchable documents state, whatever their relation or similarity, and Jev answers whether each contradicts it, from one definition of a contradiction and the names of both documents. A probability of 0.7 or more keeps the pair.

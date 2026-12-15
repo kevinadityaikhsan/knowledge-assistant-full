@@ -539,6 +539,19 @@ async def check_conflict_queries() -> None:
     print("A rule's neighbours come from other documents, and reworded statements are detected.")
 
 
+async def check_vector_indexes() -> None:
+    """Each vector index has the app's options, as an index created earlier keeps its own."""
+    indexes = await neo4j.rows(
+        "SHOW INDEXES YIELD name, type, options WHERE type = 'VECTOR' "
+        "RETURN name, options.indexConfig AS config"
+    )
+    assert len(indexes) == 3, indexes
+    for index in indexes:
+        assert index["config"]["vector.quantization.type"] == "NONE", index
+        assert index["config"]["vector.default_search_expansion_factor"] == 30, index
+    print("The vector indexes are unquantized and search widely, so a small space answers.")
+
+
 async def main() -> None:
     try:
         await mongo.ensure_indexes()
@@ -555,6 +568,7 @@ async def main() -> None:
             await check_chunk_order()
         await check_entity_drop_waits_for_new_mentions()
         await check_conflict_queries()
+        await check_vector_indexes()
     finally:
         assert CHECK_DB.startswith("knowledge_check_") and len(CHECK_DB) == 48
         await neo4j.rows(

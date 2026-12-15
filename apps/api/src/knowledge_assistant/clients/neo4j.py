@@ -12,8 +12,11 @@ driver = AsyncGraphDatabase.driver(
     notifications_min_severity="WARNING",
 )
 
+# On a quantized index, Neo4j can fail a filtered search that finds fewer nodes than it asks for.
 VECTOR_OPTIONS = (
-    "OPTIONS {indexConfig: {`vector.dimensions`: 768, `vector.similarity_function`: 'cosine'}}"
+    "OPTIONS {indexConfig: {`vector.dimensions`: 768, `vector.similarity_function`: 'cosine', "
+    # A search weighs 30 times the nodes it returns, as fewer leave out some of the nearest.
+    "`vector.quantization.enabled`: false, `vector.default_search_expansion_factor`: 30.0}}"
 )
 
 SCHEMA = [
