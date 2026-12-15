@@ -1,7 +1,6 @@
 """Page splitting and OCR: each PDF page goes inline to the LLM, which returns Markdown."""
 
 import base64
-import html
 import io
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 
@@ -10,12 +9,14 @@ from pypdf import PdfReader, PdfWriter
 
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model, gather_calls
+from knowledge_assistant.indexing.printed_tables import markdown
 from knowledge_assistant.metrics import OCR_PAGES
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
 OCR_PROMPT = """Transcribe this document page to Markdown.
-- Keep the reading order, headings, lists and tables (as Markdown tables).
+- Keep the reading order, headings, lists and tables (as HTML tables, with `rowspan` and `colspan`
+  for a cell that spans rows or columns).
 - Preserve every diagram's labels, parent-child relationships, directed connections, conditions,
   branch outcomes, roles and attached notes. Write complete labeled paths or a Markdown table
   with parent, branch and outcome columns; each row must retain its full context. Do not replace
@@ -63,8 +64,7 @@ def _complete(message: AIMessage, number: int) -> str:
     )
     if refused or message.response_metadata.get("status") == "incomplete":
         raise ValueError(f"The transcription of page {number} is incomplete.")
-    # The model writes some spaces and signs as HTML entities.
-    return html.unescape(message.text)
+    return markdown(message.text)
 
 
 async def transcribe(

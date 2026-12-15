@@ -91,39 +91,41 @@
     ]
   },
   {
-    "id": "table-with-merged-hazard-cells",
-    "document": "Example risk assessment - shop - November 2019.pdf",
-    "page": 2,
+    "id": "labels-in-one-cell-beside-their-rows",
+    "document": "Example risk assessment - warehouse - November 2019.pdf",
+    "page": 7,
     "verbatim": [
-      "Superfast Store",
-      "BA Johnson",
-      "3 October 2019",
-      "Wet floor warning signs always used",
-      "Newspaper returns bundles kept to manageable sizes"
+      "Bulk storage of easily burnt materials",
+      "Drivers not allowed to leave engines running",
+      "potential explosion through release of",
+      "Safe system of work used which includes provision and use of"
     ],
     "together": [
       [
-        "Remind staff that deliveries",
-        "Manager and staff",
-        "10/10/19",
-        "9/10/19"
-      ],
-      [
-        "Regular checks to make sure that high shelves",
+        "Fire",
+        "trapped in the warehouse",
+        "Talk to insurer",
         "Manager",
-        "From now on"
+        "16/10/19"
       ],
       [
-        "Staff to keep an eye on the area around the freezer",
-        "All staff",
-        "8/10/19",
-        "7/10/19"
+        "Vehicle exhaust fumes",
+        "respiratory irritation",
+        "engines running",
+        "No further action required"
       ],
       [
-        "Remind staff stocking shelves",
-        "Manager",
-        "8/10/19",
-        "7/10/19"
+        "Bleach and cleaning fluids",
+        "irritate cleaner",
+        "Rubber gloves used",
+        "safer alternatives",
+        "Supervisor"
+      ],
+      [
+        "Recharging of forklift truck batteries",
+        "Burns or fractures",
+        "Batteries charged in designated bay",
+        "Supervisor to monitor"
       ]
     ]
   },
