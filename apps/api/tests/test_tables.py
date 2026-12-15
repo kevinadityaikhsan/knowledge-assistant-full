@@ -295,7 +295,7 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         none = f'SELECT _row, "{pct}" FROM a1 WHERE "{label.name}" = \'no such row\''
         nothing: list[dict] = []
         await session.run_sql({"sql": none}, results, nothing)
-        assert nothing[0]["cells"] == []
+        assert nothing[0]["cells"] is None
     finally:
         await session.close()
 
@@ -332,28 +332,6 @@ async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> N
             assert await note(matched) == ""
     finally:
         await session.close()
-
-
-def test_a_query_of_two_ends_of_a_trend_names_the_periods_between_that_no_result_holds() -> None:
-    years = ["2014/15", "2015/16", "2016/17", "2017/18"]
-    card = {"columns": [{"name": "period", "type": "period", "values": years}]}
-    ends = "SELECT rate FROM a1 WHERE period IN ('2014/15', '2017/18')"
-
-    def note(sql: str, rows: list[list]) -> str:
-        found = {"sql": sql, "rows": rows}
-        return queries._skipped(found, [card], {"q1": found})
-
-    held = [["2014/15", 4.0], ["2017/18", 4.2]]
-    assert note(ends, held).startswith("The table also holds 2015/16 and 2016/17,")
-    # Every period named, a range, one period alone or periods read already leave nothing to say.
-    for sql in (
-        f"SELECT rate FROM a1 WHERE period IN ({', '.join(map(repr, years))})",
-        "SELECT rate FROM a1 WHERE period BETWEEN '2014/15' AND '2017/18'",
-        "SELECT rate FROM a1 WHERE period >= '2014/15' AND period <= '2017/18'",
-        "SELECT rate FROM a1 WHERE period = '2014/15'",
-    ):
-        assert note(sql, held) == ""
-    assert note(ends, [[year, 4.0] for year in years]) == ""
 
 
 async def test_no_spreadsheet_in_scope_returns_empty_discovery(
@@ -1678,6 +1656,31 @@ async def test_a_query_over_periods_shows_and_cites_the_cell_of_each_period(
     # Each period's text is its own, though both periods share a worksheet row.
     assert [(row[0], row[3]) for row in found["rows"]] == [("2018", "6.0"), ("2019", "6.5")]
     assert sources[0]["cells"] == ["C4", "D4"]
+
+
+async def test_a_query_tells_a_mark_once_and_cites_cells_only_when_every_query_names_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = _ethnic_table()
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    document = {"_id": "doc", "filename": "Ethnicity.xlsx"}
+    session = queries.TableSession({"a1": (document, card(0, table))})
+    sources: list[dict] = []
+    rate = "SELECT absence_rate FROM a1 WHERE period = '2018' AND ethnicity = "
+    joined = "WITH a AS (SELECT * FROM a1), b AS (SELECT * FROM a1) SELECT count(*) FROM a, b"
+    notes, cells = [], []
+    try:
+        named = [f"{rate}'{name}'" for name in ("None", "Irish", "British", "None")]
+        for sql in (*named, joined):
+            reply = json.loads(await session.run_sql({"sql": sql}, {}, sources))
+            notes.append("British: Includes Gypsy and Roma" in reply.get("note", ""))
+            cells.append(sources[0]["cells"])
+    finally:
+        await session.close()
+    assert notes == [False, False, True, False, False]
+    assert "Notes: British: Includes Gypsy and Roma" in sources[0]["text"]
+    # A query that found no row changes nothing, while a join names no cells for what it found.
+    assert cells == [None, ["C4"], ["C4", "C3"], ["C4", "C3"], []]
 
 
 def test_value_columns_over_periods_need_a_period_each_and_a_label_per_measure() -> None:

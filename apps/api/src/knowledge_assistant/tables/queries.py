@@ -1,7 +1,6 @@
 """Read-only SQL over the offered tables, with each result typed, rounded and cited."""
 
 import asyncio
-import difflib
 import json
 import logging
 import math
@@ -15,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from knowledge_assistant.clients import storage
 from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
-from knowledge_assistant.tables import cited_cells
+from knowledge_assistant.tables import cited_cells, query_labels
 from knowledge_assistant.tables.sandbox import MAX_RESULT_ROWS, QueryError, Source, Workspace
 from knowledge_assistant.tables.store import database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
@@ -27,8 +26,6 @@ UNAVAILABLE = "The spreadsheet tables could not be queried."
 READ_ROWS = 100
 META = {"row_kind", "row_hidden", "row_unit"}
 LABEL_TYPES = ("category", "ordinal", "period", "text")
-ROW_KINDS = {"data", "subtotal", "total"}
-TEXT_LITERAL = re.compile(r"'((?:[^']|'')*)'")
 # A displayed number: digits, grouped by thousands or not, with any decimals.
 SHOWN_NUMBER = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 LEFT_OUT = (
@@ -85,7 +82,7 @@ class RunSql(BaseModel):
     sql: str = Field(max_length=4000)
 
 
-def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str]) -> dict:
+def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str] | None) -> dict:
     lines = [" | ".join(result["columns"])]
     lines += [
         " | ".join("" if value is None else str(_readable(value)) for value in row)
@@ -111,7 +108,12 @@ def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str]
 
 
 def _cite(
-    document: dict, card: dict, sql: str, result: dict, cells: list[str], sources: list[dict]
+    document: dict,
+    card: dict,
+    sql: str,
+    result: dict,
+    cells: list[str] | None,
+    sources: list[dict],
 ) -> int:
     """The number of a worksheet's query source, which every query on it in one answer shares."""
     found = _source(document, card, sql, result, cells)
@@ -119,7 +121,7 @@ def _cite(
     for number, source in enumerate(sources, 1):
         if source.get("queried") and (source["document_id"], source["worksheet"]) == place:
             source["text"] += "\n\n" + found["text"]
-            source["cells"] = list(dict.fromkeys([*source["cells"], *cells]))
+            source["cells"] = cited_cells.together(source["cells"], cells)
             return number
     sources.append({**found, "queried": True})
     return len(sources)
@@ -357,41 +359,6 @@ def _columns(card: dict) -> list[Column]:
     ]
 
 
-def _unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:
-    """Each text a query filters on that no label matches, with the labels written most like it."""
-    found = {}
-    for literal in {text.replace("''", "'") for text in TEXT_LITERAL.findall(sql)} - ROW_KINDS:
-        pattern = ".*".join(map(re.escape, literal.split("%")))
-        if any(re.fullmatch(pattern, label, re.I if "%" in literal else 0) for label in labels):
-            continue
-        plain = literal.strip("%").casefold()
-        near = [label for label in labels if plain and plain in label.casefold()]
-        folded = {label.casefold(): label for label in labels}
-        near = near or [folded[n] for n in difflib.get_close_matches(plain, folded, n=3)]
-        if near:
-            found[literal] = near[:3]
-    return found
-
-
-def _skipped(found: dict, cards: list[dict], results: dict[str, dict]) -> str:
-    """The periods a query names only the two sides of, which no result of the answer holds."""
-    read = {str(cell) for result in results.values() for row in result["rows"] for cell in row}
-    for column in (c for card in cards for c in card["columns"] if c["type"] == "period"):
-        periods = column.get("values") or []
-        named = [f"'{period}'" in found["sql"] for period in periods]
-        ranged = re.search(
-            rf'\b{re.escape(column["name"])}"?\s*(between\b|[<>])', found["sql"], re.I
-        )
-        if ranged or sum(named) < 2:
-            continue
-        inside = range(named.index(True), len(named) - named[::-1].index(True))
-        missing = [periods[n] for n in inside if not named[n] and periods[n] not in read]
-        if missing:
-            listed = " and ".join(filter(None, [", ".join(missing[:-1]), missing[-1]]))
-            return f"The table also holds {listed}, which a trend over these periods shows."
-    return ""
-
-
 def _rounded(found: dict) -> str:
     """A note when a reply shows stored values rounded from the values the table holds."""
     names = [column["name"] for column in found["columns"]]
@@ -421,6 +388,8 @@ class TableSession:
     def __init__(self, offered: dict[str, tuple[dict, dict]]) -> None:
         self.offered = offered
         self._workspace: Workspace | None = None
+        # Each note on a label is told once in an answer.
+        self._told: set[str] = set()
 
     def describe(self, args: dict) -> tuple[str, bool]:
         """Return full metadata and listed rows for one table alias without loading DuckDB."""
@@ -502,13 +471,21 @@ class TableSession:
                 await self._kept_places(found, result, aliases[0])
         # A query names cells only where it read one worksheet table.
         cells = _cells(result, self.offered[books[0]][1]) if len(aliases) == 1 == len(books) else []
-        numbers = [_cite(*self.offered[a], sql, result, cells, sources) for a in books]
+        cells = cells if result["rows"] else None
+        numbers, marked = [], []
+        for document, card in (self.offered[a] for a in books):
+            notes = query_labels.marked(sql, result["rows"][:READ_ROWS], card)
+            noted = {**card, "notes": [*notes, *card["notes"]]}
+            numbers.append(_cite(document, noted, sql, result, cells, sources))
+            marked += [note for note in notes if note not in self._told]
+            self._told.update(notes)
         key = f"q{uuid4().hex[:12]}"
         found |= {
             "key": key,
             "sql": sql,
             "tables": aliases,
             "source": (numbers or passages or [None])[0],
+            "marked": " ".join(marked),
         }
         results[key] = found
         return found
@@ -525,7 +502,7 @@ class TableSession:
                     labels += await asyncio.to_thread(workspace.labels, alias, name)
         return "; ".join(
             f"no row is labelled '{literal}', but {' and '.join(repr(n) for n in near)} exist"
-            for literal, near in _unmatched(found["sql"], labels).items()
+            for literal, near in query_labels.unmatched(found["sql"], labels).items()
         )
 
     async def run_sql(self, args: dict, results: dict[str, dict], sources: list[dict]) -> str:
@@ -534,7 +511,8 @@ class TableSession:
             sql = RunSql.model_validate(args).sql
             found = await self.query(sql, results, sources)
             spelled = await self.other_spellings(found)
-            skipped = _skipped(found, [self.offered[a][1] for a in found["tables"]], results)
+            cards = [self.offered[a][1] for a in found["tables"]]
+            skipped = query_labels.skipped(found["sql"], cards, results)
         except ValidationError as error:
             return f"Error: invalid arguments: {error.errors()[0]['msg']}"
         except QueryError as error:
@@ -558,7 +536,7 @@ class TableSession:
             ],
             "truncated": len(found["rows"]) > READ_ROWS,
         }
-        notes = [_left_out(found), _rounded(found), spelled, skipped]
+        notes = [_left_out(found), _rounded(found), spelled, skipped, found["marked"]]
         if notes := [note for note in notes if note]:
             reply["note"] = " ".join(notes)
         return json.dumps(reply, ensure_ascii=False, default=str)
