@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 import pytest
 
 from knowledge_assistant.indexing import extract as extracting
@@ -439,32 +437,14 @@ def test_a_name_joins_its_own_entity_and_a_shared_alias_is_judged() -> None:
 
 
 async def test_space_neighbours_need_the_same_cosine_as_names_in_one_document(monkeypatch) -> None:
-    class Result:
-        def __init__(self, rows: list[dict]) -> None:
-            self.rows = rows
+    async def rows(*_: object, **__: object) -> list[dict]:
+        near = {"id": "ent_near", "name": "Slips, trips and falls", "type": "concept"}
+        loose = {"id": "ent_loose", "name": "Markings", "type": "concept"}
+        other = {"id": "ent_other", "name": "Slip and trip check", "type": "process"}
+        scores = ((near, 0.95), (other, 0.95), (loose, 0.85))
+        return [row | {"aliases": None, "score": score} for row, score in scores]
 
-        def __aiter__(self):
-            async def records():
-                for row in self.rows:
-                    yield SimpleNamespace(data=lambda row=row: row)
-
-            return records()
-
-    class Session:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_: object) -> None:
-            return None
-
-        async def run(self, *_: object, **__: object) -> Result:
-            near = {"id": "ent_near", "name": "Slips, trips and falls", "type": "concept"}
-            loose = {"id": "ent_loose", "name": "Markings", "type": "concept"}
-            other = {"id": "ent_other", "name": "Slip and trip check", "type": "process"}
-            scores = ((near, 0.95), (other, 0.95), (loose, 0.85))
-            return Result([row | {"aliases": None, "score": score} for row, score in scores])
-
-    monkeypatch.setattr(resolve, "driver", SimpleNamespace(session=Session))
+    monkeypatch.setattr(resolve, "rows", rows)
     item = {
         "key": "slips and trip",
         "name": "Slips and trips",

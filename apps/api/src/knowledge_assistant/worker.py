@@ -34,7 +34,8 @@ from knowledge_assistant.usage.tracker import UsageTracker
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 3
-MAX_ATTEMPTS = 3
+# How long the queue rests after a document's first and second failed attempt, before its last.
+RETRY_SECONDS = (60, 600)
 HEARTBEAT_SECONDS = 30
 # Claims without a heartbeat for this interval are eligible for recovery.
 ABANDONED_AFTER = timedelta(seconds=4 * HEARTBEAT_SECONDS)
@@ -90,7 +91,10 @@ async def requeue_abandoned() -> None:
         ],
     }
     note = "The worker stopped while indexing it."
-    for status, attempts in (("failed", {"$gte": MAX_ATTEMPTS}), ("queued", {"$lt": MAX_ATTEMPTS})):
+    for status, attempts in (
+        ("failed", {"$gt": len(RETRY_SECONDS)}),
+        ("queued", {"$lte": len(RETRY_SECONDS)}),
+    ):
         final = status == "failed"
         result = await documents.update_many(
             {**stale, "processing.attempts": attempts},
@@ -181,8 +185,8 @@ async def finish_documents() -> None:
                 await documents.update_one({"_id": document["_id"]}, {"$inc": usage})
 
 
-async def handle_failure(document: dict, error: Exception) -> None:
-    """Requeues a failed attempt, or ends indexing, keeping what it stored for an admin's retry."""
+async def handle_failure(document: dict, error: Exception) -> float:
+    """Requeues a failed attempt or ends indexing, and returns how long the queue rests for it."""
     message = f"{type(error).__name__}: {error}"[:300]
     if isinstance(error, ApiError) and error.code == "REPLACE_CONFIRMATION_REQUIRED":
         await change_status(
@@ -201,11 +205,10 @@ async def handle_failure(document: dict, error: Exception) -> None:
                 "processing.queued_at": None,
             },
         )
-        return
+        return 0
     # A client error, such as an invalid workbook, fails the same way on every attempt.
-    final = document["processing"]["attempts"] >= MAX_ATTEMPTS or (
-        isinstance(error, ApiError) and error.status < 500
-    )
+    attempts = document["processing"]["attempts"]
+    final = attempts > len(RETRY_SECONDS) or (isinstance(error, ApiError) and error.status < 500)
     status = "failed" if final else "queued"
     # A document that reached another status meanwhile, such as indexed, keeps it.
     result = await documents.update_one(
@@ -220,8 +223,13 @@ async def handle_failure(document: dict, error: Exception) -> None:
             "$push": {"status_history": _history(status, message)},
         },
     )
-    if final and result.modified_count:
+    if not result.modified_count:
+        return 0
+    if final:
         DOCUMENTS_PROCESSED.labels("failed").inc()
+        return 0
+    # The whole queue rests, as a service that fails one document would fail the next ones too.
+    return RETRY_SECONDS[attempts - 1]
 
 
 async def hourly() -> None:
@@ -236,23 +244,23 @@ async def hourly() -> None:
             logger.exception("%s failed", name)
 
 
-async def index_next() -> bool:
-    """Indexes the oldest queued document, returning False when the queue is empty."""
+async def index_next() -> float | None:
+    """Indexes the oldest queued document and returns the queue's rest, or None when it is empty."""
     DOCUMENTS_QUEUED.set(await documents.count_documents({"status": "queued"}))
     document = await claim()
     if document is None:
-        return False
+        return None
     logger.info("Indexing %s (attempt %d)", document["_id"], document["processing"]["attempts"])
     beat = asyncio.create_task(heartbeat(document["_id"]))
     try:
         await index_document(document)
         DOCUMENTS_PROCESSED.labels("indexed").inc()
+        return 0
     except Exception as error:
         logger.exception("Indexing %s failed", document["_id"])
-        await handle_failure(document, error)
+        return await handle_failure(document, error)
     finally:
         beat.cancel()
-    return True
 
 
 async def run() -> None:
@@ -260,7 +268,7 @@ async def run() -> None:
     tracing.setup()
     start_http_server(METRICS_PORT)
     logger.info("Worker started")
-    maintained = hourly_at = 0.0
+    maintained = hourly_at = resume_at = 0.0
     while True:
         INDEXING_PROGRESS.set_to_current_time()
         # A store that fails briefly costs one poll while the loop carries on.
@@ -271,8 +279,11 @@ async def run() -> None:
             if time.monotonic() - maintained > MAINTENANCE_SECONDS:
                 await maintain()
                 maintained = time.monotonic()
-            if await index_next():
-                continue
+            if time.monotonic() >= resume_at:
+                rest = await index_next()
+                if rest == 0:
+                    continue
+                resume_at = time.monotonic() + (rest or 0)
         except Exception:
             logger.exception("The worker loop failed; it continues after the next poll")
         await asyncio.sleep(POLL_SECONDS)

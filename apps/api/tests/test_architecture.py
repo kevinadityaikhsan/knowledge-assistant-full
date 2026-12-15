@@ -133,6 +133,18 @@ def test_no_module_imports_another_packages_private_names() -> None:
     assert offenders == []
 
 
+def test_neo4j_is_called_only_in_the_forms_its_driver_retries() -> None:
+    direct = {
+        f"{name}:{node.lineno}"
+        for name, tree in modules().items()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and node.attr == "run"
+        and getattr(node.value, "id", None) == "session"
+    }
+    assert not direct, f"Use rows() or session.execute_write(): {direct}"
+
+
 def test_the_checks_read_every_import_form() -> None:
     tree = ast.parse("import knowledge_assistant.chat.router\nrouter = fastapi.APIRouter()")
     assert imports(tree) == [("knowledge_assistant.chat", ["router"])]

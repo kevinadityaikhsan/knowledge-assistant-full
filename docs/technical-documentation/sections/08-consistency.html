@@ -27,7 +27,7 @@ MongoDB:
   <table>
     <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>
     <tbody>
-      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain, except a client error, which fails at once.</td></tr>
+      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; the document requeues while attempts remain and the queue rests 1, then 10 minutes, except after a client error, which fails at once.</td></tr>
       <tr><td>Predecessor changed</td><td>Worker returns the proposal to review before unconfirmed replacement.</td></tr>
       <tr><td>Graph state update fails</td><td>Desired MongoDB status/revision stay saved; maintenance retries synchronization.</td></tr>
       <tr><td>Cleanup or metadata repair fails</td><td>Pending work and affected entity IDs remain available for retry.</td></tr>

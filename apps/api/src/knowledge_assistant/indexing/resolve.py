@@ -8,7 +8,7 @@ from typing import cast
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
-from knowledge_assistant.clients.neo4j import driver, vector_score
+from knowledge_assistant.clients.neo4j import rows, vector_score
 from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.knowledge.identity import entity_id, identity_key
 from knowledge_assistant.settings import settings
@@ -151,15 +151,12 @@ def _document_pairs(groups: list[dict], parent: dict[str, str]) -> list[tuple[di
 async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, dict]]:
     """Each group with those of the space's nearest entities that are of its type."""
     pairs = []
-    async with driver.session() as session:
-        for item in groups:
-            result = await session.run(
-                NEAREST, vector=item["embedding"], space_id=space_id, k=NEIGHBOURS
-            )
-            for row in [record.data() async for record in result]:
-                near = row["score"] >= vector_score(CANDIDATE_SIMILARITY)
-                if near and row["type"] == item["type"] and comparable(item, row):
-                    pairs.append((item, {**row, "aliases": row["aliases"] or [], "existing": True}))
+    for item in groups:
+        nearest = await rows(NEAREST, vector=item["embedding"], space_id=space_id, k=NEIGHBOURS)
+        for row in nearest:
+            near = row["score"] >= vector_score(CANDIDATE_SIMILARITY)
+            if near and row["type"] == item["type"] and comparable(item, row):
+                pairs.append((item, {**row, "aliases": row["aliases"] or [], "existing": True}))
     return pairs
 
 
@@ -194,10 +191,8 @@ async def _known(
     groups: list[dict], space_id: str, parent: dict[str, str]
 ) -> tuple[dict[str, str], list[tuple[dict, dict]]]:
     """The groups' existing entities, and those sharing only an alias to judge."""
-    async with driver.session() as session:
-        keys = [key for item in groups for key in item["keys"]]
-        result = await session.run(KNOWN, keys=keys, space_id=space_id)
-        return _attached(groups, parent, [record.data() async for record in result])
+    keys = [key for item in groups for key in item["keys"]]
+    return _attached(groups, parent, await rows(KNOWN, keys=keys, space_id=space_id))
 
 
 def _join(parent: dict[str, str], existing: dict[str, str], a: dict, b: dict) -> None:

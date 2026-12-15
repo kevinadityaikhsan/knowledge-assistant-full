@@ -3,11 +3,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
-from neo4j.exceptions import ServiceUnavailable
 
 from knowledge_assistant.indexing import extract as extracting
 from knowledge_assistant.indexing import pipeline, rebuild, suggest
-from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -113,10 +111,3 @@ async def test_a_rebuild_keeps_each_extraction_when_a_later_step_fails(
     with pytest.raises(RuntimeError, match="Judge failed"):
         await rebuild.rebuild_document({"_id": ObjectId(), "filename": "Policy.pdf"})
     assert kept.await_args.args[0]["extraction_key"] == chunks[0]["extraction_key"]
-
-
-async def test_a_failed_save_of_an_extraction_keeps_the_extraction(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(graph_store, "rows", AsyncMock(side_effect=ServiceUnavailable("down")))
-    await graph_store.keep_extraction({"id": "c", "extraction": "{}", "extraction_key": "k"})

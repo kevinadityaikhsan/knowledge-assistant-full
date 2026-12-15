@@ -54,15 +54,14 @@ def vector_score(cosine: float) -> float:
 
 
 async def rows(cypher: str, **params: object) -> list[dict]:
-    async with driver.session() as session:
-        result = await session.run(cypher, params)
-        return [record.data() async for record in result]
+    """The records of one query, which the driver repeats while Neo4j is briefly unavailable."""
+    result = await driver.execute_query(cypher, params)
+    return [record.data() for record in result.records]
 
 
 async def ensure_schema() -> None:
-    async with driver.session() as session:
-        for statement in SCHEMA:
-            await session.run(statement)
+    for statement in SCHEMA:
+        await rows(statement)
 
 
 # Lucene queries are built from case-folded words, which hold no syntax or operators.

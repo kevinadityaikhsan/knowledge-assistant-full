@@ -77,20 +77,22 @@ class Documents:
 
 
 @pytest.mark.parametrize(
-    ("attempts", "error", "status"),
+    ("attempts", "error", "status", "rest"),
     [
-        (1, RuntimeError("extraction failed"), "queued"),
-        (3, RuntimeError("extraction failed"), "failed"),
+        (1, RuntimeError("extraction failed"), "queued", 60),
+        (2, RuntimeError("extraction failed"), "queued", 600),
+        (3, RuntimeError("extraction failed"), "failed", 0),
         # An invalid file fails the same way again, so its first failure is final.
-        (1, ApiError(422, "SPREADSHEET_INVALID", "The workbook is invalid."), "failed"),
+        (1, ApiError(422, "SPREADSHEET_INVALID", "The workbook is invalid."), "failed", 0),
     ],
 )
 async def test_a_failed_attempt_is_repeated_until_the_last_or_a_client_error(
-    monkeypatch: pytest.MonkeyPatch, attempts: int, error: Exception, status: str
+    monkeypatch: pytest.MonkeyPatch, attempts: int, error: Exception, status: str, rest: int
 ) -> None:
     stored = Documents()
     monkeypatch.setattr(worker, "documents", stored)
-    await worker.handle_failure({"_id": ObjectId(), "processing": {"attempts": attempts}}, error)
+    document = {"_id": ObjectId(), "processing": {"attempts": attempts}}
+    assert await worker.handle_failure(document, error) == rest
     assert [update["$set"]["status"] for _, update in stored.updates] == [status]
 
 
@@ -161,15 +163,13 @@ async def test_an_entity_refresh_failure_keeps_the_written_knowledge_marked_for_
         async def __aexit__(self, *_: object) -> None:
             return None
 
-        async def run(self, *_: object, **__: object) -> SimpleNamespace:
-            return SimpleNamespace(single=AsyncMock(return_value={"ids": []}))
-
         async def execute_write(self, work: object) -> None:
             written.append(work)
 
     stored = SimpleNamespace(find_one_and_update=marked, update_one=pulled)
     monkeypatch.setattr(graph_store, "documents", stored)
     monkeypatch.setattr(graph_store, "driver", SimpleNamespace(session=Session))
+    monkeypatch.setattr(graph_store, "rows", AsyncMock(return_value=[{"ids": []}]))
     monkeypatch.setattr(
         graph_store, "refresh_entities", AsyncMock(side_effect=RuntimeError("mentions changed"))
     )
@@ -224,12 +224,77 @@ async def test_the_worker_loop_survives_a_failing_store(monkeypatch: pytest.Monk
     monkeypatch.setattr(worker, "start_http_server", lambda _: None)
     monkeypatch.setattr(worker, "hourly", AsyncMock())
     monkeypatch.setattr(worker, "maintain", maintain)
-    monkeypatch.setattr(worker, "index_next", AsyncMock(return_value=False))
+    monkeypatch.setattr(worker, "index_next", AsyncMock(return_value=None))
     monkeypatch.setattr(worker, "MAINTENANCE_SECONDS", -1)
     monkeypatch.setattr(worker.asyncio, "sleep", sleep)
     with pytest.raises(StopLoop):
         await worker.run()
     assert len(passes) == 2
+
+
+async def test_the_queue_rests_after_a_failed_attempt_while_maintenance_goes_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [10_000.0]
+    claims: list[float] = []
+    maintained: list[float] = []
+    # A failed attempt, its retry, the next document at once, then an empty queue.
+    rests = iter([60, 0, None, None])
+
+    async def sleep(seconds: float) -> None:
+        clock[0] += seconds
+
+    async def index_next() -> float | None:
+        claims.append(clock[0] - 10_000)
+        try:
+            return next(rests)
+        except StopIteration:
+            raise StopLoop from None
+
+    async def maintain() -> None:
+        maintained.append(clock[0] - 10_000)
+
+    monkeypatch.setattr(worker, "setup_logging", lambda: None)
+    monkeypatch.setattr(worker.tracing, "setup", lambda: None)
+    monkeypatch.setattr(worker, "start_http_server", lambda _: None)
+    monkeypatch.setattr(worker, "hourly", AsyncMock())
+    monkeypatch.setattr(worker, "maintain", maintain)
+    monkeypatch.setattr(worker, "index_next", index_next)
+    monkeypatch.setattr(worker, "MAINTENANCE_SECONDS", 20)
+    monkeypatch.setattr(worker, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(worker.asyncio, "sleep", sleep)
+    with pytest.raises(StopLoop):
+        await worker.run()
+    assert claims == [0, 60, 60, 63, 66]
+    assert [at for at in maintained if 0 < at < 60] == [21, 42]
+
+
+async def test_no_extraction_is_asked_for_while_the_finished_ones_wait_for_the_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    class Model:
+        def with_structured_output(self, *_: object, **__: object) -> "Model":
+            return self
+
+        async def ainvoke(self, *_: object, **__: object) -> extracting.Extraction:
+            asked.append("extract")
+            return extracting.Extraction(entities=[], facts=[])
+
+    monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
+    monkeypatch.setattr(extracting.settings, "llm_concurrency", 2)
+
+    async def keep(_: dict) -> None:
+        # The driver repeats a save for a while before it gives up.
+        await asyncio.sleep(0.1)
+        assert len(asked) == 2
+        raise ConnectionError("Neo4j is down")
+
+    monkeypatch.setattr(extracting, "keep_extraction", keep)
+    chunks = [{"id": str(n), "text": f"Rule {n}.", "section": None} for n in range(10)]
+    with pytest.raises(ConnectionError):
+        await extracting.extract(chunks, {}, UsageTracker(), AsyncMock())
 
 
 async def test_a_failed_heartbeat_write_is_retried_at_the_next_beat(

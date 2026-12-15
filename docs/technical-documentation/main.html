@@ -470,7 +470,7 @@ figcaption::before { content: "Figure " counter(figure) ". "; color: var(--ink);
     <p class="lead">The worker builds page evidence, validates extracted knowledge, resolves identities, and publishes the document after the core stages complete.</p>
   </header>
   <h3>Claiming and tracking work</h3>
-  <p><code>claim()</code> atomically changes the oldest eligible queued record to <code>processing</code>, increments its attempt count, and records timestamps. The configured deployment runs one worker. It polls every three seconds when idle and records claim heartbeats every 30 seconds during indexing. A failed loop pass or heartbeat write is logged, and the worker retries it at the next poll or beat.</p>
+  <p><code>claim()</code> atomically changes the oldest eligible queued record to <code>processing</code>, increments its attempt count, and records timestamps. The configured deployment runs one worker. It polls every three seconds when idle and records claim heartbeats every 30 seconds during indexing. <code>index_next()</code> returns how long the queue rests: <code>RETRY_SECONDS</code> gives 60 seconds after a document's first failed attempt and 600 after its second, and maintenance goes on meanwhile. A failed loop pass or heartbeat write is logged, and the worker retries it at the next poll or beat.</p>
   <p><code>index_document()</code> runs named stages. The first attempt reads the PDF or native spreadsheet and stores its passages, and a later one, or an admin's retry of a failed document, starts from the stored passages and the extractions held on them. <code>run_stage()</code> writes progress and records duration, returned tokens, cost, and errors, including when the stage raises. Three failed attempts produce <code>failed</code>, and a client error such as an invalid workbook fails at once; an admin retry resets the attempt allowance.</p>
   <table>
     <thead><tr><th>Stages</th><th>Transformation</th><th>Result</th></tr></thead>
@@ -739,7 +739,7 @@ MongoDB:
   <table>
     <thead><tr><th class="error">Failure boundary</th><th class="success">Persisted state and recovery</th></tr></thead>
     <tbody>
-      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; work requeues while attempts remain, except a client error, which fails at once.</td></tr>
+      <tr><td>Indexing stage raises</td><td>Stage error/returned usage are recorded; the document requeues while attempts remain and the queue rests 1, then 10 minutes, except after a client error, which fails at once.</td></tr>
       <tr><td>Predecessor changed</td><td>Worker returns the proposal to review before unconfirmed replacement.</td></tr>
       <tr><td>Graph state update fails</td><td>Desired MongoDB status/revision stay saved; maintenance retries synchronization.</td></tr>
       <tr><td>Cleanup or metadata repair fails</td><td>Pending work and affected entity IDs remain available for retry.</td></tr>

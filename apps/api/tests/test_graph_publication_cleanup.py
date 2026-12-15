@@ -123,18 +123,16 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
         async def __aexit__(self, *_: object) -> None:
             return None
 
-        async def run(self, query: str, **_: object) -> object:
+        async def run(self, *_: object, **__: object) -> None:
             nonlocal graph_has_links
-            if query == graph_store.TOUCHED:
-                return SimpleNamespace(
-                    single=AsyncMock(return_value={"ids": ["shared"] if graph_has_links else []})
-                )
             assert document["cleanup_entities"] == ["shared"]
             graph_has_links = False
-            return None
 
         async def execute_write(self, work: object) -> None:
             await work(self)
+
+    async def touched(*_: object, **__: object) -> list[dict]:
+        return [{"ids": ["shared"] if graph_has_links else []}]
 
     async def refresh(ids: list[str]) -> None:
         refreshed.append(list(ids))
@@ -147,6 +145,7 @@ async def test_cleanup_retries_entity_repair_after_graph_links_are_deleted(
     collection = CleanupDocuments(document)
     removed_conflicts = AsyncMock()
     monkeypatch.setattr(graph_store, "driver", SimpleNamespace(session=Session))
+    monkeypatch.setattr(graph_store, "rows", touched)
     monkeypatch.setattr(graph_store, "documents", collection)
     monkeypatch.setattr(graph_store, "refresh_entities", refresh)
     monkeypatch.setattr(service, "documents", collection)

@@ -171,8 +171,9 @@ async def extract(
                 [("system", EXTRACT_SYSTEM), ("human", content)],
                 config={"callbacks": tracing.callbacks(tracker)},
             )
-        chunk["extraction"], chunk["extraction_key"] = result.model_dump_json(), key
-        await keep_extraction(chunk)
+            chunk["extraction"], chunk["extraction_key"] = result.model_dump_json(), key
+            # Held before the next call starts, so a failing store stops the spending.
+            await keep_extraction(chunk)
         await progress(1)
         return result
 

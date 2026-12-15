@@ -5,7 +5,6 @@ from collections import Counter
 
 from bson import ObjectId
 from neo4j import AsyncManagedTransaction
-from neo4j.exceptions import DriverError, Neo4jError
 from pymongo import ReturnDocument
 
 from knowledge_assistant.clients.embedding import embed
@@ -171,10 +170,8 @@ async def refresh_entities(ids: list[str]) -> None:
     """Derives the entities from their current mentions and deletes those no chunk mentions."""
     if not ids:
         return
-    async with driver.session() as session:
-        result = await session.run(MENTIONED, ids=ids)
-        records = [record.data() async for record in result]
-    rows = [
+    records = await rows(MENTIONED, ids=ids)
+    entities = [
         {**row, "mention_ids": record["mention_ids"]}
         for record in records
         if (row := entity_row(record))
@@ -182,16 +179,15 @@ async def refresh_entities(ids: list[str]) -> None:
     gone = [record["id"] for record in records if not any(record["mentions"])]
     vectors = await embed(
         "document",
-        [", ".join([row["name"], *row["aliases"]]) for row in rows],
-        [row["type"] for row in rows],
+        [", ".join([entity["name"], *entity["aliases"]]) for entity in entities],
+        [entity["type"] for entity in entities],
     )
-    for row, vector in zip(rows, vectors, strict=True):
-        row["embedding"] = vector
-    async with driver.session() as session:
-        result = await session.run(UPDATE_ENTITIES, rows=rows)
-        if set(await result.value("id")) != {row["id"] for row in rows}:
-            raise RuntimeError("Entity mentions changed during metadata refresh.")
-        await session.run(DROP_ENTITIES, ids=gone)
+    for entity, vector in zip(entities, vectors, strict=True):
+        entity["embedding"] = vector
+    updated = await rows(UPDATE_ENTITIES, rows=entities)
+    if {record["id"] for record in updated} != {entity["id"] for entity in entities}:
+        raise RuntimeError("Entity mentions changed during metadata refresh.")
+    await rows(DROP_ENTITIES, ids=gone)
 
 
 async def _write_knowledge(
@@ -214,28 +210,27 @@ async def repair_entities(document_id: str, affected: list[str]) -> None:
 async def replace_knowledge(document: dict, knowledge: dict) -> None:
     """Switches a document's facts and mentions together, as searchable as its chunks are."""
     document_id = str(document["_id"])
+    [touched] = await rows(TOUCHED, document_id=document_id)
+    affected = sorted(set(touched["ids"]) | {entity["id"] for entity in knowledge["entities"]})
+    pending = await documents.find_one_and_update(
+        {"_id": document["_id"], "status": {"$in": ["processing", "indexed", "inactive"]}},
+        {"$addToSet": {"cleanup_entities": {"$each": affected}}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if pending is None:
+        raise ApiError(409, "INVALID_STATE", "The document is no longer available.")
+
+    async def work(tx: AsyncManagedTransaction) -> None:
+        result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
+        state = await result.single()
+        if state is None:
+            raise ApiError(409, "INVALID_STATE", "The document graph is no longer available.")
+        await tx.run(LOCK_ENTITIES, ids=affected)
+        for statement in REMOVE_KNOWLEDGE:
+            await tx.run(statement, document_id=document_id)
+        await _write_knowledge(tx, document, knowledge, state["active"])
+
     async with driver.session() as session:
-        result = await session.run(TOUCHED, document_id=document_id)
-        touched = (await result.single())["ids"]
-        affected = sorted(set(touched) | {entity["id"] for entity in knowledge["entities"]})
-        pending = await documents.find_one_and_update(
-            {"_id": document["_id"], "status": {"$in": ["processing", "indexed", "inactive"]}},
-            {"$addToSet": {"cleanup_entities": {"$each": affected}}},
-            return_document=ReturnDocument.AFTER,
-        )
-        if pending is None:
-            raise ApiError(409, "INVALID_STATE", "The document is no longer available.")
-
-        async def work(tx: AsyncManagedTransaction) -> None:
-            result = await tx.run(LOCK_DOCUMENT, document_id=document_id)
-            state = await result.single()
-            if state is None:
-                raise ApiError(409, "INVALID_STATE", "The document graph is no longer available.")
-            await tx.run(LOCK_ENTITIES, ids=affected)
-            for statement in REMOVE_KNOWLEDGE:
-                await tx.run(statement, document_id=document_id)
-            await _write_knowledge(tx, document, knowledge, state["active"])
-
         await session.execute_write(work)
     try:
         await repair_entities(document_id, pending.get("cleanup_entities", []))
@@ -261,23 +256,17 @@ async def store_embeddings(chunks: list[dict]) -> None:
 
 async def keep_extraction(chunk: dict) -> None:
     """Holds an extraction on its chunk as soon as it returns, so no later step repeats its call."""
-    # A lost save costs one later extraction, while a raised error would cancel the calls in flight.
-    try:
-        await rows(
-            KEEP_EXTRACTION,
-            id=chunk["id"],
-            extraction=chunk["extraction"],
-            extraction_key=chunk["extraction_key"],
-        )
-    except (DriverError, Neo4jError):
-        logger.exception("Holding the extraction of chunk %s failed", chunk["id"])
+    await rows(
+        KEEP_EXTRACTION,
+        id=chunk["id"],
+        extraction=chunk["extraction"],
+        extraction_key=chunk["extraction_key"],
+    )
 
 
 async def document_chunks(document_id: str) -> list[dict]:
     """A stored document's chunks."""
-    async with driver.session() as session:
-        result = await session.run(CHUNKS, document_id=document_id)
-        return [record.data() async for record in result]
+    return await rows(CHUNKS, document_id=document_id)
 
 
 async def set_searchable(document_id: str, searchable: bool, revision: int = 0) -> None:
@@ -308,30 +297,24 @@ async def set_searchable(document_id: str, searchable: bool, revision: int = 0) 
         await session.execute_write(work)
 
 
-async def _remove(document_id: str, statements: list[str]) -> None:
-    async with driver.session() as session:
-        result = await session.run(TOUCHED, document_id=document_id)
-        touched = (await result.single())["ids"]
-
-        pending = await documents.find_one_and_update(
-            {"_id": ObjectId(document_id)},
-            {"$addToSet": {"cleanup_entities": {"$each": touched}}},
-            return_document=ReturnDocument.AFTER,
-        )
-        if pending is None:
-            raise RuntimeError("Cannot remove graph data without its document record")
-        affected = pending.get("cleanup_entities", [])
-
-        async def work(tx: AsyncManagedTransaction) -> None:
-            await tx.run(LOCK_DOCUMENT, document_id=document_id)
-            await tx.run(LOCK_ENTITIES, ids=affected)
-            for statement in statements:
-                await tx.run(statement, document_id=document_id)
-
-        await session.execute_write(work)
-    await repair_entities(document_id, affected)
-
-
 async def remove_document(document_id: str) -> None:
     """Removes a document's chunks with everything they mention and state."""
-    await _remove(document_id, REMOVE_KNOWLEDGE + REMOVE_CHUNKS)
+    [touched] = await rows(TOUCHED, document_id=document_id)
+    pending = await documents.find_one_and_update(
+        {"_id": ObjectId(document_id)},
+        {"$addToSet": {"cleanup_entities": {"$each": touched["ids"]}}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if pending is None:
+        raise RuntimeError("Cannot remove graph data without its document record")
+    affected = pending.get("cleanup_entities", [])
+
+    async def work(tx: AsyncManagedTransaction) -> None:
+        await tx.run(LOCK_DOCUMENT, document_id=document_id)
+        await tx.run(LOCK_ENTITIES, ids=affected)
+        for statement in REMOVE_KNOWLEDGE + REMOVE_CHUNKS:
+            await tx.run(statement, document_id=document_id)
+
+    async with driver.session() as session:
+        await session.execute_write(work)
+    await repair_entities(document_id, affected)
