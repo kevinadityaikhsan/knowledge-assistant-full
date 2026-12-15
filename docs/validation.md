@@ -146,6 +146,8 @@ Page breaks, 2026-12-14, USD 0.03: read with the passage before it, each of the 
 
 A list cut between its items, 2026-12-15, USD 0.06: page 3 of the RIDDOR guide states a gas engineer's duty and the first of 3 dangers it covers, and page 4 the other two. The prompt says that a rule belongs to the passage it ends in and joins the parts of both passages: 3 of 3 runs stated the duty with all 3 dangers, and one of them folded every exemption of the page into a single fact, which links none of them. Told only to state such a rule whole and quote its part, the model left the first danger out of 3 of 3 runs and the duty itself out of 2. An entity written only in the passage before is found there in the words that passage uses: over 547 recorded extractions this keeps the 2 facts of that duty, refused before, and changes no other fact.
 
+A number in a fact's condition is found in its passage or the one before, read with footnote marks left out. Over 547 recorded extractions, 2026-12-15, this keeps 14 facts whose year stands before such a mark, the headline figures of the statistics summary among them, and changes no other.
+
 How to find, view or navigate a document is not a fact, 2026-12-15, USD 0.03: a workbook's guidance on filtering its tables gives none, against 11 without this rule, and a system's manual and a form with rules for its completion keep their instructions.
 
 Code rather than the prompt keeps only the entities that facts name. On the legal duties passage, 2026-12-14, USD 0.04, the 3 runs whose prompt asked for it too kept 24, 22 and 27 facts and one of them left out the advice register, and the 3 runs without it kept 30, 35 and 27 and left out none.

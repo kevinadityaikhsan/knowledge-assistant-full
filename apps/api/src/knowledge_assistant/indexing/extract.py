@@ -223,7 +223,7 @@ def _fact(
     item: ExtractedFact,
     chunk_id: str,
     text: str,
-    before: str,
+    numbers: set[str],
     mentions: dict[str, dict],
     names: dict[str, str],
 ) -> dict | str:
@@ -243,7 +243,7 @@ def _fact(
     # A value comes from the quote, a condition also from a header or from the rule's beginning.
     if not numeric_tokens(value or "") <= numeric_tokens(item.quote):
         return "number_not_in_quote"
-    if not numeric_tokens(condition or "") <= numeric_tokens(f"{before}\n{text}"):
+    if not numeric_tokens(condition or "") <= numbers:
         return "number_not_in_text"
     return {
         "chunk_id": chunk_id,
@@ -264,11 +264,13 @@ def check(
     text = squash(chunk["text"])
     rejected: Counter = Counter()
     mentions, names = _mentions(chunk, extraction, text, squash(f"{about}\n{before}"), rejected)
+    # Squashed text writes a footnote mark as a digit, so numbers are read before squashing.
+    numbers = numeric_tokens(f"{before}\n{chunk['text']}")
     facts: list[dict] = []
     seen: set[tuple] = set()
     fields = ("subject", "predicate", "object", "value", "condition", "statement")
     for item in extraction.facts:
-        fact = _fact(item, chunk["id"], text, before, mentions, names)
+        fact = _fact(item, chunk["id"], text, numbers, mentions, names)
         if isinstance(fact, str):
             rejected[fact] += 1
             continue

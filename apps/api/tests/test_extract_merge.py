@@ -283,6 +283,16 @@ def test_numeric_validation_preserves_source_separators(
     assert rejected["number_not_in_quote"] == (0 if kept else 1)
 
 
+def test_a_year_before_a_footnote_mark_proves_a_condition() -> None:
+    chunk = {"id": "c1", "text": "126 workers were killed in 2025/26.² Accidents fell.³"}
+    killed = fact("Worker", "has_value", "126 workers were killed", value="126")
+    facts = [killed.model_copy(update={"condition": year}) for year in ("2025/26", "2024/25")]
+    extraction = Extraction(entities=[entity("Worker", "workers", "role")], facts=facts)
+    _, kept, rejected = check(chunk, extraction)
+    assert [item["condition"] for item in kept] == ["2025/26"]
+    assert rejected == {"number_not_in_text": 1}
+
+
 def test_a_quote_may_leave_out_the_line_breaks_of_its_table_cell() -> None:
     chunk = {"id": "c1", "text": "| Manager | Holds<br> team meetings<br/>weekly |"}
     extraction = Extraction(
