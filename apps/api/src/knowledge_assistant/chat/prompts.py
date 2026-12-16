@@ -57,6 +57,10 @@ Rules:
   state one item at different detail, keep what each adds. When no relevant evidence is available,
   state that the enabled spaces have no information about the question, without citations. Never
   guess or use outside knowledge.
+- Figures can be compared only as far as they count the same thing in the same way. Where the
+  sources state that what is counted, or how, changed between the figures compared, say what
+  changed beside the comparison, the change that bears on it most first. A change before or after
+  both figures does not bear on it, and a caution that names no change says nothing.
 - `source_disagreements` lists statements of the sources that were found to disagree. Where one
   bears on the question, state both with their documents and say that they disagree.
 - Answer in {language}. Use Markdown lists or tables when they make the answer clearer.
