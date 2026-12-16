@@ -132,10 +132,10 @@ def workbook_notes(sheets: list[Sheet], sheet: Sheet) -> str:
     """The other worksheets' rows without numbers, those of sheets without numbers first."""
     others = sorted((s for s in sheets if s is not sheet), key=has_numbers)
     lines = (
-        " | ".join(cell.text for cell in row if cell.text.strip())
+        " | ".join(cell.text for cell in row if cell.text)
         for other in others
         for row in other.rows
-        if any(cell.text.strip() for cell in row) and not any(map(is_number, row))
+        if any(cell.text for cell in row) and not any(map(is_number, row))
     )
     return "\n".join(lines)[:WORKBOOK_NOTES_CHARS]
 
@@ -180,7 +180,7 @@ def _beside(spec: TableSpec, grid: dict, ranges: list[str]) -> list[str]:
         for (row, column), cell in grid.items()
         if first <= row <= bottom
         and column < left
-        and cell.text.strip()
+        and cell.text
         and not is_number(cell)
         and not any(inside((row, column), other) for other in ranges)
     )
@@ -213,7 +213,7 @@ def _table_faults(spec: TableSpec, sheet: Sheet, grid: dict, left_out: list[str]
     data = {
         row
         for (row, column), cell in grid.items()
-        if first <= row <= bottom and column in values and cell.text.strip()
+        if first <= row <= bottom and column in values and cell.text
     }
     if not data:
         return [*faults, f"{where} holds no data row below its header rows."]
@@ -286,16 +286,17 @@ def _layout(
         value_headers,
         range(left, right + 1),
     )
-    titled = sorted(k for k, c in grid.items() if above < k[0] < top and c.text.strip())
+    titled = sorted(k for k, c in grid.items() if above < k[0] < top and c.text)
     # A row of notes without words, such as numbers left out of every table, says nothing of it.
-    noted = sorted(k for k, c in grid.items() if bottom < k[0] < below and kind(c) == "text")
+    worded = {k[0] for k, c in grid.items() if bottom < k[0] < below and kind(c) == "text"}
+    noted = sorted(k for k, c in grid.items() if k[0] in worded and not is_number(c))
     lines: dict[int, list[str]] = {}
     for key in noted:
-        lines.setdefault(key[0], []).append(grid[key].text.strip())
+        lines.setdefault(key[0], []).append(grid[key].text)
     return Layout(
         worksheet=sheet.name,
         page=sheet.page,
-        title=[grid[key].text.strip() for key in titled],
+        title=[grid[key].text for key in titled],
         header_rows=headers,
         first_row=first,
         last_row=bottom,
@@ -345,7 +346,7 @@ def _roles(
     over = _headed(layout, order)
     own: dict[int, dict[str, str]] = {
         row: {
-            **{k: c.text.strip() for k, c in layout.rows.get(row, {}).items()},
+            **{k: c.text for k, c in layout.rows.get(row, {}).items()},
             **layout.headings.get(row, {}),
         }
         for row in order

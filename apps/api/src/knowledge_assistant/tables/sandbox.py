@@ -548,7 +548,7 @@ class Workspace:
                 raise QueryError("The tables are closed.")
             name = column.replace('"', '""')
             found = self.connection.execute(
-                f'SELECT DISTINCT trim("{name}") FROM "{alias}" WHERE "{name}" IS NOT NULL'
+                f'SELECT DISTINCT "{name}" FROM "{alias}" WHERE "{name}" IS NOT NULL'
             ).fetchall()
         return [text for (text,) in found]
 

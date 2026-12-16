@@ -25,7 +25,7 @@ def kind(cell: Cell) -> str:
 
 def _shown(cell: Cell) -> str:
     letter = cell.coordinate.rstrip("0123456789")
-    text = cell.text.strip()[:CELL_CHARS]
+    text = cell.text[:CELL_CHARS]
     return f"{letter}={text}" if is_number(cell) else f"{letter}{text!r}"
 
 
@@ -74,7 +74,7 @@ def _texts(rows: list[tuple[int, list[Cell]]]) -> list[str]:
     first: dict[str, dict[str, int]] = defaultdict(dict)
     for number, cells in rows:
         for cell in cells:
-            if kind(cell) != "number" and (text := cell.text.strip()):
+            if kind(cell) != "number" and (text := cell.text):
                 letter = cell.coordinate.rstrip("0123456789")
                 first[letter].setdefault(text[:CELL_CHARS], number)
     lines = []
@@ -90,7 +90,7 @@ def view(sheet: Sheet) -> str:
     """The worksheet's cells, named table ranges, merges and hidden rows, as compact text."""
     rows = sorted(
         (position(cells[0])[0], cells)
-        for cells in ([c for c in row if c.text.strip()] for row in sheet.rows)
+        for cells in ([c for c in row if c.text] for row in sheet.rows)
         if cells
     )
     hidden = [get_column_letter(column) for column in sorted(sheet.hidden_columns)]

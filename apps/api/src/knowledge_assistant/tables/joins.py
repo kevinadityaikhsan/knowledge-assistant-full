@@ -69,9 +69,7 @@ def _widened(found: list[TableSpec], grid: dict, named: set[str]) -> list[str]:
         values = {
             column_index_from_string(r.letter) for r in table.columns if r.type in VALUE_TYPES
         }
-        filled = {
-            row for (row, column), cell in grid.items() if column in values and cell.text.strip()
-        }
+        filled = {row for (row, column), cell in grid.items() if column in values and cell.text}
         others = [t.cell_range for t in found if t is not table]
         # A text left of a table in a row of it without values heads the rows below it.
         columns = [
@@ -80,7 +78,7 @@ def _widened(found: list[TableSpec], grid: dict, named: set[str]) -> list[str]:
             if first <= row <= bottom
             and column < left
             and row not in filled
-            and cell.text.strip()
+            and cell.text
             and not is_number(cell)
             and not any(inside((row, column), other) for other in others)
         ]

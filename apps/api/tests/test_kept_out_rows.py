@@ -69,6 +69,19 @@ async def test_a_query_whose_conditions_no_row_meets_names_those_in_the_way(
     assert "leaves out" not in note
 
 
+async def test_a_label_with_spaces_around_it_on_the_sheet_is_matched_without_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    columns = [role("A", "category", "Age"), role("B", "count", "Claims")]
+    [found] = read(sheet([["Age", "Claims"], ["55-64 ", 37]]), table("A1:B2", columns))
+    session = _session(monkeypatch, found)
+    reply = json.loads(
+        await session.run_sql({"sql": "SELECT claims_b FROM a1 WHERE age_a = '55-64'"}, {}, [])
+    )
+    await session.close()
+    assert reply["rows"][0][0] == "37" and "note" not in reply
+
+
 @pytest.mark.parametrize(
     ("ending", "told"),
     [("LIMIT 2", True), ("LIMIT 9", False), ("LIMIT 9 OFFSET 1", True), ("LIMIT 50%", True)],

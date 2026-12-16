@@ -202,6 +202,11 @@ def _checked(
     ]
     # Columns the headers tell apart are told apart before a shared label is judged one measure.
     for shared in _collisions(columns):
+        if ends := _unexplained(shared):
+            raise ValueError(
+                f"The header goes on after its period with {'; '.join(ends)}: list that ending as "
+                "a mark of the column, or give its measure a label of its own."
+            )
         _told_apart(shared)
     if fault := _period_fault([column for column in columns if column.kind == "value"]):
         raise ValueError(fault)
@@ -226,6 +231,20 @@ def _header_parts(column: Column) -> list[str]:
     parts = column.header.split(" / ")
     cut = [p.replace(column.period, " ") if column.period else p for p in parts]
     return [" ".join(p.split()) for p in cut if phrase(p)]
+
+
+def _unexplained(columns: list[Column]) -> list[str]:
+    """What follows its period in the header of a column that alone gives the measure for it."""
+    found = []
+    for column in columns:
+        others = [c for c in columns if c is not column]
+        bare = any(c.period in c.header.split(" / ") for c in others if c.period)
+        if not column.period or not bare or column.period in {c.period for c in others}:
+            continue
+        for part in column.header.split(" / "):
+            if part.startswith(column.period) and phrase(part[len(column.period) :]):
+                found.append(f"{part[len(column.period) :].strip()} in {column.letter}")
+    return found
 
 
 def _told_apart(columns: list[Column]) -> None:
@@ -294,17 +313,21 @@ def _before(text: str, mark: str) -> str:
     """The text without a mark that ends it or a word in it, or nothing when the mark does not."""
     # A mark ends a text also when punctuation follows it, such as a closing colon.
     core = text if text.endswith(mark) else text.rstrip(" :;,.")
-    if core.endswith(mark):
-        return core[: -len(mark)].strip()
+    # Notes can name a mark without the brackets it stands in, as P for (P).
+    forms = [mark, f"({mark})", f"[{mark}]"]
+    for form in forms:
+        if core.endswith(form):
+            return core[: -len(form)].strip()
     # A mark of more than letters and digits can end a word inside a text too.
-    inside = None if mark.isalnum() else re.search(rf"(?<=\w){re.escape(mark)}(?=\s)", text)
+    within = "|".join(re.escape(form) for form in forms if not form.isalnum())
+    inside = re.search(rf"(?<=\w)(?:{within})(?=\s)", text)
     return text[: inside.start()] + text[inside.end() :] if inside else ""
 
 
 def _placed(mark: Mark, texts: dict[str, set[str]], layout: Layout) -> Mark:
     """The mark in the one column whose texts it ends, when the column it names has none."""
     text = mark.mark.strip()
-    ends = [k for k, found in texts.items() if any(_before(t.strip(), text) for t in found)]
+    ends = [k for k, found in texts.items() if any(_before(t, text) for t in found)]
     if mark.letter in ends or text in layout.labels.get(mark.letter, "") or len(ends) != 1:
         return mark
     return mark.model_copy(update={"letter": ends[0]})
@@ -316,7 +339,7 @@ def _cut(text: str, marks: list[Mark], whole: str = "") -> tuple[str, list[Mark]
     left: dict[str, Mark] = {}
     for mark in marks:
         left.setdefault(mark.mark.strip(), mark)
-    rest, ended = text.strip(), []
+    rest, ended = text, []
 
     def shorter(mark: str) -> str:
         kept = _before(rest, mark)
@@ -375,7 +398,7 @@ def _marked(spec: TableSpec, layout: Layout) -> tuple[dict[str, tuple[str, str]]
         mark = item.mark.strip()
         # A mark of the column's header alone is left out with the header, as its label omits it.
         if (item.letter, item.mark) not in used and mark not in layout.labels.get(item.letter, ""):
-            where = [k for k, v in texts.items() if any(_before(t.strip(), mark) for t in v)]
+            where = [k for k, v in texts.items() if any(_before(t, mark) for t in v)]
             wrong.append(f"{mark} in {item.letter}, which ends texts of {where or 'no column'}")
     if not wrong:
         return found, []

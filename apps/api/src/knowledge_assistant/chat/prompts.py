@@ -50,6 +50,8 @@ Rules:
 - Answer every part of the question the sources support and identify material gaps. A figure
   measured over a wider, narrower or other group, place or period than the question's is not the
   one asked for: say that the one asked for is not given, then state the nearest as what it is.
+  Only a source states the group, place and period it covers, never the question or the name of a
+  space: where its document does not state the one the question names, say so beside the figure.
   When the answer lists what is done, required or provided, state each item its sources give, each
   with who does it, its action and its condition, rather than a summary of them, and where sources
   state one item at different detail, keep what each adds. When no relevant evidence is available,

@@ -103,8 +103,8 @@ def header_path(
                 (c for c in range(column - 1, first_value - 1, -1) if (row, c) in grid), None
             )
             cell = grid.get((row, left)) if left else None
-        if cell is not None and cell.text.strip() and cell.text.strip() not in parts:
-            parts.append(cell.text.strip())
+        if cell is not None and cell.text and cell.text not in parts:
+            parts.append(cell.text)
     return " / ".join(parts)
 
 
@@ -124,21 +124,21 @@ def table_rows(
         cells = {
             get_column_letter(column): grid[(row, column)]
             for column in [*label_columns, *value_columns]
-            if (row, column) in grid and grid[(row, column)].text.strip()
+            if (row, column) in grid and grid[(row, column)].text
         }
         if not any(letter in values for letter in cells):
             # A row of the table without values heads the rows below it, in whichever column.
             heading = {
-                get_column_letter(column): grid[(row, column)].text.strip()
+                get_column_letter(column): grid[(row, column)].text
                 for column in columns
-                if (row, column) in grid and grid[(row, column)].text.strip()
+                if (row, column) in grid and grid[(row, column)].text
             }
             if heading:
                 headings[row] = heading
             continue
         for column in label_columns:
             held = grid.get(origin.get((row, column), (row, column)))
-            if get_column_letter(column) not in cells and held and held.text.strip():
+            if get_column_letter(column) not in cells and held and held.text:
                 cells[get_column_letter(column)] = held
         rows[row] = cells
     return rows, headings
@@ -146,7 +146,7 @@ def table_rows(
 
 def label_header(grid: dict, origin: dict, header_rows: list[int], column: int) -> str:
     cells = [grid.get(origin.get((row, column), (row, column))) for row in header_rows]
-    return " / ".join(dict.fromkeys(c.text.strip() for c in cells if c and c.text.strip()))
+    return " / ".join(dict.fromkeys(c.text for c in cells if c and c.text))
 
 
 def _lines(found: Layout) -> list[str]:
@@ -189,7 +189,7 @@ def text_rows(found: Layout, letters: set[str]) -> set[int]:
     for letter in found.labels.keys() & letters:
         first: dict[str, int] = {}
         for row, cells in sorted(found.rows.items()):
-            if value := (cells[letter].text.strip() if letter in cells else ""):
+            if value := (cells[letter].text if letter in cells else ""):
                 first.setdefault(value, row)
         chosen |= set(first.values())
     return chosen

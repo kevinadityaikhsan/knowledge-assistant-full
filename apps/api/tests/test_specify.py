@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from table_specs import read, role, sheet, split, table
+from table_specs import grid, read, role, sheet, split, table
 
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import specify, structure
@@ -541,6 +541,45 @@ def test_a_marked_heading_names_its_group_without_the_mark_and_keeps_its_measure
     [found] = read(sheet(rows), table("A1:B5", columns, **fields))
     named = [(row["row_group"], row["row_unit"]) for row in observed(found).rows]
     assert named == [("Rate", "measure"), ("Deaths", "count")]
+
+
+DATED = [["Region", "2020", "2021 (P)"], ["North", 4, 5], ["South", 6, 7]]
+
+
+def _dated(*marks: structure.Mark, label: str = "Claims") -> structure.Table:
+    columns = [role("A", "category", "Region"), role("B", "count", "Claims", period="2020")]
+    columns.append(role("C", "count", label, period="2021"))
+    [found] = read(sheet(DATED), table("A1:C3", columns, marks=list(marks)))
+    return found
+
+
+def test_a_mark_the_notes_name_without_its_brackets_leaves_the_year_to_its_measure() -> None:
+    found = _dated(structure.Mark(letter="C", mark="P", note="provisional"))
+    assert [(row["period"], row["claims"]) for row in observed(found).rows][:2] == [
+        ("2020", 4.0),
+        ("2021", 5.0),
+    ]
+    assert found.marks == {"2021 (P)": ("2021", "provisional")}
+
+
+def test_an_ending_no_mark_explains_sends_a_lone_year_back_unless_its_measure_is_named_apart() -> (
+    None
+):
+    with pytest.raises(ValueError, match=r"after its period with \(P\) in C"):
+        _dated()
+    assert [c.label for c in _dated(label="Expected claims").columns[1:]] == [
+        "Claims",
+        "Expected claims",
+    ]
+
+
+def test_a_note_keeps_the_sign_it_explains_and_no_number_beside_it() -> None:
+    rows = [["Area", "N"], ["Leeds", 4], ["Symbols:"], ["..", "not available"], ["P", "early", 7]]
+    columns = [role("A", "category", "Area"), role("B", "count", "N")]
+    left = structure.LeftOut(cell_range="C5:C5", reason="")
+    spec = structure.SheetSpec(tables=[table("A1:B2", columns)], left_out=[left])
+    [found] = specify._tables(spec, sheet(rows), grid(sheet(rows)))
+    assert found.layout.notes == ["Symbols:", ".. | not available", "P | early"]
 
 
 def test_one_refusal_names_the_faults_of_every_kind_and_table() -> None:

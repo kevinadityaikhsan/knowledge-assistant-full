@@ -72,6 +72,10 @@ class Cell:
     # Whether the text is what the sheet displays, which a number format beyond the rules is not.
     rendered: bool = True
 
+    def __post_init__(self) -> None:
+        # Spaces around a text do not show on the sheet and would keep a label from matching.
+        self.text = self.text.strip()
+
 
 @dataclass
 class Sheet:
