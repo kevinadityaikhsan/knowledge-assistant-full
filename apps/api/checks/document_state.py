@@ -497,7 +497,8 @@ async def check_conflict_queries() -> None:
         "WITH s UNWIND $stated AS side "
         "MERGE (d:Document {id: side[0]}) SET d.space_id = $space "
         "CREATE (d)<-[:PART_OF]-(:Chunk {id: side[0] + side[1], document_id: side[0], seq: 0, "
-        "space_id: $space, page_start: 1, filename: side[0]})-[:STATES]->(f:Fact {id: side[0] + "
+        "space_id: $space, page_start: 1, filename: side[0], section: 'Limits', "
+        "text: 'All: ' + side[1]})-[:STATES]->(f:Fact {id: side[0] + "
         "side[1] + '_f', document_id: side[0], space_id: $space, statement: side[1], "
         "quote: side[1]})-[:SUBJECT]->(s) "
         "WITH f CALL db.create.setNodeVectorProperty(f, 'embedding', $vector)",
@@ -530,6 +531,9 @@ async def check_conflict_queries() -> None:
     )
     [last] = [row for row in whole if row["rule"]["document_id"] == older]
     assert len(last["near"]) == conflicts.NEIGHBOURS, last
+    [placed] = await conflicts.in_passages([last["near"][0]])
+    stood_in = {"section": "Limits", "passage": f"All: {placed['statement']}"}
+    assert placed == last["near"][0] | stood_in, placed
     sides = [
         {"key": "kept", "document_id": first, "statement": "Limit is 1."},
         {"key": "reworded", "document_id": first, "statement": "The limit is 1."},

@@ -89,8 +89,22 @@ async def merge(cases: list[dict], tracker: UsageTracker) -> dict:
 
 
 async def conflict_review(cases: list[dict], tracker: UsageTracker) -> dict:
-    """Each rule judged with its neighbours in one request, as indexing judges them."""
-    judged = [await conflicts.judge(case["rule"], case["others"], tracker) for case in cases]
+    """Each rule judged with its neighbours as indexing judges them, its passages read here."""
+    given = [rule for case in cases for rule in (case["rule"], *case["others"])]
+    placed = {(rule["filename"], rule["statement"]): rule for rule in given}
+
+    async def read(rules: list[dict]) -> list[dict]:
+        return [placed[rule["filename"], rule["statement"]] for rule in rules]
+
+    def alone(rule: dict) -> dict:
+        return {"filename": rule["filename"], "statement": rule["statement"]}
+
+    judged = [
+        await conflicts.judge(
+            alone(case["rule"]), [alone(other) for other in case["others"]], tracker, read
+        )
+        for case in cases
+    ]
     results = [
         {"id": case["id"], "other": other["statement"], "expected": other["contradicts"]}
         | {"chance": chance, "ok": (chance >= conflicts.CONTRADICTS) == other["contradicts"]}

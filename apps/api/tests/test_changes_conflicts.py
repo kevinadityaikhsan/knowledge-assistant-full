@@ -225,6 +225,7 @@ def _rule(document: str, statement: str) -> dict:
         "page": 1,
         "statement": statement,
         "quote": statement,
+        "chunk_id": f"{document}: {statement}",
     }
 
 
@@ -295,6 +296,14 @@ def test_a_contradiction_stated_in_several_places_is_one_conflict() -> None:
     assert [item["sides"] for item in found] == [[new, note], [new, elsewhere]]
 
 
+def test_a_stored_conflict_leaves_out_the_chunks_a_rebuild_replaces() -> None:
+    found = {"entity": {"id": "e"}, "sides": [_rule("a", "Limit 1."), _rule("b", "Limit 2.")]}
+    stored = conflicts.conflict_record("finance", found)["statements"]
+    assert [set(side) for side in stored] == [
+        {"document_id", "filename", "page", "statement", "quote"}
+    ] * 2
+
+
 async def test_only_the_rules_judged_to_contradict_are_stored(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -340,28 +349,53 @@ async def test_a_refresh_clears_what_no_longer_contradicts_or_is_no_longer_state
     assert stored.records == {**expected, "dismissed": "dismissed"}
 
 
-async def test_a_rule_is_asked_about_with_its_neighbours_behind_waiting_chats(
+async def test_a_rule_is_asked_about_with_its_neighbours_and_likely_ones_again_in_their_passages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     payloads: list[dict] = []
 
     async def asked(payload: dict) -> DecisionResult:
         payloads.append(payload)
+        given = {name: payload["state"][name] for name in payload["questions"]}
+        # Passages can settle a likely pair either way, or be gone and leave it as it was.
+        seen = {"Limit is 2.": 0.1, "Limit is 3.": 0.9}
+        alone = {"Limit is 2.": 0.8, "Limit is 3.": 0.6, "Limit is 4.": 0.39, "Limit is 5.": 0.75}
         answers = {
             name: NoulAnswer(
-                type="noul", noul=0.9 if "2" in payload["state"][name]["statement"] else 0
+                type="noul",
+                noul=(seen if "passage" in other else alone).get(other["statement"], 0),
             )
-            for name in payload["questions"]
+            for name, other in given.items()
         }
         usage = {"input_tokens": 1, "output_tokens": 0}
         return DecisionResult(model="jev", answers=answers, usage=usage)
 
+    async def rows(query: str, ids: list[str]) -> list[dict]:
+        assert query == conflicts.PASSAGES
+        return [
+            {"id": key, "stands_in": {"section": "Limits", "passage": f"Of {key}"}}
+            for key in ids
+            if not key.endswith("5.")
+        ]
+
     monkeypatch.setattr(decisions, "_asked", asked)
+    monkeypatch.setattr(conflicts, "rows", rows)
     others = [_rule("b", f"Limit is {n}.") for n in range(1, conflicts.NEIGHBOURS + 1)]
     judged = await conflicts.judge(_rule("a", "Limit is 1."), others, UsageTracker())
-    assert [n for n, chance in enumerate(judged, 1) if chance] == [2, 12]
-    [payload] = payloads
-    assert payload["model"] == "decide_indexing"
+    assert judged[:5] == pytest.approx([0, 0.45, 0.75, 0.39, 0.75])
+    payload, again = payloads
+    assert again["state"]["rule"] == {
+        "document": "a.pdf",
+        "section": "Limits",
+        "passage": "Of a: Limit is 1.",
+        "statement": "Limit is 1.",
+    }
+    assert [again["state"][name]["statement"] for name in again["questions"]] == [
+        "Limit is 2.",
+        "Limit is 3.",
+        "Limit is 5.",
+    ]
+    assert payload["model"] == again["model"] == "decide_indexing"
     assert payload["state"]["rule"] == {"document": "a.pdf", "statement": "Limit is 1."}
     assert payload["state"]["other_3"] == {"document": "b.pdf", "statement": "Limit is 3."}
     assert payload["questions"]["other_3"]["instructions"].startswith("Does `other_3` contradict")
