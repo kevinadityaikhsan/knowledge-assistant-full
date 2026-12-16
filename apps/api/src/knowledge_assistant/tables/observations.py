@@ -3,6 +3,7 @@
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 from knowledge_assistant.tables.structure import (
     GROUPED,
@@ -174,6 +175,49 @@ def wholes(rows: list[tuple[str, str | None]]) -> list[str]:
         held |= dict.fromkeys(path for path in paths if path in groups)
     total = ["the total"] if "total" in kinds and len(kinds) > 1 else []
     return [*total, *(path.split(GROUPED)[-1] for path in held)]
+
+
+def unread(
+    read: list[dict], wider: list[dict], values: list[str], grouped: bool
+) -> list[tuple[dict, list[str]]]:
+    """The marked rows among wider ones that a read, narrowed to groups or not, leaves out whole."""
+    held = {(row["_row"], row.get(PERIOD)) for row in read}
+    groups = {row["row_group"] for row in read}
+    # Each group, at any depth, with the measures and periods its read rows hold a figure of.
+    given: set[tuple[str | None, str | None, str]] = set()
+    for row in read:
+        names = (row["row_group"] or "").split(GROUPED)
+        paths = [None, *(GROUPED.join(names[:n]) for n in range(1, len(names) + 1))]
+        given |= {
+            (path, row.get(PERIOD), name)
+            for name in values
+            if row[name] is not None
+            for path in paths
+        }
+    found = []
+    for row in wider:
+        path, period = row["row_group"], row.get(PERIOD)
+        outer = path.rpartition(GROUPED)[0] or None if path else None
+        # A read narrowed to groups lacks only what stands in them, or as a group in them.
+        elsewhere = grouped and not {path, outer} & groups
+        if row["row_kind"] == "data" or (row["_row"], period) in held or elsewhere:
+            continue
+        missed = [v for v in values if row[v] is not None and (path, period, v) not in given]
+        if missed:
+            found.append((row, missed))
+    return found
+
+
+def exceeds(figure: float, wholes: list[float], parts: list[float]) -> bool:
+    """Whether a sum of parts passes their totals by more than rounding the figures can explain."""
+    if min(parts, default=0) < 0:
+        return False
+    # Each figure as it is written, as its binary form holds no decimal step.
+    exact = [Fraction(str(value)) for value in (*parts, *wholes)]
+    scale = math.lcm(*(value.denominator for value in exact))
+    # Rounding moves a figure by less than one step, the largest number all of them divide by.
+    step = math.gcd(*(int(value * scale) for value in exact)) / scale
+    return figure - sum(wholes) > step * (sum(value != 0 for value in parts) + len(wholes))
 
 
 def observed(table: Table) -> Observed:

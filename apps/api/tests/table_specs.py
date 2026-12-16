@@ -103,3 +103,31 @@ def plain_table(
     """The sheet's one table with columns named by their headers and no row roles."""
     layout = laid(found, labels, header_rows, cell_range)
     return Table(layout, " ".join(layout.title[:2]), "", named(layout), {}, set(), set())
+
+
+SPLIT = [
+    ["Item", None, "Claims", "Rate"],
+    ["Total", None, 30, 3],
+    ["Industry"],
+    ["Farming", None, 12, 9],
+    [None, "Crops", 7, ".."],
+    [None, "Fishing", 5, ".."],
+    ["Mining", None, 18, 4],
+    ["Injury"],
+    ["Gradual onset"],
+    [None, "Deafness", 11, ".."],
+    ["Undefined", None, 19, ".."],
+]
+
+
+def split() -> structure.Table:
+    """A table dividing one total by industry and again by injury."""
+    columns = [role("A", "category", "Item"), role("B", "category", "Part", parent="A")]
+    columns += [role("C", "count", "Claims"), role("D", "measure", "Rate")]
+    outer = structure.RowRole(role="group", level=1, rows=[3, 8], column="", text="")
+    inner = structure.RowRole(role="group", level=2, rows=[4, 9], column="", text="")
+    whole = structure.RowRole(role="total", level=0, rows=[2], column="", text="")
+    part = structure.RowRole(role="subtotal", level=0, rows=[4], column="", text="")
+    given = table("A1:D11", columns, rows=[outer, inner, whole, part])
+    [found] = read(sheet(SPLIT), given)
+    return found

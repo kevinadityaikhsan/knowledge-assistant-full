@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from table_specs import read, role, sheet, table
+from table_specs import read, role, sheet, split, table
 
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import specify, structure
@@ -364,7 +364,7 @@ def test_a_group_inside_another_names_its_rows_by_both_and_ends_at_an_outer_grou
     groups = {row["_row"]: row["row_group"] for row in observed(found).rows}
     within = "Pupils with absence of: · Overall"
     assert groups == {
-        3: "Pupils with absence of:",
+        3: within,
         4: within,
         5: within,
         7: "Pupils without absence",
@@ -512,3 +512,53 @@ def test_a_mark_after_other_words_of_a_header_is_not_its_periods() -> None:
     marks = [Mark(letter="B", mark="(1)", note="Aged 5 to 15.")]
     [found] = read(sheet(rows), table("A1:B3", columns, marks=marks))
     assert (found.columns[1].period, found.marks) == ("2019", {})
+
+
+def test_the_numbers_of_a_list_kept_as_text_lie_in_no_table() -> None:
+    rows = [["List of tables"], [1, "Claims by industry"], [2, "Claims by age"]]
+    columns = [role("A", "category", "Table"), role("B", "text", "Title")]
+    assert read(sheet(rows), table("A2:B3", columns, header_rows=[])) == []
+
+
+def test_a_mark_is_cut_from_a_word_inside_a_heading() -> None:
+    rows = [["Item", "Claims"], ["Region(8) where injury occurred"], ["North", 4], ["South", 5]]
+    columns = [role("A", "category", "Item"), role("B", "count", "Claims")]
+    group = structure.RowRole(role="group", level=1, rows=[2], column="", text="")
+    mark = structure.Mark(letter="A", mark="(8)", note="Regions group areas.")
+    [found] = read(sheet(rows), table("A1:B4", columns, rows=[group], marks=[mark]))
+    assert {row["row_group"] for row in observed(found).rows} == {"Region where injury occurred"}
+    assert found.marks["Region(8) where injury occurred"][1] == "Regions group areas."
+
+
+def test_a_marked_heading_names_its_group_without_the_mark_and_keeps_its_measure() -> None:
+    rows = [["Item", "Value"], ["Rate [r]"], ["North", 4.5], ["Deaths"], ["South", 5]]
+    columns = [role("A", "category", "Item"), role("B", "mixed", "Value")]
+    group = structure.RowRole(role="group", level=1, rows=[2, 4], column="", text="")
+    given = {"Rate [r]": "measure", "Deaths": "count"}
+    measures = [structure.Measure(text=text, type=kind, unit="") for text, kind in given.items()]
+    mark = structure.Mark(letter="A", mark="[r]", note="Revised.")
+    fields = {"rows": [group], "measures": measures, "marks": [mark]}
+    [found] = read(sheet(rows), table("A1:B5", columns, **fields))
+    named = [(row["row_group"], row["row_unit"]) for row in observed(found).rows]
+    assert named == [("Rate", "measure"), ("Deaths", "count")]
+
+
+def test_one_refusal_names_the_faults_of_every_kind_and_table() -> None:
+    rows = [["Area", "Claims"], ["Leeds", 4.5], ["York", 5.1], [], ["Age", "Deaths"], ["Old", 1.5]]
+    columns = [role("A", "category", "Area"), role("B", "count", "Claims")]
+    mark = structure.Mark(letter="A", mark="(9)", note="")
+    tables = [table("A1:B3", columns, marks=[mark]), table("A5:B6", columns, header_rows=[5])]
+    with pytest.raises(ValueError, match=r"\(9\) in A.*B in rows 2, 3 hold.*B in rows 6 hold"):
+        read(sheet(rows), *tables)
+
+
+def test_a_path_names_its_groups_in_sheet_order_and_ends_where_their_column_goes_on() -> None:
+    assert {row["_row"]: row["row_group"] for row in observed(split()).rows} == {
+        2: None,
+        4: "Industry · Farming",
+        5: "Industry · Farming",
+        6: "Industry · Farming",
+        7: "Industry",
+        10: "Injury · Gradual onset",
+        11: "Injury",
+    }

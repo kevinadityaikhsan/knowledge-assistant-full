@@ -13,7 +13,8 @@ from dataclasses import dataclass
 import duckdb
 
 from knowledge_assistant.tables.cited_cells import REFERENCE_ROWS
-from knowledge_assistant.tables.observations import PERIOD, wholes
+from knowledge_assistant.tables.observations import PERIOD, exceeds, unread, wholes
+from knowledge_assistant.tables.structure import RESERVED
 
 # shortcut: one thread and 256 MB per connection suit the 250,000-cell limit, so raise both with it.
 MEMORY_LIMIT = "256MB"
@@ -138,10 +139,13 @@ def _nodes(tree: object) -> Iterator[dict]:
         yield from _nodes(part)
 
 
-def added_rows(tree: dict) -> list[tuple[str, dict]]:
-    """For a query that adds rows up, each table it reads and the tree listing the rows read."""
-    if not any(node.get("function_name") in ADDING for node in _nodes(tree)):
-        return []
+def adds(tree: dict) -> bool:
+    """Whether a query adds rows up."""
+    return any(node.get("function_name") in ADDING for node in _nodes(tree))
+
+
+def selects(tree: dict) -> list[tuple[str, dict, dict]]:
+    """Each table a SELECT of the query reads, with that SELECT and the tree listing its rows."""
     [statement] = tree["statements"]
     named = statement["node"]["cte_map"]
     found = []
@@ -152,8 +156,38 @@ def added_rows(tree: dict) -> list[tuple[str, dict]]:
         if listed := reading(alone, False, ["row_kind", "row_group"]):
             # A condition of this SELECT can name a part the query defines before it.
             listed[1]["statements"][0]["node"]["cte_map"] = named
-            found.append(listed)
+            found.append((listed[0], node, listed[1]))
     return found
+
+
+def _names(tree: object) -> set[str]:
+    """The last part of every column name under a tree, in lower case."""
+    return {node["column_names"][-1].lower() for node in _nodes(tree) if node.get("column_names")}
+
+
+def _conditions(where: dict | None) -> list[dict]:
+    """The conditions a WHERE clause joins by AND."""
+    if not where:
+        return []
+    return where["children"] if where["type"] == "CONJUNCTION_AND" else [where]
+
+
+def _meeting(tree: dict, conditions: list[dict], names: list[str] | None = None) -> dict:
+    """The listing a tree makes with only these of its conditions, and these columns if given."""
+    changed = copy.deepcopy(tree)
+    node = changed["statements"][0]["node"]
+    if names is not None:
+        node["select_list"] = [{**COLUMN, "column_names": [name]} for name in names]
+    both = {**(node["where_clause"] or {}), "children": conditions}
+    node["where_clause"] = both if len(conditions) > 1 else next(iter(conditions), None)
+    return changed
+
+
+def _values(select: dict, stored: list[str]) -> list[str]:
+    """The stored value columns a SELECT names, or all of them where it selects every column."""
+    named = {name.removesuffix("_shown") for name in _names(select)}
+    every = any(item["class"] == "STAR" for item in select["select_list"])
+    return [c for c in stored if f"{c}_shown" in stored and (every or c.lower() in named)]
 
 
 def _tables(source: dict) -> dict[str, str]:
@@ -232,6 +266,23 @@ def origins(tree: dict) -> list[dict | None]:
     return found
 
 
+def _above(
+    made: list[dict | None], outputs: list[tuple], read: list[dict], wider: list[dict]
+) -> list[str]:
+    """The columns a query's outputs sum to more than the total rows among the wider ones state."""
+    found = []
+    for at, origin in enumerate(made):
+        if not origin or origin["aggregate"] != "sum":
+            continue
+        name = origin["column"]
+        figures = [row[at] for row in outputs if row[at] is not None]
+        parts = [row[name] for row in read if row.get(name) is not None]
+        whole = [r[name] for r in wider if r["row_kind"] == "total" and r.get(name) is not None]
+        if figures and whole and exceeds(float(max(figures)), whole, parts):
+            found.append(name)
+    return found
+
+
 def _value(value: object) -> object:
     """A result value as JSON can carry it: no NaN or infinity, and bounded text."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -267,11 +318,10 @@ class Workspace:
                     )
                 for name in files.values():
                     self.connection.execute(f"DETACH {name}")
-            named = "SELECT table_name FROM duckdb_columns() WHERE column_name = ?"
-            # The tables holding a row per period, whose cells lie in a column for each.
-            self.periodic = {
-                name for (name,) in self.connection.execute(named, [PERIOD]).fetchall()
-            }
+            self.columns: dict[str, list[str]] = {}
+            named = "SELECT table_name, column_name FROM duckdb_columns()"
+            for table, name in self.connection.execute(named).fetchall():
+                self.columns.setdefault(table, []).append(name)
             self.connection.execute("SET enable_external_access = false")
             # EXPLAIN then also returns the bound plan before optimization, which tables() reads.
             self.connection.execute("SET explain_output = 'all'")
@@ -315,6 +365,7 @@ class Workspace:
                 lineage = projection(parsed)
                 read = self._read(parsed)
                 wholes = self._wholes(parsed)
+                missed, over = self._apart(parsed, rows)
                 blocked = None
                 # A hint never fails the query, as one whose condition names its own output would.
                 with contextlib.suppress(duckdb.BinderException):
@@ -343,6 +394,8 @@ class Workspace:
             # The sheet rows read, one past the reference limit so a longer read shows as too long.
             "read_rows": read,
             "wholes": wholes,
+            "missed": missed,
+            "over": over,
             "blocked": blocked,
         }
 
@@ -375,12 +428,41 @@ class Workspace:
     def _wholes(self, parsed: dict) -> list[str]:
         """The groups and totals a query adds up together with rows they already hold."""
         found: dict[str, None] = {}
-        for table, tree in added_rows(parsed):
+        for table, _, tree in selects(parsed) if adds(parsed) else []:
             if table in self.aliases:
                 # A SELECT inside another can need the rows around it, and then is left unread.
                 with contextlib.suppress(duckdb.BinderException):
                     found |= dict.fromkeys(wholes(self._listed(tree).fetchall()))
         return list(found)
+
+    def _rows(self, tree: dict, conditions: list[dict], names: list[str]) -> list[dict]:
+        """These columns of the rows a listing's tree reads under only these conditions."""
+        listed = self._listed(_meeting(tree, conditions, names)).fetchall()
+        return [dict(zip(names, row, strict=True)) for row in listed]
+
+    def _apart(self, parsed: dict, outputs: list[tuple]) -> tuple[list[str], list[str]]:
+        """The groups a condition on kind or group leaves out whole, and sums above a total."""
+        missed: dict[str, None] = {}
+        over: dict[str, None] = {}
+        for table, node, tree in selects(parsed):
+            conditions = _conditions(node["where_clause"])
+            kept = [c for c in conditions if not _names(c) & {"row_kind", "row_group"}]
+            stored = self.columns.get(table, [])
+            values = _values(node, stored)
+            if table not in self.aliases or len(kept) == len(conditions) or not values:
+                continue
+            names = [c for c in stored if not c.endswith("_shown")]
+            # A SELECT inside another can need the rows around it, and then is left unread.
+            with contextlib.suppress(duckdb.BinderException):
+                read, wider = (self._rows(tree, met, names) for met in (conditions, kept))
+                grouped = any("row_group" in _names(c) for c in conditions)
+                for row, columns in unread(read, wider, values, grouped):
+                    texts = [row[name] for name in names if name not in RESERVED]
+                    label = " · ".join(dict.fromkeys(t for t in texts if isinstance(t, str)))
+                    missed[f"{label} ({', '.join(columns)})"] = None
+                if node is parsed["statements"][0]["node"]:
+                    over |= dict.fromkeys(_above(origins(parsed), outputs, read, wider))
+        return list(missed), list(over)
 
     def _read(self, parsed: dict) -> list[tuple] | None:
         """The `_row` and any period of each row the query read from its one table."""
@@ -389,7 +471,8 @@ class Workspace:
             found = reading(parsed, each, ["_row"])
             if found is None or found[0] not in self.aliases:
                 return None
-            if periodic := found[0] in self.periodic:
+            # A table with a row per period has its cells in a column for each.
+            if periodic := PERIOD in self.columns[found[0]]:
                 found = reading(parsed, each, ["_row", PERIOD])
             try:
                 listed = self._listed(found[1]).fetchmany(REFERENCE_ROWS + 1)
@@ -406,23 +489,20 @@ class Workspace:
         found = reading(parsed, False, ["_row"])
         if found is None or found[0] not in self.aliases:
             return None
-        [statement] = found[1]["statements"]
-        where = statement["node"]["where_clause"]
+        conditions = _conditions(found[1]["statements"][0]["node"]["where_clause"])
 
-        def reads(condition: dict | None) -> bool:
-            node = {**statement["node"], "where_clause": condition}
-            tree = {**found[1], "statements": [{**statement, "node": node}]}
-            return self._listed(tree).fetchone() is not None
+        def reads(met: list[dict]) -> bool:
+            return self._listed(_meeting(found[1], met)).fetchone() is not None
 
-        if not where or reads(where):
+        if not conditions or reads(conditions):
             return None
-        conditions = where["children"] if where["type"] == "CONJUNCTION_AND" else []
-        blocked = []
-        for at, condition in enumerate(conditions):
-            rest = conditions[:at] + conditions[at + 1 :]
-            if reads({**where, "children": rest} if len(rest) > 1 else rest[0]):
-                blocked.append(self._written(condition, found[1]))
-        return blocked
+        # Leaving out the only condition says nothing, as every row then remains.
+        each = enumerate(conditions) if len(conditions) > 1 else []
+        return [
+            self._written(condition, found[1])
+            for at, condition in each
+            if reads(conditions[:at] + conditions[at + 1 :])
+        ]
 
     def _written(self, condition: dict, tree: dict) -> str:
         """A condition of a query's tree as SQL."""

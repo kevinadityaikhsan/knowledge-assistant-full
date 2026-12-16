@@ -1379,7 +1379,10 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
     marks = [mark("r", "revised"), mark("[Note 2]"), mark("(2)"), mark("(2):", "rounded")]
 
     def cut(marks: list[structure.Mark], found: structure.Layout) -> dict:
-        return structure._marked(table("A1:B6", [], marks=marks), found)
+        read, faults = structure._marked(table("A1:B6", [], marks=marks), found)
+        if faults:
+            raise ValueError(*faults)
+        return read
 
     assert cut(marks, found) == {
         "2024/25r": ("2024/25", "revised"),
@@ -1389,7 +1392,7 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
     }
     absent = structure.Mark(letter="A", mark="p", note="provisional")
     header = structure.Mark(letter="B", mark="(1)", note="")
-    with pytest.raises(ValueError, match=r"p in A, which ends texts of no column$"):
+    with pytest.raises(ValueError, match=r"p in A, which ends texts of no column\.$"):
         cut([mark("r"), absent, header], found)
     assert cut([header], found) == {}
     colon = laid(grid([*rows, ["South (3):", 8]]))
@@ -1601,8 +1604,8 @@ def test_a_heading_in_its_rows_own_column_names_their_group_and_unit() -> None:
     read = [(row["school"], row["row_group"], row["row_unit"]) for row in records(table)]
     assert read == [
         ("Primary", "Primary", "count"),
-        ("Primary", "Sessions missed (%)", "percent"),
-        ("Primary", "Share of absence (%)", None),
+        ("Primary", "Primary · Sessions missed (%)", "percent"),
+        ("Primary", "Primary · Share of absence (%)", None),
         ("Special", "Special", "count"),
         (None, None, None),
     ]
@@ -1610,11 +1613,13 @@ def test_a_heading_in_its_rows_own_column_names_their_group_and_unit() -> None:
     listed = card(0, table)["listed_rows"]
     assert [row.get("group") for row in listed] == [
         None,
-        "Sessions missed (%)",
-        "Share of absence (%)",
+        "Primary · Sessions missed (%)",
+        "Primary · Share of absence (%)",
         None,
         None,
     ]
+    # A question names one group of a path, so each is a value of its own.
+    assert "sessions missed" in card(0, table)["values"]
 
 
 def test_a_heading_ends_where_its_column_names_something_else() -> None:

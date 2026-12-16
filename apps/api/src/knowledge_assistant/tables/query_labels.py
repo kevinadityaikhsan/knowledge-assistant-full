@@ -3,8 +3,25 @@
 import difflib
 import re
 
+from knowledge_assistant.tables.store import CARD_CHARS
+
 ROW_KINDS = {"data", "subtotal", "total"}
 TEXT_LITERAL = re.compile(r"'((?:[^']|'')*)'")
+# Groups one note names.
+NAMED_WHOLES = 3
+TWICE = (
+    "The rows this query reads include {wholes} beside rows already held there, so a sum, average "
+    "or count over them all takes those rows twice. Add up only rows whose row_kind is 'data'."
+)
+MISSED = (
+    "The condition on row_kind or row_group leaves out {rows}, and no row the query reads inside "
+    "them holds those figures, so a ranking, sum or comparison lacks them: read those rows too."
+)
+OVER = (
+    "The sum of {columns} is more than the sheet's own total, so the rows added up count the same "
+    "things in several ways, as breakdowns by different groups do, or hold figures that do not "
+    "add up. Add up the rows of one breakdown alone, or read the total's row."
+)
 
 
 def _literals(sql: str) -> set[str]:
@@ -26,6 +43,23 @@ def unmet(blocked: list[str] | None) -> str:
         return ""
     without = ", or ".join(f"without {condition}" for condition in blocked)
     return "No row meets every condition." + (f" Rows exist {without}." if without else "")
+
+
+def _listed(names: list[str]) -> str:
+    """The first of some names, and that there are others."""
+    more = ["others"] if len(names) > NAMED_WHOLES else []
+    return ", ".join([*(name[:CARD_CHARS] for name in names[:NAMED_WHOLES]), *more])
+
+
+def apart(found: dict) -> list[str]:
+    """Notes on rows a query adds up beside their parts, leaves out whole or counts past a total."""
+    # A query that no row meets is told its conditions, which says what it leaves out.
+    missed = found["missed"] if found["blocked"] is None else []
+    return [
+        TWICE.format(wholes=_listed(found["wholes"])) if found["wholes"] else "",
+        MISSED.format(rows=_listed(missed)) if missed else "",
+        OVER.format(columns=_listed(found["over"])) if found["over"] else "",
+    ]
 
 
 def unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:

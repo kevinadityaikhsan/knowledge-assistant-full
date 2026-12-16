@@ -6,7 +6,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter
 
 from knowledge_assistant.documents.spreadsheets import Sheet, is_number
 from knowledge_assistant.tables.layout import box, inside
-from knowledge_assistant.tables.structure import VALUE_TYPES, SheetSpec, TableSpec
+from knowledge_assistant.tables.structure import VALUE_TYPES, LeftOut, SheetSpec, TableSpec
 
 
 def _join(upper: TableSpec, lower: TableSpec) -> TableSpec:
@@ -147,4 +147,12 @@ def joined_tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> Joined:
                 f"In {found[n].cell_range}, columns {', '.join(mixed)} hold the kind of quantity "
                 "each block gives its rows."
             )
-    return Joined(spec.model_copy(update={"tables": found}), joins, kinds, faults)
+    # A number in a label column of a table kept as text, such as a list's, is text with it.
+    labels = [
+        LeftOut(cell_range=f"{r.letter}{top}:{r.letter}{bottom}", reason="")
+        for t in textual
+        for _, _, top, bottom in [box(t.cell_range)]
+        for r in t.columns
+    ]
+    update = {"tables": found, "left_out": [*spec.left_out, *labels]}
+    return Joined(spec.model_copy(update=update), joins, kinds, faults)

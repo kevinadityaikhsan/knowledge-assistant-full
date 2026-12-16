@@ -7,7 +7,7 @@ import duckdb
 
 from knowledge_assistant.documents import number_formats
 from knowledge_assistant.tables.observations import PERIOD, Observed, observed
-from knowledge_assistant.tables.structure import Column, Table, phrase
+from knowledge_assistant.tables.structure import GROUPED, Column, Table, phrase
 
 # Values shown on a card, so a query can match labels as the sheet writes them.
 SAMPLE_ROWS = 3
@@ -155,7 +155,9 @@ def _values(found: Observed, limit: int) -> list[str]:
     """The table's distinct label and group values as phrases, in the order the sheet has them."""
     columns, rows = _named(found)
     names = [column.name for column in columns if column.kind == "label"] + ["row_group"]
-    phrases = dict.fromkeys(phrase(row[name]) for row in rows for name in names if row.get(name))
+    # A question names one group of a path, not the whole path.
+    texts = (text for row in rows for name in names for text in (row[name] or "").split(GROUPED))
+    phrases = dict.fromkeys(map(phrase, texts))
     kept = [v for v in phrases if len(v) in VALUE_CHARS]
     return kept[:limit]
 

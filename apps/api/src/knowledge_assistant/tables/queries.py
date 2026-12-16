@@ -16,7 +16,7 @@ from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.tables import cited_cells, query_labels
 from knowledge_assistant.tables.sandbox import MAX_RESULT_ROWS, QueryError, Source, Workspace
-from knowledge_assistant.tables.store import CARD_CHARS, database
+from knowledge_assistant.tables.store import database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
 
 logger = logging.getLogger(__name__)
@@ -24,8 +24,6 @@ logger = logging.getLogger(__name__)
 UNAVAILABLE = "The spreadsheet tables could not be queried."
 # Rows of a result its model reads, where a visual draws all it holds.
 READ_ROWS = 100
-# Groups one note names.
-NAMED_WHOLES = 3
 META = {"row_kind", "row_hidden", "row_unit"}
 LABEL_TYPES = ("category", "ordinal", "period", "text")
 # A displayed number: digits, grouped by thousands or not, with any decimals.
@@ -42,11 +40,6 @@ ROUNDED = (
     "Values are shown at the decimals the sheet shows, rounded from the exact values the table "
     "holds: work out any difference, sum or ratio of them in SQL, as rounded values can give "
     "another result."
-)
-TWICE = (
-    "The rows this query reads include {wholes} beside rows already held there, so a sum, average "
-    "or count over them all takes those rows twice. The rows whose row_kind is 'data' hold every "
-    "figure once."
 )
 UNDRAWN = (
     f"The query returns more than {MAX_RESULT_ROWS} rows, which no visual can draw. Aggregate, "
@@ -72,8 +65,9 @@ read-only DuckDB SELECT to look up or compute a value, and returns a numbered so
 - Match a label or period exactly as the brief writes it (`= 'ENGLAND'`), as a pattern can match
   other labels too. Use ILIKE only to find a label the brief does not list.
 - Compute aggregates, joins, ratios and every difference the answer states, as percentages or
-  percentage points, in SQL, leaving out subtotal and total rows (`row_kind = 'data'`) unless the
-  question asks for them.
+  percentage points, in SQL. A subtotal or total row repeats the figures of the rows it holds, so
+  leave it out (`row_kind = 'data'`) unless the question asks for it or those rows hold no value
+  in the column read, as it alone then gives the figure.
 - Never state a table number that no query or passage returned."""
 
 
@@ -380,13 +374,6 @@ def _rounded(found: dict) -> str:
     return ROUNDED if rounded else ""
 
 
-def _twice(found: dict) -> str:
-    """A note when a query adds up groups or totals together with rows they hold."""
-    named = [name[:CARD_CHARS] for name in found["wholes"][:NAMED_WHOLES]]
-    more = ["others"] if len(found["wholes"]) > NAMED_WHOLES else []
-    return TWICE.format(wholes=", ".join([*named, *more])) if named else ""
-
-
 def _left_out(found: dict) -> str:
     """Which rows of a result its model does not read, and what it can do about them."""
     if found["truncated"]:
@@ -500,6 +487,8 @@ class TableSession:
             "tables": aliases,
             "source": (numbers or passages or [None])[0],
             "wholes": result["wholes"],
+            "missed": result["missed"],
+            "over": result["over"],
             "blocked": result["blocked"],
             "marked": " ".join(marked),
         }
@@ -554,7 +543,7 @@ class TableSession:
         }
         notes = [
             query_labels.unmet(found["blocked"]),
-            _twice(found),
+            *query_labels.apart(found),
             _left_out(found),
             _rounded(found),
             spelled,

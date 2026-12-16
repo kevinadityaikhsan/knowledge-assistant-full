@@ -291,10 +291,14 @@ def _naming_texts(layout: Layout) -> dict[str, list[str]]:
 
 
 def _before(text: str, mark: str) -> str:
-    """The text before a mark that ends it, or nothing when the mark does not end it."""
+    """The text without a mark that ends it or a word in it, or nothing when the mark does not."""
     # A mark ends a text also when punctuation follows it, such as a closing colon.
     core = text if text.endswith(mark) else text.rstrip(" :;,.")
-    return core[: -len(mark)].strip() if core.endswith(mark) else ""
+    if core.endswith(mark):
+        return core[: -len(mark)].strip()
+    # A mark of more than letters and digits can end a word inside a text too.
+    inside = None if mark.isalnum() else re.search(rf"(?<=\w){re.escape(mark)}(?=\s)", text)
+    return text[: inside.start()] + text[inside.end() :] if inside else ""
 
 
 def _placed(mark: Mark, texts: dict[str, set[str]], layout: Layout) -> Mark:
@@ -349,8 +353,8 @@ def _marked_periods(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str
     return found
 
 
-def _marked(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str]]:
-    """Each label, heading or period text marks end, with its text without them and their notes."""
+def _marked(spec: TableSpec, layout: Layout) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    """Each text marks end, without them and with their notes, and the faults of misplaced marks."""
     texts = {letter: set(found) for letter, found in _naming_texts(layout).items()}
     placed = [_placed(m, texts, layout) for m in spec.marks if m.letter not in layout.values]
     # A mark named twice for one column, as placing can make it, is one mark.
@@ -373,12 +377,14 @@ def _marked(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str]]:
         if (item.letter, item.mark) not in used and mark not in layout.labels.get(item.letter, ""):
             where = [k for k, v in texts.items() if any(_before(t.strip(), mark) for t in v)]
             wrong.append(f"{mark} in {item.letter}, which ends texts of {where or 'no column'}")
-    if wrong:
-        raise ValueError(
+    if not wrong:
+        return found, []
+    return found, [
+        (
             "Name each mark for the column whose texts or header's period it ends, leaving text "
-            "before it: " + "; ".join(wrong[:5])
+            f"before it: {'; '.join(wrong[:5])}."
         )
-    return found
+    ]
 
 
 def _measured(measures: list[Measure], table: Table, required: bool) -> Table:
@@ -435,11 +441,11 @@ def without_marks(table: Table, text: str | None) -> str | None:
     return table.marks.get(text, (text,))[0] if text else text
 
 
-def _nested(groups: dict[int, str], level: int, text: str) -> dict[int, str]:
+def _nested(groups: dict[int, tuple[int, str]], level: int, row: int, text: str) -> dict:
     """The groups over a row once a group row of a level names its group, ending those inside."""
     if not text:
         return groups
-    return {**{at: name for at, name in groups.items() if at < level}, level: text}
+    return {**{at: named for at, named in groups.items() if at < level}, level: (row, text)}
 
 
 def records(table: Table) -> list[dict]:
@@ -458,8 +464,8 @@ def records(table: Table) -> list[dict]:
     }
     covered = _covered(layout, headed)
     letters = {column.letter for column in labels}
-    # The group named at each level over the current row, outer levels first.
-    groups: dict[int, str] = {}
+    # The group named at each level over the current row, with the row naming it.
+    groups: dict[int, tuple[int, str]] = {}
     divided: dict[str, str] = {}
     inner = 1
     found = []
@@ -471,8 +477,11 @@ def records(table: Table) -> list[dict]:
                     without_marks(table, heading[letter])
                     for letter in sorted(heading, key=column_index_from_string)
                 )
-                groups = _nested(groups, table.group_rows[row], text)
-                divided = {}
+                groups = _nested(groups, table.group_rows[row], row, text)
+                inner = table.group_rows[row]
+                # A heading over parts of another column ends where its own column goes on.
+                over_parts = {at for at in parents & heading.keys() if (at, row) not in covered}
+                divided = {at: heading[at] for at in over_parts}
             continue
         cells = layout.rows[row]
         over = headed[row]
@@ -481,26 +490,28 @@ def records(table: Table) -> list[dict]:
             text = " ".join(
                 without_marks(table, cells[c.letter].text) for c in labels if c.letter in cells
             )
-            groups = _nested(groups, table.group_rows[row], text)
+            groups = _nested(groups, table.group_rows[row], row, text)
             # Parts named by another column leave this one, where a new name starts something else.
             divided = {at: cells[at].text for at in parents & cells.keys()}
             inner = table.group_rows[row]
         elif any(letter in cells and cells[letter].text != divided[letter] for letter in divided):
             groups, divided = {k: v for k, v in groups.items() if k < inner}, {}
-        group = GROUPED.join(groups[level] for level in sorted(groups)) or None
         total = row in table.total_rows
-        # A heading that no label column of its rows carries names their group.
+        # A heading that no label column of its rows carries names their group, with a role or not.
         hidden = [
-            layout.headings[at][letter]
+            (at, layout.headings[at][letter])
             for letter, at in over.items()
             if (letter, at) in covered or letter not in letters
         ]
+        # A group named by a later row stands inside those that earlier rows name.
+        own = {(at, without_marks(table, text)) for at, text in hidden}
+        path = [name for _, name in sorted({*groups.values(), *own})]
         record: dict = {
             "_row": row,
             "row_kind": "total" if total else "subtotal" if row in table.subtotal_rows else "data",
-            "row_group": None if total else group,
+            "row_group": None if total else GROUPED.join(dict.fromkeys(path)) or None,
             "row_hidden": row in layout.hidden_rows,
-            "row_unit": next((u for h in hidden if (u := table.measures.get(phrase(h)))), None),
+            "row_unit": next((u for _, h in hidden if (u := table.measures.get(phrase(h)))), None),
         }
         for column in table.columns:
             cell = cells.get(column.letter)
@@ -519,12 +530,6 @@ def records(table: Table) -> list[dict]:
                 record[f"{column.name}_shown"] = cell.text if cell and cell.rendered else None
         # A row whose labels and headings name no measure takes the kind its block states.
         record["row_unit"] = record["row_unit"] or table.row_types.get(row)
-        if hidden and not total:
-            # Such a heading names the group inside any group the row's labels leave unnamed.
-            named = {without_marks(table, record[column.name]) for column in labels}
-            outer = [groups[level] for level in sorted(groups) if groups[level] not in named]
-            inside = [without_marks(table, text) for text in hidden]
-            record["row_group"] = GROUPED.join(dict.fromkeys([*outer, *inside]))
         found.append(record)
     return found
 

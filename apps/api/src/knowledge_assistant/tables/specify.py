@@ -76,14 +76,16 @@ Specify every table on the worksheet:
   - type: for a label column, period (labels naming periods), ordinal (ordered categories),
     category (unordered names or codes, codes written as numbers included, also when the names
     say what a row measures) or text (running text, such as a description or comment); for a
-    value column, percent, count (a number of things), amount (money), measure (any
-    other quantity with a unit) or mixed (its rows hold different
-    kinds of quantity, which their labels or headings name);
+    value column, percent, count (a number of things), amount (money), measure (any other
+    quantity with a unit, a number of things or a sum of money that the sheet states in
+    thousands or another multiple included) or mixed (its rows hold different kinds of
+    quantity, which their labels or headings name);
   - label: what the column holds, for people, in sentence case, at most six words, without
     footnote marks, naming what tells it apart from the table's other columns but not its
     period. Columns holding one quantity for different periods share one label; columns whose
     headers differ in anything other than the period never share one;
-  - unit: the currency code of an amount or the unit of a measure; empty otherwise;
+  - unit: the currency code of an amount or the unit of a measure, with the multiple the sheet
+    states it in; empty otherwise;
   - period: the period a value column's header names; empty otherwise;
   - parent: for a label column whose values divide the groups a label column left of it names,
     that column's letter; empty otherwise.
@@ -396,6 +398,35 @@ def _tables(spec: SheetSpec, sheet: Sheet, grid: dict) -> list[Table]:
         raise ValueError(" ".join([*joined.joins, str(error)])) from error
 
 
+def _table(spec: TableSpec, layout: Layout, kinds: list) -> tuple[Table | None, list[str]]:
+    """One table as its specification reads the layout, and every fault found on the way."""
+    marks, faults = _marked(spec, layout)
+    roles, levels, wrong = _roles(spec, layout, marks)
+    faults += wrong
+    listed = sorted(roles["group"] | roles["total"] | roles["subtotal"])
+    try:
+        table = Table(
+            layout,
+            spec.title or " ".join(layout.title[:2]),
+            spec.description,
+            _checked(spec.columns, listed, layout, marks),
+            levels,
+            roles["total"],
+            roles["subtotal"],
+            marks=marks,
+        )
+        table.row_types = {
+            row: kind for top, bottom, kind in kinds for row in layout.rows if top <= row <= bottom
+        }
+        # Measures name the counts the sums are proven on, and proven totals need no measure.
+        table = _measured(spec.measures, table, required=False)
+        proven(table)
+        table = _measured(spec.measures, table, required=True)
+    except ValueError as error:
+        return None, [*faults, str(error)]
+    return table, faults + lost_headings(table)
+
+
 def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]:
     """The tables of a joined specification, refused with every fault code finds."""
     faults = _shape_faults(spec, sheet, grid)
@@ -417,33 +448,11 @@ def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]
         above = bottoms[n - 1] if n else 0
         below = tops[n + 1] if n + 1 < len(ordered) else 10**9
         layout = _layout(table_spec, sheet, grid, above, below, region)
-        marks = _marked(table_spec, layout)
-        roles, levels, wrong = _roles(table_spec, layout, marks)
-        listed = sorted(roles["group"] | roles["total"] | roles["subtotal"])
-        table = Table(
-            layout,
-            table_spec.title or " ".join(layout.title[:2]),
-            table_spec.description,
-            _checked(table_spec.columns, listed, layout, marks),
-            levels,
-            roles["total"],
-            roles["subtotal"],
-            marks=marks,
-        )
-        table.row_types = {
-            row: kind
-            for top, bottom, kind in kinds.get(table_spec.cell_range, [])
-            for row in layout.rows
-            if top <= row <= bottom
-        }
-        # Measures name the counts the sums are proven on, and proven totals need no measure.
-        table = _measured(table_spec.measures, table, required=False)
-        proven(table)
-        table = _measured(table_spec.measures, table, required=True)
-        wrong += lost_headings(table)
-        if wrong:
-            raise ValueError(" ".join(wrong[:LISTED_FAULTS]))
+        table, wrong = _table(table_spec, layout, kinds.get(table_spec.cell_range, []))
+        faults += wrong
         found.append(table)
+    if faults:
+        raise ValueError(" ".join(faults[:LISTED_FAULTS]))
     return found
 
 
