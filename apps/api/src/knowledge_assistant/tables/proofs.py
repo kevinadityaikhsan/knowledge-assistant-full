@@ -1,30 +1,35 @@
-"""The row roles and divisions that a table's exact sums prove, given to it in code."""
+"""The row roles, groups and divisions that a table's exact sums prove, given to it in code."""
 
 import math
+from bisect import bisect
+from collections import defaultdict
 
-from knowledge_assistant.tables.observations import ADDED, observed, totals
+from knowledge_assistant.tables.observations import ADDED, Observed, observed, totals
 from knowledge_assistant.tables.structure import Column, Table, records
 
 
-def _levels(table: Table) -> tuple[set[int], set[str]]:
-    """The rows reading a label whose rows all add up the rows below them, and those columns."""
+def _levels(table: Table) -> tuple[dict[int, int], set[str]]:
+    """Each row's level where the rows reading its label add up those below, and those columns."""
     rows = records(table)
     added = [c.name for c in table.columns if c.type in ADDED]
-    found: set[int] = set()
+    over = [bisect(sorted(table.layout.headings), row["_row"]) for row in rows]
+    found: dict[int, int] = {}
     letters: set[str] = set()
     for column in (c for c in table.columns if c.kind == "label" and c.type != "period"):
         texts = [row[column.name] for row in rows]
         first = {text: n for n, text in reversed(list(enumerate(texts)))}
-        for text, at in first.items():
+        level = 0
+        for text, at in sorted(first.items(), key=lambda item: item[1]):
             reading = [n for n, found_text in enumerate(texts) if found_text == text]
             proven, disproven = 0, False
             for n in reading:
                 if rows[n]["row_kind"] == "total":
                     disproven = True
                     break
-                # Its parts run to the next row of its level or of a level above it.
+                # Its parts run to the next heading or row of its level or of a level above it.
+                below = range(n + 1, len(rows))
                 end = next(
-                    (m for m in range(n + 1, len(rows)) if first.get(texts[m], at) <= at),
+                    (m for m in below if first.get(texts[m], at) <= at or over[m] != over[n]),
                     len(rows),
                 )
                 parts = rows[n + 1 : end]
@@ -33,9 +38,11 @@ def _levels(table: Table) -> tuple[set[int], set[str]]:
                     if None in values or not math.isclose(rows[n][name], sum(values)):
                         disproven = True
                     else:
-                        proven += 1
+                        # Zeros add up to zero whatever the rows below hold.
+                        proven += rows[n][name] != 0
             if text and proven > 1 and not disproven:
-                found |= {rows[n]["_row"] for n in reading}
+                level += 1
+                found |= dict.fromkeys((rows[n]["_row"] for n in reading), level)
                 letters.add(column.letter)
     return found, letters
 
@@ -49,8 +56,86 @@ def _divides(rows: list[dict], part: Column, whole: Column) -> bool:
     return any(len(found) > 1 for found in parts.values())
 
 
+def _joined(table: Table) -> list[tuple[int, int]]:
+    """The first and last row of the groups that a group row with no rows of its own adds up."""
+    rows = records(table)
+    added = [c.name for c in table.columns if c.type in ADDED]
+    labels = [c.name for c in table.columns if c.kind == "label" and c.type != "period"]
+    # A total row stands outside every group.
+    level = {
+        n: 0 if row["row_kind"] == "total" else table.group_rows[row["_row"]]
+        for n, row in enumerate(rows)
+        if row["_row"] in table.group_rows or row["row_kind"] == "total"
+    }
+    # Each place of one group, as in every period's rows, with where the groups after it start.
+    places: dict[tuple, list[tuple[int, list[int]]]] = defaultdict(list)
+    for n in (n for n in level if level[n] and level.get(n + 1) == level[n]):
+        outer = (m for m in range(n + 1, len(rows)) if level.get(m, level[n]) < level[n])
+        end = next(outer, len(rows))
+        after = [m for m in range(n + 1, end) if level.get(m) == level[n]] + [end]
+        places[tuple(rows[n][name] for name in labels)].append((n, after))
+    found = []
+    for place in places.values():
+        # One sum can be a coincidence, so the group's figures other than zero are several.
+        if sum(bool(rows[n][name]) for n, _ in place for name in added) < 2:
+            continue
+        for size in range(2, min(len(after) for _, after in place)):
+            if all(
+                math.isclose(rows[n][name] or 0, sum(rows[m][name] or 0 for m in after[:size]))
+                for n, after in place
+                for name in added
+            ):
+                found += [
+                    (rows[n + 1]["_row"], rows[after[size] - 1]["_row"]) for n, after in place
+                ]
+                break
+    return found
+
+
+def _apart(rows: list[dict], names: list[str], added: list[str]) -> dict[tuple, list[float]]:
+    """The figures of the marked rows that share no label and no group with a data row."""
+    places = [*names, "row_group"]
+    data = [row for row in rows if row["row_kind"] == "data"]
+    shared = {(name, row[name]) for row in data for name in places if row[name]}
+    return {
+        tuple(row[name] for name in names): [row[name] or 0 for name in added]
+        for row in rows
+        if row["row_kind"] != "data" and not shared & {(name, row[name]) for name in places}
+    }
+
+
+def _lacked(found: Observed) -> set[int]:
+    """The marked rows of the one thing holding what the data rows lack of each period's total."""
+    added = [column.name for column in found.columns if column.type in ADDED]
+    names = [c.name for c in found.columns if c.kind == "label" and c.type != "period"]
+    dated = [column.name for column in found.columns if column.type == "period"]
+    periods: dict[tuple, list[dict]] = defaultdict(list)
+    for row in found.rows:
+        periods[tuple(row[name] for name in dated)].append(row)
+    lacks, apart = [], []
+    for rows in periods.values():
+        wholes = [[row[name] or 0 for name in added] for row in rows if row["row_kind"] == "total"]
+        if not wholes:
+            return set()
+        data = [sum(row[n] or 0 for row in rows if row["row_kind"] == "data") for n in added]
+        lacks.append([whole - part for whole, part in zip(max(wholes, key=sum), data, strict=True)])
+        apart.append(_apart(rows, names, added))
+    none = [0] * len(added)
+    fits = [
+        thing
+        for thing in {thing for held in apart for thing in held}
+        if all(
+            all(map(math.isclose, held.get(thing, none), lack))
+            for held, lack in zip(apart, lacks, strict=True)
+        )
+    ]
+    if len(fits) != 1 or not any(map(any, lacks)):
+        return set()
+    return {row["_row"] for row in found.rows if tuple(row[name] for name in names) == fits[0]}
+
+
 def proven(table: Table) -> None:
-    """Gives the roles exact sums prove and drops the divisions the rows contradict."""
+    """Gives the roles and groups exact sums prove and drops the divisions the rows contradict."""
     found = observed(table)
     for name, label in totals(found).items():
         table.total_rows |= {row["_row"] for row in found.rows if row[name] == label}
@@ -61,10 +146,15 @@ def proven(table: Table) -> None:
         # A column naming levels names no groups, and one part per group divides none of them.
         if whole and (whole.letter in level_columns or not _divides(found.rows, column, whole)):
             column.parent = ""
-    order = sorted([*table.layout.rows, *table.layout.headings])
-    table.subtotal_rows |= levels
-    # A level row heads a group only where rows of a lower level follow it.
-    above = levels | table.total_rows
-    for row in levels:
-        if order.index(row) + 1 < len(order) and order[order.index(row) + 1] not in above:
-            table.group_rows.setdefault(row, 1)
+    table.subtotal_rows |= levels.keys()
+    # The levels stand inside the headings' groups, and where the model places the first of them.
+    headed = [level for row, level in table.group_rows.items() if row in table.layout.headings]
+    given = [table.group_rows[row] - levels[row] for row in levels if row in table.group_rows]
+    for row, level in levels.items():
+        table.group_rows.setdefault(row, level + min(given, default=max(headed, default=0)))
+    for start, end in _joined(table):
+        for row in (row for row in table.group_rows if start <= row <= end):
+            table.group_rows[row] += 1
+    lacked = _lacked(observed(table))
+    table.total_rows -= lacked
+    table.subtotal_rows -= lacked

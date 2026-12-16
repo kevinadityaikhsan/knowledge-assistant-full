@@ -41,8 +41,9 @@ is a thing named by a noun; a step or instruction is a fact about the process or
   one. Use one name per entity throughout.
 - An amount, number, date, time, duration, colour code or ratio is never an entity; it is the value
   of a fact. This document and its own tables, figures, sections, fields and pages are never
-  entities, so what one of them covers and how to find, view or navigate it are not facts. For a
-  rule about the whole document, the subject is the activity or matter the document governs.
+  entities, so what one of them covers, what a sign it writes in place of a value or beside one
+  stands for and how to find, view or navigate it are not facts. For a rule about the whole
+  document, the subject is the activity or matter the document governs.
 - A pronoun is never a name, surface or alias. Where the passage tells its reader what to do, the
   subject is the one party that holds the duty: the party the passage says holds it, or else the
   first party the description says the document addresses.

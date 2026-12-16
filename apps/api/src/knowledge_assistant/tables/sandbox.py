@@ -7,12 +7,13 @@ import math
 import os
 import tempfile
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import duckdb
 
 from knowledge_assistant.tables.cited_cells import REFERENCE_ROWS
-from knowledge_assistant.tables.observations import PERIOD
+from knowledge_assistant.tables.observations import PERIOD, wholes
 
 # shortcut: one thread and 256 MB per connection suit the 250,000-cell limit, so raise both with it.
 MEMORY_LIMIT = "256MB"
@@ -114,8 +115,38 @@ def reading(tree: dict, each: bool, columns: list[str]) -> tuple[str, dict] | No
 
 
 AGGREGATES = {"sum", "avg", "min", "max", "count", "count_star"}
+# Aggregates that a row and the rows it holds change twice, as the greatest or least is one of them.
+ADDING = {"sum", "avg", "count", "count_star"}
 # Operations whose result keeps its operands' unit and decimals: adding, subtracting and picking.
 SAME_UNIT = {"+", "-", "sum", "avg", "min", "max", "abs", "coalesce"}
+
+
+def _nodes(tree: object) -> Iterator[dict]:
+    """Every object of a query's tree, the tree itself first."""
+    parts = tree if isinstance(tree, list) else []
+    if isinstance(tree, dict):
+        yield tree
+        parts = tree.values()
+    for part in parts:
+        yield from _nodes(part)
+
+
+def added_rows(tree: dict) -> list[tuple[str, dict]]:
+    """For a query that adds rows up, each table it reads and the tree listing the rows read."""
+    if not any(node.get("function_name") in ADDING for node in _nodes(tree)):
+        return []
+    [statement] = tree["statements"]
+    named = statement["node"]["cte_map"]
+    found = []
+    for node in _nodes(tree):
+        if node.get("type") != "SELECT_NODE":
+            continue
+        alone = {**tree, "statements": [{**statement, "node": {**node, "cte_map": {"map": []}}}]}
+        if listed := reading(alone, False, ["row_kind", "row_group"]):
+            # A condition of this SELECT can name a part the query defines before it.
+            listed[1]["statements"][0]["node"]["cte_map"] = named
+            found.append(listed)
+    return found
 
 
 def _tables(source: dict) -> dict[str, str]:
@@ -276,6 +307,7 @@ class Workspace:
                 parsed = json.loads(tree[0])
                 lineage = projection(parsed)
                 read = self._read(parsed)
+                wholes = self._wholes(parsed)
             except duckdb.InterruptException:
                 if self.closed:
                     raise QueryError("The tables are closed.") from None
@@ -299,6 +331,7 @@ class Workspace:
             "origins": origins(parsed),
             # The sheet rows read, one past the reference limit so a longer read shows as too long.
             "read_rows": read,
+            "wholes": wholes,
         }
 
     def beside(self, sql: str, columns: list[str]) -> dict | None:
@@ -320,6 +353,23 @@ class Workspace:
             return None
         return found if found["projection"] else None
 
+    def _listed(self, tree: dict) -> duckdb.DuckDBPyConnection:
+        """The rows of a query given as its tree."""
+        sql = "SELECT json_deserialize_sql(?)"
+        return self.connection.execute(
+            self.connection.execute(sql, [json.dumps(tree)]).fetchone()[0]
+        )
+
+    def _wholes(self, parsed: dict) -> list[str]:
+        """The groups and totals a query adds up together with rows they already hold."""
+        found: dict[str, None] = {}
+        for table, tree in added_rows(parsed):
+            if table in self.aliases:
+                # A SELECT inside another can need the rows around it, and then is left unread.
+                with contextlib.suppress(duckdb.BinderException):
+                    found |= dict.fromkeys(wholes(self._listed(tree).fetchall()))
+        return list(found)
+
     def _read(self, parsed: dict) -> list[tuple] | None:
         """The `_row` and any period of each row the query read from its one table."""
         # DuckDB's binder decides whether every result row is one row of the table.
@@ -330,10 +380,7 @@ class Workspace:
             if periodic := found[0] in self.periodic:
                 found = reading(parsed, each, ["_row", PERIOD])
             try:
-                sql = self.connection.execute(
-                    "SELECT json_deserialize_sql(?)", [json.dumps(found[1])]
-                ).fetchone()[0]
-                listed = self.connection.execute(sql).fetchmany(REFERENCE_ROWS + 1)
+                listed = self._listed(found[1]).fetchmany(REFERENCE_ROWS + 1)
             except duckdb.BinderException:
                 continue
             except duckdb.Error:

@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from knowledge_assistant.tables.structure import (
+    GROUPED,
     RESERVED,
     Column,
     Table,
@@ -159,6 +160,20 @@ def totals(found: Observed) -> dict[str, str]:
         if len(sums) == 1:
             result[column.name] = sums[0]
     return result
+
+
+def wholes(rows: list[tuple[str, str | None]]) -> list[str]:
+    """The groups, and the total rows, among stored rows that hold others of them."""
+    kinds = {kind for kind, _ in rows}
+    groups = {group for kind, group in rows if kind == "subtotal" and group}
+    held: dict[str, None] = {}
+    for kind, group in dict.fromkeys(rows):
+        names = (group or "").split(GROUPED)
+        # A group's own row holds its data rows and the groups inside it.
+        paths = [GROUPED.join(names[:n]) for n in range(1, len(names) + (kind == "data"))]
+        held |= dict.fromkeys(path for path in paths if path in groups)
+    total = ["the total"] if "total" in kinds and len(kinds) > 1 else []
+    return [*total, *(path.split(GROUPED)[-1] for path in held)]
 
 
 def observed(table: Table) -> Observed:

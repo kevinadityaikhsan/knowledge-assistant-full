@@ -132,16 +132,17 @@
     ]
   },
   {
-    "id": "workbook-viewing-guidance",
-    "title": "RIDDOR injuries by kind of accident - 2014-15 to 2025-26",
-    "description": "Spreadsheet of Great Britain’s work-related fatal injuries to workers and reported non-fatal injuries to employees, broken down by kind of accident and broad industry group from 2014/15 to 2025/26. It includes tables, guidance for filtering results, and notes on the data and its interpretation.",
-    "section": "Guidance",
-    "passage": "# Guidance\n| Guidance on using the spreadsheet |\n| This worksheet contains a short paragraph of text, followed by an image. Below the image is a small table on the left side and a second image on the right side. |\n| Contents |\n| Default view |\n| By default, the tables are filtered to show results for the latest year for all industries combined. To display results for other years, or to view a particular subset of the table (for example results for a particular industry for selected years) please see guidance below. |\n| Column Menu |\n| A: These are the column buttons. Left clicking on them brings up the column menu that allows you to select values (for example, the particular year(s)) that you want to display in your table. |\n| B: When a subset of values has been selected (for example a particular year) then the column button changes to this icon to show that a filter has been applied. |\n| C: Left clicking on the column button displays the column menu. This menu allows you to select the field values to display in the table (for example, which years to display). |\n| To change the table view, for example to show data for different years or to view results for an individual industry, then you need to add or remove column filter(s). |\n| D: To remove a column filter, left click the corresponding column button then left click 'Clear Filter' in the column menu. |\n| There are two ways of adding column filters, first: |\n| E: Left click the corresponding column button and search for a particular value or category by typing into the search bar; |\n| F: Left click the corresponding column button and select the individual values you wish to display using the tick boxes. (Hint: if there are no filters currently applied to this field then all boxes will show as ticked. To clear the ticks from all boxes, click the 'Select All' tickbox before before selecting the values you wish to display. Similarly, if filters are currently applied, then you need to clear them first. This can be done by either following the guidance at D or clicking twice in the 'Select All'. |",
+    "id": "workbook-signs-and-filters",
+    "title": "RIDDOR injuries by detailed industry - 2014-15 to 2025-26",
+    "description": "Spreadsheet of Great Britain work-related injuries reported under RIDDOR by detailed industry, covering 2014/15–2025/26. It contains annual tables on fatal injuries to workers and members of the public, and non-fatal injuries to employees, with industry classifications, counts and rates, plus guidance and explanatory notes.",
+    "section": "Table 3",
+    "passage": "# Table 3\nTable 3: Work-related non-fatal injuries to employees in Great Britain by detailed industry 2014/15-2025/26p [Note 1] [Note 2] [Note 3] [Note 4]\nContents\nThis worksheet contains one table. Some cells refer to notes which can be found in the notes worksheet. The notes worksheet also includes background information on this data – see [Note a] to [Note i].\nFilters are active in row 8 and may hide some data. To turn off all filters select the ‘Data’ ribbon then ‘Filters’ button or use [Ctrl, Shift, L].\nTo view data for other combinations of year and industry use the filter buttons in cells A8 to D8.  See Guidance tab for more details.\nSome cells in the table are blank due to there being no injuries during the specified time period.\nSome shorthand is used in this table, [u] = unavailable, [x] = no suitable employment estimate. See shorthand table on notes worksheet for more details.\nColumns: Year [Note 1] [Note 16] | Industry Level (SIC) [Note 5] | SIC 2007 code [Note 5] | Industry [Note 5] | Total number of reported non-fatal injuries to employees [Note 7] | Number of specified injuries to employees | Number of over-7-day injuries to employees | Rate of all reported non-fatal injury per 100,000 employees [Note 7] [Note 8] | Rate of reported specified injury per 100,000 employees [Note 8] | Rate of reported over-7-day injury per 100,000 employees [Note 8]",
     "named": [],
     "never_named": [
-      "column button",
-      "column filter",
-      "tick box"
+      "filter",
+      "shorthand",
+      "[u]",
+      "[x]"
     ],
     "joined": [],
     "no_facts": true

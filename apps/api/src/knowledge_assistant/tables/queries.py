@@ -16,7 +16,7 @@ from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.tables import cited_cells, query_labels
 from knowledge_assistant.tables.sandbox import MAX_RESULT_ROWS, QueryError, Source, Workspace
-from knowledge_assistant.tables.store import database
+from knowledge_assistant.tables.store import CARD_CHARS, database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
 
 logger = logging.getLogger(__name__)
@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 UNAVAILABLE = "The spreadsheet tables could not be queried."
 # Rows of a result its model reads, where a visual draws all it holds.
 READ_ROWS = 100
+# Groups one note names.
+NAMED_WHOLES = 3
 META = {"row_kind", "row_hidden", "row_unit"}
 LABEL_TYPES = ("category", "ordinal", "period", "text")
 # A displayed number: digits, grouped by thousands or not, with any decimals.
@@ -40,6 +42,11 @@ ROUNDED = (
     "Values are shown at the decimals the sheet shows, rounded from the exact values the table "
     "holds: work out any difference, sum or ratio of them in SQL, as rounded values can give "
     "another result."
+)
+TWICE = (
+    "The rows this query reads include {wholes} beside rows already held there, so a sum, average "
+    "or count over them all takes those rows twice. The rows whose row_kind is 'data' hold every "
+    "figure once."
 )
 UNDRAWN = (
     f"The query returns more than {MAX_RESULT_ROWS} rows, which no visual can draw. Aggregate, "
@@ -373,6 +380,13 @@ def _rounded(found: dict) -> str:
     return ROUNDED if rounded else ""
 
 
+def _twice(found: dict) -> str:
+    """A note when a query adds up groups or totals together with rows they hold."""
+    named = [name[:CARD_CHARS] for name in found["wholes"][:NAMED_WHOLES]]
+    more = ["others"] if len(found["wholes"]) > NAMED_WHOLES else []
+    return TWICE.format(wholes=", ".join([*named, *more])) if named else ""
+
+
 def _left_out(found: dict) -> str:
     """Which rows of a result its model does not read, and what it can do about them."""
     if found["truncated"]:
@@ -485,6 +499,7 @@ class TableSession:
             "sql": sql,
             "tables": aliases,
             "source": (numbers or passages or [None])[0],
+            "wholes": result["wholes"],
             "marked": " ".join(marked),
         }
         results[key] = found
@@ -536,7 +551,14 @@ class TableSession:
             ],
             "truncated": len(found["rows"]) > READ_ROWS,
         }
-        notes = [_left_out(found), _rounded(found), spelled, skipped, found["marked"]]
+        notes = [
+            _twice(found),
+            _left_out(found),
+            _rounded(found),
+            spelled,
+            skipped,
+            found["marked"],
+        ]
         if notes := [note for note in notes if note]:
             reply["note"] = " ".join(notes)
         return json.dumps(reply, ensure_ascii=False, default=str)

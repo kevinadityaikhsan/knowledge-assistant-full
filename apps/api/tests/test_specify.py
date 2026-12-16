@@ -268,7 +268,7 @@ def test_a_division_the_rows_contradict_is_dropped_and_one_they_show_is_kept() -
     assert read(sheet(nested), spec)[0].columns[1].parent == "A"
 
 
-def test_a_group_text_names_only_rows_holding_it_that_have_rows_of_their_own_below() -> None:
+def test_a_level_row_without_rows_of_its_own_ends_the_group_before_it() -> None:
     rows = [["Level", "Industry", "Injuries"], ["All", "Every industry", 9]]
     rows += [["Section", "Farming", 4], ["Division", "Crops", 4], ["Section", "Mining", 0]]
     rows += [["Section", "Building", 5], ["Division", "Houses", 2], ["Division", "Roads", 3]]
@@ -280,7 +280,10 @@ def test_a_group_text_names_only_rows_holding_it_that_have_rows_of_their_own_bel
         structure.RowRole(role="subtotal", level=0, rows=[], column="A", text="Section"),
     ]
     [found] = read(sheet(rows), table("A1:C8", columns, rows=found_rows))
-    assert found.group_rows == {3: 1, 6: 1} and found.subtotal_rows == {3, 5, 6}
+    assert found.group_rows == {3: 1, 5: 1, 6: 1} and found.subtotal_rows == {3, 5, 6}
+
+
+def test_a_group_text_names_only_the_headings_reading_it() -> None:
     heading = [["Area", "Town", "N"], ["North"], [None, "Leeds", 4], [None, "York", 5]]
     heading += [["South"], [None, "Kent", 6]]
     group = structure.RowRole(role="group", level=1, rows=[], column="A", text="North")

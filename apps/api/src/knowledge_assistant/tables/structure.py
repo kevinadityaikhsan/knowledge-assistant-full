@@ -14,6 +14,8 @@ from knowledge_assistant.tables.layout import Layout
 
 # Columns every stored table has besides its own.
 RESERVED = {"_row", "row_kind", "row_group", "row_hidden", "row_unit"}
+# What parts the groups a row stands in, outermost first.
+GROUPED = " · "
 # Characters of a measure-naming text a model gives.
 CELL_CHARS = 200
 # Column types that hold measures and store numbers.
@@ -428,7 +430,7 @@ def records(table: Table) -> list[dict]:
             inner = table.group_rows[row]
         elif any(letter in cells and cells[letter].text != divided[letter] for letter in divided):
             groups, divided = {k: v for k, v in groups.items() if k < inner}, {}
-        group = " · ".join(groups[level] for level in sorted(groups)) or None
+        group = GROUPED.join(groups[level] for level in sorted(groups)) or None
         total = row in table.total_rows
         # A heading that no label column of its rows carries names their group.
         hidden = [
@@ -465,7 +467,7 @@ def records(table: Table) -> list[dict]:
             named = {without_marks(table, record[column.name]) for column in labels}
             outer = [groups[level] for level in sorted(groups) if groups[level] not in named]
             inside = [without_marks(table, text) for text in hidden]
-            record["row_group"] = " · ".join(dict.fromkeys([*outer, *inside]))
+            record["row_group"] = GROUPED.join(dict.fromkeys([*outer, *inside]))
         found.append(record)
     return found
 

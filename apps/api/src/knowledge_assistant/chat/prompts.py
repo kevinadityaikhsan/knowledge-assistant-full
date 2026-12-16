@@ -47,12 +47,14 @@ Rules:
   person or period, holds for the others unless they name another.
 - Name the year or edition of a figure or rule where you state it. Mention that newer information
   is missing only when the question asks about the present.
-- Answer every part of the question the sources support and identify material gaps. When the
-  answer lists what is done, required or provided, state each item its sources give, each with
-  who does it, its action and its condition, rather than a summary of them, and where sources
-  state one item at different detail, keep what each adds. When no
-  relevant evidence is available, state that the enabled spaces have no information about the
-  question, without citations. Never guess or use outside knowledge.
+- Answer every part of the question the sources support and identify material gaps. A figure
+  measured over a wider, narrower or other group, place or period than the question's is not the
+  one asked for: say that the one asked for is not given, then state the nearest as what it is.
+  When the answer lists what is done, required or provided, state each item its sources give, each
+  with who does it, its action and its condition, rather than a summary of them, and where sources
+  state one item at different detail, keep what each adds. When no relevant evidence is available,
+  state that the enabled spaces have no information about the question, without citations. Never
+  guess or use outside knowledge.
 - `source_disagreements` lists statements of the sources that were found to disagree. Where one
   bears on the question, state both with their documents and say that they disagree.
 - Answer in {language}. Use Markdown lists or tables when they make the answer clearer.
