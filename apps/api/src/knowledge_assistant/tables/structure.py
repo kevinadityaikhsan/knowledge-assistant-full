@@ -109,7 +109,7 @@ class Table:
     subtotal_rows: set[int]
     # Each measure-naming label's phrase with the type the rows it labels or heads take.
     measures: dict[str, str] = field(default_factory=dict)
-    # Each marked label or heading text with its plain text and the note its mark refers to.
+    # Each marked label, heading or period text with its plain text and what its marks mean.
     marks: dict[str, tuple[str, str]] = field(default_factory=dict)
     # Each row of a mixed column whose block states its kind of quantity, with that kind.
     row_types: dict[int, str] = field(default_factory=dict)
@@ -135,7 +135,30 @@ def _fraction(cell: object) -> bool:
     return cell is not None and is_number(cell) and float(cell.value) != int(float(cell.value))
 
 
-def _checked(given: list[ColumnRole], listed: list[int], layout: Layout) -> list[Column]:
+def _header(text: str, marks: dict[str, tuple[str, str]]) -> str:
+    """A value column's header without the marks on its period."""
+    return " / ".join(marks.get(part, (part,))[0] for part in text.split(" / "))
+
+
+def _period(role: ColumnRole, text: str, header: str) -> str:
+    """The period a value column's header names, without its marks."""
+    given = role.period.strip()
+    if not given or given not in text:
+        return given
+    # The model can give the period with its marks, so its longest beginning still there is it.
+    kept = next(given[:n] for n in range(len(given), 0, -1) if given[:n] in header).strip()
+    word = re.search(rf"{re.escape(kept)}\w*", header).group()
+    if word != kept:
+        raise ValueError(
+            f"The header of column {role.letter} goes on after its period {kept} to {word}: "
+            "list that ending as a mark of the column, or give the whole as the period."
+        )
+    return kept
+
+
+def _checked(
+    given: list[ColumnRole], listed: list[int], layout: Layout, marks: dict[str, tuple[str, str]]
+) -> list[Column]:
     letters = [*layout.labels, *layout.values]
     roles = {role.letter: role for role in given}
     if sorted(roles) != sorted(letters) or len(given) != len(letters):
@@ -162,7 +185,8 @@ def _checked(given: list[ColumnRole], listed: list[int], layout: Layout) -> list
     if not set(listed) <= rows:
         raise ValueError("Use only row numbers from the input, apart from the header rows.")
     _check_parents(roles, layout)
-    headers = {**layout.labels, **layout.values}
+    cut = {letter: _header(text, marks) for letter, text in layout.values.items()}
+    headers = {**layout.labels, **cut}
     columns = [
         Column(
             letter,
@@ -171,7 +195,7 @@ def _checked(given: list[ColumnRole], listed: list[int], layout: Layout) -> list
             roles[letter].type,
             plain(roles[letter].label) or plain(headers[letter].split(" / ")[-1]),
             roles[letter].unit.strip(),
-            roles[letter].period.strip(),
+            _period(roles[letter], layout.values.get(letter, ""), headers[letter]),
             roles[letter].parent if letter in layout.labels else "",
         )
         for letter in letters
@@ -282,44 +306,77 @@ def _placed(mark: Mark, texts: dict[str, set[str]], layout: Layout) -> Mark:
     return mark.model_copy(update={"letter": ends[0]})
 
 
-def _marked(marks: list[Mark], layout: Layout) -> dict[str, tuple[str, str]]:
-    """Each label or heading text named marks end, with its text without them and their notes."""
+def _cut(text: str, marks: list[Mark], whole: str = "") -> tuple[str, list[Mark]]:
+    """The text without the marks that end it, never shorter than its whole, and those marks."""
+    # A mark ends a text once, so a number as a mark never takes the text's own last digit too.
+    left: dict[str, Mark] = {}
+    for mark in marks:
+        left.setdefault(mark.mark.strip(), mark)
+    rest, ended = text.strip(), []
+
+    def shorter(mark: str) -> str:
+        kept = _before(rest, mark)
+        return kept if kept.startswith(whole) else ""
+
+    # Several marks can end one text, each cut in turn from what the last one left.
+    while mark := next(filter(shorter, left), None):
+        rest = shorter(mark)
+        ended.insert(0, left.pop(mark))
+    return rest, ended
+
+
+def _meaning(ended: list[Mark]) -> str:
+    """What the marks ending a text say, each note once."""
+    return "; ".join(dict.fromkeys(note for mark in ended if (note := mark.note.strip())))
+
+
+def _marked_periods(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str]]:
+    """Each part of a value column's header that opens with its period and that marks end."""
+    marks = [mark for mark in spec.marks if mark.letter in layout.values]
+    found = {}
+    for role in (role for role in spec.columns if role.period.strip()):
+        given = role.period.strip()
+        # One mark can be named for one column alone, and a column's own note on it comes first.
+        marks.sort(key=lambda m: (-len(m.mark.strip()), m.letter != role.letter))
+        whole, _ = _cut(given, [mark for mark in marks if mark.letter == role.letter])
+        for part in layout.values.get(role.letter, "").split(" / "):
+            # A mark after other words, as in "Enrolments in 2019 (1)", can speak of those instead.
+            if not part.strip().startswith(given):
+                continue
+            rest, ended = _cut(part, marks, whole)
+            if ended:
+                found[part] = (rest, _meaning(ended))
+    return found
+
+
+def _marked(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str]]:
+    """Each label, heading or period text marks end, with its text without them and their notes."""
     texts = {letter: set(found) for letter, found in _naming_texts(layout).items()}
-    # A mark named for a value column is its header's, which the column's label already leaves out.
-    placed = [_placed(m, texts, layout) for m in marks if m.letter not in layout.values]
+    placed = [_placed(m, texts, layout) for m in spec.marks if m.letter not in layout.values]
     # A mark named twice for one column, as placing can make it, is one mark.
     named = list({(m.letter, m.mark.strip()): m for m in placed}.values())
     # A longer mark, such as (2): beside (2), is cut before a shorter one it ends with.
     named.sort(key=lambda m: -len(m.mark.strip()))
-    cut = {(letter, t): (t.strip(), []) for letter, found in texts.items() for t in found}
-    used: set[int] = set()
-    changed = True
-    # Several marks can end one text, each cut in turn from what the last one left.
-    while changed:
-        changed = False
-        for n, item in enumerate(named):
-            mark = item.mark.strip()
-            for (letter, text), (rest, notes) in cut.items():
-                if letter == item.letter and (kept := _before(rest, mark)):
-                    cut[(letter, text)] = (kept, [item.note.strip(), *notes])
-                    used.add(n)
-                    changed = True
+    found = _marked_periods(spec, layout)
+    used: set[tuple[str, str]] = set()
+    for letter, listed in texts.items():
+        marks = [mark for mark in named if mark.letter == letter]
+        for text in listed:
+            rest, ended = _cut(text, marks)
+            used |= {(letter, mark.mark) for mark in ended}
+            if ended:
+                found[text] = (rest, _meaning(ended))
     wrong = []
-    for n, item in enumerate(named):
+    for item in named:
+        mark = item.mark.strip()
         # A mark of the column's header alone is left out with the header, as its label omits it.
-        if n not in used and item.mark.strip() not in layout.labels.get(item.letter, ""):
-            mark = item.mark.strip()
+        if (item.letter, item.mark) not in used and mark not in layout.labels.get(item.letter, ""):
             where = [k for k, v in texts.items() if any(_before(t.strip(), mark) for t in v)]
             wrong.append(f"{mark} in {item.letter}, which ends texts of {where or 'no column'}")
-    found = {
-        text: (rest, "; ".join(note for note in notes if note))
-        for (_, text), (rest, notes) in cut.items()
-        if rest != text.strip()
-    }
     if wrong:
         raise ValueError(
-            "Name each mark for the label column whose texts it ends, leaving text before it: "
-            + "; ".join(wrong[:5])
+            "Name each mark for the column whose texts or header's period it ends, leaving text "
+            "before it: " + "; ".join(wrong[:5])
         )
     return found
 

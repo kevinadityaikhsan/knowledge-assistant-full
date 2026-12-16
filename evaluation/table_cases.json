@@ -207,26 +207,31 @@
     "values": {"E2421": 30}
   },
   {
-    "id": "riddor-industry-levels",
+    "id": "riddor-levels-by-marked-years",
     "workbook": "workplace-safety/RIDDOR injuries by detailed industry - 2014-15 to 2025-26.xlsx",
-    "worksheet": "Table 1",
-    "cell": "E9",
-    "row_count": 1332,
+    "worksheet": "Table 2",
+    "cell": "O8",
+    "row_count": 110,
     "columns": {
-      "A": {"types": ["period"]},
-      "B": {"types": ["category", "ordinal"]},
-      "C": {"types": ["category"]},
-      "E": {"types": ["count"]},
-      "H": {"types": ["measure"]}
+      "A": {"types": ["category", "ordinal"]},
+      "B": {"types": ["category"]},
+      "D": {"types": ["count"], "period": "2014/15"},
+      "N": {"types": ["count"], "period": "2024/25"},
+      "O": {"types": ["count"], "period": "2025/26"}
     },
+    "same_label": [["D", "N", "O"]],
     "rows": {
-      "897": {"kinds": ["total", "subtotal"]},
-      "898": {"kinds": ["subtotal"]},
-      "899": {"kinds": ["data"], "group": "agriculture"},
-      "901": {"labels": {"D": "Fishing and aquaculture"}},
-      "939": {"kinds": ["subtotal"]},
-      "941": {"kinds": ["data"], "group": "construction"}
+      "7": {"kinds": ["total", "subtotal"]},
+      "8": {"kinds": ["subtotal"]},
+      "74": {"kinds": ["data"], "group": "information and communication"},
+      "98": {"kinds": ["subtotal"]},
+      "99": {
+        "kinds": ["data"],
+        "group": "human health and social work",
+        "labels": {"C": "Human health activities"}
+      }
     },
-    "values": {"E941": 11}
+    "notes": {"2020/21": "pandemic", "2024/25": "final", "2025/26": "provisional"},
+    "values": {"O99": 10}
   }
 ]

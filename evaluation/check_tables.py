@@ -122,6 +122,14 @@ def _value_faults(case: dict, table: Table) -> list[str]:
     return wrong
 
 
+def _note_faults(case: dict, table: Table) -> list[str]:
+    notes: dict[str, str] = defaultdict(str)
+    for plain, note in table.marks.values():
+        notes[plain] += note.casefold()
+    wanted = case.get("notes", {}).items()
+    return [f"{text} has no note of {want}" for text, want in wanted if want not in notes[text]]
+
+
 def faults(case: dict, tables: list[Table]) -> list[str]:
     """What the worksheet's tables get wrong of the case, empty when they meet it."""
     found = [table for table in tables if holds(table, case["cell"])]
@@ -132,7 +140,7 @@ def faults(case: dict, tables: list[Table]) -> list[str]:
     wrong = [f"a table holds {cell}" for cell in outside]
     if "row_count" in case and len(table.layout.rows) != case["row_count"]:
         wrong.append(f"{len(table.layout.rows)} rows, not {case['row_count']}")
-    for check in (_column_faults, _row_faults, _value_faults):
+    for check in (_column_faults, _row_faults, _note_faults, _value_faults):
         wrong += check(case, table)
     return wrong
 

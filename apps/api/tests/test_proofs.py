@@ -27,13 +27,19 @@ def test_rows_of_zeros_add_up_no_others() -> None:
     assert [found[row][0] for row in (3, 8, 9, 10)] == ["subtotal", "subtotal", "data", "data"]
 
 
-def test_a_group_that_adds_up_the_groups_after_it_holds_them() -> None:
+# A specification can give no groups, or place the first inside the row adding it up alone.
+@pytest.mark.parametrize("levels", [{}, {1: [3, 5, 8, 10], 2: [6]}])
+def test_a_group_that_adds_up_the_groups_after_it_holds_them(levels: dict) -> None:
     rows = [["Level", "Industry", "Deaths", "Injuries"], ["All", "Every industry", 9, 30]]
     rows += [["Section", "Farming", 2, 10], ["Division", "Crops", 2, 10]]
     rows += [["Section", "Offices and schools", 5, 12], ["Section", "Offices", 4, 5]]
     rows += [["Division", "Law", 4, 5], ["Section", "Schools", 1, 7], ["Division", "Primary", 1, 7]]
     rows += [["Section", "Mining", 2, 8], ["Division", "Coal", 2, 8]]
-    found = stored(rows, [*LEVELS, *COUNTS], [EVERY])
+    given = [
+        RowRole(role="group", level=level, rows=at, column="", text="")
+        for level, at in levels.items()
+    ]
+    found = stored(rows, [*LEVELS, *COUNTS], [EVERY, *given])
     joined = "Section Offices and schools"
     assert found[5] == ("subtotal", joined)
     assert found[7] == ("data", f"{joined} · Section Offices")

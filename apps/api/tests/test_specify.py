@@ -9,6 +9,7 @@ from table_specs import read, role, sheet, table
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import specify, structure
 from knowledge_assistant.tables.observations import observed
+from knowledge_assistant.tables.store import card
 from knowledge_assistant.tables.structure import Mark, Measure
 from knowledge_assistant.tables.view import view
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -456,3 +457,58 @@ def test_a_mixed_row_counted_by_its_measure_holds_a_whole_number() -> None:
         ValueError, match="Rows 2 are counts by their measure or block but hold fractions"
     ):
         read(sheet(rows), table("A1:C3", kind_columns("mixed"), measures=measures))
+
+
+PERIODS = [["Industry [Note 5]", "2024/25r\n[Note 1]", "2025/26p\n[Note 1] [Note 2]"]]
+PERIODS += [["Farming", 3, 4], ["Mining", 5, 6]]
+
+
+def dated(last: str, marks: list[tuple[str, str, str]]) -> structure.TableSpec:
+    columns = [role("A", "category", "Industry")]
+    columns += [role("B", "count", "Deaths", period="2024/25")]
+    columns += [role("C", "count", "Deaths", period=last)]
+    given = [Mark(letter=letter, mark=mark, note=note) for letter, mark, note in marks]
+    return table("A1:C3", columns, marks=given)
+
+
+@pytest.mark.parametrize("last", ["2025/26", "2025/26p"])
+def test_the_marks_on_a_headers_period_are_cut_from_it_and_told(last: str) -> None:
+    marks = [("B", "r", "Final."), ("C", "p", "Early."), ("C", "[Note 2]", "Early.")]
+    marks += [("B", "[Note 1]", "2024/25 is final."), ("C", "[Note 1]", "2025/26 is not.")]
+    [found] = read(sheet(PERIODS), dated(last, marks))
+    # The marks tell no measures apart, so each row holds one measure over both periods.
+    assert {row["period"] for row in observed(found).rows} == {"2024/25", "2025/26"}
+    said = {mark["plain"]: mark["note"] for mark in card(0, found)["marks"]}
+    assert said == {"2024/25": "Final.; 2024/25 is final.", "2025/26": "Early.; 2025/26 is not."}
+
+
+def test_a_mark_named_for_one_column_ends_the_periods_of_the_others() -> None:
+    marks = [("C", mark, mark) for mark in ("r", "p", "[Note 1]", "[Note 2]")]
+    [found] = read(sheet(PERIODS), dated("2025/26", marks))
+    assert found.marks["2024/25r\n[Note 1]"] == ("2024/25", "r; [Note 1]")
+
+
+def test_a_number_as_a_mark_never_takes_a_digit_of_a_period() -> None:
+    rows = [["Industry", "2024/25", "2025/265", "2026/275"], ["Farming", 3, 4, 5]]
+    years = [("B", "2024/25"), ("C", "2025/26"), ("D", "2026/275")]
+    columns = [role("A", "category", "Industry")]
+    columns += [role(letter, "count", "Deaths", period=year) for letter, year in years]
+    marks = [Mark(letter=letter, mark="5", note="Estimated.") for letter in "CD"]
+    [found] = read(sheet(rows), table("A1:D2", columns, marks=marks))
+    assert [c.period for c in found.columns[1:]] == ["2024/25", "2025/26", "2026/27"]
+
+
+def test_a_header_going_on_after_its_period_without_a_mark_is_sent_back() -> None:
+    marks = [("B", mark, mark) for mark in ("r", "[Note 1]", "[Note 2]")]
+    with pytest.raises(ValueError, match=r"column C goes on after its period 2025/26 to 2025/26p"):
+        read(sheet(PERIODS), dated("2025/26", marks))
+    [found] = read(sheet(PERIODS), dated("2025/26p", marks))
+    assert found.columns[2].period == "2025/26p"
+
+
+def test_a_mark_after_other_words_of_a_header_is_not_its_periods() -> None:
+    rows = [["School", "Enrolments in 2019 (1)"], ["North", 3], ["South", 5]]
+    columns = [role("A", "category", "School"), role("B", "count", "Enrolments", period="2019")]
+    marks = [Mark(letter="B", mark="(1)", note="Aged 5 to 15.")]
+    [found] = read(sheet(rows), table("A1:B3", columns, marks=marks))
+    assert (found.columns[1].period, found.marks) == ("2019", {})

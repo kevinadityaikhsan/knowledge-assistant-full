@@ -107,7 +107,8 @@ Specify every table on the worksheet:
   or measure) and unit; every row that is not a total sits under one. Empty otherwise.
 - marks: each footnote, note or status mark that ends texts of a label column in the data rows,
   or of the headings over rows in any column, as that column's distinct texts show them, once
-  for every column whose texts it ends; a mark in a header row leaves with its header and needs
+  for every column whose texts it ends, and each that ends a period in the headers of value
+  columns, once for all of them; any other mark in a header row leaves with its header and needs
   no entry. Give that column's letter, the mark exactly as it ends the texts with any
   punctuation after it, and what it means as the notes state it, or empty when they do not say.
   Several marks can end one text, and a mark can follow its text without a space; name each. A
@@ -416,14 +417,14 @@ def _read(spec: SheetSpec, sheet: Sheet, grid: dict, kinds: dict) -> list[Table]
         above = bottoms[n - 1] if n else 0
         below = tops[n + 1] if n + 1 < len(ordered) else 10**9
         layout = _layout(table_spec, sheet, grid, above, below, region)
-        marks = _marked(table_spec.marks, layout)
+        marks = _marked(table_spec, layout)
         roles, levels, wrong = _roles(table_spec, layout, marks)
         listed = sorted(roles["group"] | roles["total"] | roles["subtotal"])
         table = Table(
             layout,
             table_spec.title or " ".join(layout.title[:2]),
             table_spec.description,
-            _checked(table_spec.columns, listed, layout),
+            _checked(table_spec.columns, listed, layout, marks),
             levels,
             roles["total"],
             roles["subtotal"],

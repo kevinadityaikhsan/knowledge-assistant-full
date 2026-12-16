@@ -71,10 +71,15 @@ def projection(tree: dict) -> dict | None:
     return {"table": table, "columns": columns}
 
 
-def limited(tree: dict) -> bool:
-    """Whether the query keeps only its first rows."""
-    modifiers = tree["statements"][0]["node"].get("modifiers", [])
-    return any(modifier["type"].startswith("LIMIT") for modifier in modifiers)
+def limited(tree: dict, rows: int) -> bool:
+    """Whether the query's LIMIT can have kept rows out of a result of this many."""
+    for modifier in tree["statements"][0]["node"].get("modifiers", []):
+        if modifier["type"].startswith("LIMIT"):
+            most = ((modifier["limit"] or {}).get("literal") or {}).get("text", "")
+            counted = modifier["limit_type"] == "ROW_COUNT" and most.isdigit()
+            # A result with room left holds every row, unless an OFFSET passed over the first.
+            return bool(modifier["offset"]) or not counted or rows >= int(most)
+    return False
 
 
 def sorted_by(tree: dict) -> str:
@@ -114,6 +119,8 @@ def reading(tree: dict, each: bool, columns: list[str]) -> tuple[str, dict] | No
     return source["table_name"].lower(), changed
 
 
+# The FROM clause of a SELECT that reads no table.
+NOTHING = {"type": "EMPTY", "alias": "", "sample": None, "query_location": 0}
 AGGREGATES = {"sum", "avg", "min", "max", "count", "count_star"}
 # Aggregates that a row and the rows it holds change twice, as the greatest or least is one of them.
 ADDING = {"sum", "avg", "count", "count_star"}
@@ -308,6 +315,10 @@ class Workspace:
                 lineage = projection(parsed)
                 read = self._read(parsed)
                 wholes = self._wholes(parsed)
+                blocked = None
+                # A hint never fails the query, as one whose condition names its own output would.
+                with contextlib.suppress(duckdb.BinderException):
+                    blocked = self._blocked(parsed) if read == [] else None
             except duckdb.InterruptException:
                 if self.closed:
                     raise QueryError("The tables are closed.") from None
@@ -324,7 +335,7 @@ class Workspace:
             "columns": columns,
             "rows": [[_value(value) for value in row] for row in rows[:MAX_RESULT_ROWS]],
             "truncated": len(rows) > MAX_RESULT_ROWS,
-            "limited": limited(parsed),
+            "limited": limited(parsed, len(rows)),
             "sorted_by": sorted_by(parsed),
             "tables": sorted(tables & self.aliases),
             "projection": lineage,
@@ -332,6 +343,7 @@ class Workspace:
             # The sheet rows read, one past the reference limit so a longer read shows as too long.
             "read_rows": read,
             "wholes": wholes,
+            "blocked": blocked,
         }
 
     def beside(self, sql: str, columns: list[str]) -> dict | None:
@@ -388,6 +400,37 @@ class Workspace:
                 return None
             return [row[-2:] if periodic else (row[-1], None) for row in listed]
         return None
+
+    def _blocked(self, parsed: dict) -> list[str] | None:
+        """When no row meets a query's conditions, those without any one of which some row does."""
+        found = reading(parsed, False, ["_row"])
+        if found is None or found[0] not in self.aliases:
+            return None
+        [statement] = found[1]["statements"]
+        where = statement["node"]["where_clause"]
+
+        def reads(condition: dict | None) -> bool:
+            node = {**statement["node"], "where_clause": condition}
+            tree = {**found[1], "statements": [{**statement, "node": node}]}
+            return self._listed(tree).fetchone() is not None
+
+        if not where or reads(where):
+            return None
+        conditions = where["children"] if where["type"] == "CONJUNCTION_AND" else []
+        blocked = []
+        for at, condition in enumerate(conditions):
+            rest = conditions[:at] + conditions[at + 1 :]
+            if reads({**where, "children": rest} if len(rest) > 1 else rest[0]):
+                blocked.append(self._written(condition, found[1]))
+        return blocked
+
+    def _written(self, condition: dict, tree: dict) -> str:
+        """A condition of a query's tree as SQL."""
+        [statement] = tree["statements"]
+        node = {**statement["node"], "select_list": [condition], "where_clause": None}
+        alone = {**tree, "statements": [{**statement, "node": {**node, "from_table": NOTHING}}]}
+        sql = self.connection.execute("SELECT json_deserialize_sql(?)", [json.dumps(alone)])
+        return sql.fetchone()[0].removeprefix("SELECT ")
 
     def row_kinds(self, alias: str, rows: list[int]) -> dict[str, dict]:
         """Each stored row's kind and unit, whether or not a query returned them."""

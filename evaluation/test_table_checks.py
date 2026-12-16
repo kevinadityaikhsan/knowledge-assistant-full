@@ -93,10 +93,12 @@ class ScorerTests(unittest.TestCase):
             "columns": {"D": {"types": ["count"]}, "Z": {"types": ["count"]}},
             "distinct_labels": [["D", "I"]],
             "rows": {"22": {"kinds": ["total"]}, "23": {"kinds": ["data"]}},
+            "notes": {"2018/19": "revised"},
             "values": {"D22": 1},
         }
         found = faults(case, self.tables)
-        self.assertEqual(len(found), 8, found)
+        self.assertEqual(len(found), 9, found)
+        self.assertIn("2018/19 has no note of revised", found)
         self.assertIn("a table holds D22", found)
         self.assertIn("row 23 is missing", found)
 
@@ -111,7 +113,7 @@ class ScorerTests(unittest.TestCase):
 
     def test_every_case_names_a_cell_and_known_fields(self) -> None:
         known = {"id", "workbook", "worksheet", "cell", "row_count", "outside", "columns"}
-        known |= {"same_label", "distinct_labels", "rows", "values"}
+        known |= {"same_label", "distinct_labels", "rows", "notes", "values"}
         cases = json.loads(CASES.read_text(encoding="utf-8"))
         self.assertEqual(len(cases), 10)
         for case in cases:

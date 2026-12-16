@@ -500,6 +500,7 @@ class TableSession:
             "tables": aliases,
             "source": (numbers or passages or [None])[0],
             "wholes": result["wholes"],
+            "blocked": result["blocked"],
             "marked": " ".join(marked),
         }
         results[key] = found
@@ -552,6 +553,7 @@ class TableSession:
             "truncated": len(found["rows"]) > READ_ROWS,
         }
         notes = [
+            query_labels.unmet(found["blocked"]),
             _twice(found),
             _left_out(found),
             _rounded(found),

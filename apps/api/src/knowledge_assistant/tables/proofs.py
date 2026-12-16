@@ -57,7 +57,7 @@ def _divides(rows: list[dict], part: Column, whole: Column) -> bool:
 
 
 def _joined(table: Table) -> list[tuple[int, int]]:
-    """The first and last row of the groups that a group row with no rows of its own adds up."""
+    """The first and last row of the groups after a group row that it adds up beside its own."""
     rows = records(table)
     added = [c.name for c in table.columns if c.type in ADDED]
     labels = [c.name for c in table.columns if c.kind == "label" and c.type != "period"]
@@ -67,9 +67,18 @@ def _joined(table: Table) -> list[tuple[int, int]]:
         for n, row in enumerate(rows)
         if row["_row"] in table.group_rows or row["row_kind"] == "total"
     }
+
+    def adds_up(n: int, after: list[int], size: int) -> bool:
+        own = [row for row in rows[n + 1 : after[0]] if row["row_kind"] == "data"]
+        parts = own + [rows[m] for m in after[:size]]
+        return all(
+            math.isclose(rows[n][name] or 0, sum(part[name] or 0 for part in parts))
+            for name in added
+        )
+
     # Each place of one group, as in every period's rows, with where the groups after it start.
     places: dict[tuple, list[tuple[int, list[int]]]] = defaultdict(list)
-    for n in (n for n in level if level[n] and level.get(n + 1) == level[n]):
+    for n in (n for n in level if level[n]):
         outer = (m for m in range(n + 1, len(rows)) if level.get(m, level[n]) < level[n])
         end = next(outer, len(rows))
         after = [m for m in range(n + 1, end) if level.get(m) == level[n]] + [end]
@@ -79,16 +88,12 @@ def _joined(table: Table) -> list[tuple[int, int]]:
         # One sum can be a coincidence, so the group's figures other than zero are several.
         if sum(bool(rows[n][name]) for n, _ in place for name in added) < 2:
             continue
-        for size in range(2, min(len(after) for _, after in place)):
-            if all(
-                math.isclose(rows[n][name] or 0, sum(rows[m][name] or 0 for m in after[:size]))
-                for n, after in place
-                for name in added
-            ):
-                found += [
-                    (rows[n + 1]["_row"], rows[after[size] - 1]["_row"]) for n, after in place
-                ]
-                break
+        # A group alone after a row with none of its own can be the same group, named twice.
+        least = 0 if all(after[0] > n + 1 for n, after in place) else 2
+        most = min(len(after) for _, after in place)
+        fits = (s for s in range(least, most) if all(adds_up(*at, s) for at in place))
+        if size := next(fits, 0):
+            found += [(rows[after[0]]["_row"], rows[after[size] - 1]["_row"]) for _, after in place]
     return found
 
 

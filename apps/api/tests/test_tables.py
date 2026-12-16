@@ -24,7 +24,7 @@ from bson import ObjectId
 from openpyxl import Workbook
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.worksheet.table import Table as ExcelTable
-from table_specs import laid, named, plain_table
+from table_specs import laid, named, plain_table, table
 
 from knowledge_assistant.chat import grounding
 from knowledge_assistant.clients import mock_llm
@@ -1377,7 +1377,11 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
         return structure.Mark(letter="A", mark=text, note=note)
 
     marks = [mark("r", "revised"), mark("[Note 2]"), mark("(2)"), mark("(2):", "rounded")]
-    assert structure._marked(marks, found) == {
+
+    def cut(marks: list[structure.Mark], found: structure.Layout) -> dict:
+        return structure._marked(table("A1:B6", [], marks=marks), found)
+
+    assert cut(marks, found) == {
         "2024/25r": ("2024/25", "revised"),
         "2025/26 [Note 2]": ("2025/26", ""),
         "North (2)": ("North", ""),
@@ -1386,11 +1390,11 @@ def test_a_named_mark_is_cut_from_every_label_text_of_its_column_it_ends() -> No
     absent = structure.Mark(letter="A", mark="p", note="provisional")
     header = structure.Mark(letter="B", mark="(1)", note="")
     with pytest.raises(ValueError, match=r"p in A, which ends texts of no column$"):
-        structure._marked([mark("r"), absent, header], found)
-    assert list(structure._marked([header], found)) == []
+        cut([mark("r"), absent, header], found)
+    assert cut([header], found) == {}
     colon = laid(grid([*rows, ["South (3):", 8]]))
     elsewhere = structure.Mark(letter="C", mark="(3)", note="small")
-    assert structure._marked([elsewhere], colon) == {"South (3):": ("South", "small")}
+    assert cut([elsewhere], colon) == {"South (3):": ("South", "small")}
 
 
 def test_a_parent_is_a_label_column_left_of_its_column() -> None:
@@ -1410,10 +1414,10 @@ def test_a_parent_is_a_label_column_left_of_its_column() -> None:
         )
 
     good = [role("A", "category"), role("B", "category", "A"), role("C", "percent")]
-    assert [c.parent for c in structure._checked(good, [], found)] == ["", "A", ""]
+    assert [c.parent for c in structure._checked(good, [], found, {})] == ["", "A", ""]
     wrong = [role("A", "category", "B"), role("B", "category"), role("C", "percent")]
     with pytest.raises(ValueError, match="left of its column, which A lack"):
-        structure._checked(wrong, [], found)
+        structure._checked(wrong, [], found, {})
 
 
 @contextlib.contextmanager

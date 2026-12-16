@@ -1,4 +1,4 @@
-"""What a query's labels and periods miss, pass over or carry, told beside its result."""
+"""What a query's conditions, labels and periods miss, pass over or carry, told beside it."""
 
 import difflib
 import re
@@ -18,6 +18,14 @@ def _period_columns(card: dict) -> list[dict]:
 def _ranged(sql: str, column: dict) -> bool:
     """Whether a query compares a column by order, which reads periods it does not name."""
     return bool(re.search(rf'\b{re.escape(column["name"])}"?\s*(between\b|[<>])', sql, re.I))
+
+
+def unmet(blocked: list[str] | None) -> str:
+    """That no row meets a query's conditions, and those that alone keep every row out."""
+    if blocked is None:
+        return ""
+    without = ", or ".join(f"without {condition}" for condition in blocked)
+    return "No row meets every condition." + (f" Rows exist {without}." if without else "")
 
 
 def unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:
