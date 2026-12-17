@@ -83,6 +83,23 @@ def test_printed_bullets_start_list_items_on_their_own_lines() -> None:
     ]
 
 
+def test_a_paragraph_label_and_a_footnote_number_stay_with_their_sentence() -> None:
+    text = "31. Parental consent is not required. 25\n\n**32.** Staff decide. They record it."
+
+    assert [s.text for s in sentences(_chunks(text))] == [
+        "31. Parental consent is not required. 25",
+        "32. Staff decide.",
+        "They record it.",
+    ]
+
+
+def test_a_renumbered_paragraph_does_not_differ() -> None:
+    old = _chunks("**69.** Parental consent is not required.\n\n70. Staff allow time to eat.")
+    new = _chunks("**70.** Parental consent is not required.\n\n71. Staff allow time to eat.")
+
+    assert _words(old, new) == []
+
+
 def test_a_sentence_carries_the_heading_and_lead_in_it_stands_under() -> None:
     claims = "Cover page\n\n## Claims\nYou may not claim:\n\n- fines;\n- taxis;\n\nKeep receipts."
 
