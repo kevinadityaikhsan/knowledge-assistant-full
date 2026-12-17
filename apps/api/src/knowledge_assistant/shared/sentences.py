@@ -1,40 +1,47 @@
 """Text split into its lines and its sentences, as Markdown reads them."""
 
 import re
+import unicodedata
+from itertools import pairwise
+
+from icu4py.breakers import SentenceBreaker
+from icu4py.locale import Locale
 
 HEADING = re.compile(r"[ \t]*#{1,6}[ \t]")
 TABLE_ROW = re.compile(r"[ \t]*\|")
 # A printed bullet, which a document can repeat, or the number or letter that orders a list.
 LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|[•▪■●◦‣]+|(?:\d+|[a-z]|[ivx]+)[.)])[ \t]", re.I)
-# A sentence can open with emphasis, which Markdown marks with asterisks or underscores.
-SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[*_]*[A-Z0-9(“\"])")
-ABBREVIATIONS = {
-    "e.g.",
-    "i.e.",
-    "etc.",
-    "cf.",
-    "vs.",
-    "mr.",
-    "mrs.",
-    "ms.",
-    "dr.",
-    "no.",
-    "p.",
-    "pp.",
-    "para.",
-    "s.",
-}
+# The root locale applies the Unicode sentence rules without any one language's exceptions.
+ROOT = Locale("und")
+# Markdown emphasis and a superscript close what they follow, as a bracket or quotation mark does.
+CLOSING = re.compile(r"<sup>[^<]*</sup>|[*_]+")
+
+
+def worded(text: str) -> bool:
+    """Whether the text holds a word, two letters in a row in any script."""
+    kinds = (unicodedata.category(char)[0] in "LM" for char in text)
+    return any(first and second for first, second in pairwise(kinds))
+
+
+def _closing(text: str) -> str:
+    # Each mark becomes a closing bracket of its own length, so the offsets still cut the text.
+    text = CLOSING.sub(lambda found: ")" * len(found.group()), text)
+    return "".join(
+        ")" if unicodedata.decomposition(char).startswith("<super>") else char for char in text
+    )
 
 
 def sentences(text: str) -> list[str]:
-    """The text's sentences, not split after an abbreviation such as e.g."""
+    """The text's sentences, each with the label, mark or number beside it that holds no word."""
     found: list[str] = []
-    for piece in SENTENCE.split(text):
-        if found and found[-1].split()[-1].lower().lstrip('("“') in ABBREVIATIONS:
-            found[-1] += " " + piece
+    start = 0
+    for piece in SentenceBreaker(_closing(text), ROOT):
+        part, start = text[start : start + len(piece)], start + len(piece)
+        if found and not (worded(part) and worded(found[-1])):
+            found[-1] += part
         else:
-            found.append(piece)
-    return found
+            found.append(part)
+    return [part.strip() for part in found if part.strip()]
 
 
 def lines(text: str) -> list[str]:

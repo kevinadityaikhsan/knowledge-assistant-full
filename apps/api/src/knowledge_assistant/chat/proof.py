@@ -8,7 +8,7 @@ from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
-from knowledge_assistant.shared.sentences import lines, sentences
+from knowledge_assistant.shared.sentences import lines, sentences, worded
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -20,8 +20,8 @@ STATED = 0.65
 # A table row this short reads as one statement, and a longer one is split into its cells' lines.
 ROW_CHARS = 160
 BREAKS = re.compile(r"(?:<br\s*/?>\s*)+", re.I)
-# Words or a grouped figure, which page numbers and table rules lack.
-READABLE = re.compile(r"[^\W\d]{2}|\d[.,]\d{3}")
+# A grouped figure, which a page number lacks, can state a value without a word.
+FIGURE = re.compile(r"\d[.,]\d{3}")
 
 
 def statements(passage: str) -> list[str]:
@@ -37,7 +37,7 @@ def statements(passage: str) -> list[str]:
     return [
         text
         for text in dict.fromkeys(found)
-        if READABLE.search(text) and not text.rstrip("*_ ").endswith("?")
+        if (worded(text) or FIGURE.search(text)) and not text.rstrip("*_ ").endswith("?")
     ]
 
 

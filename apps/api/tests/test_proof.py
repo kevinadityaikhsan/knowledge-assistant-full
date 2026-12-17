@@ -10,13 +10,15 @@ from knowledge_assistant.chat import proof
 from knowledge_assistant.decisions import NoulAnswer
 
 PASSAGE = """# Leave
-Staff get 25 days. Managers, e.g. Team leads, approve them.
+Staff get 25 days. Managers, e.g. team leads, approve them.
 
 | Role | Days |
 |---|---|
 | Intern | 12 |
 
-12"""
+12
+
+²²"""
 ANSWER = {
     "_id": ObjectId(),
     "chatroom_id": ObjectId(),
@@ -27,11 +29,11 @@ ANSWER = {
 }
 
 
-def test_a_passage_splits_into_sentences_and_rows_without_page_numbers() -> None:
+def test_a_passage_splits_into_sentences_and_rows_without_page_numbers_or_marks() -> None:
     assert proof.statements(PASSAGE) == [
         "# Leave",
         "Staff get 25 days.",
-        "Managers, e.g. Team leads, approve them.",
+        "Managers, e.g. team leads, approve them.",
         "| Role | Days |",
         "| Intern | 12 |",
     ]
