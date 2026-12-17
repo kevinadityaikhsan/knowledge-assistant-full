@@ -541,6 +541,28 @@ class Workspace:
             ).fetchall()
         return {places for (places,) in found}
 
+    def zeros(
+        self, alias: str, named: list[str], rates: list[str], counts: list[str], read: list[tuple]
+    ) -> dict[tuple[str, ...], list[str]]:
+        """Each set of counts at 0 in the rows read whose rate is 0, with those rows' labels."""
+        period = PERIOD if PERIOD in self.columns[alias] else "NULL"
+        texts, figures = (", ".join(f'"{name}"' for name in names) for names in (named, counts))
+        nothing = " OR ".join(f'"{name}" = 0' for name in rates)
+        with self.lock:
+            if self.closed:
+                raise QueryError("The tables are closed.")
+            rows = self.connection.execute(
+                f'SELECT (_row, {period}), [{texts}], [{figures}] FROM "{alias}" '
+                f"WHERE list_contains(?, _row) AND ({nothing}) ORDER BY _row",
+                [[row for row, _ in read]],
+            ).fetchall()
+        found: dict[tuple[str, ...], list[str]] = {}
+        for place, labels, values in rows:
+            empty = tuple(c for c, value in zip(counts, values, strict=True) if value == 0)
+            if place in read and empty:
+                found.setdefault(empty, []).append(" · ".join(filter(None, labels)))
+        return found
+
     def labels(self, alias: str, column: str) -> list[str]:
         """Every distinct text of a table's label column."""
         with self.lock:

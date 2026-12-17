@@ -445,6 +445,24 @@ class TableSession:
             if len(places) == 1:
                 column["places"] = places.pop()
 
+    async def _zeros(self, result: dict, alias: str) -> dict[tuple[str, ...], list[str]]:
+        """The counts at 0 beside a rate of 0 the query reads without reading any count."""
+        types = {c["name"]: c["type"] for c in self.offered[alias][1]["columns"]}
+        outputs = [origin["column"] for origin in result["origins"] if origin and origin["column"]]
+        read = dict.fromkeys(
+            name.removesuffix("_shown") for name in (*outputs, result["sorted_by"])
+        )
+        rates = [name for name in read if types.get(name) in ("percent", "measure")]
+        counts = [name for name, kind in types.items() if kind == "count"]
+        # shortcut: a query that aggregates over 100 rows is checked in its first 101 alone.
+        rows = result["read_rows"]
+        if not (rates and counts and rows) or not read.keys().isdisjoint(counts):
+            return {}
+        named = [name for name, kind in types.items() if kind in LABEL_TYPES]
+        named = [name for name in named if name in read] or named
+        workspace = await self._workspace_ready()
+        return await asyncio.to_thread(workspace.zeros, alias, named, rates, counts, rows)
+
     async def query(self, sql: str, results: dict[str, dict], sources: list[dict]) -> dict:
         """One SELECT's typed result, registered under a new source or the passages it reads."""
         workspace = await self._workspace_ready()
@@ -470,6 +488,7 @@ class TableSession:
             found = computed({alias: self.offered[alias][1] for alias in aliases}, result)
             if len(aliases) == 1:
                 await self._kept_places(found, result, aliases[0])
+        zeros = await self._zeros(result, aliases[0]) if len(aliases) == 1 else {}
         # A query names cells only where it read one worksheet table.
         cells = _cells(result, self.offered[books[0]][1]) if len(aliases) == 1 == len(books) else []
         cells = cells if result["rows"] else None
@@ -490,6 +509,7 @@ class TableSession:
             "missed": result["missed"],
             "over": result["over"],
             "blocked": result["blocked"],
+            "zeros": zeros,
             "marked": " ".join(marked),
         }
         results[key] = found
@@ -544,6 +564,7 @@ class TableSession:
         notes = [
             query_labels.unmet(found["blocked"]),
             *query_labels.apart(found),
+            query_labels.empty(found["zeros"]),
             _left_out(found),
             _rounded(found),
             spelled,

@@ -95,6 +95,33 @@ def test_a_marked_row_that_data_rows_make_up_stays_marked_whatever_the_total_lac
     assert [found[row][0] for row in (2, 3, 5)] == ["total"] * 3
 
 
+@pytest.mark.parametrize(
+    ("label", "deaths", "injuries", "kind"),
+    [
+        # Every group but the first, added up again below them.
+        ("Minority groups", 5, 9, "subtotal"),
+        # A row the total leaves out, whose figures no rows above it add up to.
+        ("Counted elsewhere", 6, 9, "data"),
+    ],
+)
+def test_a_data_row_is_a_subtotal_when_it_repeats_the_rows_above_it(
+    label: str, deaths: int, injuries: int, kind: str
+) -> None:
+    rows = [["Level", "Industry", "Deaths", "Injuries"], ["All", "Every group", 13, 30]]
+    rows += [["Group", "Largest", 7, 20], ["Group", "Second", 2, 4], ["Group", "Third", 3, 5]]
+    rows += [["Group", label, deaths, injuries], ["Group", "Unknown", 1, 1]]
+    found = stored(rows, [*LEVELS, *COUNTS], [EVERY])
+    assert found[6][0] == kind
+    assert [found[row][0] for row in (3, 4, 5, 7)] == ["data"] * 4
+
+
+def test_one_figure_that_fits_by_chance_proves_no_repetition() -> None:
+    rows = [["Level", "Industry", "Deaths"], ["All", "Every group", 5]]
+    rows += [["Group", "First", 2], ["Group", "Second", 3], ["Group", "Third", 5]]
+    found = stored(rows, [*LEVELS, COUNTS[0]], [EVERY])
+    assert found[5][0] == "data"
+
+
 def test_a_total_under_a_heading_keeps_its_group_when_the_next_block_adds_up_to_it_too() -> None:
     rows = [["Pupils by", "Group", "Primary", "Secondary"], ["Language"]]
     rows += [[None, "English", 5, 4], [None, "Other", 3, 2], [None, "Total", 8, 6], ["Support"]]

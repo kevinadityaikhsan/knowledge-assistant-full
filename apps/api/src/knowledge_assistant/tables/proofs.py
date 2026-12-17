@@ -109,22 +109,31 @@ def _apart(rows: list[dict], names: list[str], added: list[str]) -> dict[tuple, 
     }
 
 
-def _lacked(found: Observed) -> set[int]:
-    """The marked rows of the one thing holding what the data rows lack of each period's total."""
+def _periods(found: Observed) -> list[tuple[list[dict], list[float]]]:
+    """Each period's rows with what its data rows lack of its total, or nothing without totals."""
     added = [column.name for column in found.columns if column.type in ADDED]
-    names = [c.name for c in found.columns if c.kind == "label" and c.type != "period"]
     dated = [column.name for column in found.columns if column.type == "period"]
     periods: dict[tuple, list[dict]] = defaultdict(list)
     for row in found.rows:
         periods[tuple(row[name] for name in dated)].append(row)
-    lacks, apart = [], []
+    compared = []
     for rows in periods.values():
         wholes = [[row[name] or 0 for name in added] for row in rows if row["row_kind"] == "total"]
         if not wholes:
-            return set()
+            return []
         data = [sum(row[n] or 0 for row in rows if row["row_kind"] == "data") for n in added]
-        lacks.append([whole - part for whole, part in zip(max(wholes, key=sum), data, strict=True)])
-        apart.append(_apart(rows, names, added))
+        lack = [whole - part for whole, part in zip(max(wholes, key=sum), data, strict=True)]
+        compared.append((rows, lack))
+    return compared
+
+
+def _lacked(found: Observed) -> set[int]:
+    """The marked rows of the one thing holding what the data rows lack of each period's total."""
+    added = [column.name for column in found.columns if column.type in ADDED]
+    names = [c.name for c in found.columns if c.kind == "label" and c.type != "period"]
+    periods = _periods(found)
+    lacks = [lack for _, lack in periods]
+    apart = [_apart(rows, names, added) for rows, _ in periods]
     none = [0] * len(added)
     fits = [
         thing
@@ -137,6 +146,41 @@ def _lacked(found: Observed) -> set[int]:
     if len(fits) != 1 or not any(map(any, lacks)):
         return set()
     return {row["_row"] for row in found.rows if tuple(row[name] for name in names) == fits[0]}
+
+
+def _adds_up_above(figures: list[float], above: list[list[float]]) -> bool:
+    """Whether some run of the rows right above a row adds up to each of its figures."""
+    runs = [0.0] * len(figures)
+    for row in reversed(above):
+        if all(map(math.isclose, runs, figures)):
+            return True
+        runs = [run + value for run, value in zip(runs, row, strict=True)]
+    return all(map(math.isclose, runs, figures))
+
+
+def _repeated(found: Observed) -> set[int]:
+    """The data rows of the one thing that repeats rows above it, past each period's total."""
+    added = [column.name for column in found.columns if column.type in ADDED]
+    names = [c.name for c in found.columns if c.kind == "label" and c.type != "period"]
+    fits: list[dict[tuple, int]] = []
+    for rows, lack in _periods(found):
+        data = [row for row in rows if row["row_kind"] == "data"]
+        figures = [[row[name] or 0 for name in added] for row in data]
+        # A total can also leave a row out, so the excess alone does not prove a repetition.
+        fits.append(
+            {
+                tuple(row[name] for name in names): sum(map(bool, own))
+                for n, (row, own) in enumerate(zip(data, figures, strict=True))
+                if all(math.isclose(value, -short) for value, short in zip(own, lack, strict=True))
+                and _adds_up_above(own, figures[:n])
+            }
+        )
+    things = set.intersection(*map(set, fits)) if fits else set()
+    # One sum can be a coincidence, so the thing's figures other than zero are several.
+    things = {thing for thing in things if sum(fit[thing] for fit in fits) > 1}
+    if len(things) != 1:
+        return set()
+    return {row["_row"] for row in found.rows if tuple(row[name] for name in names) in things}
 
 
 def proven(table: Table) -> None:
@@ -163,3 +207,4 @@ def proven(table: Table) -> None:
     lacked = _lacked(observed(table))
     table.total_rows -= lacked
     table.subtotal_rows -= lacked
+    table.subtotal_rows |= _repeated(observed(table))

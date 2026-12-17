@@ -622,6 +622,30 @@ async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_
         await discovery.candidates("What must schools do?", found)
 
 
+async def test_tables_are_offered_by_their_comparison_after_those_the_question_names(
+    sheets: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cards = [
+        {**card(0, regions(sheets)), "worksheet": sheet, "title": title, "embedding": [1.0]}
+        for sheet, title in (("Table 2.3", "Some pupils"), ("Table 2.1", "All pupils"))
+    ]
+    document = {"_id": ObjectId(), "filename": "Absence.xlsx", "tables": cards}
+    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
+    monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.85, 0.8]))
+    compared = AsyncMock(return_value=[0.1, 0.9])
+    monkeypatch.setattr(discovery, "best", compared)
+    chosen = await discovery.candidates("How much absence was illness?", [document])
+    assert [found["worksheet"] for _, found in chosen] == ["Table 2.1", "Table 2.3"]
+    chosen = await discovery.candidates("What does Table 2.3 say of illness?", [document])
+    assert [found["worksheet"] for _, found in chosen] == ["Table 2.3", "Table 2.1"]
+
+
+async def test_one_table_is_compared_with_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(discovery, "decide", AsyncMock(side_effect=AssertionError))
+    assert await discovery.best("Which?", [{"title": "Only"}]) == [1.0]
+    assert await discovery.best("Which?", []) == []
+
+
 def kept(tables: list[Table]) -> dict[str, compare.Worksheet]:
     """The tables as a version stores them, read back as the comparison reads them."""
     cards = [card(at, table) for at, table in enumerate(tables)]

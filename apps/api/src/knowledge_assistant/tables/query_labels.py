@@ -22,6 +22,12 @@ OVER = (
     "things in several ways, as breakdowns by different groups do, or hold figures that do not "
     "add up. Add up the rows of one breakdown alone, or read the total's row."
 )
+# Code cannot tell a count a rate is measured over from one it measures, so the model does.
+ZEROS = (
+    "Rows with a rate of 0 also hold a count of 0: {counts}. Where that count is the group the "
+    "rate is measured over, the row has no rate. Where it is what the rate measures, the rate is "
+    "truly 0."
+)
 
 
 def _literals(sql: str) -> set[str]:
@@ -60,6 +66,12 @@ def apart(found: dict) -> list[str]:
         MISSED.format(rows=_listed(missed)) if missed else "",
         OVER.format(columns=_listed(found["over"])) if found["over"] else "",
     ]
+
+
+def empty(zeros: dict[tuple[str, ...], list[str]]) -> str:
+    """The counts at 0 that a result shows a rate of 0 without, by the rows holding them."""
+    counts = [f"{_listed(rows)} in {', '.join(names)}" for names, rows in zeros.items()]
+    return ZEROS.format(counts="; ".join(counts)) if counts else ""
 
 
 def unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:

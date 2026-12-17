@@ -133,6 +133,7 @@ flowchart TB
   clear --> fact["Facts<br>facts close in meaning"]:::vec
   clear --> table["Tables<br>closest worksheets"]:::vec
   table --> fits{{"Each worksheet:<br>does it hold the answer?"}}:::jev
+  fits --> first{{"Compared together:<br>which one holds it?"}}:::jev
 
   vector --> fuse["Combine the searches,<br>keep the 40 best passages"]:::code
   text --> fuse
@@ -141,7 +142,7 @@ flowchart TB
   relevant --> order["Most relevant first"]:::code
 
   order --> found{"Anything that<br>answers it?"}:::code
-  fits --> found
+  first --> found
   found -- no, once --> refine["Write a better search<br>and go through it again"]:::llm
   refine --> clear
   found -- yes --> evidence[/Evidence/]:::data
