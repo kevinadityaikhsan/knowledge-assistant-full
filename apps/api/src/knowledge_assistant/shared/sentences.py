@@ -10,7 +10,7 @@ from icu4py.locale import Locale
 HEADING = re.compile(r"[ \t]*#{1,6}[ \t]")
 TABLE_ROW = re.compile(r"[ \t]*\|")
 # A printed bullet, which a document can repeat, or the number or letter that orders a list.
-LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|[•▪■●◦‣]+|(?:\d+|[a-z]|[ivx]+)[.)])[ \t]", re.I)
+LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|[•▪■●◦‣]+|[*_]*(?:\d+|[a-z]|[ivx]+)[.)][*_]*)[ \t]", re.I)
 # The root locale applies the Unicode sentence rules without any one language's exceptions.
 ROOT = Locale("und")
 # Markdown emphasis and a superscript close what they follow, as a bracket or quotation mark does.
@@ -21,6 +21,14 @@ def worded(text: str) -> bool:
     """Whether the text holds a word, two letters in a row in any script."""
     kinds = (unicodedata.category(char)[0] in "LM" for char in text)
     return any(first and second for first, second in pairwise(kinds))
+
+
+def unlabelled(text: str) -> str:
+    """The text without the bullet or number that marks a list item, which a page can draw apart."""
+    heading = HEADING.match(text)
+    start = heading.end() if heading else 0
+    label = LIST_ITEM.match(text, start)
+    return text[:start] + text[label.end() :] if label else text
 
 
 def _closing(text: str) -> str:

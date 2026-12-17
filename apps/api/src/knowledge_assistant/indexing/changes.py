@@ -15,7 +15,7 @@ from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.knowledge.graph_store import document_chunks
 from knowledge_assistant.knowledge.identity import squash, unmarked, unquoted
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.shared.sentences import HEADING, LIST_ITEM, lines
+from knowledge_assistant.shared.sentences import HEADING, LIST_ITEM, lines, unlabelled
 from knowledge_assistant.shared.sentences import sentences as split_sentences
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.compare import table_changes
@@ -92,10 +92,9 @@ def sentences(chunks: list[dict]) -> list[Sentence]:
     return found
 
 
-def _compared(text: str) -> str:
+def _compared(sentence: Sentence) -> str:
     # How a document numbers its items is no change, so a list label stays out of the comparison.
-    label = LIST_ITEM.match(text)
-    return squash(text[label.end() :] if label else text)
+    return squash(unlabelled(sentence.text))
 
 
 def differing(
@@ -103,7 +102,7 @@ def differing(
 ) -> list[tuple[list[Sentence], list[Sentence]]]:
     """Each run of sentences that differ between the versions, as both versions word it."""
     matcher = difflib.SequenceMatcher(
-        a=[_compared(s.text) for s in old], b=[_compared(s.text) for s in new], autojunk=False
+        a=[_compared(s) for s in old], b=[_compared(s) for s in new], autojunk=False
     )
     return [
         (old[i1:i2], new[j1:j2]) for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != "equal"

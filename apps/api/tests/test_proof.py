@@ -52,8 +52,18 @@ b) by name"""
     assert proof.statements(passage) == [
         "Report absences to the Health and Safety Executive within seven days.",
         "Keep a record.",
-        "a) each month",
-        "b) by name",
+        "each month",
+        "by name",
+    ]
+
+
+def test_a_statement_leaves_out_the_label_a_page_can_draw_apart_from_its_words() -> None:
+    passage = "## 2. Absence\n\n1. Rates fell — 4\n\n**69.** Consent is not needed.\n\n■■ treatment"
+    assert proof.statements(passage) == [
+        "## Absence",
+        "Rates fell — 4",
+        "Consent is not needed.",
+        "treatment",
     ]
 
 

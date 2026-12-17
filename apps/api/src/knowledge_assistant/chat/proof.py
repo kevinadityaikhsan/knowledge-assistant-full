@@ -8,7 +8,7 @@ from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
-from knowledge_assistant.shared.sentences import lines, sentences, worded
+from knowledge_assistant.shared.sentences import lines, sentences, unlabelled, worded
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -27,7 +27,7 @@ FIGURE = re.compile(r"\d[.,]\d{3}")
 def statements(passage: str) -> list[str]:
     """The passage's sentences, table rows and list items, each once, without questions."""
     found: list[str] = []
-    for line in filter(None, map(str.strip, lines(passage))):
+    for line in filter(None, (unlabelled(line.strip()) for line in lines(passage))):
         if line.startswith("|") and len(line) > ROW_CHARS:
             cells = [part for cell in line.strip("|").split("|") for part in BREAKS.split(cell)]
             found += [text for cell in cells if cell.strip() for text in sentences(cell.strip())]

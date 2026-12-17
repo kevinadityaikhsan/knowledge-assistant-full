@@ -1,6 +1,6 @@
 """Text split into sentences by the Unicode rules, with what holds no word kept beside them."""
 
-from knowledge_assistant.shared.sentences import sentences, worded
+from knowledge_assistant.shared.sentences import lines, sentences, worded
 
 
 def test_footnotes_in_a_row_are_each_a_sentence() -> None:
@@ -72,4 +72,11 @@ def test_a_word_is_two_letters_in_a_row_in_any_script() -> None:
         True,
         True,
         False,
+    ]
+
+
+def test_a_bold_paragraph_number_starts_its_own_line() -> None:
+    assert lines("Staff decide\nthe time.\n**70.** Pupils may eat.") == [
+        "Staff decide the time.",
+        "**70.** Pupils may eat.",
     ]
