@@ -1,5 +1,6 @@
 """A worksheet table's place: its headers, rows and headings, and the passages search reads."""
 
+import os
 import re
 from dataclasses import dataclass, field
 
@@ -12,6 +13,8 @@ ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
 HEADING_CHARS = 1000
 # Characters of a table's search passage, two row groups' worth, however long its notes run.
 CONTEXT_CHARS = 6000
+# A note's mark as a text carries it: a bracketed number or note, or a run of letters or signs.
+MARK = re.compile(r"\([^()]*\)|\[[^\]]*\]|[^\s()\[\],;:.]+")
 
 
 @dataclass
@@ -163,9 +166,39 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0]
 
 
-def context(found: Layout) -> str:
+def _carried(text: str, plain: str) -> list[str]:
+    """The marks a text carries that its plain form leaves out."""
+    start = len(os.path.commonprefix([text, plain]))
+    end = len(os.path.commonprefix([text[start:][::-1], plain[start:][::-1]]))
+    return MARK.findall(text[start : len(text) - end])
+
+
+def _opens(note: str, mark: str) -> bool:
+    """Whether a note opens with a mark as a whole, also without its brackets, as P for (P)."""
+    opening = note.lstrip()
+    return any(
+        opening.startswith(form) and not opening[len(form) : len(form) + 1].isalnum()
+        for form in {mark, mark.strip("()[]")} - {""}
+    )
+
+
+def _note(note: str, marks: dict[str, tuple[str, str]]) -> str:
+    """A note line naming the headings and labels its mark ends, which the passage leaves out."""
+    named = dict.fromkeys(
+        plain
+        for text, (plain, _) in marks.items()
+        if any(_opens(note, mark) for mark in _carried(text, plain))
+    )
+    return (
+        f"Note on {', '.join(f'"{plain}"' for plain in named)}: {note}"
+        if named
+        else f"Note: {note}"
+    )
+
+
+def context(found: Layout, marks: dict[str, tuple[str, str]]) -> str:
     """The table's title, column headers and notes as one search passage, without its rows."""
-    notes = [f"Note: {note}" for note in found.notes]
+    notes = [_note(note, marks) for note in found.notes]
     return _cut("\n".join([*_lines(found), *notes]), CONTEXT_CHARS)
 
 

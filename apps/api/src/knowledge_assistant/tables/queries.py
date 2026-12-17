@@ -3,7 +3,6 @@
 import asyncio
 import json
 import logging
-import math
 import re
 from uuid import uuid4
 
@@ -12,9 +11,8 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import BaseModel, Field, ValidationError
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.tasks import finish
-from knowledge_assistant.tables import cited_cells, query_labels
+from knowledge_assistant.tables import cited_cells, display, query_labels
 from knowledge_assistant.tables.sandbox import MAX_RESULT_ROWS, QueryError, Source, Workspace
 from knowledge_assistant.tables.store import database
 from knowledge_assistant.tables.structure import VALUE_TYPES, Column
@@ -37,9 +35,9 @@ UNREAD = (
     "in SQL what you state of the rest."
 )
 ROUNDED = (
-    "Values are shown at the decimals the sheet shows, rounded from the exact values the table "
-    "holds: work out any difference, sum or ratio of them in SQL, as rounded values can give "
-    "another result."
+    "Values are shown at the decimals the sheet shows, or more where values that differ would "
+    "look equal, rounded from the exact values the table holds: work out any difference, sum or "
+    "ratio of them in SQL, as rounded values can give another result."
 )
 UNDRAWN = (
     f"The query returns more than {MAX_RESULT_ROWS} rows, which no visual can draw. Aggregate, "
@@ -86,7 +84,7 @@ class RunSql(BaseModel):
 def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str] | None) -> dict:
     lines = [" | ".join(result["columns"])]
     lines += [
-        " | ".join("" if value is None else str(_readable(value)) for value in row)
+        " | ".join("" if value is None else str(display.readable(value)) for value in row)
         for row in result["rows"][:READ_ROWS]
     ]
     if len(result["rows"]) > READ_ROWS:
@@ -166,37 +164,6 @@ def _described(name: str, stored: str | None, role: str, column: dict) -> dict:
     }
 
 
-def _readable(value: object, places: int | None = None) -> object:
-    """A value with the decimals its column shows, or its own where those would hide it."""
-    if not isinstance(value, float) or not math.isfinite(value):
-        return value
-    shown = round(value, places) if places else 0
-    return shown or round(value, number_formats.places(value))
-
-
-def cell_places(column: dict, row: list, names: list[str]) -> int | None:
-    """The decimals a cell shows: its displayed text's in a mixed column, else its column's."""
-    if column.get("type") != "mixed":
-        return column.get("places")
-    shown = f"{column['name']}_shown"
-    text = row[names.index(shown)] if shown in names else None
-    if isinstance(text, str) and re.search(r"\d", text):
-        return len(re.sub(r"[^\d.]", "", text).partition(".")[2])
-    return None
-
-
-def _spelled(value: object, column: dict, places: int | None) -> object:
-    """A measured value in English notation at the decimals its cell shows, labels as they are."""
-    if column["role"] != "value" or not _is_numeric(value):
-        return value
-    number = _readable(value, places)
-    # A value read at its column's decimals keeps them, so 4.0 is not written 4.
-    if places and number == round(value, places):
-        return notation.spelled(number, places)
-    whole = isinstance(number, float) and number.is_integer()
-    return notation.spelled(int(number) if whole else number)
-
-
 def typed(card: dict, result: dict, row_meta: dict[str, dict]) -> dict:
     """A direct projection's result with each column's stored role, type and worksheet column."""
     columns = {column["name"]: column for column in card["columns"]}
@@ -219,10 +186,6 @@ def typed(card: dict, result: dict, row_meta: dict[str, dict]) -> dict:
         "sorted_by": result["sorted_by"],
         "row_meta": row_meta,
     }
-
-
-def _is_numeric(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _origin_column(origin: dict | None, cards: dict[str, dict]) -> dict:
@@ -261,7 +224,7 @@ def _unpaired(
     if alone and (found := _displayed_value({"column": stored}, {"": card}, texts)):
         _as_numbers(rows, at)
         return "value", found
-    numeric = bool(texts) and all(_is_numeric(text) for text in texts)
+    numeric = bool(texts) and all(display.is_numeric(text) for text in texts)
     if role == "other" and numeric:
         return "value", {"type": "measure"}
     return role, column
@@ -281,7 +244,7 @@ def _repeated(rows: list[list], origins: list[dict | None], index: int) -> bool:
         if text is None:
             return value is None
         places = len(text.partition(".")[2])
-        return _is_numeric(value) and round(value, places) == float(text.replace(",", ""))
+        return display.is_numeric(value) and round(value, places) == float(text.replace(",", ""))
 
     # Two outputs of one column can come from different rows, as in a join of two periods.
     stored = origins[index]["column"].removesuffix("_shown")
@@ -307,7 +270,7 @@ def computed(cards: dict[str, dict], result: dict) -> dict:
             column = shown
             _as_numbers(rows, index)
         values = [row[index] for row in rows if row[index] is not None]
-        numeric = bool(values) and all(_is_numeric(value) for value in values)
+        numeric = bool(values) and all(display.is_numeric(value) for value in values)
         aggregate = (origin or {}).get("aggregate")
         if aggregate == "count":
             column = {"type": "count", "label": name.replace("_", " ").capitalize()}
@@ -365,8 +328,8 @@ def _rounded(found: dict) -> str:
     names = [column["name"] for column in found["columns"]]
     rounded = found["mode"] == "stored" and any(
         column["role"] == "value"
-        and _is_numeric(value)
-        and (places := cell_places(column, row, names)) is not None
+        and display.is_numeric(value)
+        and (places := display.cell_places(column, row, names)) is not None
         and round(value, places) != value
         for row in found["rows"][:READ_ROWS]
         for value, column in zip(row, found["columns"], strict=True)
@@ -547,6 +510,8 @@ class TableSession:
             return f"Error: {UNAVAILABLE} ({type(error).__name__})"
         columns = found["columns"]
         names = [column["name"] for column in columns]
+        read = found["rows"][:READ_ROWS]
+        decimals = display.places(columns, read, names)
         reply = {
             "key": found["key"],
             "source": found["source"],
@@ -554,10 +519,10 @@ class TableSession:
             "columns": [column["name"] for column in columns],
             "rows": [
                 [
-                    _spelled(v, column, cell_places(column, row, names))
-                    for v, column in zip(row, columns, strict=True)
+                    display.spelled(v, column, p)
+                    for v, column, p in zip(row, columns, places, strict=True)
                 ]
-                for row in found["rows"][:READ_ROWS]
+                for row, places in zip(read, decimals, strict=True)
             ],
             "truncated": len(found["rows"]) > READ_ROWS,
         }

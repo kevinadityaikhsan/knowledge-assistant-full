@@ -34,6 +34,16 @@ def places(value: float | Decimal) -> int:
     return written if written <= WRITTEN_PLACES else max(1, 2 - Decimal(str(value)).adjusted())
 
 
+def apart(values: list[tuple[float, int]]) -> int:
+    """The fewest decimals to add to values at their places, so those that differ show apart."""
+    most = max((decimals(value) - places for value, places in values), default=0)
+    for more in range(max(most, 0)):
+        shown: dict[float, float] = {}
+        if all(shown.setdefault(round(v, p + more), v) == v for v, p in values):
+            return more
+    return max(most, 0)
+
+
 def shown_places(code: str) -> int | None:
     """The decimals a number format shows, or None when it leaves them to the value."""
     section = _parse(_split(code)[0])

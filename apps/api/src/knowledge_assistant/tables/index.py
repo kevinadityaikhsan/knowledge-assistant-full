@@ -123,7 +123,8 @@ def search_inputs(table: Table) -> tuple[str, list[str], str, set[int]]:
     """The table's search passage and cells, its row passages' heading and its running text rows."""
     found = table.layout
     letters = {column.letter for column in table.columns if column.type == "text"}
-    return context(found), context_cells(found), heading(found), text_rows(found, letters)
+    texts = text_rows(found, letters)
+    return context(found, table.marks), context_cells(found), heading(found), texts
 
 
 async def index_tables(document: dict, tables: list[Table]) -> int:

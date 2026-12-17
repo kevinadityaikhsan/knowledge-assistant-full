@@ -9,7 +9,7 @@ import pytest
 from table_specs import plain_table
 
 from knowledge_assistant.chat.prompts import DECIMAL_COMMA, format_sources
-from knowledge_assistant.documents import notation, spreadsheets
+from knowledge_assistant.documents import notation, number_formats, spreadsheets
 from knowledge_assistant.tables import passages, sandbox, store, structure
 from knowledge_assistant.visualizations import datasets
 
@@ -168,3 +168,20 @@ def test_a_visual_draws_values_at_their_decimals_and_tables_them_in_english_nota
 def test_a_source_with_the_decimal_comma_says_so_beside_its_text(text: str, comma: bool) -> None:
     source = {"document_id": "d", "filename": "a.pdf", "page_start": 1, "page_end": 1, "text": text}
     assert (DECIMAL_COMMA in format_sources([source])) is comma
+
+
+@pytest.mark.parametrize(
+    ("values", "more"),
+    [
+        ([(5.0208, 1), (4.95567, 1)], 1),
+        ([(1.36092, 1), (1.41286, 1), (1.2, 1)], 1),
+        ([(5.02, 1), (5.0201, 1)], 3),
+        ([(4.7, 1), (5.5, 1)], 0),
+        ([(5.0, 1), (5.0, 1)], 0),
+        ([], 0),
+    ],
+)
+def test_values_that_differ_but_round_alike_take_the_fewest_decimals_that_part_them(
+    values: list[tuple[float, int]], more: int
+) -> None:
+    assert number_formats.apart(values) == more

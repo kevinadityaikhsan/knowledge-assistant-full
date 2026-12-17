@@ -35,6 +35,7 @@ from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.tables import (
     compare,
     discovery,
+    display,
     index,
     observations,
     queries,
@@ -888,8 +889,39 @@ def test_an_edited_or_added_data_row_reaches_only_the_table_diff() -> None:
 def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -> None:
     rows = [["Area", "Pupils"], ["Leeds", 5], ["York", 7], []]
     rows += [[f"Note {n}: " + "a long explanation " * 10] for n in range(400)]
-    text = context(laid(grid(rows), cell_range="A1:B3"))
+    text = context(laid(grid(rows), cell_range="A1:B3"), {})
     assert len(text) <= CONTEXT_CHARS and text.endswith("explanation ".strip())
+
+
+def test_a_note_names_the_headings_its_mark_ends_in_the_table_search_passage() -> None:
+    rows = [
+        ["Reason", "Total"],
+        ["Share of absent sessions (1):", None],
+        ["Illness", 52.6],
+        ["Rate of possible sessions (2):", None],
+        ["Illness", 2.5],
+        ["Provisional (p)", 1.1],
+        [],
+        ["(1) Of all sessions absent."],
+        ["(2) Of possible sessions."],
+        ["(10) Not marked anywhere."],
+        ["p = provisional"],
+        ["provisional figures can change."],
+    ]
+    table = plain_table(grid(rows), "A", cell_range="A1:B6")
+    table.marks = {
+        "Share of absent sessions (1):": ("Share of absent sessions", "Of all sessions absent"),
+        "Rate of possible sessions (2):": ("Rate of possible sessions", "Of possible sessions"),
+        "Provisional (p)": ("Provisional", "provisional"),
+    }
+    notes = [line for line in index.search_inputs(table)[0].split("\n") if "Note" in line]
+    assert notes == [
+        'Note on "Share of absent sessions": (1) Of all sessions absent.',
+        'Note on "Rate of possible sessions": (2) Of possible sessions.',
+        "Note: (10) Not marked anywhere.",
+        'Note on "Provisional": p = provisional',
+        "Note: provisional figures can change.",
+    ]
 
 
 def test_closing_while_a_query_is_prepared_stops_it_at_once(sheets: dict) -> None:
@@ -1141,7 +1173,7 @@ def test_cards_are_trimmed_to_fit_the_document_or_refused(monkeypatch: pytest.Mo
 def test_a_result_reads_as_its_column_shows_without_losing_the_value(
     value: float, places: int | None, read: float
 ) -> None:
-    assert queries._readable(value, places) == read
+    assert display.readable(value, places) == read
 
 
 def test_a_query_lists_the_sheet_rows_it_read_beside_each_result_or_in_all() -> None:
@@ -1179,15 +1211,46 @@ def test_a_query_lists_the_sheet_rows_it_read_beside_each_result_or_in_all() -> 
 def test_a_result_reaches_the_model_with_the_decimals_its_column_shows(
     value: float, places: int, written: str
 ) -> None:
-    assert queries._spelled(value, {"role": "value", "places": places}, places) == written
+    assert display.spelled(value, {"role": "value", "places": places}, places) == written
+
+
+def test_values_of_one_measure_that_differ_but_show_as_one_take_the_decimals_that_part_them() -> (
+    None
+):
+    def column(name: str, label: str, kind: str = "percent") -> dict:
+        places = 0 if kind == "count" else 1
+        return {"name": name, "role": "value", "type": kind, "label": label, "places": places}
+
+    columns = [
+        {"name": "area", "role": "label"},
+        column("rate_2018", "Unauthorised absence"),
+        column("rate_2019", "Unauthorised absence"),
+        column("overall", "Overall absence"),
+        column("pupils", "Pupils", "count"),
+    ]
+    rows = [
+        ["North East", 1.36092, 1.41286, 5.0208, 179170.0],
+        ["Yorkshire and the Humber", 1.2, 1.3, 4.95567, 179170.0],
+        ["London", 1.1, 1.0, 4.7, 412607.0],
+    ]
+    names = [c["name"] for c in columns]
+    shown = [
+        [display.spelled(v, c, p) for v, c, p in zip(row, columns, places, strict=True)]
+        for row, places in zip(rows, display.places(columns, rows, names), strict=True)
+    ]
+    assert shown == [
+        ["North East", "1.36", "1.41", "5.02", "179,170"],
+        ["Yorkshire and the Humber", "1.2", "1.3", "4.96", "179,170"],
+        ["London", "1.1", "1.0", "4.7", "412,607"],
+    ]
 
 
 def test_a_mixed_column_writes_each_value_at_its_own_decimals() -> None:
     column = {"name": "value", "role": "value", "places": 1, "type": "mixed"}
     names = ["value", "value_shown"]
     for value, shown, written in [(21214.0, "21,214", "21,214"), (5.4899, "5.5", "5.5")]:
-        places = queries.cell_places(column, [value, shown], names)
-        assert queries._spelled(value, column, places) == written
+        places = display.cell_places(column, [value, shown], names)
+        assert display.spelled(value, column, places) == written
 
 
 def test_displayed_numbers_a_computed_query_selects_are_their_value_columns() -> None:

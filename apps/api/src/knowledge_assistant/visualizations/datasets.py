@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from knowledge_assistant.documents import number_formats
-from knowledge_assistant.tables.queries import cell_places
+from knowledge_assistant.tables import display
 
 
 def _plain(value: object, places: int | None) -> object:
@@ -115,12 +115,13 @@ def prepared(found: dict) -> dict:
         if c["role"] not in ("row", "meta", "shown")
     ]
     names = [c["name"] for c in found["columns"]]
+    decimals = display.places(found["columns"], found["rows"], names)
     rows = [
         {
-            c["name"]: _plain(row[names.index(c["name"])], cell_places(c, row, names))
+            c["name"]: _plain(row[names.index(c["name"])], places[names.index(c["name"])])
             for c in columns
         }
-        for row in found["rows"]
+        for row, places in zip(found["rows"], decimals, strict=True)
     ]
     at = names.index("_row") if "_row" in names else None
     meta = found.get("row_meta") or {}
