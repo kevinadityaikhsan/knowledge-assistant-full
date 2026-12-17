@@ -6,6 +6,7 @@ from itertools import pairwise
 
 from icu4py.breakers import SentenceBreaker
 from icu4py.locale import Locale
+from sacremoses import MosesTokenizer
 
 HEADING = re.compile(r"[ \t]*#{1,6}[ \t]")
 TABLE_ROW = re.compile(r"[ \t]*\|")
@@ -15,6 +16,11 @@ LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|[•▪■●◦‣]+|[*_]*(?:\d+|[a-z]|
 ROOT = Locale("und")
 # Markdown emphasis and a superscript close what they follow, as a bracket or quotation mark does.
 CLOSING = re.compile(r"<sup>[^<]*</sup>|[*_]+")
+# Moses's English abbreviations no sentence ends on, which Indonesian, without a list, writes alike.
+MOSES = MosesTokenizer(lang="en")
+NUMBERED = set(MOSES.NUMERIC_ONLY_PREFIXES)
+LEADING = {prefix for prefix in MOSES.NONBREAKING_PREFIXES if not MOSES.has_numeric_only(prefix)}
+OPENING = re.compile(r"^\W+")
 
 
 def worded(text: str) -> bool:
@@ -39,13 +45,24 @@ def _closing(text: str) -> str:
     )
 
 
+def _leads(before: str, after: str) -> bool:
+    """Whether `before` ends on an abbreviation leading into `after`, as a title or number sign."""
+    word = before.rsplit(None, 1)[-1]
+    if not word.endswith("."):
+        return False
+    prefix = OPENING.sub("", word[:-1])
+    if prefix in NUMBERED:
+        return any(char.isdecimal() for char in after.split(None, 1)[0])
+    return prefix in LEADING
+
+
 def sentences(text: str) -> list[str]:
-    """The text's sentences, each with the label, mark or number beside it that holds no word."""
+    """The text's sentences, with what beside them holds no word or an abbreviation leads into."""
     found: list[str] = []
     start = 0
     for piece in SentenceBreaker(_closing(text), ROOT):
         part, start = text[start : start + len(piece)], start + len(piece)
-        if found and not (worded(part) and worded(found[-1])):
+        if found and (not (worded(part) and worded(found[-1])) or _leads(found[-1], piece)):
             found[-1] += part
         else:
             found.append(part)

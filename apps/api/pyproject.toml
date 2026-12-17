@@ -29,6 +29,7 @@ dependencies = [
     "pypdf==6.21.4",
     "python-multipart==0.0.32",
     "redis==8.1.0",
+    "sacremoses==0.2.0",
     "uvicorn[standard]==0.54.0",
     "xlrd==2.0.2",
 ]

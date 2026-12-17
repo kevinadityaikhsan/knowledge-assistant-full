@@ -36,6 +36,33 @@ def test_an_abbreviation_before_a_lowercase_word_ends_no_sentence() -> None:
     assert sentences(text) == ["Use PPE, e.g. gloves and goggles.", "Check them daily."]
 
 
+def test_a_number_sign_before_a_number_or_code_ends_no_sentence() -> None:
+    text = (
+        "Sesuai UU No. 1 Tahun 1970 tentang Keselamatan Kerja, pengusaha wajib melapor. "
+        "Formulir dalam Peraturan Menteri No. PER.04/MEN/1993 dinyatakan tidak berlaku."
+    )
+    assert sentences(text) == [
+        "Sesuai UU No. 1 Tahun 1970 tentang Keselamatan Kerja, pengusaha wajib melapor.",
+        "Formulir dalam Peraturan Menteri No. PER.04/MEN/1993 dinyatakan tidak berlaku.",
+    ]
+
+
+def test_a_number_sign_before_a_word_or_a_footnote_ends_its_sentence() -> None:
+    text = "Is a report needed? No. The employer keeps a record. The answer was No.² Days rose."
+    assert sentences(text) == [
+        "Is a report needed?",
+        "No.",
+        "The employer keeps a record.",
+        "The answer was No.²",
+        "Days rose.",
+    ]
+
+
+def test_a_title_before_a_name_ends_no_sentence() -> None:
+    text = "Ditetapkan oleh Drs. Abdul Latief. Salinan dikirim ke Dr. Siti."
+    assert sentences(text) == ["Ditetapkan oleh Drs. Abdul Latief.", "Salinan dikirim ke Dr. Siti."]
+
+
 def test_a_sentence_ends_after_its_closing_bracket_or_quote() -> None:
     text = "Report it (see regulation 4.) The duty holder decides. The sign reads “Stop.” Wait."
     assert sentences(text) == [
