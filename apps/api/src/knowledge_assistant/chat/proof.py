@@ -8,7 +8,7 @@ from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
-from knowledge_assistant.shared.sentences import sentences
+from knowledge_assistant.shared.sentences import lines, sentences
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -16,38 +16,29 @@ from knowledge_assistant.usage.tracker import UsageTracker
 GROUP = re.compile(r"(?:\s*\[\d+\])+")
 LEAD = " 	.,;:!?)"
 # The chance from which a sentence counts as stating part of the claim.
-STATED = 0.5
+STATED = 0.65
 # A table row this short reads as one statement, and a longer one is split into its cells' lines.
 ROW_CHARS = 160
 BREAKS = re.compile(r"(?:<br\s*/?>\s*)+", re.I)
-# A list item such as a) or b) starts in lower case without continuing the line before it.
-LETTERED = re.compile(r"\w{1,4}[.)]\s")
 # Words or a grouped figure, which page numbers and table rules lack.
 READABLE = re.compile(r"[^\W\d]{2}|\d[.,]\d{3}")
 
 
-def _lines(passage: str) -> list[str]:
-    """The passage's lines, with a sentence that wraps onto the next one kept whole."""
-    lines: list[str] = []
-    for line in filter(None, map(str.strip, passage.splitlines())):
-        wraps = line[0].islower() and not LETTERED.match(line)
-        if wraps and lines and not lines[-1].startswith("|"):
-            lines[-1] += f" {line}"
-        else:
-            lines.append(line)
-    return lines
-
-
 def statements(passage: str) -> list[str]:
-    """The passage's sentences, table rows and list items, each once."""
+    """The passage's sentences, table rows and list items, each once, without questions."""
     found: list[str] = []
-    for line in _lines(passage):
+    for line in filter(None, map(str.strip, lines(passage))):
         if line.startswith("|") and len(line) > ROW_CHARS:
             cells = [part for cell in line.strip("|").split("|") for part in BREAKS.split(cell)]
             found += [text for cell in cells if cell.strip() for text in sentences(cell.strip())]
         else:
             found += [line] if line.startswith("|") else sentences(line)
-    return [text for text in dict.fromkeys(found) if READABLE.search(text)]
+    # A question states nothing, so it cannot prove a claim.
+    return [
+        text
+        for text in dict.fromkeys(found)
+        if READABLE.search(text) and not text.rstrip("*_ ").endswith("?")
+    ]
 
 
 def _question(name: str) -> dict:
@@ -79,14 +70,10 @@ def claims(answer: str) -> list[tuple[int, str]]:
     return found
 
 
-async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) -> list[str]:
-    """The sentences of the numbered source that state what the claim says."""
-    citation = next((c for c in answer["citations"] if c["n"] == source), None)
-    if not claim or citation is None or citation.get("worksheet"):
-        return []
-    found = await rows("MATCH (c:Chunk {id: $id}) RETURN c.text AS text", id=citation["chunk_id"])
-    texts = [text for row in found for text in statements(row["text"])]
-    if not texts:
+async def judge(claim: str, passage: str, tracker: UsageTracker) -> list[str]:
+    """The passage's statements that state what the claim says."""
+    texts = statements(passage)
+    if not claim or not texts:
         return []
     stated = {f"sentence_{number}": text for number, text in enumerate(texts, 1)}
     payload = {
@@ -101,6 +88,15 @@ async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) 
         for name, verdict in judged.items()
         if isinstance(verdict, NoulAnswer) and verdict.noul >= STATED
     ]
+
+
+async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) -> list[str]:
+    """The sentences of the numbered source that state what the claim says."""
+    citation = next((c for c in answer["citations"] if c["n"] == source), None)
+    if not claim or citation is None or citation.get("worksheet"):
+        return []
+    found = await rows("MATCH (c:Chunk {id: $id}) RETURN c.text AS text", id=citation["chunk_id"])
+    return await judge(claim, "\n\n".join(row["text"] for row in found), tracker)
 
 
 async def prove(answer: dict) -> list[dict]:

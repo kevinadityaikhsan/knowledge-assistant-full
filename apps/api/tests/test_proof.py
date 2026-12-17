@@ -42,18 +42,27 @@ def test_a_long_table_row_splits_into_the_lines_of_its_cells() -> None:
     assert proof.statements(row)[:3] == ["Falls", "Keep floors dry.", "Use a ladder."]
 
 
-def test_a_sentence_that_wraps_onto_the_next_line_stays_whole() -> None:
-    passage = """Report absences of more than
-
-seven days. Keep a record.
+def test_a_paragraph_wrapped_over_lines_reads_as_one_line() -> None:
+    passage = """Report absences to the Health and Safety
+Executive within seven days. Keep a record.
 a) each month
 b) by name"""
     assert proof.statements(passage) == [
-        "Report absences of more than seven days.",
+        "Report absences to the Health and Safety Executive within seven days.",
         "Keep a record.",
         "a) each month",
         "b) by name",
     ]
+
+
+def test_a_figure_on_its_own_line_stays_with_the_words_it_counts() -> None:
+    passage = "## Injuries\n\n**126**  \nWorkers killed in 2025/26.\n\n12"
+    assert proof.statements(passage) == ["## Injuries", "**126** Workers killed in 2025/26."]
+
+
+def test_a_question_is_no_statement() -> None:
+    passage = "## What must be reported?\nDeaths must be reported. **Who reports them?**"
+    assert proof.statements(passage) == ["Deaths must be reported."]
 
 
 def test_each_marker_cites_the_words_before_it() -> None:
@@ -70,7 +79,7 @@ def test_each_marker_cites_the_words_before_it() -> None:
 def judged(asked: list[dict]):
     async def decide(payload: dict, config: dict) -> SimpleNamespace:
         asked.append(payload)
-        chances = {name: 0.9 if "25" in payload["state"][name] else 0.49 for name in SENTENCES}
+        chances = {name: 0.9 if "25" in payload["state"][name] else 0.6 for name in SENTENCES}
         return SimpleNamespace(
             answers={name: NoulAnswer(type="noul", noul=chance) for name, chance in chances.items()}
         )

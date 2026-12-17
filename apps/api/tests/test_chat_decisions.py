@@ -402,7 +402,7 @@ def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
     sets = json.loads(
         (Path(__file__).parents[3] / "evaluation/decision_cases.json").read_text("utf-8")
     )
-    assert set(sets) == set(ASKED) | {"merge", "conflicts", "tables"}
+    assert set(sets) == set(ASKED) | {"merge", "conflicts", "tables", "proof"}
     ids = [case["id"] for name in ASKED for case in sets[name]]
     assert len(ids) == len(set(ids))
     for name, question in ASKED.items():
@@ -423,6 +423,10 @@ def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
         assert titles.count(case["expected"]) == 1 and len(titles) == 3
     labels = [{other["contradicts"] for other in case["others"]} for case in sets["conflicts"]]
     assert sorted(labels, key=len) == [{False}, *[{True, False}] * 4]
+    assert len(sets["proof"]) == 5
+    for case in sets["proof"]:
+        assert all(phrase in case["passage"] for phrase in case["proves"] + case["allowed"])
+    assert sum(not case["proves"] for case in sets["proof"]) == 1
 
 
 async def test_a_catalog_answer_clears_selected_view_focus(

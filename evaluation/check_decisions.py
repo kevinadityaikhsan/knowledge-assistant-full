@@ -9,6 +9,7 @@ from pathlib import Path
 from langchain_core.runnables import RunnableLambda
 
 from corpus import MANIFEST
+from knowledge_assistant.chat import proof
 from knowledge_assistant.chat.analysis import ASKED, as_written, decision_analysis, decision_context
 from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.decisions import decide
@@ -119,6 +120,25 @@ async def conflict_review(cases: list[dict], tracker: UsageTracker) -> dict:
     return {"cases": len(cases), "errors": len(wrong), "results": results}
 
 
+async def proof_review(cases: list[dict], tracker: UsageTracker) -> dict:
+    """Each claim's highlights hold every phrase that proves it and nothing outside the allowed."""
+    results = []
+    for case in cases:
+        quotes = await proof.judge(case["claim"], case["passage"], tracker)
+        missing = [
+            phrase for phrase in case["proves"] if not any(phrase in quote for quote in quotes)
+        ]
+        wanted = case["proves"] + case["allowed"]
+        extra = [quote for quote in quotes if not any(phrase in quote for phrase in wanted)]
+        ok = not missing and not extra
+        results.append({"id": case["id"], "missing": missing, "extra": extra, "ok": ok})
+    return {
+        "cases": len(cases),
+        "errors": sum(not result["ok"] for result in results),
+        "results": results,
+    }
+
+
 async def table_order(cases: list[dict]) -> dict:
     """The table each question is offered first, from its tables ranked as an answer ranks them."""
     results = []
@@ -150,6 +170,8 @@ async def check(chosen: str, decisions: list[str]) -> dict:
         report = await merge(cases["merge"], tracker)
     elif chosen == "conflicts":
         report = await conflict_review(cases["conflicts"], tracker)
+    elif chosen == "proof":
+        report = await proof_review(cases["proof"], tracker)
     elif chosen == "tables":
         ranked = RunnableLambda(table_order).with_config(callbacks=[tracker])
         report = await ranked.ainvoke(cases["tables"])
@@ -164,7 +186,7 @@ def main() -> None:
     parser.add_argument("--live", action="store_true", help="Run billable decision checks.")
     parser.add_argument(
         "--set",
-        choices=("routing", "merge", "conflicts", "tables"),
+        choices=("routing", "merge", "conflicts", "tables", "proof"),
         required=True,
         help="Sets to check.",
     )

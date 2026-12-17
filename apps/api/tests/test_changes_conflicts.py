@@ -73,6 +73,16 @@ def test_headings_list_items_and_table_rows_keep_their_own_lines() -> None:
     ]
 
 
+def test_printed_bullets_start_list_items_on_their_own_lines() -> None:
+    text = "Reports are not required for:\n■■ medical treatment\n■■ armed forces on duty"
+
+    assert [s.text for s in sentences(_chunks(text))] == [
+        "Reports are not required for:",
+        "■■ medical treatment",
+        "■■ armed forces on duty",
+    ]
+
+
 def test_a_sentence_carries_the_heading_and_lead_in_it_stands_under() -> None:
     claims = "Cover page\n\n## Claims\nYou may not claim:\n\n- fines;\n- taxis;\n\nKeep receipts."
 

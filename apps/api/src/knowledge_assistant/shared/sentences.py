@@ -1,8 +1,13 @@
-"""Text split into its sentences."""
+"""Text split into its lines and its sentences, as Markdown reads them."""
 
 import re
 
-SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(“\"])")
+HEADING = re.compile(r"[ \t]*#{1,6}[ \t]")
+TABLE_ROW = re.compile(r"[ \t]*\|")
+# A printed bullet, which a document can repeat, or the number or letter that orders a list.
+LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|[•▪■●◦‣]+|(?:\d+|[a-z]|[ivx]+)[.)])[ \t]", re.I)
+# A sentence can open with emphasis, which Markdown marks with asterisks or underscores.
+SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[*_]*[A-Z0-9(“\"])")
 ABBREVIATIONS = {
     "e.g.",
     "i.e.",
@@ -29,4 +34,19 @@ def sentences(text: str) -> list[str]:
             found[-1] += " " + piece
         else:
             found.append(piece)
+    return found
+
+
+def lines(text: str) -> list[str]:
+    """The text's lines, each wrapped paragraph or list item on one, as Markdown reads them."""
+    found: list[str] = []
+    open_line = False
+    for line in text.splitlines():
+        # A heading and a table row take one line each, and a list item can run over several.
+        whole = HEADING.match(line) or TABLE_ROW.match(line)
+        if open_line and line.strip() and not whole and not LIST_ITEM.match(line):
+            found[-1] = f"{found[-1].rstrip()} {line.strip()}"
+            continue
+        found.append(line)
+        open_line = bool(line.strip()) and not whole
     return found
