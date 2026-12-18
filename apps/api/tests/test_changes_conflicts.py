@@ -94,8 +94,14 @@ def test_a_paragraph_label_and_a_footnote_number_stay_with_their_sentence() -> N
 
 
 def test_a_renumbered_paragraph_does_not_differ() -> None:
-    old = _chunks("**69.** Parental consent is not required.\n\n70. Staff allow time to eat.")
-    new = _chunks("**70.** Parental consent is not required.\n\n71. Staff allow time to eat.")
+    old = _chunks(
+        "**69.** Parental consent is not required.\n\n70. Staff allow time to eat.\n\n"
+        "(2) Laporan dapat dilakukan secara lisan."
+    )
+    new = _chunks(
+        "**70.** Parental consent is not required.\n\n71. Staff allow time to eat.\n\n"
+        "(3) Laporan dapat dilakukan secara lisan."
+    )
 
     assert _words(old, new) == []
 

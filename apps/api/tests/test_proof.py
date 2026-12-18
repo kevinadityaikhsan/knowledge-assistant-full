@@ -58,12 +58,17 @@ b) by name"""
 
 
 def test_a_statement_leaves_out_the_label_a_page_can_draw_apart_from_its_words() -> None:
-    passage = "## 2. Absence\n\n1. Rates fell — 4\n\n**69.** Consent is not needed.\n\n■■ treatment"
+    passage = (
+        "## 2. Absence\n\n1. Rates fell — 4\n\n**69.** Consent is not needed.\n\n■■ treatment\n\n"
+        "(1) Laporan dibuat tertulis.\n\n(b) by name"
+    )
     assert proof.statements(passage) == [
         "## Absence",
         "Rates fell — 4",
         "Consent is not needed.",
         "treatment",
+        "Laporan dibuat tertulis.",
+        "by name",
     ]
 
 
@@ -84,7 +89,15 @@ def test_each_marker_cites_the_words_before_it() -> None:
         (1, "Your manager approves it"),
         (2, "Your manager approves it"),
         (3, "- Ask HR"),
-        (2, ""),
+        (2, "- Ask HR"),
+    ]
+
+
+def test_a_marker_after_a_list_cites_the_list_and_its_lead_in() -> None:
+    answer = "Leave is 25 days [1].\n\nThe inspector uses:\n\n- form II;\n- form III. [2][3]"
+    assert proof.claims(answer)[1:] == [
+        (2, "The inspector uses:\n\n- form II;\n- form III."),
+        (3, "The inspector uses:\n\n- form II;\n- form III."),
     ]
 
 

@@ -10,8 +10,11 @@ from sacremoses import MosesTokenizer
 
 HEADING = re.compile(r"[ \t]*#{1,6}[ \t]")
 TABLE_ROW = re.compile(r"[ \t]*\|")
+ORDINAL = r"(?:\d+|[a-z]|[ivx]+)"
 # A printed bullet, which a document can repeat, or the number or letter that orders a list.
-LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|[•▪■●◦‣]+|[*_]*(?:\d+|[a-z]|[ivx]+)[.)][*_]*)[ \t]", re.I)
+LIST_ITEM = re.compile(
+    rf"[ \t]*(?:[-*+]|[•▪■●◦‣]+|[*_]*(?:\({ORDINAL}\)|{ORDINAL}[.)])[*_]*)[ \t]", re.I
+)
 # The root locale applies the Unicode sentence rules without any one language's exceptions.
 ROOT = Locale("und")
 # Markdown emphasis and a superscript close what they follow, as a bracket or quotation mark does.

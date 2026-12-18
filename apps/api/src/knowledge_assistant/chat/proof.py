@@ -14,7 +14,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 # A run of markers such as [1][2], and the punctuation a claim before it can start with.
 GROUP = re.compile(r"(?:\s*\[\d+\])+")
-LEAD = " 	.,;:!?)"
+LEAD = " 	\n.,;:!?)"
 # The chance from which a sentence counts as stating part of the claim.
 STATED = 0.65
 # A table row this short reads as one statement, and a longer one is split into its cells' lines.
@@ -59,14 +59,14 @@ def _question(name: str) -> dict:
 
 
 def claims(answer: str) -> list[tuple[int, str]]:
-    """Each [n] marker in order, with the words before it back to the previous marker or line."""
+    """Each [n] marker in order, with the words before it back to the previous marker."""
+    # A marker cites a paragraph or a group of list items with its lead-in, as the answer is told.
     found: list[tuple[int, str]] = []
-    for line in answer.splitlines():
-        start, text = 0, ""
-        for group in GROUP.finditer(line):
-            text = line[start : group.start()].lstrip(LEAD).rstrip() or text
-            start = group.end()
-            found += [(int(number), text) for number in MARKER.findall(group[0])]
+    start, text = 0, ""
+    for group in GROUP.finditer(answer):
+        text = answer[start : group.start()].lstrip(LEAD).rstrip() or text
+        start = group.end()
+        found += [(int(number), text) for number in MARKER.findall(group[0])]
     return found
 
 
