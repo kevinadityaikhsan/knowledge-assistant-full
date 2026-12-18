@@ -9,6 +9,7 @@ from held import with_statements
 
 from knowledge_assistant.chat import analysis, generation, graph
 from knowledge_assistant.indexing import extract
+from knowledge_assistant.indexing.ocr import OCR_PROMPT
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
@@ -600,3 +601,8 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     assert ("visuals are unavailable" in system) == (case == "passages_without_renderer")
     assert ("DescribeTable" in system) == ("DescribeTable" in tools)
     assert json.loads(task)["question"] == "untrusted-question"
+
+
+def test_transcription_asks_for_every_table_in_html_and_nowhere_for_a_pipe_table() -> None:
+    assert "every table written in HTML" in OCR_PROMPT and "never as a pipe table" in OCR_PROMPT
+    assert "Markdown table" not in OCR_PROMPT

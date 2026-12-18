@@ -14,12 +14,13 @@ from knowledge_assistant.metrics import OCR_PAGES
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
-OCR_PROMPT = """Transcribe this document page to Markdown.
-- Keep the reading order, headings, lists and tables (as HTML tables, with `rowspan` and `colspan`
-  for a cell that spans rows or columns).
+OCR_PROMPT = """Transcribe this document page to Markdown, with every table written in HTML.
+- Keep the reading order, headings, lists and tables.
+- Write each table as an HTML table, never as a pipe table, giving a cell that spans rows or columns
+  its `rowspan` or `colspan`, so every cell keeps each header above and beside it.
 - Preserve every diagram's labels, parent-child relationships, directed connections, conditions,
-  branch outcomes, roles and attached notes. Write complete labeled paths or a Markdown table
-  with parent, branch and outcome columns; each row must retain its full context. Do not replace
+  branch outcomes, roles and attached notes. Write complete labeled paths or a table with
+  parent, branch and outcome columns; each row must retain its full context. Do not replace
   a diagram with a summary sentence or infer a connection from proximity alone.
 - For a chart, transcribe its title, axis labels and printed ticks, units, legend, series names
   and every value printed on it, such as a data label, with the category or period it labels.
