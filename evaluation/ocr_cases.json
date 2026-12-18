@@ -91,6 +91,61 @@
     ]
   },
   {
+    "id": "chart-categories-by-colour",
+    "document": "Health and safety statistics Great Britain - November 2026.pdf",
+    "page": 9,
+    "verbatim": [
+      "per 100,000 workers, 2023/24 to 2025/26",
+      "Compared to all industry rate",
+      "sample cases too small to provide reliable estimate",
+      "were public administration and defence, human health and social work and education"
+    ],
+    "together": [
+      [
+        "Public administration/defence",
+        "significant – higher",
+        "No statistically significant difference"
+      ],
+      [
+        "Human health/social work",
+        "significant – higher",
+        "No statistically significant difference"
+      ],
+      [
+        "Construction",
+        "No statistically significant difference",
+        "significant – higher"
+      ],
+      [
+        "Accommodation/food service",
+        "significant – lower",
+        "significant – higher"
+      ],
+      [
+        "Professional, scientific and technical",
+        "significant – lower"
+      ]
+    ],
+    "ordered": [
+      "Rate of self-reported work-related ill health",
+      "Industries with statistically significantly higher rates",
+      "Labour Force Survey"
+    ],
+    "printed_numbers": [
+      "2026",
+      "100,000",
+      "2023/24",
+      "2025/26",
+      "6,000",
+      "4,000",
+      "2,000",
+      "0",
+      "12",
+      "9",
+      "10"
+    ]
+  },
+  {
     "id": "labels-in-one-cell-beside-their-rows",
     "document": "Example risk assessment - warehouse - November 2019.pdf",
     "page": 7,
