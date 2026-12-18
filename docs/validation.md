@@ -351,6 +351,7 @@ Open:
 - A table row past 160 characters is offered by its cells, a cell holding several sentences as one statement.
 - luna reads a bold field name before its value, as in `**Axis labels:** Vertical axis`, as a lead-in of its own, and a value without a word, such as an axis's printed ticks, is then offered to no claim.
 - Jev marks a source note that names the claim's period for a claim about that period's figure.
+- A statement never crosses a Markdown block, so a value the transcription writes as its own paragraph under its lead-in, as a policy's named person under the responsibility they hold, is a statement that names no responsibility: 4 of 1,907 stored statements over 8 documents, 2026-12-19, and the answer that John Daly holds overall responsibility had his name marked without the responsibility above it.
 
 ### Routing decisions
 
