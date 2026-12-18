@@ -15,6 +15,7 @@ from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.decisions import decide
 from knowledge_assistant.indexing import conflicts
 from knowledge_assistant.indexing.resolve import judge_merges
+from knowledge_assistant.indexing.statements import divide
 from knowledge_assistant.knowledge.identity import identity_keys
 from knowledge_assistant.settings import settings
 from knowledge_assistant.tables.discovery import candidates
@@ -124,7 +125,8 @@ async def proof_review(cases: list[dict], tracker: UsageTracker) -> dict:
     """Each claim's highlights hold every phrase that proves it and nothing outside the allowed."""
     results = []
     for case in cases:
-        quotes = await proof.judge(case["claim"], case["passage"], tracker)
+        statements = await divide({"text": case["passage"]}, tracker)
+        quotes = await proof.judge(case["claim"], statements, tracker)
         missing = [
             phrase for phrase in case["proves"] if not any(phrase in quote for quote in quotes)
         ]

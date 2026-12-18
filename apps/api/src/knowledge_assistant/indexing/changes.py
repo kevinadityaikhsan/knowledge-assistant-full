@@ -3,7 +3,6 @@
 import difflib
 import json
 import logging
-import re
 from typing import NamedTuple
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -12,11 +11,10 @@ from pydantic import BaseModel, Field
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.indexing.statements import stored
 from knowledge_assistant.knowledge.graph_store import document_chunks
-from knowledge_assistant.knowledge.identity import squash, unmarked, unquoted
+from knowledge_assistant.knowledge.identity import squash, unmarked
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.shared.sentences import HEADING, LIST_ITEM, lines, unlabelled
-from knowledge_assistant.shared.sentences import sentences as split_sentences
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.tables.compare import table_changes
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -25,8 +23,6 @@ logger = logging.getLogger(__name__)
 
 # Seconds for the standard-tier call, as a rewritten document's changes take minutes to write.
 REVIEW_TIMEOUT = 900
-# A lead-in ending in a colon and each part of a list run on with semicolons compare apart.
-CLAUSE = re.compile(r"(?<=[:;])\s+")
 
 REVIEW_SYSTEM = """You compare two versions of a source document. The user message lists the
 passages whose wording differs, in document order: the unchanged heading and lead-in each stands
@@ -68,33 +64,30 @@ class Sentence(NamedTuple):
 
 
 def sentences(chunks: list[dict]) -> list[Sentence]:
-    """The chunks' sentences without Markdown, with their place and the page they start on."""
+    """The chunks' statements without Markdown or labels, with their place and starting page."""
+    # How a document numbers its items is no change, so a statement's label stays out.
     found: list[Sentence] = []
     heading = lead = ""
     for chunk in chunks:
-        # Blockquote markers go first, so a part split after a colon keeps its comparison.
-        for line in lines(unquoted(chunk["text"])):
-            if HEADING.match(line):
+        for statement in stored(chunk):
+            text = unmarked(statement["text"], quoted=False)
+            if not any(map(str.isalnum, text)):
+                continue
+            if statement["kind"] == "heading":
                 heading = lead = ""
-            elif line.strip() and not LIST_ITEM.match(line):
+            elif not (statement["label"] or statement["kind"] == "item"):
                 lead = ""
-            clauses = [part for piece in split_sentences(line) for part in CLAUSE.split(piece)]
-            for part in clauses:
-                text = unmarked(part, quoted=False)
-                if not any(map(str.isalnum, text)):
-                    continue
-                under = " ".join(filter(None, (heading, lead)))
-                found.append(Sentence(len(found), text, chunk["page_start"], under))
-                if HEADING.match(line):
-                    heading = text
-                elif text.endswith(":"):
-                    lead = text
+            under = " ".join(filter(None, (heading, lead)))
+            found.append(Sentence(len(found), text, chunk["page_start"], under))
+            if statement["kind"] == "heading":
+                heading = text
+            elif text.endswith(":"):
+                lead = text
     return found
 
 
 def _compared(sentence: Sentence) -> str:
-    # How a document numbers its items is no change, so a list label stays out of the comparison.
-    return squash(unlabelled(sentence.text))
+    return squash(sentence.text)
 
 
 def differing(

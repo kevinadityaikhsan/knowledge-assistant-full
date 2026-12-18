@@ -59,6 +59,11 @@ model_list:
     litellm_params: { <<: [*luna, *flex], reasoning_effort: medium, timeout: 900 }
   - model_name: review-standard
     litellm_params: { <<: *luna, reasoning_effort: medium, timeout: 900 }
+  # Statements are read once per passage at indexing, where a wrong cut misleads proof and comparison.
+  - model_name: split
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
+  - model_name: split-standard
+    litellm_params: { <<: *luna, reasoning_effort: low }
   - model_name: coverage
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
   - model_name: coverage-standard
@@ -93,6 +98,7 @@ litellm_settings:
 router_settings:
   fallbacks:
     - ocr: [ocr-standard]
+    - split: [split-standard]
     - extract: [extract-standard]
     - suggest: [suggest-standard]
     - review: [review-standard]

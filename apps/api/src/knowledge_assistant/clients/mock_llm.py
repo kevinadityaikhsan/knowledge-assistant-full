@@ -68,9 +68,9 @@ def respond(request: httpx.Request) -> httpx.Response:
     if request.url.path.endswith("/systemone"):
         return decision_response(payload)
     alias = payload["model"]
-    if alias not in RESPONSES:
+    if alias not in RESPONSES and alias != "split":
         return httpx.Response(400, json={"error": {"message": "Unknown mock endpoint."}})
-    content = RESPONSES[alias]
+    content = split_response(payload) if alias == "split" else RESPONSES[alias]
     schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
     if schema.get("properties", {}).get("question", {}).get("minLength"):
         content = {"question": "When are reimbursement claims due?"}
@@ -131,6 +131,17 @@ def respond(request: httpx.Request) -> httpx.Response:
             "usage": usage,
         },
     )
+
+
+def split_response(payload: dict) -> dict:
+    """Each block of the passage as one statement, as no canned answer copies an unknown passage."""
+    passage = json.loads(payload["messages"][-1]["content"])
+    return {
+        "blocks": [
+            {"id": block["id"], "statements": [{"label": None, "text": block["text"]}]}
+            for block in passage["blocks"]
+        ]
+    }
 
 
 def decision_response(payload: dict) -> httpx.Response:

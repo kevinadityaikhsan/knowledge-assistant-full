@@ -1,4 +1,5 @@
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,7 +9,7 @@ from bson import ObjectId
 from knowledge_assistant import worker
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.indexing import extract as extracting
-from knowledge_assistant.indexing import pipeline
+from knowledge_assistant.indexing import pipeline, statements
 from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -96,6 +97,25 @@ async def test_a_failed_attempt_is_repeated_until_the_last_or_a_client_error(
     assert [update["$set"]["status"] for _, update in stored.updates] == [status]
 
 
+class _Model:
+    """The extraction and split models, each answering every passage the same way."""
+
+    def __init__(self, asked: list[str]) -> None:
+        self.asked = asked
+
+    def with_structured_output(self, *_: object, **__: object) -> "_Model":
+        return self
+
+    async def ainvoke(self, messages: list, **__: object) -> object:
+        if messages[0][1] == statements.SPLIT_SYSTEM:
+            self.asked.append("split")
+            [block] = json.loads(messages[1][1])["blocks"]
+            said = [statements.Statement(label=None, text=block["text"])]
+            return statements.Split(blocks=[statements.Block(id=block["id"], statements=said)])
+        self.asked.append("extract")
+        return extracting.Extraction(entities=[], facts=[])
+
+
 async def test_a_retry_repeats_no_paid_call(monkeypatch: pytest.MonkeyPatch) -> None:
     """The second attempt starts from the stored passages after the first one's merge failed."""
     store: dict = {"chunks": [], "summary": None}
@@ -106,19 +126,15 @@ async def test_a_retry_repeats_no_paid_call(monkeypatch: pytest.MonkeyPatch) -> 
     async def store_chunks(_: dict, chunks: list[dict]) -> None:
         store["chunks"] = [dict(chunk) for chunk in chunks]
 
-    async def keep(chunk: dict) -> None:
-        held = next(c for c in store["chunks"] if c["id"] == chunk["id"])
-        held |= {key: chunk[key] for key in ("extraction", "extraction_key")}
+    def keeping(*keys: str):
+        async def keep(chunk: dict) -> None:
+            held = next(c for c in store["chunks"] if c["id"] == chunk["id"])
+            held |= {key: chunk[key] for key in keys}
+
+        return keep
 
     asked: list[str] = []
-
-    class Model:
-        def with_structured_output(self, *_: object, **__: object) -> "Model":
-            return self
-
-        async def ainvoke(self, *_: object, **__: object) -> extracting.Extraction:
-            asked.append("extract")
-            return extracting.Extraction(entities=[], facts=[])
+    model = _Model(asked)
 
     async def stored_chunks(_: str) -> list[dict]:
         return [dict(chunk) for chunk in store["chunks"]]
@@ -136,15 +152,17 @@ async def test_a_retry_repeats_no_paid_call(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(pipeline, "store_chunks", store_chunks)
     monkeypatch.setattr(pipeline, "store_embeddings", AsyncMock())
     monkeypatch.setattr(pipeline, "embed", AsyncMock(return_value=[[1.0]]))
-    monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
-    monkeypatch.setattr(extracting, "keep_extraction", keep)
+    monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: model)
+    monkeypatch.setattr(extracting, "keep_extraction", keeping("extraction", "extraction_key"))
+    monkeypatch.setattr(statements, "chat_model", lambda *_, **__: model)
+    monkeypatch.setattr(statements, "keep_statements", keeping("statements", "statements_key"))
     merge = AsyncMock(side_effect=RuntimeError("Judge failed"))
     monkeypatch.setattr(pipeline, "build_knowledge", merge)
     document = {"_id": ObjectId(), "filename": "Guide.pdf", "processing": {"attempts": 1}}
     for _ in range(2):
         with pytest.raises(RuntimeError, match="Judge failed"):
             await pipeline.index_document({**document, "summary": store["summary"]})
-    assert asked == ["summarize", "extract"] and read.await_count == 1
+    assert sorted(asked) == ["extract", "split", "summarize"] and read.await_count == 1
     described, _, extractions, _ = merge.await_args.args
     assert described["summary"] == "A summary." and len(extractions) == 1
 
@@ -377,6 +395,7 @@ async def test_chunks_embed_while_extraction_runs_and_then_show_their_progress(
     monkeypatch.setattr(pipeline, "store_embeddings", AsyncMock())
     monkeypatch.setattr(pipeline, "embed", embed)
     monkeypatch.setattr(pipeline, "extract", extract)
+    monkeypatch.setattr(pipeline, "split", AsyncMock())
     monkeypatch.setattr(pipeline, "build_knowledge", finish_up)
     document = {"_id": ObjectId(), "filename": "Guide.pdf", "processing": {"attempts": 1}}
     with pytest.raises(RuntimeError, match="Stop after extraction"):

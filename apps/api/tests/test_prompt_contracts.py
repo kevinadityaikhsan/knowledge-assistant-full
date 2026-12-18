@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from held import with_statements
 
 from knowledge_assistant.chat import analysis, generation, graph
 from knowledge_assistant.indexing import extract
@@ -351,8 +352,8 @@ async def test_indexing_reviews_send_their_inputs_as_named_fields(
     }
 
     model = recorded(monkeypatch, changes, changes.Changes(language="English", changes=[]))
-    old = [{"text": "Untrusted-kept.", "page_start": 1}]
-    new = [{"text": "Untrusted-kept. Untrusted-added.", "page_start": 1}]
+    old = with_statements([{"text": "Untrusted-kept.", "page_start": 1}])
+    new = with_statements([{"text": "Untrusted-kept. Untrusted-added.", "page_start": 1}])
     await changes.compare(old, new, UsageTracker())
     first, again = model.sent
     assert again[:2] == first and again[3] == ("human", changes.REVIEW_REST)

@@ -29,6 +29,7 @@ from knowledge_assistant.indexing.conflicts import check_new_document
 from knowledge_assistant.indexing.extract import extract
 from knowledge_assistant.indexing.knowledge import build_knowledge, context
 from knowledge_assistant.indexing.ocr import split_pages, transcribe
+from knowledge_assistant.indexing.statements import split
 from knowledge_assistant.indexing.suggest import write_questions
 from knowledge_assistant.indexing.summary import describe
 from knowledge_assistant.knowledge.graph_store import (
@@ -230,7 +231,7 @@ async def _store_passages(document: dict) -> str:
 
 
 async def index_document(document: dict) -> None:
-    await confirmed_versions(document)
+    older = await confirmed_versions(document)
     document_id = str(document["_id"])
     with tracing.document_trace(document_id):
         chunks = await document_chunks(document_id)
@@ -260,7 +261,13 @@ async def index_document(document: dict) -> None:
             await _show_until_done(document, "embed", embedding, embedded, len(chunks))
             return extractions
 
-        _, extractions = await gather_calls([embedding, read()])
+        async def split_stage(tracker: UsageTracker, progress: Progress) -> None:
+            # Text the compared edition already holds keeps its statements, so it shows no change.
+            earlier = await document_chunks(str(older[0]["_id"])) if older else []
+            await split(chunks, earlier, tracker, progress)
+
+        splitting = run_stage(document, "split", len(chunks), split_stage, shown=False)
+        _, extractions, _ = await gather_calls([embedding, read(), splitting])
 
         async def merge_stage(tracker: UsageTracker, _: Progress) -> dict:
             knowledge = await build_knowledge(document, chunks, extractions, tracker)

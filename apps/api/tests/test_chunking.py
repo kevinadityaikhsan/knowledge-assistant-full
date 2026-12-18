@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from held import with_statements
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet, read
@@ -139,7 +140,7 @@ def test_a_worksheet_chunk_holds_the_rows_of_its_range_and_no_row_twice(path: Pa
 def test_a_row_added_to_a_worksheet_is_the_only_one_its_new_version_shows_as_changed() -> None:
     rows = [[f"Note {n}", f"Figure {n} excludes railways."] for n in range(1, 30)]
     added = ["Note A", "Figures are provisional."]
-    old, new = (sentences(_chunks(_sheet(*found))) for found in (rows, [added, *rows]))
+    old, new = (sentences(with_statements(_chunks(_sheet(*f)))) for f in (rows, [added, *rows]))
 
     [(before, after)] = differing(old, new)
     assert before == [] and [s.text for s in after] == ["Note A Figures are provisional."]

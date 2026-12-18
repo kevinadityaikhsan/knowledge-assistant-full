@@ -24,6 +24,7 @@ PRICES: dict[str, Price] = {
     "chat": GPT_6_LUNA,
     "analyze": GPT_6_LUNA,
     "ocr": GPT_6_LUNA,
+    "split": GPT_6_LUNA,
     "extract": GPT_6_1_TERRA,
     "decide": JEV_1_14,
     "decide_indexing": JEV_1_14,

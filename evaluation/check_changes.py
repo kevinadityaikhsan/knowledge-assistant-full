@@ -8,6 +8,7 @@ from pathlib import Path
 
 from knowledge_assistant.indexing.changes import compare
 from knowledge_assistant.indexing.chunking import chunk_pages
+from knowledge_assistant.indexing.statements import divide, earlier_blocks
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -50,11 +51,22 @@ def misses(case: dict, items: list[dict]) -> list[str]:
     return found
 
 
+async def _split(pages: list[str], tracker: UsageTracker, earlier: list[dict]) -> list[dict]:
+    """The pages' passages with their statements, as indexing holds them."""
+    chunks = [{**chunk, "seq": n} for n, chunk in enumerate(chunk_pages(pages))]
+    known = earlier_blocks(earlier)
+    held = await asyncio.gather(*(divide(chunk, tracker, known) for chunk in chunks))
+    return [{**c, "statements": json.dumps(s)} for c, s in zip(chunks, held, strict=True)]
+
+
+async def _compared(case: dict, tracker: UsageTracker) -> list[dict]:
+    old = await _split(case["previous"], tracker, [])
+    return await compare(old, await _split(case["new"], tracker, old), tracker)
+
+
 async def check_cases(cases: list[dict]) -> dict:
     tracker = UsageTracker()
-    items = await asyncio.gather(
-        *(compare(chunk_pages(c["previous"]), chunk_pages(c["new"]), tracker) for c in cases)
-    )
+    items = await asyncio.gather(*(_compared(case, tracker) for case in cases))
     results = [
         {"id": case["id"], "misses": misses(case, listed), "changes": listed}
         for case, listed in zip(cases, items, strict=True)

@@ -1,6 +1,8 @@
-"""The sentences of each cited passage that state what the answer claims where it cites it."""
+"""The statements of each cited passage that state what the answer claims where it cites it."""
 
 import re
+import unicodedata
+from itertools import pairwise
 
 from knowledge_assistant import tracing
 from knowledge_assistant.chat.citations import MARKER
@@ -8,7 +10,7 @@ from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
-from knowledge_assistant.shared.sentences import lines, sentences, unlabelled, worded
+from knowledge_assistant.indexing.statements import stored
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -24,15 +26,25 @@ BREAKS = re.compile(r"(?:<br\s*/?>\s*)+", re.I)
 FIGURE = re.compile(r"\d[.,]\d{3}")
 
 
-def statements(passage: str) -> list[str]:
-    """The passage's sentences, table rows and list items, each once, without questions."""
+def worded(text: str) -> bool:
+    """Whether the text holds a word, two letters in a row in any script."""
+    kinds = (unicodedata.category(char)[0] in "LM" for char in text)
+    return any(first and second for first, second in pairwise(kinds))
+
+
+def statements(stored: list[dict]) -> list[str]:
+    """A passage's statements, a heading marked and a long row as its cells, once each."""
     found: list[str] = []
-    for line in filter(None, (unlabelled(line.strip()) for line in lines(passage))):
-        if line.startswith("|") and len(line) > ROW_CHARS:
-            cells = [part for cell in line.strip("|").split("|") for part in BREAKS.split(cell)]
-            found += [text for cell in cells if cell.strip() for text in sentences(cell.strip())]
+    for statement in stored:
+        text = statement["text"]
+        if statement["kind"] == "row" and len(text) > ROW_CHARS:
+            cells = [part for cell in text.strip("|").split("|") for part in BREAKS.split(cell)]
+            found += [cell.strip() for cell in cells if cell.strip()]
+        elif statement["kind"] == "heading":
+            # The heading mark keeps a title reading as one, which names a topic and states nothing.
+            found.append(f"# {text}")
         else:
-            found += [line] if line.startswith("|") else sentences(line)
+            found.append(text)
     # A question states nothing, so it cannot prove a claim.
     return [
         text
@@ -70,9 +82,9 @@ def claims(answer: str) -> list[tuple[int, str]]:
     return found
 
 
-async def judge(claim: str, passage: str, tracker: UsageTracker) -> list[str]:
+async def judge(claim: str, stored: list[dict], tracker: UsageTracker) -> list[str]:
     """The passage's statements that state what the claim says."""
-    texts = statements(passage)
+    texts = statements(stored)
     if not claim or not texts:
         return []
     stated = {f"sentence_{number}": text for number, text in enumerate(texts, 1)}
@@ -95,8 +107,9 @@ async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) 
     citation = next((c for c in answer["citations"] if c["n"] == source), None)
     if not claim or citation is None or citation.get("worksheet"):
         return []
-    found = await rows("MATCH (c:Chunk {id: $id}) RETURN c.text AS text", id=citation["chunk_id"])
-    return await judge(claim, "\n\n".join(row["text"] for row in found), tracker)
+    query = "MATCH (c:Chunk {id: $id}) RETURN c.statements AS statements"
+    found = await rows(query, id=citation["chunk_id"])
+    return await judge(claim, [s for row in found for s in stored(row)], tracker)
 
 
 async def prove(answer: dict) -> list[dict]:

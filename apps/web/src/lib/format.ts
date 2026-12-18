@@ -21,6 +21,7 @@ export const STAGE_LABELS: Record<string, string> = {
   chunk: "Splitting into passages",
   embed: "Embedding passages",
   extract: "Extracting facts",
+  split: "Reading its statements",
   merge: "Linking entities",
   write: "Saving to the graph",
   suggest: "Writing its questions",

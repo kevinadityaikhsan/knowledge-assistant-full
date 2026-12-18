@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from held import with_statements
 
 from knowledge_assistant import decisions
 from knowledge_assistant.decisions import DecisionResult, NoulAnswer
@@ -13,7 +14,7 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 
 def _chunks(*texts: str) -> list[dict]:
-    return [{"text": text, "page_start": page} for page, text in enumerate(texts, 1)]
+    return with_statements([{"text": t, "page_start": n} for n, t in enumerate(texts, 1)])
 
 
 def _words(old: list[dict], new: list[dict]) -> list[tuple[str, str]]:
@@ -45,65 +46,16 @@ def test_a_short_answer_turned_around_differs() -> None:
     assert _words(old, new) == [("Yes.", "No.")]
 
 
-def test_a_paragraph_wrapped_over_lines_reads_as_one_on_a_single_line() -> None:
-    wrapped = _chunks(
-        "## Phones\nPupils may not\nuse phones at school.\n- in class\n  or at\nlunch"
-    )
-    single = _chunks("## Phones\nPupils may not use phones at school.\n- in class or at lunch")
-
-    assert _words(wrapped, single) == []
-    assert [s.text for s in sentences(wrapped)] == [
-        "Phones",
-        "Pupils may not use phones at school.",
-        "- in class or at lunch",
-    ]
-
-
-def test_headings_list_items_and_table_rows_keep_their_own_lines() -> None:
-    text = "# Claims\nSend them in\n1) by post\nb) by email\n| Role | Days |\n| Clerk | 5 |\nAsk HR"
-
-    assert [s.text for s in sentences(_chunks(text))] == [
-        "Claims",
-        "Send them in",
-        "1) by post",
-        "b) by email",
-        "Role Days",
-        "Clerk 5",
-        "Ask HR",
-    ]
-
-
-def test_printed_bullets_start_list_items_on_their_own_lines() -> None:
-    text = "Reports are not required for:\n■■ medical treatment\n■■ armed forces on duty"
-
-    assert [s.text for s in sentences(_chunks(text))] == [
-        "Reports are not required for:",
-        "■■ medical treatment",
-        "■■ armed forces on duty",
-    ]
-
-
-def test_a_paragraph_label_and_a_footnote_number_stay_with_their_sentence() -> None:
-    text = "31. Parental consent is not required. 25\n\n**32.** Staff decide. They record it."
-
-    assert [s.text for s in sentences(_chunks(text))] == [
-        "31. Parental consent is not required. 25",
-        "32. Staff decide.",
-        "They record it.",
-    ]
-
-
 def test_a_renumbered_paragraph_does_not_differ() -> None:
-    old = _chunks(
-        "**69.** Parental consent is not required.\n\n70. Staff allow time to eat.\n\n"
-        "(2) Laporan dapat dilakukan secara lisan."
-    )
-    new = _chunks(
-        "**70.** Parental consent is not required.\n\n71. Staff allow time to eat.\n\n"
-        "(3) Laporan dapat dilakukan secara lisan."
-    )
+    def page(*labels: str) -> list[dict]:
+        texts = ("Parental consent is not required.", "Laporan dapat dilakukan secara lisan.")
+        held = [
+            {"kind": "paragraph", "label": label, "text": text, "block": n}
+            for n, (label, text) in enumerate(zip(labels, texts, strict=True))
+        ]
+        return [{"text": "", "page_start": 1, "statements": json.dumps(held)}]
 
-    assert _words(old, new) == []
+    assert _words(page("**69.**", "(2)"), page("70.", "(3)")) == []
 
 
 def test_a_sentence_carries_the_heading_and_lead_in_it_stands_under() -> None:
@@ -113,8 +65,8 @@ def test_a_sentence_carries_the_heading_and_lead_in_it_stands_under() -> None:
         ("Cover page", ""),
         ("Claims", ""),
         ("You may not claim:", "Claims"),
-        ("- fines;", "Claims You may not claim:"),
-        ("- taxis;", "Claims You may not claim:"),
+        ("fines;", "Claims You may not claim:"),
+        ("taxis;", "Claims You may not claim:"),
         ("Keep receipts.", "Claims"),
         ("Pay", ""),
         ("Monthly.", "Pay"),
@@ -206,14 +158,9 @@ def test_a_comparison_keeps_its_sign_and_a_blockquote_marker_does_not() -> None:
     assert squash("> Pupils **must** attend.") == squash("Pupils must attend.")
     assert squash("Absence > 10% is persistent.") != squash("Absence 10% is persistent.")
     assert squash("> 10 sessions") != squash("10 sessions")
-    old = _chunks("> Absence > 10% is persistent.\n>= 5 sessions are flagged.")
-    new = _chunks("Absence 10% is persistent.\n5 sessions are flagged.")
-    assert _words(old, new) == [
-        (
-            "Absence > 10% is persistent. >= 5 sessions are flagged.",
-            "Absence 10% is persistent. 5 sessions are flagged.",
-        )
-    ]
+    assert _words(_chunks("> Pupils **must** attend."), _chunks("Pupils must attend.")) == []
+    old, new = _chunks("> Absence > 10% is persistent."), _chunks("Absence 10% is persistent.")
+    assert _words(old, new) == [("Absence > 10% is persistent.", "Absence 10% is persistent.")]
 
 
 def test_an_edition_turning_10_into_more_than_10_is_a_change() -> None:

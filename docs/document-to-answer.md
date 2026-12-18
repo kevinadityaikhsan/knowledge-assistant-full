@@ -49,6 +49,8 @@ flowchart TB
   cut --> meaning["Embed the meaning"]:::vec
   cut --> words["Index the words"]:::code
   cut --> facts["Extract entities and facts<br>each fact with its quote"]:::llm
+  cut --> statements["Divide into statements<br>sentences, list items,<br>form fields"]:::llm
+  statements --> aligned["Check each statement<br>against the passage"]:::code
 
   facts --> proof["Keep only proven facts<br>quote and numbers<br>found in the passage"]:::code
   proof --> factmeaning["Embed each fact"]:::vec
@@ -59,6 +61,7 @@ flowchart TB
 
   meaning --> passages[(Passages)]:::data
   words --> passages
+  aligned --> passages
   factmeaning --> graphdb[(Knowledge graph)]:::data
   same --> graphdb
   columncheck --> tables[(SQL tables)]:::data

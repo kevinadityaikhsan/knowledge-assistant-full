@@ -121,11 +121,15 @@ CHUNKS = """CALL () {
 RETURN c.id AS id, c.seq AS seq, c.text AS text, c.page_start AS page_start,
        c.page_end AS page_end, c.section AS section, c.worksheet AS worksheet,
        c.cell_range AS cell_range, c.cells AS cells, c.kind AS kind,
-       c.extraction AS extraction, c.extraction_key AS extraction_key
+       c.extraction AS extraction, c.extraction_key AS extraction_key,
+       c.statements AS statements, c.statements_key AS statements_key
 ORDER BY seq, page_start"""
 
 KEEP_EXTRACTION = """MATCH (c:Chunk|InactiveChunk {id: $id})
 SET c.extraction = $extraction, c.extraction_key = $extraction_key"""
+
+KEEP_STATEMENTS = """MATCH (c:Chunk|InactiveChunk {id: $id})
+SET c.statements = $statements, c.statements_key = $statements_key"""
 
 LOCK_DOCUMENT = """MATCH (d:Document {id: $document_id})
 SET d._search_lock = true
@@ -261,6 +265,16 @@ async def keep_extraction(chunk: dict) -> None:
         id=chunk["id"],
         extraction=chunk["extraction"],
         extraction_key=chunk["extraction_key"],
+    )
+
+
+async def keep_statements(chunk: dict) -> None:
+    """Holds a chunk's statements as soon as they are read, so a retry asks for them once."""
+    await rows(
+        KEEP_STATEMENTS,
+        id=chunk["id"],
+        statements=chunk["statements"],
+        statements_key=chunk["statements_key"],
     )
 
 

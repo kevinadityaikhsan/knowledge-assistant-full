@@ -1,5 +1,6 @@
 """The sentences of a cited passage marked as proof of an answer's claims."""
 
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -9,16 +10,23 @@ from bson import ObjectId
 from knowledge_assistant.chat import proof
 from knowledge_assistant.decisions import NoulAnswer
 
-PASSAGE = """# Leave
-Staff get 25 days. Managers, e.g. team leads, approve them.
 
-| Role | Days |
-|---|---|
-| Intern | 12 |
+def _stored(*parts: tuple[str, str]) -> list[dict]:
+    return [
+        {"kind": kind, "label": "", "text": text, "block": n}
+        for n, (kind, text) in enumerate(parts)
+    ]
 
-12
 
-²²"""
+STORED = _stored(
+    ("heading", "Leave"),
+    ("paragraph", "Staff get 25 days."),
+    ("paragraph", "Managers, e.g. team leads, approve them."),
+    ("row", "| Role | Days |"),
+    ("row", "| Intern | 12 |"),
+    ("paragraph", "12"),
+    ("paragraph", "²²"),
+)
 ANSWER = {
     "_id": ObjectId(),
     "chatroom_id": ObjectId(),
@@ -29,8 +37,8 @@ ANSWER = {
 }
 
 
-def test_a_passage_splits_into_sentences_and_rows_without_page_numbers_or_marks() -> None:
-    assert proof.statements(PASSAGE) == [
+def test_a_passage_states_its_worded_statements_and_a_heading_reads_as_one() -> None:
+    assert proof.statements(STORED) == [
         "# Leave",
         "Staff get 25 days.",
         "Managers, e.g. team leads, approve them.",
@@ -41,45 +49,35 @@ def test_a_passage_splits_into_sentences_and_rows_without_page_numbers_or_marks(
 
 def test_a_long_table_row_splits_into_the_lines_of_its_cells() -> None:
     row = f"| Falls | Keep floors dry.<br>Use a ladder. {'Check it weekly. ' * 10}|"
-    assert proof.statements(row)[:3] == ["Falls", "Keep floors dry.", "Use a ladder."]
+    found = proof.statements(_stored(("row", row)))
+    assert found[:2] == ["Falls", "Keep floors dry."]
+    assert found[2].startswith("Use a ladder. Check it weekly.")
 
 
-def test_a_paragraph_wrapped_over_lines_reads_as_one_line() -> None:
-    passage = """Report absences to the Health and Safety
-Executive within seven days. Keep a record.
-a) each month
-b) by name"""
-    assert proof.statements(passage) == [
-        "Report absences to the Health and Safety Executive within seven days.",
-        "Keep a record.",
-        "each month",
-        "by name",
-    ]
-
-
-def test_a_statement_leaves_out_the_label_a_page_can_draw_apart_from_its_words() -> None:
-    passage = (
-        "## 2. Absence\n\n1. Rates fell — 4\n\n**69.** Consent is not needed.\n\n■■ treatment\n\n"
-        "(1) Laporan dibuat tertulis.\n\n(b) by name"
+def test_a_grouped_figure_states_a_value_without_a_word_and_repeats_count_once() -> None:
+    stored = _stored(
+        ("paragraph", "1,250"), ("paragraph", "Report it."), ("paragraph", "Report it.")
     )
-    assert proof.statements(passage) == [
-        "## Absence",
-        "Rates fell — 4",
-        "Consent is not needed.",
-        "treatment",
-        "Laporan dibuat tertulis.",
-        "by name",
-    ]
-
-
-def test_a_figure_on_its_own_line_stays_with_the_words_it_counts() -> None:
-    passage = "## Injuries\n\n**126**  \nWorkers killed in 2025/26.\n\n12"
-    assert proof.statements(passage) == ["## Injuries", "**126** Workers killed in 2025/26."]
+    assert proof.statements(stored) == ["1,250", "Report it."]
 
 
 def test_a_question_is_no_statement() -> None:
-    passage = "## What must be reported?\nDeaths must be reported. **Who reports them?**"
-    assert proof.statements(passage) == ["Deaths must be reported."]
+    stored = _stored(
+        ("heading", "What must be reported?"),
+        ("paragraph", "Deaths must be reported."),
+        ("paragraph", "**Who reports them?**"),
+    )
+    assert proof.statements(stored) == ["Deaths must be reported."]
+
+
+def test_a_word_is_two_letters_in_a_row_in_any_script() -> None:
+    assert [proof.worded(text) for text in ("²²", "12.5", "किया", "雇用", "a1")] == [
+        False,
+        False,
+        True,
+        True,
+        False,
+    ]
 
 
 def test_each_marker_cites_the_words_before_it() -> None:
@@ -120,7 +118,8 @@ async def test_every_marker_is_proved_once_stored_and_billed(
 ) -> None:
     asked: list[dict] = []
     billed, stored = AsyncMock(), AsyncMock()
-    monkeypatch.setattr(proof, "rows", AsyncMock(return_value=[{"text": PASSAGE}]))
+    held = json.dumps(STORED)
+    monkeypatch.setattr(proof, "rows", AsyncMock(return_value=[{"statements": held}]))
     monkeypatch.setattr(proof, "decide", judged(asked))
     monkeypatch.setattr(proof, "bill_answer", billed)
     monkeypatch.setattr(proof, "messages", SimpleNamespace(update_one=stored))
