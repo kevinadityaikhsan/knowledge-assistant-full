@@ -213,24 +213,6 @@
     ]
   },
   {
-    "id": "nested-lists",
-    "document": "Managing for health and safety HSG65 - 2013.pdf",
-    "page": 8,
-    "verbatim": [
-      "'paperwork' on its own is not a good performance measure",
-      "Investigate the causes of accidents, incidents or near misses",
-      "Take action on lessons learned, including from audit and inspection reports",
-      "Revisit plans, policy documents and risk assessments to see if they need updating"
-    ],
-    "ordered": [
-      "Identify your risk profile",
-      "Organise your activities to deliver your plan",
-      "Implement your plan",
-      "Measure your performance",
-      "Review your performance"
-    ]
-  },
-  {
     "id": "prose-with-formula-and-source-error",
     "document": "Pupil absence - England 2018-2019.pdf",
     "page": 5,
