@@ -22,11 +22,14 @@ class Writer:
     def __init__(self, replies: list[AIMessageChunk]) -> None:
         self.replies = replies
         self.sent: list[list] = []
+        self.bound: list[list[str]] = []
 
-    def bind_tools(self, *_: object, **__: object) -> Self:
+    def bind_tools(self, tools: list, **_: object) -> Self:
+        self.bound.append([tool.__name__ for tool in tools])
         return self
 
     def bind(self, **_: object) -> Self:
+        self.bound.append([])
         return self
 
     async def astream(self, messages: list) -> AsyncIterator[AIMessageChunk]:
@@ -79,3 +82,21 @@ async def test_a_search_finding_nothing_says_so_and_searches_share_the_call_budg
     assert replies[0] == "No further passage was found for this query."
     assert replies[-1] == "Error: no calls left."
     assert result["sources"] == [HELD]
+
+
+@pytest.mark.parametrize("tables", [False, True])
+async def test_three_turns_may_search_and_the_other_tools_outlast_them(
+    monkeypatch: pytest.MonkeyPatch, tables: bool
+) -> None:
+    turns = [[_search(1), _search(2)], [_search(3)], [_search(4)]]
+    writer = Writer([AIMessageChunk(content="", tool_calls=calls) for calls in turns])
+    writer.replies.append(AIMessageChunk(content="Nothing more."))
+    monkeypatch.setattr(generation, "chat_model", lambda *_, **__: writer)
+    further = AsyncMock(return_value=[])
+    monkeypatch.setattr(generation, "further", further)
+    document = {"_id": "d1", "filename": "Absence.xlsx"}
+    held = {"table_candidates": {"a1": (document, {"table": "t0"})}} if tables else {}
+    result = await generation.respond(_state() | held, "Answer.", "low", lambda _: None)
+    others = ["DescribeTable", "RunSql"] if tables else []
+    assert writer.bound == [["SearchDocuments", *others]] * 3 + [others]
+    assert further.await_count == 4 and result["answer"] == "Nothing more."

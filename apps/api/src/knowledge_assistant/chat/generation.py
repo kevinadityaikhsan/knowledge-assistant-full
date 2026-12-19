@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 # Searches and table calls an answer may make, apart from its one visual, a call of its own.
 MAX_QUERIES = 8
+# Model turns that may search, each a wait of its own, however many searches one turn holds.
+MAX_SEARCH_TURNS = 3
 
 
 class ShowVisual(BaseModel):
@@ -168,6 +170,7 @@ class Loop:
         self.visual_tried = False
         self.reminded = False
         self.calls = 0
+        self.search_turns = 0
         # What further searches returned, which the answer's numbers may come from.
         self.searched: list[str] = []
         # Whether the answer's text has begun, which a visual follows.
@@ -189,6 +192,7 @@ class Loop:
     async def replies(self, reply: AIMessageChunk) -> list[ToolMessage]:
         """The messages answering one turn's tool calls, each run within the call budget."""
         found = []
+        self.search_turns += any(c["name"] == SearchDocuments.__name__ for c in reply.tool_calls)
         for call in reply.tool_calls:
             visual = call["name"] == ShowVisual.__name__
             self.calls += not visual
@@ -221,10 +225,13 @@ class Loop:
         return f"Error: unknown tool '{name}'."
 
     def left(self, tools: list) -> list:
-        """The tools the next turn may call: the visual alone once the queries are spent."""
+        """The tools the next turn may call, as calls, search turns and the visual are limited."""
         if self.visual_tried:
             return []
-        return [ShowVisual] if self.calls >= MAX_QUERIES and ShowVisual in tools else tools
+        if self.calls >= MAX_QUERIES and ShowVisual in tools:
+            return [ShowVisual]
+        searched = self.search_turns >= MAX_SEARCH_TURNS
+        return [tool for tool in tools if not (searched and tool is SearchDocuments)]
 
     async def _search(self, args: dict) -> str:
         try:
