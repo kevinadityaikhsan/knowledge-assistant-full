@@ -643,6 +643,8 @@ def test_the_labels_asked_about_lead_those_holding_a_common_word() -> None:
         "south west",
     ]
     assert discovery.leading(labels, []) == labels
+    # A misspelt word leads with the label it stands for.
+    assert discovery.leading(labels, ["bristoll", "the"]) == discovery.leading(labels, words)
 
 
 def test_a_table_the_question_names_is_judged_and_a_shared_name_hides_no_rare_row() -> None:

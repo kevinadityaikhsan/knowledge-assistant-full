@@ -1,6 +1,7 @@
 """Which tables an answer is offered: those that fit the question, and those its passages hold."""
 
 import re
+from difflib import get_close_matches
 from itertools import zip_longest
 from typing import cast
 
@@ -9,7 +10,7 @@ from bson import ObjectId
 from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import rows
+from knowledge_assistant.clients.neo4j import rows, spellings
 from knowledge_assistant.decisions import ChoiceAnswer, chances, decide
 from knowledge_assistant.documents import number_formats
 from knowledge_assistant.documents.service import searchable
@@ -60,11 +61,18 @@ NEAREST = f"""MATCH (c:Chunk) WHERE c.table IS NOT NULL AND {SCOPE}
 RETURN c.id AS chunk_id, c.document_id AS document_id, c.table AS table,
        c.worksheet AS worksheet, c.title AS title
 ORDER BY vector.similarity.cosine(c.embedding, $vector) DESC"""
-# People name a row by the word that sets it apart, such as a city's, not by its whole label.
-HOLDING = f"""UNWIND $words AS word
-CALL db.index.fulltext.queryNodes('table_row_labels', word) YIELD node AS c
-WHERE {SCOPE}
-RETURN word, collect(c.id) AS chunk_ids"""
+# People name a row by one word of its label, which they can misspell in a way no passage does.
+HOLDING = f"""UNWIND $words AS forms
+CALL (forms) {{
+  UNWIND range(0, size(forms) - 1) AS slips
+  CALL db.index.fulltext.queryNodes('table_row_labels', forms[slips]) YIELD node AS c
+  WHERE {SCOPE}
+  RETURN slips, collect(c.id) AS chunk_ids ORDER BY slips LIMIT 1
+}}
+OPTIONAL CALL db.index.fulltext.queryNodes('chunk_text', forms[0], {{limit: 1}})
+YIELD node AS passage
+WITH forms, slips, chunk_ids, passage WHERE slips = 0 OR passage IS NULL
+RETURN forms[0] AS word, chunk_ids"""
 ROW_LABELS = """MATCH (c:Chunk) WHERE c.id IN $ids
 RETURN c.id AS chunk_id, c.row_labels AS row_labels"""
 # The candidate tables whose briefs list their rows, so a first query can name them.
@@ -121,7 +129,10 @@ async def located(
     words = list(dict.fromkeys(phrase(text).split()))
     vector = await embed_query(text)
     found, holding = await gather_calls(
-        [rows(NEAREST, vector=vector, **scope), rows(HOLDING, words=words, **scope)]
+        [
+            rows(NEAREST, vector=vector, **scope),
+            rows(HOLDING, words=[spellings(word) for word in words], **scope),
+        ]
     )
     held = {row["word"]: set(row["chunk_ids"]) for row in holding}
     return ordered(text, found, {word: held[word] for word in words if word in held})
@@ -129,7 +140,12 @@ async def located(
 
 def leading(labels: list[str], words: list[str]) -> list[str]:
     """The labels holding the words first, in the words' order, then the others as they stand."""
-    at = {word: n for n, word in enumerate(words)}
+    held = sorted({word for label in labels for word in label.split()})
+    at: dict[str, int] = {}
+    for n, word in enumerate(words):
+        # The table holds each word, so one its labels lack is a misspelling of their closest.
+        for written in [word] if word in held else get_close_matches(word, held, n=1):
+            at.setdefault(written, n)
     return sorted(labels, key=lambda label: min(at.get(w, len(at)) for w in label.split()))
 
 

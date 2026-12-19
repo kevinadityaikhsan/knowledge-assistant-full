@@ -347,10 +347,13 @@ Every table in scope is ranked, with no limit on the number of workbooks, and a 
 
 On the corpus's own 25 tables, 2026-12-20, 42 questions had the right table offered: first in 15 of 16 recorded questions and in all 26 that name a row as people do, such as "Bristol" for "Bristol, City of", "Hull" or "autistic". Six such questions asked through the whole answer all gave the figures of their cells, "Cheshire" those of both authorities of that name. Both together cost USD 0.04.
 
+A misspelt row name finds its table by the closest spelling. Among 12,500 temporary tables whose labels draw on 4,632 words, 2026-12-20, without model calls, the right table was among the 40 judged for 20 of 24 questions that misspell a row, and for 53 of 64 spelled right, as many as whole words alone keep. On the corpus's own tables it came first in 24 of 24 misspelt questions, judged as likely as when spelled right, USD 0.02. Three misspelt questions asked in the app, one of them in Indonesian, gave the figures of their cells. `document_state.py` finds a row misspelt by one and by two slips on a real Neo4j.
+
 Limits:
 
 - Jev judges 40 tables, so a table neither named nor holding a rare word of the question is missed when 40 others lie nearer in meaning. With every other table of the corpus copied 10 times, 241 tables, 36 of the 42 right tables were among the 40, and 34 with 80 copies, 1,921 tables. Copies of one table are harder than a real library, whose tables differ.
-- A word counts as it is written, so "drowned" does not find the label "Drowning or asphyxiation", whose table is then found by meaning. An index that reduces English words to their stems gained that one and lost others, 33 of the 42 with 80 copies.
+- A misspelling that is itself a word, or that a passage writes, counts as that word. Asking every word by its spelling would lose rows with short names: Leeds, Bury, Kent and Hull, each one slip from a common word, left the 40.
+- Other forms of a word are not its misspellings, so "drowned" does not find the label "Drowning or asphyxiation", whose table is then found by meaning. An index that reduces English words to their stems gained that one and lost others, 33 of the 42 with 80 copies.
 - A table keeps its first 1,000 distinct row labels, so a question naming a later one finds it by meaning alone. The longest of the corpus has 470.
 
 ### Proof highlighting

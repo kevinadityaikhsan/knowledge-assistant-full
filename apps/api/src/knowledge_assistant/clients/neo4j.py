@@ -84,3 +84,10 @@ def lucene_words(text: str) -> str:
     for word in WORD.findall(text.casefold()):
         terms.append(f"({word}* OR {word}~)" if len(word) > 3 else f"{word}*")
     return " AND ".join(terms)
+
+
+def spellings(word: str) -> list[str]:
+    """A case-folded word as written, then with as many slips of spelling as its length bears."""
+    # One slip turns a short word into another word, and a number into another number.
+    slips = 0 if len(word) < 3 or not word.isalpha() else 1 if len(word) < 6 else 2
+    return [word, *(f"{word}~{n}" for n in range(1, slips + 1))]

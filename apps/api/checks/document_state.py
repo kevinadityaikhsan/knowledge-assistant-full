@@ -582,7 +582,7 @@ async def check_table_search() -> None:
             return await discovery.located(text, [space], within)
 
     books = await asyncio.gather(*(book(n, space) for n in range(60)))
-    rare = await book(900, space, "darlington", "special schools of the north")
+    rare = await book(900, space, "darlington", "special schools of the north", "pupil", "2019")
     await book(0, other)
     await book(0, space, shown=False)
     asked = "Total pupils in Darlington?"
@@ -593,8 +593,14 @@ async def check_table_search() -> None:
     # One word of a label is enough, and it counts as a whole word.
     part = (await ask("Schools up north"))[0]
     assert part["document_id"] == rare and part["words"] == ["schools", "north"]
+    # A misspelt row is found by the closest spelling, as no label or passage writes it so.
+    alike = await book(901, space, "harlington")
+    for slip in ("Darlingtn", "Darlngtn"):
+        table = (await ask(f"Total pupils in {slip} in 2018?"))[0]
+        assert table["document_id"] == rare and table["words"] == [slip.lower(), "total"], table
     apart = await ask("What about Darlingtonshire?")
-    assert [table["document_id"] for table in apart] == [*books, rare] and not apart[-1]["words"]
+    assert [table["document_id"] for table in apart] == [*books, rare, alike]
+    assert not apart[-2]["words"]
     assert [table["document_id"] for table in await ask(asked, [books[7]])] == [books[7]]
     judged = found[: discovery.JUDGED_TABLES]
     await mongo.documents.update_one({"_id": ObjectId(books[0])}, {"$set": {"status": "replaced"}})
@@ -602,7 +608,13 @@ async def check_table_search() -> None:
     assert (books[0], "t0") not in read and len(read) == len(judged) - 1
     document, card = read[rare, "t0"]
     assert "tables" not in document and card["title"] == "Pupils 900"
-    assert card["row_labels"] == ["darlington", "total", "special schools of the north"]
+    assert card["row_labels"] == [
+        "darlington",
+        "total",
+        "special schools of the north",
+        "pupil",
+        "2019",
+    ]
     print("A table is found by its own passage, and a rare row among many tables.")
 
 

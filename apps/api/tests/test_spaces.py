@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from knowledge_assistant.clients.neo4j import lucene_words
+from knowledge_assistant.clients.neo4j import lucene_words, spellings
 from knowledge_assistant.spaces import search
 from knowledge_assistant.spaces.facts import assemble
 
@@ -39,6 +39,14 @@ def test_search_words_become_prefixes_and_close_spellings() -> None:
     assert lucene_words("HR") == "hr*"
     assert lucene_words("EC-01?") == "ec* AND 01*"
     assert lucene_words("  ") == ""
+
+
+def test_a_word_bears_as_many_slips_as_leave_it_recognisable() -> None:
+    assert spellings("bristoll") == ["bristoll", "bristoll~1", "bristoll~2"]
+    assert spellings("leeds") == ["leeds", "leeds~1"]
+    assert spellings("di") == ["di"]
+    # Another digit names another year.
+    assert spellings("2018") == ["2018"] and spellings("covid19") == ["covid19"]
 
 
 async def test_fact_search_asks_the_indexes_for_more_matches_than_it_shows(
