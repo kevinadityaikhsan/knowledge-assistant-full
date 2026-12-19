@@ -24,7 +24,7 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
     model = SimpleNamespace(ainvoke=invoke)
     monkeypatch.setattr(analysis.decide, "ainvoke", AsyncMock())
     monkeypatch.setattr(analysis, "decision_analysis", lambda *_: None)
-    monkeypatch.setattr(analysis, "cast", lambda *_: SimpleNamespace(noul=0))
+    monkeypatch.setattr(analysis, "cast", lambda *_: SimpleNamespace(noul=0, choice="knowledge"))
     monkeypatch.setattr(
         analysis,
         "chat_model",

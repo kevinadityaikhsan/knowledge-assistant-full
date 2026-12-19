@@ -3,7 +3,8 @@
 import json
 from typing import Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic.json_schema import SkipJsonSchema
 
 from knowledge_assistant import tracing
 from knowledge_assistant.chat.prompts import ANALYZE_SYSTEM, PREPARE_SYSTEM
@@ -219,15 +220,6 @@ class PreparedQuestion(BaseModel):
             "quotes, temporary assumptions and memory-management commands."
         ),
     )
-    topic: str = Field(
-        description=(
-            "The content that sets the documents asked for apart from the others: the subject, "
-            "place, group or kind of data they must hold something on, as a short phrase in the "
-            "user's words. A condition on the file itself, such as its format or language, is no "
-            "content and is left out. Empty only when the request names no content, as when it "
-            "asks for every document or for those of a space, or when it asks for no documents."
-        )
-    )
     question: str = Field(
         description=(
             "The latest request as a standalone question in the user's language. When it "
@@ -238,6 +230,23 @@ class PreparedQuestion(BaseModel):
             "break down or elaborate on a category, ask for its components or subcategories "
             "rather than repeating only the parent total. A request to search other "
             "documents after an unanswered work question still asks that work question."
+        )
+    )
+    # Gives a space's name a place before the topic, which it would otherwise join or replace.
+    spaces: SkipJsonSchema[list[str]] = Field(
+        default_factory=list,
+        description=(
+            "The spaces, collections of documents, that the request limits its search to. Left "
+            "out when the request uses the name's words as its subject."
+        ),
+    )
+    topic: str = Field(
+        description=(
+            "The content that sets the documents asked for apart from the others: the subject, "
+            "place, group or kind of data they must hold something on, as a short phrase in the "
+            "user's words. A condition on the file itself, such as its format or language, is no "
+            "content and is left out. Empty only when the request names no content, as when it "
+            "asks for every document or for those of a space, or when it asks for no documents."
         )
     )
     parts: list[str] = Field(
@@ -305,6 +314,19 @@ def decision_analysis(result: DecisionResult, state: dict) -> Analysis | None:
     return analysis
 
 
+def reply_form[T: PreparedQuestion](form: type[T], result: DecisionResult, state: dict) -> type[T]:
+    """The form a model fills in, with the spaces in scope to name when documents are asked for."""
+    # Other questions get no names, as their rewrite would add the place that a name mentions.
+    if cast(ChoiceAnswer, result.answers["intent"]).choice != "documents":
+        return form
+    known = state["space_names"]
+    names = [known[space_id] for space_id in state["space_ids"] if space_id in known]
+    if not names:
+        return form
+    spaces = Field(default_factory=list, description=form.model_fields["spaces"].description)
+    return create_model(form.__name__, __base__=form, spaces=(list[Literal[tuple(names)]], spaces))
+
+
 # Saved memories a model call receives, as whole records.
 SAVED_MEMORY_CHARS = 3200
 
@@ -329,7 +351,6 @@ def visual_summary(visualization: dict) -> dict:
 
 
 def decision_context(state: dict) -> dict:
-    # A space's name is left out, as the rewrite would add the place it names to the question.
     return {
         "latest_message": state["question"],
         "selected_documents": state.get("document_names") or [],
@@ -355,13 +376,15 @@ async def analyze_question(state: dict) -> Analysis:
     ]
     if analysis is None:
         tracing.tag_trace({"analysis_provider": "luna_fallback"})
-        model = chat_model("analyze").with_structured_output(Analysis, method="json_schema")
+        form = reply_form(Analysis, result, state)
+        model = chat_model("analyze").with_structured_output(form, method="json_schema")
         analysis = await model.ainvoke(prompt)
     elif searched_as_written and analysis.intent == "knowledge" and analysis.in_scope:
         tracing.tag_trace({"analysis_provider": "jev"})
     elif analysis.in_scope and not analysis.unsafe:
         tracing.tag_trace({"analysis_provider": "jev"})
-        model = chat_model("analyze").with_structured_output(PreparedQuestion, method="json_schema")
+        form = reply_form(PreparedQuestion, result, state)
+        model = chat_model("analyze").with_structured_output(form, method="json_schema")
         prepared = await model.ainvoke(prompt)
         analysis = analysis.model_copy(update=prepared.model_dump())
     if not analysis.question.strip():

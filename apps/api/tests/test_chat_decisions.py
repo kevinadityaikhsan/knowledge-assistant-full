@@ -124,10 +124,46 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     assert context["selected_documents"] == STATE["document_names"]
     assert context["history"][0][1] == STATE["history"][0][1]
     schema = requests[1]["response_format"]["json_schema"]["schema"]
-    assert set(schema["properties"]) == set(PreparedQuestion.model_fields)
+    assert schema["properties"].keys() == PreparedQuestion.model_json_schema()["properties"].keys()
     count = len(expected)
     assert tracker.input_tokens == count * 50 and tracker.output_tokens == count * 20
     assert retrieval.await_args.args[1:] == (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
+
+
+@pytest.mark.parametrize("chance", [0.99, 0.5])
+@pytest.mark.parametrize("intent", ["documents", "knowledge"])
+async def test_only_a_request_for_documents_is_told_the_names_of_its_spaces(
+    monkeypatch: pytest.MonkeyPatch, intent: str, chance: float
+) -> None:
+    requests = []
+
+    def capture(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if task(request, payload) != "decide":
+            return respond(request)
+        raw = decision_response(payload).json()
+        change_choice(raw, "intent", intent, chance)
+        raw["answers"]["stands_alone"]["noul"] = 0.1
+        return httpx.Response(200, json=raw)
+
+    spaces = {"uk": "Safety - Great Britain", "id": "Safety - Indonesia", "hr": "People"}
+    state = {**STATE, "space_ids": ["uk", "id", "deleted"], "space_names": spaces}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
+        monkeypatch.setattr(llm, "http_client", lambda _: client)
+        monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
+        await analysis.analyze_question(state)
+    decided, prepared = requests
+    fields = prepared["response_format"]["json_schema"]["schema"]["properties"]
+    # An unsure intent is decided again, by the same reply.
+    assert ("intent" in fields) == (chance < 0.8)
+    if intent == "documents":
+        assert fields["spaces"]["items"]["enum"] == ["Safety - Great Britain", "Safety - Indonesia"]
+        # The space is named before the topic is written, so it neither joins nor replaces it.
+        order = [name for name in fields if name in ("question", "spaces", "topic")]
+        assert order == ["question", "spaces", "topic"]
+        prepared = prepared["messages"]
+    assert "Great Britain" not in json.dumps([decided, prepared])
 
 
 def test_each_intent_takes_its_own_route() -> None:
@@ -222,7 +258,9 @@ async def test_uncertain_decisions_use_full_luna_analysis(
         final = await chat_graph.graph.ainvoke(state, config={"callbacks": [tracker]})
     assert final["status"] == "completed"
     schema = requests[1]["response_format"]["json_schema"]["schema"]
-    assert set(schema["properties"]) == set(chat_graph.Analysis.model_fields)
+    assert (
+        schema["properties"].keys() == chat_graph.Analysis.model_json_schema()["properties"].keys()
+    )
     assert "unsafe" in schema["required"]
     assert tracker.input_tokens == 150
 
@@ -266,9 +304,8 @@ async def test_user_effort_override_wins_over_uncertain_model_effort(
         final = await chat_graph.graph.ainvoke({**STATE, "effort_override": "high"})
     assert final["reasoning_effort"] == "high"
     assert requests[-1]["reasoning_effort"] == "high"
-    assert set(requests[1]["response_format"]["json_schema"]["schema"]["properties"]) == set(
-        PreparedQuestion.model_fields
-    )
+    schema = requests[1]["response_format"]["json_schema"]["schema"]
+    assert schema["properties"].keys() == PreparedQuestion.model_json_schema()["properties"].keys()
 
 
 @pytest.mark.parametrize(("override", "used"), [(None, "high"), ("medium", "medium")])
