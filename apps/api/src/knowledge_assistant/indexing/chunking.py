@@ -6,6 +6,7 @@ from typing import NamedTuple
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet, invalid, is_number
+from knowledge_assistant.tables.index import SearchInputs
 from knowledge_assistant.tables.layout import bounds, box, merged_origin, position
 
 # Characters past which a page or worksheet is cut, as each part can state a merged cell again.
@@ -164,9 +165,9 @@ def _runs(rows: list[int]) -> list[list[int]]:
 
 def chunk_sheets(
     sheets: list[Sheet],
-    tables: dict[tuple[str, str], tuple[str, list[str], str, set[int]]] | None = None,
+    tables: dict[tuple[str, str], SearchInputs] | None = None,
 ) -> list[dict]:
-    """The workbook's chunks, given each table's context, its cells, heading and text rows."""
+    """The workbook's chunks, given what each table's passages are written from."""
     result: list[dict] = []
     total = 0
     for sheet in sheets:
@@ -174,10 +175,10 @@ def chunk_sheets(
             continue
         rows = _rows(sheet)
         if table := (tables or {}).get((sheet.name, sheet.region)):
-            context, cells, heading, chosen = table
-            found = [_sheet_chunk(sheet, context, sheet.cell_range, "table", cells)]
-            for run in _runs([row for row in rows if row in chosen]):
-                found += _row_chunks(sheet, rows, run, heading, "rows")
+            own = _sheet_chunk(sheet, table.context, sheet.cell_range, "table", table.cells)
+            found = [own | table.found_by]
+            for run in _runs([row for row in rows if row in table.text_rows]):
+                found += _row_chunks(sheet, rows, run, table.heading, "rows")
         else:
             lead = f"# {sheet.name}" + (" [hidden]" if sheet.hidden else "")
             found = _row_chunks(sheet, rows, list(rows), lead, None)

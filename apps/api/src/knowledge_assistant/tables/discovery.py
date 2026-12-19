@@ -1,20 +1,22 @@
 """Which tables an answer is offered: those that fit the question, and those its passages hold."""
 
-import math
 import re
+from collections import Counter
+from itertools import zip_longest
 from typing import cast
 
 from bson import ObjectId
 
 from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import ChoiceAnswer, chances, decide
 from knowledge_assistant.documents import number_formats
+from knowledge_assistant.documents.service import searchable
 from knowledge_assistant.tables.passages import passage_tables
 from knowledge_assistant.tables.store import listed_rows
 from knowledge_assistant.tables.structure import Column, phrase
 
-MAX_DOCUMENTS = 100
 MAX_TABLES = 6
 # The closest tables in scope, each of which Jev judges.
 JUDGED_TABLES = 40
@@ -52,50 +54,97 @@ BEST_TABLE = (
     "`{name}` holds the value, ranking or comparison the question asks for, measured for the "
     "group it asks about."
 )
+# A row label counts when the text names it word for word, or when it holds the whole text.
+NAMED_LABELS = (
+    "[label IN {labels} WHERE $words CONTAINS ' ' + label + ' ' "
+    "OR ' ' + label + ' ' CONTAINS $words]"
+)
+# A table is found by its own passage, the one of its document that names the table it describes.
+LOCATED = f"""MATCH (c:Chunk)
+WHERE c.table IS NOT NULL AND c.space_id IN $space_ids
+  AND ($document_ids IS NULL OR c.document_id IN $document_ids)
+RETURN c.id AS chunk_id, c.document_id AS document_id, c.table AS table,
+       c.worksheet AS worksheet, c.title AS title,
+       {NAMED_LABELS.format(labels="c.row_labels")} AS labels
+ORDER BY vector.similarity.cosine(c.embedding, $vector) DESC"""
+ROW_LABELS = """MATCH (c:Chunk) WHERE c.id IN $ids
+RETURN c.id AS chunk_id, c.row_labels AS row_labels"""
 # The candidate tables whose briefs list their rows, so a first query can name them.
 LISTED_TABLES = 2
 # A worksheet or title shorter than this is too short to count as named by a question.
 MIN_NAME_CHARS = 2
 
 
-def _cosine(a: list[float], b: list[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    return dot / ((math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))) or 1)
-
-
 def names(question: str, name: str) -> bool:
     """Whether the question names this worksheet or title as a whole word sequence."""
-    name = name.strip().lower()
-    if len(name) < MIN_NAME_CHARS:
+    name, question = name.strip().lower(), question.lower()
+    if len(name) < MIN_NAME_CHARS or name not in question:
         return False
-    return re.search(rf"(?<![\w.]){re.escape(name)}(?!\w|\.\d)", question.lower()) is not None
+    return re.search(rf"(?<![\w.]){re.escape(name)}(?!\w|\.\d)", question) is not None
 
 
-def mentioned(text: str, values: list[str]) -> list[str]:
-    """The table's label values that the text names word for word, or that hold the whole text."""
-    words = f" {phrase(text)} "
-    return [value for value in values if f" {value} " in words or words in f" {value} "]
+def _named(question: str, table: dict) -> bool:
+    return names(question, table["worksheet"]) or names(question, table["title"])
 
 
-def _judged(card: dict, question: str) -> dict:
-    """What a judgment reads of a table, the labels the question names leading the others."""
-    labels = dict.fromkeys([*mentioned(question, card["values"]), *card["values"]])
+def _judged(card: dict) -> dict:
+    """What a judgment reads of a table."""
     return {
         "title": f"{card['worksheet']}: {card['title']}",
         "description": card["description"],
         "columns": [column["label"] or column["header"] for column in card["columns"]],
-        "rows": "; ".join(labels)[:LABEL_CHARS],
+        "rows": "; ".join(card["row_labels"])[:LABEL_CHARS],
     }
 
 
-def closeness(text: str, vector: list[float], card: dict) -> tuple[bool, float]:
-    """How close a table is to a text: one naming a label first, then by meaning."""
-    return bool(mentioned(text, card["values"])), _cosine(vector, card["embedding"])
+def _place(table: dict) -> tuple[str, str]:
+    return table["document_id"], table["table"]
 
 
-def card_source(document: dict, card: dict, topic: str) -> dict:
+async def located(
+    text: str, space_ids: list[str], document_ids: list[str] | None = None
+) -> list[dict]:
+    """Every table in scope, nearest in meaning first, with those of its row labels named."""
+    return await rows(
+        LOCATED,
+        vector=await embed_query(text),
+        words=f" {phrase(text)} ",
+        space_ids=space_ids,
+        document_ids=document_ids,
+    )
+
+
+async def cards(
+    tables: list[dict], space_ids: list[str]
+) -> dict[tuple[str, str], tuple[dict, dict]]:
+    """The document and card of each located table by its place, if still indexed there."""
+    if not tables:
+        return {}
+    own = [{"_id": ObjectId(i), "tables.table": name} for i, name in map(_place, tables)]
+    pipeline = [
+        {"$match": searchable(space_ids, {table["document_id"] for table in tables})},
+        {"$unwind": "$tables"},
+        {"$match": {"$or": own}},
+        {"$project": {"filename": 1, "tables": 1}},
+    ]
+    stored = await rows(ROW_LABELS, ids=[table["chunk_id"] for table in tables])
+    labels = {row["chunk_id"]: row["row_labels"] for row in stored}
+    # The labels named lead, so a judgment that reads only the first ones sees them.
+    leading = {
+        _place(table): list(dict.fromkeys([*table["labels"], *labels.get(table["chunk_id"], [])]))
+        for table in tables
+    }
+    found = {}
+    async for document in await documents.aggregate(pipeline):
+        card = document.pop("tables")
+        place = str(document["_id"]), card["table"]
+        found[place] = (document, {**card, "row_labels": leading[place]})
+    return found
+
+
+def card_source(document: dict, card: dict) -> dict:
     """A worksheet's table as a source, which states its rows' labels as no passage does."""
-    shown = _judged(card, topic)
+    shown = _judged(card)
     columns = "; ".join(shown["columns"])
     return {
         "chunk_id": None,
@@ -128,26 +177,27 @@ async def best(question: str, judged: list[dict]) -> list[float]:
     return [found[name] for name in tables]
 
 
-async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]]:
+def nearest(question: str, found: list[dict]) -> list[dict]:
+    """The tables to judge, from those in scope, which come nearest in meaning first."""
+    # Tables named, near in meaning and holding each label take turns, so none hides a rare one.
+    held = Counter(label for table in found for label in table["labels"])
+    labelled = [[t for t in found if label in t["labels"]] for label in sorted(held, key=held.get)]
+    rankings = [[table for table in found if _named(question, table)], found, *labelled]
+    turns = (table for turn in zip_longest(*rankings) for table in turn if table)
+    return list({_place(table): table for table in turns}.values())[:JUDGED_TABLES]
+
+
+async def candidates(question: str, pairs: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
     """Up to MAX_TABLES tables Jev judges to hold the answer or named, named and best ones first."""
-    pairs = [(document, card) for document in found for card in document.get("tables", [])]
-    if not pairs:
-        return []
-    vector = await embed_query(question)
-    ranked = []
-    for document, card in pairs:
-        named = names(question, card["worksheet"]) or names(question, card["title"])
-        ranked.append((named, *closeness(question, vector, card), document, card))
-    ranked = sorted(ranked, key=lambda item: item[:3], reverse=True)[:JUDGED_TABLES]
-    judged = [_judged(card, question) for *_, card in ranked]
+    judged = [_judged(card) for _, card in pairs]
     scores = await chances(HOLDS_ANSWER, "table", judged, question=question)
     kept = [
         (named, score, document, card)
-        for score, (named, _, _, document, card) in zip(scores, ranked, strict=True)
-        if named or score >= RELEVANT
+        for score, (document, card) in zip(scores, pairs, strict=True)
+        if (named := _named(question, card)) or score >= RELEVANT
     ]
     kept = sorted(kept, key=lambda item: item[:2], reverse=True)[:MAX_TABLES]
-    order = await best(question, [_judged(card, question) for *_, card in kept])
+    order = await best(question, [_judged(card) for *_, card in kept])
     ordered = sorted(
         zip(order, kept, strict=True), key=lambda item: (item[1][0], item[0]), reverse=True
     )
@@ -179,48 +229,24 @@ def brief(alias: str, document: dict, card: dict, rows: bool) -> dict:
     return found
 
 
-def _scope(state: dict) -> dict:
-    """The indexed documents with tables that the question's spaces and documents allow."""
-    query: dict = {
-        "status": "indexed",
-        "tables.0": {"$exists": True},
-        "space_id": {"$in": state["space_ids"]},
-    }
-    if state.get("document_ids"):
-        query["_id"] = {"$in": [ObjectId(i) for i in state["document_ids"]]}
-    return query
-
-
-async def discover(state: dict) -> tuple[list[dict], dict[str, tuple[dict, dict]], str | None]:
-    """Rank up to MAX_TABLES candidate workbook tables in scope without downloading files."""
-    found = await documents.find(
-        _scope(state), {"filename": 1, "tables": 1}, limit=MAX_DOCUMENTS + 1
-    ).to_list()
-    if len(found) > MAX_DOCUMENTS:
-        return (
-            [],
-            {},
-            f"Narrow the selected spaces/documents to at most {MAX_DOCUMENTS} spreadsheets.",
-        )
-    if not found:
-        return [], {}, None
-    chosen = await candidates(state["analysis"].question, found)
-    offered = _carried(state, found)
-    for pair in [pair for pair in chosen if pair not in offered.values()]:
-        offered[_free(offered, "a")] = pair
-    # The chat state keeps the offered tables alone, without their workbook's other cards.
-    offered = {
-        alias: (
-            {"_id": document["_id"], "filename": document["filename"]},
-            {key: value for key, value in card.items() if key != "embedding"},
-        )
-        for alias, (document, card) in offered.items()
-    }
+async def discover(state: dict) -> tuple[list[dict], dict[str, tuple[dict, dict]]]:
+    """Up to MAX_TABLES workbook tables in scope, without downloading files."""
+    question = state["analysis"].question
+    found = await located(question, state["space_ids"], state.get("document_ids"))
+    aliases = {_place(t): t["alias"] for t in carried_tables(state) if t["alias"][0] == "a"}
+    judged = nearest(question, found)
+    carried = [table for table in found if _place(table) in aliases]
+    read = await cards([*judged, *carried], state["space_ids"])
+    offered = {alias: read[place] for place, alias in aliases.items() if place in read}
+    pairs = [read[_place(table)] for table in judged if _place(table) in read]
+    for pair in await candidates(question, pairs):
+        if pair not in offered.values():
+            offered[_free(offered, "a")] = pair
     briefs = [
         brief(alias, doc, card, at < LISTED_TABLES)
         for at, (alias, (doc, card)) in enumerate(offered.items())
     ]
-    return briefs, offered, None
+    return briefs, offered
 
 
 def _free(offered: dict, prefix: str) -> str:
@@ -231,18 +257,6 @@ def carried_tables(state: dict) -> list[dict]:
     """The tables read by the visual a follow-up changes, offered again under the same aliases."""
     visual = (state.get("visualization_context") or {}).get("visualization", {})
     return list(visual.get("tables", []))
-
-
-def _carried(state: dict, found: list[dict]) -> dict[str, tuple[dict, dict]]:
-    offered = {}
-    for table in carried_tables(state):
-        for document in found:
-            card = next(
-                (c for c in document.get("tables", []) if c["table"] == table["table"]), None
-            )
-            if str(document["_id"]) == table["document_id"] and card and table["alias"][0] == "a":
-                offered[table["alias"]] = (document, card)
-    return offered
 
 
 def _printed_places(rows: list[dict], column: Column) -> int | None:

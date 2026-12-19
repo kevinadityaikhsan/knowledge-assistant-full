@@ -22,6 +22,7 @@ from knowledge_assistant.knowledge import graph_store
 from knowledge_assistant.retrieval import search
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.tables import discovery
 from knowledge_assistant.worker import handle_failure, maintain, retire_superseded
 
 CHECK_DB = os.environ["MONGODB_DB"]
@@ -543,6 +544,66 @@ async def check_conflict_queries() -> None:
     print("A rule's neighbours come from other documents, and reworded statements are detected.")
 
 
+async def check_table_search() -> None:
+    """Tables are found by their own passages, as searchable as their document, and by rare rows."""
+    space, other = (f"{CHECK_DB}_{name}" for name in ("tables", "other"))
+
+    async def book(n: int, space_id: str, *labels: str, shown: bool = True) -> str:
+        document = {
+            "_id": ObjectId(),
+            "space_id": space_id,
+            "filename": f"{n}.xlsx",
+            "filename_key": uuid.uuid4().hex,
+            "status": "indexed" if shown else "inactive",
+            "tables": [{"table": "t0", "worksheet": "Counts", "title": f"Pupils {n}"}],
+        }
+        await mongo.documents.insert_one(document)
+        passage = {
+            "id": uuid.uuid4().hex,
+            "seq": 0,
+            "text": f"Pupils {n}",
+            "page_start": 1,
+            "page_end": 1,
+            "section": "Counts",
+            "worksheet": "Counts",
+            "kind": "table",
+        }
+        own = {"table": "t0", "title": f"Pupils {n}", "row_labels": ["total", *labels]}
+        rest = {**passage, "id": uuid.uuid4().hex, "seq": 1, "kind": "rows"}
+        await graph_store.store_chunks(document, [passage | own, rest])
+        vector = [1.0, n / 100, *([0.0] * 766)]
+        chunks = [{"id": chunk["id"], "embedding": vector} for chunk in (passage, rest)]
+        await graph_store.store_embeddings(chunks)
+        await graph_store.set_searchable(str(document["_id"]), shown)
+        return str(document["_id"])
+
+    async def ask(text: str, within: list[str] | None = None) -> list[dict]:
+        with patch.object(discovery, "embed_query", AsyncMock(return_value=VECTOR)):
+            return await discovery.located(text, [space], within)
+
+    books = await asyncio.gather(*(book(n, space) for n in range(60)))
+    rare = await book(900, space, "darlington", "special schools of the north")
+    await book(0, other)
+    await book(0, space, shown=False)
+    asked = "Total of pupils in Darlington?"
+    found = await ask(asked)
+    assert [table["document_id"] for table in found] == [*books, rare], found[:3]
+    assert found[-1]["labels"] == ["total", "darlington"] and found[0]["labels"] == ["total"]
+    # A label counts word for word, or when it holds the whole text.
+    assert (await ask("What about Darlingtonshire?"))[-1]["labels"] == []
+    assert (await ask("Special schools"))[-1]["labels"] == ["special schools of the north"]
+    assert [table["document_id"] for table in await ask(asked, [books[7]])] == [books[7]]
+    judged = discovery.nearest(asked, found)
+    assert rare in [table["document_id"] for table in judged[:3]]
+    await mongo.documents.update_one({"_id": ObjectId(books[0])}, {"$set": {"status": "replaced"}})
+    read = await discovery.cards(judged, [space])
+    assert (books[0], "t0") not in read and len(read) == len(judged) - 1
+    document, card = read[rare, "t0"]
+    assert "tables" not in document and card["title"] == "Pupils 900"
+    assert card["row_labels"] == ["total", "darlington", "special schools of the north"]
+    print("A table is found by its own passage, and a rare row among many tables.")
+
+
 async def check_vector_indexes() -> None:
     """Each vector index has the app's options, as an index created earlier keeps its own."""
     indexes = await neo4j.rows(
@@ -572,6 +633,7 @@ async def main() -> None:
             await check_chunk_order()
         await check_entity_drop_waits_for_new_mentions()
         await check_conflict_queries()
+        await check_table_search()
         await check_vector_indexes()
     finally:
         assert CHECK_DB.startswith("knowledge_check_") and len(CHECK_DB) == 48

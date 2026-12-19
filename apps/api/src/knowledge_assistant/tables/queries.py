@@ -364,7 +364,7 @@ class TableSession:
         if alias not in self.offered:
             return f"Error: no table has the alias {alias}.", True
         document, found = self.offered[alias]
-        hidden = {"values", "records"}
+        hidden = {"row_labels", "records"}
         card = {k: v for k, v in found.items() if k not in hidden}
         return json.dumps({"document": document["filename"], **card}, default=str), False
 

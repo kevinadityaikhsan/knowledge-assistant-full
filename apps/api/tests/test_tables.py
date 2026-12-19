@@ -74,12 +74,12 @@ def specified(sheets: dict, name: str) -> Table:
     return plain_table(sheets[name], labels, header_rows, cell_range)
 
 
-def searched(sheets: dict, name: str) -> tuple[str, list[str], str, set[int]]:
-    return index.search_inputs(specified(sheets, name))
+def searched(sheets: dict, name: str) -> index.SearchInputs:
+    return index.search_inputs(0, specified(sheets, name))
 
 
-def inputs(sheet: spreadsheets.Sheet, labels: str = "A") -> tuple[str, list[str], str, set[int]]:
-    return index.search_inputs(plain_table(sheet, labels))
+def inputs(sheet: spreadsheets.Sheet, labels: str = "A") -> index.SearchInputs:
+    return index.search_inputs(0, plain_table(sheet, labels))
 
 
 def as_text(table: Table, letter: str) -> Table:
@@ -223,30 +223,24 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
 ) -> None:
     table = regions(sheets)
     found = card(0, table)
-    document = {
-        "_id": ObjectId(),
-        "filename": "Absence.xlsx",
-        "tables": [{**found, "embedding": [1.0]}],
-    }
+    document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
     pct = {c.letter: c.name for c in table.columns}["AE"]
-    monkeypatch.setattr(
-        discovery,
-        "documents",
-        SimpleNamespace(
-            find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[document]))
-        ),
-    )
-    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
+    found["row_labels"] = store.row_labels(table)
+    place = {"document_id": str(document["_id"]), "chunk_id": "c", "labels": []}
+    place |= {key: found[key] for key in ("table", "worksheet", "title")}
+    monkeypatch.setattr(discovery, "located", AsyncMock(return_value=[place]))
+    read = AsyncMock(return_value={(str(document["_id"]), "t0"): (document, found)})
+    monkeypatch.setattr(discovery, "cards", read)
     monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Highest rate?")}
-    briefs, offered, error = await discovery.discover(state)
-    assert error is None and len(briefs) == 1 and "a1" in offered
-    assert "tables" not in offered["a1"][0] and "embedding" not in offered["a1"][1]
+    briefs, offered = await discovery.discover(state)
+    assert len(briefs) == 1 and offered == {"a1": (document, found)}
+    read.assert_awaited_once_with([place], ["school"])
     session = queries.TableSession(offered)
     results: dict = {}
     try:
         described, failed = session.describe({"alias": "a1"})
-        assert not failed and "embedding" not in described and "LA Code" in described
+        assert not failed and "row_labels" not in described and "LA Code" in described
         added: list[dict] = []
         bad_reply = await session.run_sql({"sql": "SELECT nope"}, results, added)
         assert bad_reply.startswith("Error:") and added == []
@@ -338,13 +332,38 @@ async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> N
 async def test_no_spreadsheet_in_scope_returns_empty_discovery(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        discovery,
-        "documents",
-        SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
-    )
+    monkeypatch.setattr(discovery, "located", AsyncMock(return_value=[]))
     state = {"space_ids": ["school"], "analysis": SimpleNamespace(question="Who approves?")}
-    assert await discovery.discover(state) == ([], {}, None)
+    assert await discovery.discover(state) == ([], {})
+
+
+async def test_a_follow_up_keeps_the_alias_of_a_table_it_carries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first, second = ({"_id": ObjectId(), "filename": f"{n}.xlsx"} for n in "ab")
+    held = {"table": "t0", "worksheet": "Counts", "title": "Counts", "rows": 1, "columns": []}
+    stored = {(str(d["_id"]), "t0"): (d, held) for d in (first, second)}
+
+    found = [{**held, "document_id": str(d["_id"]), "labels": []} for d in (first, second)]
+    monkeypatch.setattr(discovery, "located", AsyncMock(return_value=found))
+    monkeypatch.setattr(discovery, "cards", AsyncMock(return_value=stored))
+    monkeypatch.setattr(discovery, "candidates", AsyncMock(side_effect=lambda _, pairs: pairs))
+    carried = [
+        {"document_id": str(second["_id"]), "table": "t0", "alias": "a1"},
+        {"document_id": str(ObjectId()), "table": "t0", "alias": "a2"},
+        {"document_id": str(first["_id"]), "table": "p1", "alias": "p1"},
+    ]
+    state = {
+        "space_ids": ["school"],
+        "analysis": SimpleNamespace(question="Only the north"),
+        "visualization_context": {"visualization": {"tables": carried}},
+    }
+    _, offered = await discovery.discover(state)
+    # One out of scope since is not offered, and a passage's table is offered with its passage.
+    assert {alias: d["filename"] for alias, (d, _) in offered.items()} == {
+        "a1": "b.xlsx",
+        "a2": "a.xlsx",
+    }
 
 
 async def test_an_unreadable_tables_file_becomes_a_tool_error(
@@ -584,60 +603,76 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     rows = {int(cell.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for cell in table9["cells"]}
     assert {"A1", "B7", "C8", "AE9"} <= set(table9["cells"]) and {7, 8, 9} <= rows
     assert not rows & set(specified(sheets, "Table 9").layout.rows)
+    # Its rows' labels are kept beside its text, so a question naming one finds the table.
+    assert {"darlington", "north east"} <= set(table9["row_labels"]) and table9["table"] == "t0"
+    assert not any("row_labels" in p for p in passages if p["kind"] != "table")
     assert all(p["cells"] is None for p in passages if p["kind"] != "table")
 
 
-async def test_a_question_naming_a_row_offers_its_table_first(
-    sheets: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    table9, table1 = card(0, regions(sheets)), card(1, regions(sheets))
-    table1 |= {"worksheet": "Table 1.1", "title": "Absence by school type", "values": []}
-    document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
-    found = [
-        {**document, "tables": [{**table1, "embedding": [1.0]}, {**table9, "embedding": [0.1]}]}
-    ]
-    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
-    chosen = await discovery.candidates("What are Darlington's persistent absentees?", found)
-    assert [c["worksheet"] for _, c in chosen] == ["Table 9", "Table 1.1"]
-    assert "darlington" in table9["values"] and "north east" in table9["values"]
-    assert discovery.mentioned("What about Darlingtonshire?", table9["values"]) == []
+def place(document: str, *labels: str, title: str = "Counts") -> dict:
+    """A table as the search returns it, with the labels the question names."""
+    shown = {"table": "t0", "worksheet": "Sheet", "title": title}
+    return {**shown, "document_id": document, "labels": list(labels)}
+
+
+def judged_first(question: str, found: list[dict]) -> list[str]:
+    return [table["document_id"] for table in discovery.nearest(question, found)]
+
+
+def test_a_rare_row_is_judged_however_many_tables_are_nearer_or_share_a_common_one() -> None:
+    nearer = [place(f"near {n}") for n in range(500)]
+    dated = [place(f"dated {n}", "2018 19") for n in range(500)]
+    found = [*nearer, *dated, place("rare", "2018 19", "darlington")]
+    judged = judged_first("How many were absent in Darlington in 2018/19?", found)
+    assert len(judged) == len(set(judged)) == discovery.JUDGED_TABLES
+    # The nearest in meaning and the nearest of each label all keep their places.
+    assert set(judged[:3]) == {"near 0", "rare", "dated 0"}
+
+
+def test_a_table_the_question_names_is_judged_and_a_shared_name_hides_no_rare_row() -> None:
+    near = [place(f"near {n}") for n in range(100)]
+    asked = "What does Table 5.3 show for Darlington?"
+    assert judged_first(asked, [*near, place("far", title="Table 5.3")])[0] == "far"
+    shared = [place(f"shared {n}", title="Table 5.3") for n in range(100)]
+    found = [*near, *shared, place("rare", "darlington", title="Table 5.3")]
+    assert "rare" in judged_first(asked, found)[:3]
 
 
 async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_row_named(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    table9, close = card(0, regions(sheets)), card(1, regions(sheets))
-    close |= {"worksheet": "Table 1.1", "title": "Absence by school type", "values": []}
+    labels = {"row_labels": store.row_labels(regions(sheets))}
+    table9, close = (card(n, regions(sheets)) | labels for n in range(2))
+    close |= {"worksheet": "Table 1.1", "title": "Absence by school type"}
     document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
-    found = [
-        {**document, "tables": [{**close, "embedding": [1.0]}, {**table9, "embedding": [0.1]}]}
-    ]
-    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
+    pairs = [(document, close), (document, table9)]
     monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.02, 0.02]))
     # A row's name in a question about duties is no reason to offer the table of its figures.
-    assert await discovery.candidates("What must schools in Darlington do?", found) == []
-    chosen = await discovery.candidates("What does Table 9 say about Darlington?", found)
+    assert await discovery.candidates("What must schools in Darlington do?", pairs) == []
+    chosen = await discovery.candidates("What does Table 9 say about Darlington?", pairs)
     assert [c["worksheet"] for _, c in chosen] == ["Table 9"]
     monkeypatch.setattr(discovery, "chances", AsyncMock(side_effect=httpx.ConnectError("down")))
     with pytest.raises(httpx.ConnectError):
-        await discovery.candidates("What must schools do?", found)
+        await discovery.candidates("What must schools do?", pairs)
 
 
 async def test_tables_are_offered_by_their_comparison_after_those_the_question_names(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cards = [
-        {**card(0, regions(sheets)), "worksheet": sheet, "title": title, "embedding": [1.0]}
+    document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
+    pairs = [
+        (
+            document,
+            {**card(0, regions(sheets)), "worksheet": sheet, "title": title, "row_labels": []},
+        )
         for sheet, title in (("Table 2.3", "Some pupils"), ("Table 2.1", "All pupils"))
     ]
-    document = {"_id": ObjectId(), "filename": "Absence.xlsx", "tables": cards}
-    monkeypatch.setattr(discovery, "embed_query", AsyncMock(return_value=[1.0]))
     monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.85, 0.8]))
     compared = AsyncMock(return_value=[0.1, 0.9])
     monkeypatch.setattr(discovery, "best", compared)
-    chosen = await discovery.candidates("How much absence was illness?", [document])
+    chosen = await discovery.candidates("How much absence was illness?", pairs)
     assert [found["worksheet"] for _, found in chosen] == ["Table 2.1", "Table 2.3"]
-    chosen = await discovery.candidates("What does Table 2.3 say of illness?", [document])
+    chosen = await discovery.candidates("What does Table 2.3 say of illness?", pairs)
     assert [found["worksheet"] for _, found in chosen] == ["Table 2.3", "Table 2.1"]
 
 
@@ -834,25 +869,16 @@ async def test_table_changes_need_two_spreadsheets_and_read_their_stored_tables(
     assert (item["summary"], item["before"], item["after"]) == ("Counts · Leeds · Pupils", "5", "6")
 
 
-def test_label_values_keep_sheet_order_and_match_at_any_length() -> None:
+def test_row_labels_are_phrases_in_sheet_order_up_to_their_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     long = "State funded primary secondary and special schools"
     rows = [["Area", "Pupils"], ["Zeta (2019)", 1], [long, 2], ["Total", 3], ["Alpha", 4]]
     found = laid(grid(rows))
-    values = card(0, Table(found, "", "", named(found), {}, set(), set()))["values"]
-    assert values == ["zeta 2019", long.lower(), "total", "alpha"]
-    assert discovery.mentioned(f"What about {long.lower()} in 2019?", values) == [long.lower()]
-    assert discovery.mentioned("What about Alphaville?", values) == []
-    # A short topic finds the longer label that holds it whole.
-    assert discovery.mentioned("special schools", values) == [long.lower()]
-
-
-def test_a_documents_cards_share_one_budget_of_label_values() -> None:
-    assert store.value_limit(1) == store.LABEL_VALUES
-    assert store.value_limit(166) * 166 <= store.DOCUMENT_VALUES
-    rows = [["Area", "Pupils"], *([f"Area {n}", n] for n in range(50))]
-    found = laid(grid(rows))
     table = Table(found, "", "", named(found), {}, set(), set())
-    assert len(card(0, table, store.value_limit(2000))["values"]) == 10
+    assert store.row_labels(table) == ["zeta 2019", long.lower(), "total", "alpha"]
+    monkeypatch.setattr(store, "ROW_LABELS", 2)
+    assert store.row_labels(table) == ["zeta 2019", long.lower()]
 
 
 def test_a_large_table_is_stored_in_seconds() -> None:
@@ -916,7 +942,7 @@ def test_a_note_names_the_headings_its_mark_ends_in_the_table_search_passage() -
         "Rate of possible sessions (2):": ("Rate of possible sessions", "Of possible sessions"),
         "Provisional (p)": ("Provisional", "provisional"),
     }
-    notes = [line for line in index.search_inputs(table)[0].split("\n") if "Note" in line]
+    notes = [line for line in index.search_inputs(0, table).context.split("\n") if "Note" in line]
     assert notes == [
         'Note on "Share of absent sessions": (1) Of all sessions absent.',
         'Note on "Rate of possible sessions": (2) Of possible sessions.',
@@ -997,7 +1023,7 @@ def test_long_names_stay_with_their_table_and_running_text_is_searched_once(year
     sheet = grid(rows, "Injuries")
     names = chunk_sheets([sheet], {("Injuries", ""): inputs(sheet, "AB")})
     assert [p["kind"] for p in names] == ["table"]
-    texts = index.search_inputs(as_text(plain_table(sheet, "AB"), "B"))
+    texts = index.search_inputs(0, as_text(plain_table(sheet, "AB"), "B"))
     passages = chunk_sheets([sheet], {("Injuries", ""): texts})
     assert [p["kind"] for p in passages] == ["table", "rows"]
     assert passages[1]["cell_range"] == "A2:C5"
@@ -1013,7 +1039,7 @@ def test_repeated_boilerplate_is_searched_once_and_each_distinct_text_once() -> 
     sheet = grid(rows, "Register")
     found = laid(sheet, "AB")
     assert text_rows(found, {"B"}) == {2, 5, 10}
-    texts = index.search_inputs(as_text(plain_table(sheet, "AB"), "B"))
+    texts = index.search_inputs(0, as_text(plain_table(sheet, "AB"), "B"))
     passages = chunk_sheets([sheet], {("Register", ""): texts})
     assert [p["cell_range"] for p in passages[1:]] == ["A2:C2", "A5:C5", "A10:C10"]
     assert all(p["text"].startswith(heading(found)) for p in passages[1:])
@@ -1127,9 +1153,14 @@ def test_two_tables_on_one_sheet_keep_their_own_rows_and_headers(named: bool) ->
 def test_each_table_has_its_own_passage_range_and_its_change_names_the_worksheet() -> None:
     [old] = two_tables(named=False)
     tables = report_tables(old, named=False)
-    contexts = {("Report", t.layout.region): index.search_inputs(t) for t in tables}
+    contexts = {
+        ("Report", t.layout.region): index.search_inputs(n, t) for n, t in enumerate(tables)
+    }
     passages = chunk_sheets(index.slices([old], tables), contexts)
     assert [p["cell_range"] for p in passages] == ["A1:B8", "A10:B15"]
+    # Each is found by its own passage, which names the table its card and its rows are kept under.
+    assert [p["table"] for p in passages] == [card(n, t)["table"] for n, t in enumerate(tables)]
+    assert "jakarta" in passages[1]["row_labels"] and "jakarta" not in passages[0]["row_labels"]
     [new] = two_tables(named=False)
     budget = next(cell for row in new.rows for cell in row if cell.coordinate == "B11")
     budget.value, budget.text = 950, "950"
@@ -1147,19 +1178,18 @@ def test_an_unrendered_value_still_compares() -> None:
     assert (item["summary"], item["before"], item["after"]) == ("S1 · West · Q2", "6.0", "7.0")
 
 
-def test_cards_are_trimmed_to_fit_the_document_or_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    rows = [["Area", "Pupils"]] + [[f"Area number {n}", n] for n in range(400)]
-    found = laid(grid(rows))
-    table = Table(found, "Areas", "", named(found), {}, set(), set())
-    vectors = [[0.5] * 768]
-    whole = bson.encode({"tables": index._fitted([table], vectors)})
-    assert "cut" not in index._fitted([table], vectors)[0]
-    monkeypatch.setattr(index, "MAX_CARDS_BYTES", len(whole) - 2000)
-    [trimmed] = index._fitted([table], vectors)
-    assert trimmed["cut"] and len(trimmed["values"]) < 400 and trimmed["samples"]
-    monkeypatch.setattr(index, "MAX_CARDS_BYTES", 1000)
+def test_cards_lose_their_samples_to_fit_the_document_or_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = plain_table(grid([["Area", "Pupils"], *([f"Area number {n}", n] for n in range(9))]))
+    [whole] = index._fitted([table])
+    assert "cut" not in whole and whole["samples"]
+    monkeypatch.setattr(index, "MAX_CARDS_BYTES", len(bson.encode({"tables": [whole]})) - 1)
+    [trimmed] = index._fitted([table])
+    assert trimmed == {**whole, "samples": [], "cut": True}
+    monkeypatch.setattr(index, "MAX_CARDS_BYTES", 10)
     with pytest.raises(ApiError, match="more or wider tables"):
-        index._fitted([table], vectors)
+        index._fitted([table])
 
 
 @pytest.mark.parametrize(
@@ -1708,7 +1738,7 @@ def test_a_heading_in_its_rows_own_column_names_their_group_and_unit() -> None:
         None,
     ]
     # A question names one group of a path, so each is a value of its own.
-    assert "sessions missed" in card(0, table)["values"]
+    assert "sessions missed" in store.row_labels(table)
 
 
 def test_a_heading_ends_where_its_column_names_something_else() -> None:

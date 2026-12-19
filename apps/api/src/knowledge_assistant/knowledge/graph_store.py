@@ -23,7 +23,7 @@ CREATE (c:InactiveChunk {
   id: chunk.id, seq: chunk.seq, space_id: $space_id, document_id: $document_id, filename: $filename,
   page_start: chunk.page_start, page_end: chunk.page_end, section: chunk.section, text: chunk.text,
   worksheet: chunk.worksheet, cell_range: chunk.cell_range, cells: chunk.cells,
-  kind: chunk.kind
+  kind: chunk.kind, table: chunk.table, title: chunk.title, row_labels: chunk.row_labels
 })
 CREATE (c)-[:PART_OF]->(d)"""
 

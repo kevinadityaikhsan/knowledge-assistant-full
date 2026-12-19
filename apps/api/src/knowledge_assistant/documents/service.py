@@ -1,6 +1,7 @@
 """Document records: status changes, versions of one document, and retiring a document."""
 
 import logging
+from collections.abc import Iterable
 from datetime import timedelta
 
 from bson import ObjectId
@@ -209,6 +210,14 @@ async def change_status(
     if updated is None:
         raise invalid_state(document)
     return updated
+
+
+def searchable(space_ids: list[str], document_ids: Iterable[str] | None = None) -> dict:
+    """The query for the indexed documents of the spaces, or for those named among them."""
+    query: dict = {"status": "indexed", "space_id": {"$in": space_ids}}
+    if document_ids is not None:
+        query["_id"] = {"$in": [ObjectId(i) for i in document_ids]}
+    return query
 
 
 async def sync_search_state(document_id: ObjectId) -> None:

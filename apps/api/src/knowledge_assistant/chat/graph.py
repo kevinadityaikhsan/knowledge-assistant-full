@@ -66,7 +66,6 @@ class ChatState(TypedDict, total=False):
     sources: list[dict]
     available_tables: list[dict]
     table_candidates: dict
-    table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
     reasoning_effort: Effort
@@ -230,7 +229,7 @@ async def retrieve(state: ChatState) -> dict:
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
     analysis = state["analysis"]
     attempt = state.get("retrieval_attempts", 0) + 1
-    found, (briefs, offered, table_error) = await asyncio.gather(
+    found, (briefs, offered) = await asyncio.gather(
         search(
             analysis.parts or [analysis.question],
             state["space_ids"],
@@ -245,7 +244,6 @@ async def retrieve(state: ChatState) -> dict:
         "sources": sources,
         "available_tables": briefs,
         "table_candidates": offered,
-        "table_error": table_error,
         "retrieval_attempts": attempt,
         "retry_retrieval": attempt < 2 and not briefs and not answerable(found),
     }
@@ -261,17 +259,11 @@ async def generate(state: ChatState, runtime: Runtime[RunContext]) -> dict:
             "Query the workbook tables for exact lookups, calculations and rankings, preserving "
             "displayed precision, units, totals, blanks and caveats."
         )
-    if state.get("table_error"):
-        system += (
-            "\ntable_error states why the spreadsheet tables could not be queried; the "
-            "calculations they would support remain unverified."
-        )
     tables = state.get("available_tables") or [], state.get("table_candidates") or {}
     briefs, offered = with_passages(*tables, state["sources"], carried_tables(state))
     context = {
         "numbered_sources": format_sources(state["sources"]),
         "available_tables": briefs,
-        "table_error": state.get("table_error"),
         "room_summary": state.get("memory", ""),
         "history": state["history"],
         "saved_memories": [record["memory"] for record in saved_memories(state)],

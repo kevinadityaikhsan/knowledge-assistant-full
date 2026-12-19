@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import time
+from math import sumprod
 from pathlib import Path
 
 from langchain_core.runnables import RunnableLambda
@@ -11,13 +12,15 @@ from langchain_core.runnables import RunnableLambda
 from knowledge_assistant.chat import proof
 from knowledge_assistant.chat.analysis import ASKED, as_written, decision_analysis, decision_context
 from knowledge_assistant.clients.embedding import embed_query
+from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import decide
 from knowledge_assistant.indexing import conflicts
 from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.indexing.statements import divide
 from knowledge_assistant.knowledge.identity import identity_keys
 from knowledge_assistant.settings import settings
-from knowledge_assistant.tables.discovery import candidates
+from knowledge_assistant.tables.discovery import NAMED_LABELS, candidates, nearest
+from knowledge_assistant.tables.structure import phrase
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
@@ -143,17 +146,31 @@ async def table_order(cases: list[dict]) -> dict:
     """The table each question is offered first, from its tables ranked as an answer ranks them."""
     results = []
     for case in cases:
-        cards = [
-            {
+        question, tables = case["question"], case["tables"]
+        named = await rows(
+            f"UNWIND $lists AS labels RETURN {NAMED_LABELS.format(labels='labels')} AS named",
+            lists=[table["values"] for table in tables],
+            words=f" {phrase(question)} ",
+        )
+        texts = [f"{table['title']} {table['description']}" for table in tables]
+        asked, *vectors = [await embed_query(text) for text in (question, *texts)]
+        close = {
+            table["title"]: sumprod(asked, v) for table, v in zip(tables, vectors, strict=True)
+        }
+        cards = {
+            table["title"]: {
                 **table,
+                "document_id": "",
+                "table": table["title"],
                 "columns": [{"label": label} for label in table["columns"]],
-                "embedding": await embed_query(f"{table['title']} {table['description']}"),
+                "labels": row["named"],
+                "row_labels": list(dict.fromkeys([*row["named"], *table["values"]])),
             }
-            for table in case["tables"]
-        ]
-        offered = [
-            card["title"] for _, card in await candidates(case["question"], [{"tables": cards}])
-        ]
+            for table, row in zip(tables, named, strict=True)
+        }
+        found = sorted(cards.values(), key=lambda table: close[table["title"]], reverse=True)
+        pairs = [({}, table) for table in nearest(question, found)]
+        offered = [card["title"] for _, card in await candidates(case["question"], pairs)]
         first = next(iter(offered), None)
         results.append({"id": case["id"], "offered": offered, "ok": first == case["expected"]})
     return {

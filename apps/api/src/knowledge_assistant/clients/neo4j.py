@@ -25,6 +25,7 @@ SCHEMA = [
     "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (e:Entity) REQUIRE e.id IS UNIQUE",
     "CREATE CONSTRAINT fact_id IF NOT EXISTS FOR (f:Fact) REQUIRE f.id IS UNIQUE",
     "CREATE INDEX chunk_document IF NOT EXISTS FOR (c:Chunk) ON (c.document_id)",
+    "CREATE INDEX chunk_table IF NOT EXISTS FOR (c:Chunk) ON (c.table)",
     "CREATE INDEX inactive_chunk_document IF NOT EXISTS FOR (c:InactiveChunk) ON (c.document_id)",
     "CREATE INDEX inactive_chunk_id IF NOT EXISTS FOR (c:InactiveChunk) ON (c.id)",
     "CREATE INDEX entity_space IF NOT EXISTS FOR (e:Entity) ON (e.space_id)",

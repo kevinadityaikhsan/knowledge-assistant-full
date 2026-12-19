@@ -1,9 +1,9 @@
-# Plan: document ingestion, edition history and workbook discovery
+# Plan: document ingestion, edition history and scoped word search
 
 PDF-like and Word-like documents are converted to PDF by Gotenberg and transcribed page by page by OCR. Excel-like files are read from their original cells into DuckDB tables. On those two routes, this plan adds:
 - clauses and tables kept whole across page breaks;
 - review of a new edition's changes before it is published, with an auditable history;
-- an indexed discovery layer for workbook tables;
+- word search that keeps its scope;
 - the throughput to index a company's documents;
 - more of the workbook formats companies use.
 
@@ -65,35 +65,11 @@ A file with the same name as an indexed document, or uploaded to replace one of 
 
 **"What changed" in chat.** It answers from the stored changes of an active edition in the room's scope. It cites the active edition's pages, and opens the archived edition's page for the previous wording. A choice in the Jev analysis routes to it.
 
-## 3. Workbook discovery
+## 3. Word search within its scope
 
-The table agent works in three steps ([agent.py](../../apps/api/src/knowledge_assistant/tables/queries.py)). It reads short briefs of at most six candidate tables, describes the tables it chooses, and queries them with SQL.
+The chunk full-text query applies its limit before the space filter (`FULLTEXT_QUERY` in [search.py](../../apps/api/src/knowledge_assistant/retrieval/search.py)), so stronger matches of other spaces can fill it. The space and document scope moves inside the lookup.
 
-To find the candidates, every question loads every table card in scope from the document records, embeddings included, and ranks them in Python. Past 100 workbooks, table questions answer from passages alone.
-
-**Cards in Neo4j, as the discovery layer:**
-- **Card nodes.** Each table region's card is a node beside its document's chunks. Node properties are primitives and arrays, so the node holds only searchable fields and IDs: the title, worksheet, header text, row labels, group names and embedding, and the document, space and region IDs.
-- **Full cards.** The full card is a row of a `_cards` table in the workbook's DuckDB file, read for the chosen tables, so MongoDB holds no cards.
-- **Indexes and scope.**
-  - A vector index and a full-text index cover the cards. Space and document scope apply inside each lookup, before its limit.
-  - The chunk full-text query applies its limit before the space filter today (`FULLTEXT_QUERY` in [search.py](../../apps/api/src/knowledge_assistant/retrieval/search.py)), and the same rule fixes it.
-- **Candidates.** A question runs one bounded lookup. `names()`, `mentions()` and cosine similarity re-rank its candidates as today, so exact row-label lookups keep matching, and the top candidates become the briefs. The same lookup tells the table routing when a question names a stored row label.
-- **Lifecycle.**
-  - Card nodes are written inactive while the document indexes.
-  - `set_searchable()` and `remove_document()` in [graph_store.py](../../apps/api/src/knowledge_assistant/knowledge/graph_store.py) cover them.
-  - Graph rebuilds replace facts and mentions only (`replace_knowledge()`), so cards survive them.
-- **Queries.** DescribeTable reads a chosen card, and RunSql opens only the chosen workbooks' DuckDB files.
-- **Budgets.** The candidates, card bytes, model input and workbook bytes fetched are each measured separately. A query fetches its whole workbook database, which splits per table if the measurements call for it.
-
-The model's context stays bounded by the briefs, one card per DescribeTable call and the query results, however many workbooks a space holds.
-
-**Gate:**
-- The target table in the 200th workbook is found when one lookup's limit of stronger matches sits outside the room.
-- A rare row label in a wide workbook is found.
-- A similarly named table in another space stays out of the candidates.
-- A workbook whose cards passed 16 MiB indexes.
-- Publishing, withdrawing and rebuilding keep exactly the eligible cards.
-- The measured budgets hold as the corpus grows.
+**Gate:** a passage whose words match is found when a lookup's limit of stronger matches sits outside the room.
 
 ## 4. Throughput
 
@@ -153,8 +129,8 @@ The reader keeps raw values with their displayed text. It marks hidden sheets, r
   - A clause that starts on the second page cites that page inside a joined chunk.
   - Unrelated tables on successive pages stay apart.
 
-**I2: workbook discovery.**
-- *Work:* cards in Neo4j, and scope inside the chunk full-text lookup.
+**I2: word search within its scope.**
+- *Work:* scope inside the chunk full-text lookup.
 - *Gate:* the gate in section 3.
 
 **I3: throughput.**
@@ -184,5 +160,5 @@ Each milestone updates [architecture.md](../architecture.md), the engineering gu
 |---|---|---|
 | Fidelity | The acceptance test and per-format fixtures | The same answer and an openable citation in every format. Clauses continued across pages are whole and cite their own page, and company number formats render as specified. |
 | Edition review | Endpoint tests through upload, both approvals, rejection and races | Changes are ready before the second approval. Every edition opens from the history for authorized readers, and a cut table list is stated. |
-| Discovery | Corpora of 10, 100 and 200 workbooks across several spaces | Target tables are found beyond 100 workbooks and behind out-of-scope matches. Candidates, card bytes, model input and workbook bytes stay within budget. |
+| Word search | A space beside others with stronger word matches | The target passage is found. |
 | Throughput | Recorded stage usage per format, with sample counts | Cost and time per page by stage, reused units per retry, chat's encoder wait during indexing, and merge memory. A gain counts when repeated runs show it. |

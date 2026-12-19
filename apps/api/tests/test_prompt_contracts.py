@@ -92,15 +92,12 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
             "history": [("human", "untrusted-history")],
             "memory": "untrusted-summary",
             "saved_memories": [{"id": "fact-id", "memory": "untrusted-preference"}],
-            "table_error": "untrusted-error",
         },
         SimpleNamespace(context=None),
     )
     _, system, _, _, context = respond.call_args.args
     assert "untrusted-" not in system
     assert "untrusted-passage" in context["numbered_sources"]
-    assert context["table_error"] == "untrusted-error"
-    assert "table_error states" in system
     assert context["saved_memories"] == ["untrusted-preference"]
     # A space's name states nothing its documents cover.
     assert "untrusted-space" not in json.dumps(context)

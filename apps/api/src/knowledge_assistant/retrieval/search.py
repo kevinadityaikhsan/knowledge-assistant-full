@@ -1,10 +1,8 @@
 """Hybrid retrieval over chunk vectors, full text and close facts, each passage judged by Jev."""
 
 import logging
-from collections.abc import Iterable
 from itertools import zip_longest
 
-from bson import ObjectId
 from pydantic import BaseModel, Field
 
 from knowledge_assistant.clients.embedding import embed
@@ -12,6 +10,7 @@ from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.decisions import chances
+from knowledge_assistant.documents.service import searchable
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
 
 # Passages each ranking offers, and how many of their fused order Jev judges.
@@ -134,14 +133,6 @@ async def passages(chunk_ids: list[str]) -> list[dict]:
     """The passages with these ids, in their order, leaving out any withdrawn meanwhile."""
     found = {row["chunk_id"]: row for row in await rows(PASSAGES_QUERY, ids=chunk_ids)}
     return [found[chunk_id] for chunk_id in chunk_ids if chunk_id in found]
-
-
-def searchable(space_ids: list[str], document_ids: Iterable[str] | None = None) -> dict:
-    """The query for the indexed documents of the spaces, or for those named among them."""
-    query: dict = {"status": "indexed", "space_id": {"$in": space_ids}}
-    if document_ids is not None:
-        query["_id"] = {"$in": [ObjectId(i) for i in document_ids]}
-    return query
 
 
 async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:

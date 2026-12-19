@@ -16,31 +16,29 @@ from knowledge_assistant.tables import discovery
 SPACES = {"safety": "Workplace safety"}
 
 
-def record(name: str, tables: list[dict] | None = None) -> dict:
-    return {
-        "_id": ObjectId(),
-        "filename": name,
-        "summary": f"About {name}",
-        "space_id": "safety",
-        **({"tables": tables} if tables else {}),
-    }
+def record(name: str) -> dict:
+    summary = f"About {name}"
+    return {"_id": ObjectId(), "filename": name, "summary": summary, "space_id": "safety"}
 
 
-def table(title: str, values: list[str], vector: list[float]) -> dict:
+def table(title: str, row_labels: list[str]) -> dict:
     return {
+        "table": title,
         "worksheet": "Table 1",
         "title": title,
         "description": "Injuries by industry.",
         "columns": [{"label": "Rate", "header": "Rate"}],
-        "values": values,
-        "embedding": vector,
+        "row_labels": row_labels,
         "page": 3,
         "cell_range": "A1:B90",
     }
 
 
 def library(
-    monkeypatch: pytest.MonkeyPatch, records: list[dict], passages: dict[str, int]
+    monkeypatch: pytest.MonkeyPatch,
+    records: list[dict],
+    passages: dict[str, int],
+    tables: dict[str, list[dict]] | None = None,
 ) -> SimpleNamespace:
     """A library whose documents rank in order, each with so many passages, and what was asked."""
     rows = [
@@ -58,12 +56,30 @@ def library(
         asked.request = context["request"]
         return [float(item["name"].split()[0]) for item in items]
 
+    held = {
+        (str(r["_id"]), found["table"]): (r, found)
+        for r in records
+        for found in (tables or {}).get(r["filename"], [])
+    }
+
+    async def located(topic: str, _: list[str], within: list[str]) -> list[dict]:
+        assert within == [str(r["_id"]) for r in records]
+        return [
+            {"document_id": i, "table": t, "labels": [x for x in found["row_labels"] if topic in x]}
+            for (i, t), (_, found) in held.items()
+        ]
+
+    async def cards(tables: list[dict], _: list[str]) -> dict[tuple, tuple[dict, dict]]:
+        asked.read = [(table["document_id"], table["table"]) for table in tables]
+        return {place: held[place] for place in asked.read}
+
+    monkeypatch.setattr(finder, "located", located)
+    monkeypatch.setattr(finder, "cards", cards)
     found = SimpleNamespace(to_list=AsyncMock(return_value=records))
     asked.find = Mock(return_value=found)
     monkeypatch.setattr(finder, "documents", SimpleNamespace(find=asked.find))
     monkeypatch.setattr(finder, "rankings", asked.rankings)
     monkeypatch.setattr(finder, "passages", read)
-    monkeypatch.setattr(finder, "embed_query", AsyncMock(return_value=[1.0, 0.0]))
     monkeypatch.setattr(finder, "chances", chances)
     return asked
 
@@ -81,13 +97,35 @@ async def test_documents_are_judged_until_a_whole_wave_holds_none(
     assert asked.request == "Documents about fire"
 
 
+async def test_each_method_gives_its_own_closest_passage_of_a_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report, other = record("0.9 report"), record("0.8 other")
+    asked = library(monkeypatch, [report, other], {})
+
+    def ranked(*names: str) -> list[dict]:
+        owners = {"report": str(report["_id"]), "other": str(other["_id"])}
+        return [{"chunk_id": n, "document_id": owners[n.split("-")[0]]} for n in names]
+
+    # One page leads by words alone, while two others are middling by every method.
+    found = {
+        "vector": ranked("other-1", "report-1", "report-2", "report-3"),
+        "fulltext": ranked("report-3", "other-1", "report-1", "report-2"),
+        "facts": ranked("report-1", "report-2", "other-1"),
+    }
+    asked.rankings.return_value = found
+    documents = await finder.find("height", "Documents about height", SPACES)
+    read = {d["filename"]: [s["chunk_id"] for s in d["sources"]] for d in documents}
+    assert read == {"0.9 report": ["report-1", "report-3"], "0.8 other": ["other-1"]}
+
+
 async def test_a_long_document_leaves_room_for_the_others(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     records = [record("0.9 long"), record("0.8 short")]
     asked = library(monkeypatch, records, {"0.9 long": 90})
     found = await finder.find("accidents", "Documents about accidents", SPACES, ["a" * 24])
-    assert [len(document["sources"]) for document in found] == [finder.PASSAGES, 1]
+    assert [len(document["sources"]) for document in found] == [1, 1]
     query = asked.find.call_args.args[0]
     assert query["status"] == "indexed" and query["space_id"] == {"$in": ["safety"]}
     assert query["_id"] == {"$in": [ObjectId("a" * 24)]}
@@ -100,9 +138,10 @@ async def test_a_workbook_is_judged_by_the_table_whose_row_names_the_topic(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     others = [f"industry number {n}" for n in range(200)]
-    near = table("Near", others, [1.0, 0.0])
-    named = table("Named", [*others, "agriculture forestry and fishing"], [0.0, 1.0])
-    asked = library(monkeypatch, [record("0.1 leaflet"), record("0.9 book", [near, named])], {})
+    near = table("Near", others)
+    named = table("Named", ["agriculture forestry and fishing", *others])
+    records = [record("0.1 leaflet"), record("0.9 book")]
+    asked = library(monkeypatch, records, {}, {"0.9 book": [near, named]})
     [book] = await finder.find("forestry", "Documents about forestry", SPACES)
     source = book["sources"][-1]
     assert (source["worksheet"], source["cell_range"], source["page_start"]) == (
@@ -110,6 +149,8 @@ async def test_a_workbook_is_judged_by_the_table_whose_row_names_the_topic(
         "A1:B90",
         3,
     )
+    # Only the cards judged are read, the rest of a workbook staying in the database.
+    assert asked.read == [(str(records[1]["_id"]), "Named")]
     rows = source["text"].split("Rows: ")[1]
     assert rows.startswith("agriculture forestry and fishing")
     assert len(rows) == discovery.LABEL_CHARS

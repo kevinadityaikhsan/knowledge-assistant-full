@@ -1,18 +1,17 @@
 """Every document that holds something on a topic, judged down one ranking until matches end."""
 
+import asyncio
 from itertools import batched
 
-from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.decisions import chances
+from knowledge_assistant.documents.service import searchable
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
-from knowledge_assistant.retrieval.search import passages, rankings, searchable
-from knowledge_assistant.tables.discovery import card_source, closeness
+from knowledge_assistant.retrieval.search import passages, rankings
+from knowledge_assistant.tables.discovery import card_source, cards, located
 
 # Documents judged together, and how many in a row without a match end the search.
 WAVE = 40
-# The closest passages of a document that its judgment and its description read.
-PASSAGES = 2
 # shortcut: every passage is ranked by an exact scan, 2 s at 100,000 facts, then use the indexes.
 EVERY = 1_000_000
 HOLDS_TOPIC = {
@@ -38,47 +37,48 @@ HOLDS_TOPIC = {
 }
 
 
-async def _ranked(topic: str, records: dict[str, dict], space_ids: list[str]) -> dict[str, dict]:
+async def _ranked(topic: str, space_ids: list[str], document_ids: list[str]) -> dict[str, dict]:
     """Each document by id with its closest passages and table, the closest document first."""
-    methods = list((await rankings(topic, space_ids, list(records), EVERY)).values())
-    owners = {row["chunk_id"]: row["document_id"] for rows in methods for row in rows}
-    closest: dict[str, list[str]] = {}
-    for chunk_id in reciprocal_rank_fusion([[row["chunk_id"] for row in rows] for rows in methods]):
-        closest.setdefault(owners[chunk_id], []).append(chunk_id)
-    vector = await embed_query(topic)
-    tables = {}
-    for key, record in records.items():
-        if cards := record.get("tables"):
-            tables[key] = max(
-                ((closeness(topic, vector, card), card) for card in cards), key=lambda pair: pair[0]
-            )
-    order = reciprocal_rank_fusion(
-        [list(dict.fromkeys(row["document_id"] for row in rows)) for rows in methods]
-        + [sorted(tables, key=lambda key: tables[key][0], reverse=True)]
+    ranked, tables = await asyncio.gather(
+        rankings(topic, space_ids, document_ids, EVERY), located(topic, space_ids, document_ids)
     )
+    # Each method gives its own closest passage, as a fused order hides the best of one method.
+    closest = []
+    for found in ranked.values():
+        first: dict[str, str] = {}
+        for row in found:
+            first.setdefault(row["document_id"], row["chunk_id"])
+        closest.append(first)
+    # A table with a row on the topic comes before those only near it in meaning.
+    nearest: dict[str, dict] = {}
+    for table in sorted(tables, key=lambda table: not table["labels"]):
+        nearest.setdefault(table["document_id"], table)
     return {
         key: {
-            "passages": closest.get(key, [])[:PASSAGES],
-            "table": tables.get(key, (None, None))[1],
+            "passages": list(dict.fromkeys(first[key] for first in closest if key in first)),
+            "table": nearest.get(key),
         }
-        for key in order
+        for key in reciprocal_rank_fusion([*map(list, closest), list(nearest)])
     }
 
 
 async def _with_sources(
-    wave: list[tuple[str, dict]], records: dict[str, dict], topic: str
+    wave: list[tuple[str, dict]], records: dict[str, dict], space_ids: list[str]
 ) -> list[dict]:
     """The wave's documents, each with the passages and the table its judgment reads."""
-    found = await passages([chunk_id for _, close in wave for chunk_id in close["passages"]])
-    read = {row["chunk_id"]: row for row in found}
+    found, read = await asyncio.gather(
+        passages([chunk_id for _, close in wave for chunk_id in close["passages"]]),
+        cards([close["table"] for _, close in wave if close["table"]], space_ids),
+    )
+    texts = {row["chunk_id"]: row for row in found}
+    tables = {document_id: card_source(*pair) for (document_id, _), pair in read.items()}
     result = []
     for key, close in wave:
-        record = records[key]
-        sources = [read[chunk_id] for chunk_id in close["passages"] if chunk_id in read]
-        if close["table"]:
-            sources.append(card_source(record, close["table"], topic))
+        sources = [texts[chunk_id] for chunk_id in close["passages"] if chunk_id in texts]
+        if key in tables:
+            sources.append(tables[key])
         if sources:
-            result.append({**record, "sources": sources})
+            result.append({**records[key], "sources": sources})
     return result
 
 
@@ -96,15 +96,15 @@ async def find(
     topic: str, request: str, spaces: dict[str, str], document_ids: list[str] | None = None
 ) -> list[dict]:
     """The documents in scope that the request asks for, surest first, each with its sources."""
-    fields = {"filename": 1, "summary": 1, "space_id": 1, "tables": 1}
+    fields = {"filename": 1, "summary": 1, "space_id": 1}
     cursor = documents.find(searchable(list(spaces), document_ids), fields)
     records = {str(record["_id"]): record for record in await cursor.to_list()}
     if not records:
         return []
-    ranked = await _ranked(topic, records, list(spaces))
+    ranked = await _ranked(topic, list(spaces), list(records))
     matches: list[tuple[float, dict]] = []
     for wave in batched(ranked.items(), WAVE, strict=False):
-        read = await _with_sources(list(wave), records, topic)
+        read = await _with_sources(list(wave), records, list(spaces))
         judged = [_judged(document, spaces) for document in read]
         scores = await chances(HOLDS_TOPIC, "document", judged, request=request)
         fitting = [pair for pair in zip(scores, read, strict=True) if pair[0] >= 0.5]

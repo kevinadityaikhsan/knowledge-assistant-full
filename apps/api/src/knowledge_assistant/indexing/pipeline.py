@@ -201,7 +201,10 @@ async def _read_document(document: dict) -> tuple[list[str], list[dict] | None]:
         found = await worksheet_tables(parsed, tracker, progress)
         await index_tables(document, found)
         # Table rows are queried with SQL, and search reads each text column value once in its row.
-        inputs = {(t.layout.worksheet, t.layout.region): search_inputs(t) for t in found}
+        inputs = {
+            (table.layout.worksheet, table.layout.region): search_inputs(index, table)
+            for index, table in enumerate(found)
+        }
         return await asyncio.to_thread(chunk_sheets, slices(parsed, found), inputs)
 
     prepared = await run_stage(document, "tables", len(tabled(parsed)), tables)

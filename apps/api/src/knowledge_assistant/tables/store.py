@@ -14,12 +14,8 @@ SAMPLE_ROWS = 3
 # Characters of one header or sample value on a card, keeping cards small in MongoDB.
 CARD_CHARS = 200
 NOTE_CHARS = 500
-# Characters of a card's text for the search that finds tables by meaning.
-CARD_TEXT_CHARS = 4000
-# Distinct label values a card keeps, so a question naming a row finds its table.
-LABEL_VALUES = 1000
-# Label values across a document's cards, which keeps the document within MongoDB's 16 MB.
-DOCUMENT_VALUES = 20_000
+# Distinct row labels a table's passage keeps, so a question naming a row finds its table.
+ROW_LABELS = 1000
 # Parameters of one insert statement.
 INSERT_VALUES = 5000
 # Characters of a label value worth matching: shorter ones match too much, longer ones are text.
@@ -140,26 +136,21 @@ def listed_rows(columns: list[Column], found: list[dict]) -> list[dict]:
     ]
 
 
-def value_limit(tables: int) -> int:
-    """Label values each of a document's cards keeps, sharing DOCUMENT_VALUES between them."""
-    return min(LABEL_VALUES, DOCUMENT_VALUES // max(1, tables))
-
-
 def _named(found: Observed) -> tuple[list[Column], list[dict]]:
     """The worksheet's own columns and rows behind the stored ones, each row once."""
     columns = [c for c in found.columns if not found.letters or c.name != PERIOD]
     return columns, list({row["_row"]: row for row in reversed(found.rows)}.values())[::-1]
 
 
-def _values(found: Observed, limit: int) -> list[str]:
+def row_labels(table: Table) -> list[str]:
     """The table's distinct label and group values as phrases, in the order the sheet has them."""
-    columns, rows = _named(found)
+    columns, rows = _named(observed(table))
     names = [column.name for column in columns if column.kind == "label"] + ["row_group"]
     # A question names one group of a path, not the whole path.
     texts = (text for row in rows for name in names for text in (row[name] or "").split(GROUPED))
     phrases = dict.fromkeys(map(phrase, texts))
     kept = [v for v in phrases if len(v) in VALUE_CHARS]
-    return kept[:limit]
+    return kept[:ROW_LABELS]
 
 
 def _periods(column: Column, rows: list[dict]) -> list[str]:
@@ -174,7 +165,7 @@ def _short(value: object) -> object:
     return value[:CARD_CHARS] if isinstance(value, str) else value
 
 
-def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
+def card(index: int, table: Table) -> dict:
     """What a query needs to know about a table, without its rows."""
     found = observed(table)
     rows = found.rows
@@ -223,12 +214,4 @@ def card(index: int, table: Table, limit: int = LABEL_VALUES) -> dict:
             {"text": _short(text), "plain": _short(plain), "note": note[:NOTE_CHARS]}
             for text, (plain, note) in list(table.marks.items())[:LISTED_MARKS]
         ],
-        "values": _values(found, limit),
     }
-
-
-def card_text(found: dict) -> str:
-    """A card as text for the search that finds tables by meaning."""
-    headers = "; ".join(c["label"] or c["header"] or c["name"] for c in found["columns"])
-    text = f"{found['worksheet']}: {found['title']}. {found['description']} Columns: {headers}"
-    return text[:CARD_TEXT_CHARS]

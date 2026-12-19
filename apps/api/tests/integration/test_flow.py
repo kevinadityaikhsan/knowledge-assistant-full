@@ -235,6 +235,7 @@ def test_document_to_cited_answer(
             "chunk",
             "embed",
             "summarize",
+            "split",
             "extract",
             "merge",
             "write",

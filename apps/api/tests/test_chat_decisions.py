@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -15,7 +14,7 @@ from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import ASKED, EFFORT_LEVELS, QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
-from knowledge_assistant.tables import discovery as table_agent
+from knowledge_assistant.tables import discovery
 from knowledge_assistant.usage.tracker import UsageTracker
 
 STATE = {
@@ -76,11 +75,7 @@ def change_score(raw: dict, name: str, level: int, chance: float = 0.99) -> None
 
 @pytest.fixture(autouse=True)
 def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        table_agent,
-        "documents",
-        SimpleNamespace(find=lambda *a, **k: SimpleNamespace(to_list=AsyncMock(return_value=[]))),
-    )
+    monkeypatch.setattr(discovery, "located", AsyncMock(return_value=[]))
     monkeypatch.setattr(
         chat_graph, "space_catalog", AsyncMock(return_value={"finance": {"name": "Finance"}})
     )

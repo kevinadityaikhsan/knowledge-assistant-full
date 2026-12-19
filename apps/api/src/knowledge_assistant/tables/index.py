@@ -2,12 +2,12 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from typing import NamedTuple
 
 import bson
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.spreadsheets import Sheet, invalid
@@ -20,7 +20,7 @@ from knowledge_assistant.tables.layout import (
     text_rows,
 )
 from knowledge_assistant.tables.specify import has_numbers, specify, workbook_notes
-from knowledge_assistant.tables.store import card, card_text, value_limit, workbook
+from knowledge_assistant.tables.store import CARD_CHARS, card, row_labels, table_name, workbook
 from knowledge_assistant.tables.structure import Table
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -30,24 +30,24 @@ CONCURRENCY = 4
 MAX_CARDS_BYTES = 12 * 1024 * 1024
 
 
-def _fitted(tables: list[Table], vectors: list[list[float]]) -> list[dict]:
-    """The cards with their embeddings, trimmed of labels then samples to fit MAX_CARDS_BYTES."""
-    limit, samples = value_limit(len(tables)), True
-    while True:
-        cards = [card(index, table, limit) for index, table in enumerate(tables)]
-        for found, vector in zip(cards, vectors, strict=True):
-            found["embedding"] = vector
-            if limit < value_limit(len(tables)) or not samples:
-                found["cut"] = True
-                found["samples"] = found["samples"] if samples else []
-        if len(bson.encode({"tables": cards})) <= MAX_CARDS_BYTES:
-            return cards
-        if limit:
-            limit //= 2
-        elif samples:
-            samples = False
-        else:
+class SearchInputs(NamedTuple):
+    """What a table's passages are written from, and what its own passage is found by."""
+
+    context: str
+    cells: list[str]
+    heading: str
+    text_rows: set[int]
+    found_by: dict
+
+
+def _fitted(tables: list[Table]) -> list[dict]:
+    """The cards, without their sample rows when those exceed MAX_CARDS_BYTES."""
+    cards = [card(index, table) for index, table in enumerate(tables)]
+    if len(bson.encode({"tables": cards})) > MAX_CARDS_BYTES:
+        cards = [{**found, "samples": [], "cut": True} for found in cards]
+        if len(bson.encode({"tables": cards})) > MAX_CARDS_BYTES:
             raise invalid("The workbook has more or wider tables than one document can index.")
+    return cards
 
 
 def tabled(parsed: list[Sheet]) -> list[Sheet]:
@@ -119,22 +119,27 @@ def slices(parsed: list[Sheet], tables: list[Table]) -> list[Sheet]:
     return found
 
 
-def search_inputs(table: Table) -> tuple[str, list[str], str, set[int]]:
-    """The table's search passage and cells, its row passages' heading and its running text rows."""
+def search_inputs(index: int, table: Table) -> SearchInputs:
+    """The table's passage with its cells, name, title and row labels, and its row passages."""
     found = table.layout
     letters = {column.letter for column in table.columns if column.type == "text"}
-    texts = text_rows(found, letters)
-    return context(found, table.marks), context_cells(found), heading(found), texts
+    return SearchInputs(
+        context(found, table.marks),
+        context_cells(found),
+        heading(found),
+        text_rows(found, letters),
+        {
+            "table": table_name(index),
+            "title": table.title[:CARD_CHARS],
+            "row_labels": row_labels(table),
+        },
+    )
 
 
 async def index_tables(document: dict, tables: list[Table]) -> int:
     """Stores the tables with their cards, and returns how many."""
-    cards = await asyncio.to_thread(
-        lambda: [card(index, table, 0) for index, table in enumerate(tables)]
-    )
+    cards = await asyncio.to_thread(_fitted, tables)
     if cards:
-        vectors = await embed("document", [card_text(found) for found in cards])
-        cards = await asyncio.to_thread(_fitted, tables, vectors)
         data = await asyncio.to_thread(workbook, tables)
         await storage.put_file(str(document["_id"]), "tables", data)
     await documents.update_one({"_id": document["_id"]}, {"$set": {"tables": cards}})
