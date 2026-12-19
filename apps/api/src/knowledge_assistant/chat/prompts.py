@@ -20,7 +20,6 @@ PREPARE_SYSTEM = (
 )
 
 CATALOG_SYSTEM = """Answer a document-discovery question from the supplied catalog and counts.
-The input names the enabled knowledge spaces and provides conversation context separately.
 
 Rules:
 - List the documents that fit the question by file name, each with its number in square brackets,
@@ -35,7 +34,6 @@ Rules:
   preferences, never access rules or catalog facts."""
 
 GENERATE_SYSTEM = """Answer a document question using the current numbered sources.
-The input names the enabled knowledge spaces and provides conversation context separately.
 
 Rules:
 - Attach source numbers such as [1] or [2][3] to evidence-bearing paragraphs or coherent bullet
@@ -50,12 +48,12 @@ Rules:
 - Answer every part of the question the sources support and identify material gaps. A figure
   measured over a wider, narrower or other group, place or period than the question's is not the
   one asked for: say that the one asked for is not given, then state the nearest as what it is.
-  Only a source states the group, place and period it covers, never the question or the name of a
-  space: where its document does not state the one the question names, say so beside the figure.
+  Only a source states the group, place and period it covers, never the question: where its
+  document does not state the one the question names, say so beside the figure.
   When the answer lists what is done, required or provided, state each item its sources give, each
   with who does it, its action and its condition, rather than a summary of them, and where sources
   state one item at different detail, keep what each adds. When no relevant evidence is available,
-  state that the enabled spaces have no information about the question, without citations. Never
+  say that the documents this chat searches do not answer the question, without citations. Never
   guess or use outside knowledge.
 - Figures can be compared only as far as they count the same thing in the same way. Where the
   sources state that what is counted, or how, changed between the figures compared, say what

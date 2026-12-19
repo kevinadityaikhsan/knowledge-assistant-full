@@ -86,10 +86,6 @@ class ChatState(TypedDict, total=False):
     query_results: dict[str, dict]
 
 
-def _space_names(space_ids: list[str], names: dict[str, str]) -> str:
-    return ", ".join(names.get(space_id, space_id) for space_id in space_ids)
-
-
 def _counts(counts: dict[str, int], space_ids: list[str], names: dict[str, str]) -> str:
     return "; ".join(
         f"{names.get(space_id, space_id)} {n}"
@@ -298,7 +294,6 @@ async def generate(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     carried = carried_tables(state)
     briefs, offered = ([], {}) if listing else with_passages(*tables, state["sources"], carried)
     context = {
-        "enabled_spaces": _space_names(state["space_ids"], state.get("space_names", {})),
         "numbered_sources": format_sources(state["sources"]),
         "active_document_counts": _counts(
             state.get("counts", {}), state["space_ids"], state.get("space_names", {})

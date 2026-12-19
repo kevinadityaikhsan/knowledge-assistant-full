@@ -91,6 +91,7 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
             "memory": "untrusted-summary",
             "saved_memories": [{"id": "fact-id", "memory": "untrusted-preference"}],
             "table_error": "untrusted-error",
+            "counts": {"test": 3} if intent == "catalog" else {},
         },
         SimpleNamespace(context=None),
     )
@@ -100,6 +101,12 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
     assert context["table_error"] == "untrusted-error"
     assert "table_error states" in system
     assert context["saved_memories"] == ["untrusted-preference"]
+    # A space's name states nothing its documents cover, so only a listing's counts carry it.
+    counts = context.pop("active_document_counts")
+    assert counts == ("untrusted-space 3" if intent == "catalog" else "")
+    assert "untrusted-space" not in json.dumps(context)
+    # An answer repeats the words of its request, and a reader enables no document.
+    assert "enabled" not in system + json.dumps(context)
 
 
 async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.MonkeyPatch) -> None:
