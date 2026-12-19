@@ -276,8 +276,8 @@ for (const stored of [true, false]) {
     await expect(marks.first()).toBeInViewport();
     await expect(marks).toHaveCount(1);
     await expect(page.getByRole("textbox", { name: "Your question" })).toBeInViewport();
-    // Words the page's text doesn't hold, as on a scanned page, are quoted above it.
-    await expect(source.getByText("Not on this page.", { exact: true })).toBeVisible();
+    // Words found neither in the page's text nor in its drawing are quoted above it.
+    await expect(source.getByText("Not on this page.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await source.getByRole("button", { name: "Close the source" }).click();
     await markers.nth(0).click();
     await expect(marks.first()).toBeInViewport();

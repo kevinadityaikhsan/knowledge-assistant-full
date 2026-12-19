@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { drawnBoxes } from "@/lib/drawn-words";
 import { type Box, quoteBoxes } from "@/lib/pdf-quotes";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +59,7 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
   const [ratio, setRatio] = useState(given);
   const [drawn, setDrawn] = useState(0);
   const [boxes, setBoxes] = useState<Box[]>([]);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     if (!sheet.current) return;
@@ -94,12 +96,26 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
 
   useEffect(() => {
     if (!drawn || !text.current) return;
-    const found = quoteBoxes(text.current, quotes);
+    let left = false;
+    const { boxes: written, missing } = quoteBoxes(text.current, quotes);
+    const show = (placed: Box[], unmarked: string[], move: boolean) => {
+      if (left) return;
+      setBoxes(placed);
+      setReading(false);
+      requestAnimationFrame(() => { if (!left) onDrawn?.(move ? marks.current?.querySelector("mark") ?? null : null, unmarked); });
+    };
     queueMicrotask(() => {
-      setBoxes(found.boxes);
-      requestAnimationFrame(() => onDrawn?.(marks.current?.querySelector("mark") ?? null, found.missing));
+      show(written, [], true);
+      if (left || !missing.length) return;
+      setReading(true);
+      // A page already resting on a mark stays there, and one that can't be read lists its quotes above it.
+      pdf.getPage(number).then((page) => drawnBoxes(page, missing, written.length > 0)).then(
+        (drawnOn) => show([...written, ...drawnOn.boxes], drawnOn.missing, !written.length),
+        () => show(written, missing, false),
+      );
     });
-  }, [drawn, quotes, onDrawn]);
+    return () => { left = true; };
+  }, [pdf, number, drawn, quotes, onDrawn]);
 
   return (
     <div ref={sheet} data-page={number} className="relative mx-auto bg-white shadow-sm" style={{ width, height: width * ratio }}>
@@ -111,6 +127,7 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
         ))}
       </div>
       <div ref={text} className="pdf-text absolute inset-0" />
+      {reading && <p role="status" className="sticky top-2 mx-auto w-fit rounded-md border bg-card px-3 py-1.5 text-sm text-card-foreground shadow-sm">Finding the quoted words on this page…</p>}
     </div>
   );
 }

@@ -114,9 +114,10 @@ export async function mockRooms<T extends { id: string }>(page: Page, items: T[]
 }
 
 /** A PDF with one line of text to a page, served where a document's file link points. */
-export async function mockPdf(page: Page, pages: string[]) {
+export async function mockPdf(page: Page, pages: string[], draw?: (pdf: PDFDocument) => Promise<void>) {
   const pdf = await PDFDocument.create();
   for (const text of pages) pdf.addPage([595, 842]).drawText(text, { x: 60, y: 420, size: 14 });
+  await draw?.(pdf);
   const body = Buffer.from(await pdf.save());
   await page.route("**/api/v1/documents/document/file-link?**", (route) => route.fulfill({ json: { url: "/policy-file.pdf#page=2" } }));
   await page.route("**/policy-file.pdf", (route) => route.fulfill({ contentType: "application/pdf", body }));

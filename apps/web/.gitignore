@@ -21,6 +21,7 @@
 /build
 /public/visualization-assets/
 /public/pdf-assets/
+/public/ocr-assets/
 
 # misc
 .DS_Store
