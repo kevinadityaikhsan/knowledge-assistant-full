@@ -8,7 +8,8 @@ Each part of the system whose output rests on a model's judgement is measured on
 - **Spread and difficulty.** The 10 cases differ from each other in what they ask and how they fail, such as chart forms, decision shapes, languages and sources, and each is of medium to high difficulty. Ten cases of one kind measure one thing ten times.
 - **Expected results first.** Each case's expected result is written before any run, and a harness and its scorer are checked on the expected results before they score a model.
 - **General fixes.** Prompts carry no example taken from a case, and a fault is fixed at its cause by a rule that holds for every question.
-- **Failing cases only.** A run covers the cases that fail. A case that passes is not run again, except in a Jev decision's set: a change to a decision's input reruns its whole set of 5 until all 5 pass, as a change for one case can move the others.
+- **Two free slots.** Beside its set, a component has two slots whose cases are swapped freely for what the set does not ask. Design experiments and comparisons of candidates draw on the set and these slots alone.
+- **Failing cases only.** A run covers the cases that fail, once for each change. The cases that pass are run again once, when no case fails any more and the change is final, except in a Jev decision's set: a change to a decision's input reruns its whole set of 5 until all 5 pass, as a change for one case can move the others.
 - **Cases from real use.** A failure found in the app becomes a case and replaces the case most like it, or the easiest, so the set keeps its size.
 - **Runs when the component changes.** A component's set is run when the component, its prompt or its model changes, each run after the owner's permission and an estimate of its calls and cost.
 
