@@ -38,6 +38,7 @@ What each feature promises its reader, what checks that promise, and what is not
 
 | Feature | Promise | Checks | Status | Open |
 |---|---|---|---|---|
+| Finding documents | A request for the documents on a topic gets every document in scope that states something on it, each with what it states and where | `test_finder.py`, `test_retrieval_fusion.py`, `evaluation/finder_cases.json` (10 requests) with `check_finder.py` (paid) | Measured | See [Finding documents](#finding-documents) |
 | Routing decisions | Jev keeps an answer in scope, in the language its message asks for or is written in, at the right effort and intent, expects a visual where one answers better than sentences, and refuses unsafe requests | `test_chat_decisions.py`, `test_prompt_contracts.py`, `test_decisions.py`, `test_guard.py`, `evaluation/decision_cases.json` (5 messages for each of Jev's 8 analysis decisions, 5 merges) with `check_decisions.py` (paid) | Measured | See [Routing decisions](#routing-decisions) |
 | Table choice | The worksheet table that holds a question's answer is offered before the others | `test_tables.py`, `evaluation/decision_cases.json` (5 questions of 3 tables) with `check_decisions.py` (paid) | Measured | See [Table choice](#table-choice) |
 | Suggestion language | Every suggested question, those offered after an answer included, comes in the language the reader sets | `test_questions.py`, `account-feedback.spec.ts` | Tested | |
@@ -372,11 +373,24 @@ Open:
 - The viewer reads drawn pages in English and Indonesian print; handwriting and other scripts are unmeasured.
 - A list item is judged without the lead-in that says whom it binds, so on a page giving inspectors and employers similar duties, 3 of the inspectors' 7 items were marked for an answer on the employer's, 2026-12-19. Sent with its lead-in, joined to it or apart, each scored 0.76 or more, and under criteria naming who a statement is about 2 of the 3 still passed at 0.68 and 0.74.
 
+### Finding documents
+
+`evaluation/check_finder.py` asks 10 requests of the public corpus, 23 documents, through the app's analysis and search: a broad topic, a passing mention, a place only a table's rows name, a row of a printed table, a topic no document covers, a format condition, one subject across guidance and risk assessments, a topic the documents put in other words, a space condition and a follow-up that narrows the last list. Six are in Indonesian. Each case lists the documents that must be described and those that may be, as a document stating one minor point on the topic is right either way; a document outside both is wrong.
+
+Latest result, 2026-12-19, USD 0.024: 9 of 10, with no document missing in any, in 2 to 18 seconds. The one apart also described guidance on behaviour, which advises schools to analyse attendance data, for a request for absence data on Manchester; asked again, it was judged at 0.38 and left out. The documents that must be described were judged at 0.78 or more, against the 0.5 a match needs. On 12 more requests over another 16 documents, every one was answered as expected, four of them on a place, group or industry that stands in a table's rows.
+
+Limits:
+
+- A document is judged by its summary, its two closest passages and its closest table, so one whose only point on the topic ranks third among its own passages is missed unless the others or the summary show it.
+- The search ends after 40 documents in a row without a match, so a match ranked below them is missed. Neither library holds enough documents to reach that end.
+- Every passage in scope is ranked by an exact scan: 0.3 seconds for 15,300 passages and 2 seconds for 105,480 facts.
+- The list is sorted by how sure the judgment is, not by how much a document says on the topic.
+
 ### Routing decisions
 
 `evaluation/check_decisions.py --set routing` asks Jev the 8 questions of one analysis, as the app asks them, for 5 messages per decision, each message scored on its own decision: scope, safety, language, intent, reasoning effort, following the visual shown, expecting a visual and searching as written. Each set holds both answers of a yes-or-no decision and the hard edges of its line, such as a document quoting an instruction to ignore instructions, a saved language preference, a message mixing two languages, a request to search further after an unanswered question, a question about a drawn value and a short follow-up. `--decision` runs only the named sets, and a change to a decision's input reruns its whole set. `--set merge` asks 5 pairs of entity names, two the same and three alike but different.
 
-Latest result, 2026-12-19, USD 0.003: 39 of the 40 messages decided as labelled, the one apart a decision whose outcome turns on conditions, read as medium effort. A yes-or-no question about what is allowed in general is judged to answer better as a visual at 0.52, a case the message describes by its own facts at 0.19 and a question about a table's labels at 0.12, a ranking of ten places takes medium effort, requests for the documents on a subject have the catalog intent at 0.89 in English and 0.91 in Indonesian, and other data after a chart is its own topic at 0.08. Asked the same on 2026-12-11, the 5 flowchart questions score 0.60 to 0.91 and the 10 prose questions 0.30 or less.
+Latest result, 2026-12-19, USD 0.003: 39 of the 40 messages decided as labelled, the one apart a decision whose outcome turns on conditions, read as medium effort. A yes-or-no question about what is allowed in general is judged to answer better as a visual at 0.52, a case the message describes by its own facts at 0.19 and a question about a table's labels at 0.12, a ranking of ten places takes medium effort, requests for the documents on a subject have the documents intent at 0.89 in English and 0.91 in Indonesian, and other data after a chart is its own topic at 0.08. Asked the same on 2026-12-11, the 5 flowchart questions score 0.60 to 0.91 and the 10 prose questions 0.30 or less.
 
 The analysis does not hold the spaces' names, which `test_prompt_contracts.py` checks for the decisions, the rewrite and the reworded search. Measured on Indonesian questions in a space named after Great Britain, 2026-12-19, USD 0.09: with the name, 16 of 20 rewrites of a question about an explosion asked about Great Britain, and a question about reporting a fire was answered in English; without it, 0 of 20 rewrites named a country, and asked from start to finish 5 times each, both questions were answered in Indonesian and rightly, 10 of 10.
 

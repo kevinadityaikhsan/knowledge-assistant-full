@@ -12,7 +12,7 @@ RESPONSES: dict[str, str | dict] = {
         "in_scope": True,
         "language": "en",
         "intent": "knowledge",
-        "catalog_topic": "",
+        "topic": "",
         "question": "",
         "reasoning_effort": "low",
         "unsafe": False,

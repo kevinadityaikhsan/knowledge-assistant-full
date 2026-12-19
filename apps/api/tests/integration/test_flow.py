@@ -302,12 +302,12 @@ def test_document_to_cited_answer(
     latest = user.get(f"/chatrooms/{chatroom['id']}/messages", params={"limit": 1}).json()
     assert latest["items"][0]["reasoning_effort"] == "high"
 
-    # A question about which documents exist is answered from the catalog, citing first pages.
+    # A question about which documents exist lists the ones that hold its topic.
     listing = user.post("/chatrooms", json={"space_ids": [space]}).json()
     found = {"content": f"Is there a document about the {name}?"}
     listed = read_events(user.post(f"/chatrooms/{listing['id']}/messages", json=found).text)
     groups = [data["citations"] for kind, data in listed if kind == "citations"]
-    assert (first["id"], 1) in [(c["document_id"], c["page_start"]) for g in groups for c in g]
+    assert first["id"] in [c["document_id"] for g in groups for c in g]
     titles = {c["id"]: c["title"] for c in user.get("/chatrooms").json()["items"]}
     assert titles[listing["id"]] not in ("New chat", found["content"])
     assert titles[chatroom["id"]] == "Flow"
@@ -323,10 +323,10 @@ def test_document_to_cited_answer(
         c["document_id"] for kind, data in only if kind == "citations" for c in data["citations"]
     ]
     assert cited and set(cited) == {first["id"]}
-    # Asking what the document is about goes to the catalog, which stays within the limit too.
+    # Asking what the document is about stays within the limit too.
     about = {"content": "What is this document about?"}
-    catalog = read_events(user.post(f"/chatrooms/{scoped['id']}/messages", json=about).text)
-    cited = [c["document_id"] for k, data in catalog if k == "citations" for c in data["citations"]]
+    told = read_events(user.post(f"/chatrooms/{scoped['id']}/messages", json=about).text)
+    cited = [c["document_id"] for k, data in told if k == "citations" for c in data["citations"]]
     assert cited and set(cited) == {first["id"]}
     lifted = user.patch(f"/chatrooms/{scoped['id']}", json={"document_ids": []}).json()
     assert lifted["documents"] == []

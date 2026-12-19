@@ -1,0 +1,152 @@
+[
+  {
+    "id": "broad-topic-id",
+    "question": "Carikan dokumen tentang kecelakaan kerja",
+    "listed": [
+      "Health and safety statistics Great Britain - November 2026.pdf",
+      "RIDDOR injuries by detailed industry - 2014-15 to 2025-26.xlsx",
+      "RIDDOR injuries by industry - 1974 to 2025-26.xlsx",
+      "RIDDOR injuries by kind of accident - 2014-15 to 2025-26.xlsx",
+      "Reporting accidents and incidents at work RIDDOR INDG453 - October 2013.pdf"
+    ],
+    "allowed": [
+      "Example health and safety policy - December 2018.pdf",
+      "Example risk assessment - factory maintenance - November 2019.pdf",
+      "Example risk assessment - food preparation - November 2019.pdf",
+      "Example risk assessment - motor vehicle repair - November 2019.pdf",
+      "Example risk assessment - office - November 2019.pdf",
+      "Example risk assessment - shop - November 2019.pdf",
+      "Example risk assessment - warehouse - November 2019.pdf",
+      "First aid at work INDG214 - March 2018.pdf",
+      "Health and safety policy template - December 2018.pdf",
+      "Managing for health and safety HSG65 - 2013.pdf",
+      "Risk assessment template - 2019.docx"
+    ]
+  },
+  {
+    "id": "passing-mention",
+    "question": "Is there any document that mentions asbestos?",
+    "listed": [
+      "Example health and safety policy - December 2018.pdf",
+      "Example risk assessment - factory maintenance - November 2019.pdf",
+      "Example risk assessment - office - November 2019.pdf",
+      "Health and safety statistics Great Britain - November 2026.pdf",
+      "Managing for health and safety HSG65 - 2013.pdf"
+    ],
+    "allowed": []
+  },
+  {
+    "id": "table-label-id",
+    "question": "Dokumen dengan data ketidakhadiran siswa di Manchester",
+    "listed": [
+      "Pupil absence tables - England 2018-2019.xlsx"
+    ],
+    "allowed": [
+      "Pupil absence - England 2018-2019.pdf",
+      "School attendance responsibilities - August 2024.pdf"
+    ]
+  },
+  {
+    "id": "row-of-a-printed-table",
+    "question": "Find the documents about working at height",
+    "listed": [
+      "Example risk assessment - factory maintenance - November 2019.pdf",
+      "Example risk assessment - shop - November 2019.pdf",
+      "Example risk assessment - warehouse - November 2019.pdf",
+      "Health and safety statistics Great Britain - November 2026.pdf",
+      "RIDDOR injuries by kind of accident - 2014-15 to 2025-26.xlsx"
+    ],
+    "allowed": [
+      "Example health and safety policy - December 2018.pdf",
+      "Example risk assessment - food preparation - November 2019.pdf",
+      "Example risk assessment - motor vehicle repair - November 2019.pdf",
+      "Example risk assessment - office - November 2019.pdf",
+      "Managing for health and safety HSG65 - 2013.pdf",
+      "RIDDOR injuries by detailed industry - 2014-15 to 2025-26.xlsx",
+      "RIDDOR injuries by industry - 1974 to 2025-26.xlsx",
+      "Reporting accidents and incidents at work RIDDOR INDG453 - October 2013.pdf"
+    ]
+  },
+  {
+    "id": "no-document-id",
+    "question": "Carikan dokumen tentang aturan potongan pajak",
+    "listed": [],
+    "allowed": []
+  },
+  {
+    "id": "format-condition-id",
+    "question": "Carikan spreadsheet tentang kecelakaan kerja fatal di sektor konstruksi",
+    "listed": [
+      "RIDDOR injuries by detailed industry - 2014-15 to 2025-26.xlsx",
+      "RIDDOR injuries by industry - 1974 to 2025-26.xlsx"
+    ],
+    "allowed": [
+      "RIDDOR injuries by kind of accident - 2014-15 to 2025-26.xlsx"
+    ]
+  },
+  {
+    "id": "several-subjects",
+    "question": "Which documents deal with bullying?",
+    "listed": [
+      "Behaviour in schools - February 2024.pdf",
+      "Example risk assessment - office - November 2019.pdf",
+      "How to tackle work-related stress INDG430 - October 2009.pdf"
+    ],
+    "allowed": [
+      "Supporting pupils with medical conditions - December 2015.pdf"
+    ]
+  },
+  {
+    "id": "other-words",
+    "question": "Find documents on involving employees in safety decisions",
+    "listed": [
+      "Example health and safety policy - December 2018.pdf",
+      "Managing for health and safety HSG65 - 2013.pdf"
+    ],
+    "allowed": [
+      "Example risk assessment - factory maintenance - November 2019.pdf",
+      "Example risk assessment - food preparation - November 2019.pdf",
+      "Example risk assessment - motor vehicle repair - November 2019.pdf",
+      "Example risk assessment - office - November 2019.pdf",
+      "Example risk assessment - shop - November 2019.pdf",
+      "Example risk assessment - warehouse - November 2019.pdf",
+      "Health and safety policy template - December 2018.pdf",
+      "How to tackle work-related stress INDG430 - October 2009.pdf",
+      "Reporting accidents and incidents at work RIDDOR INDG453 - October 2013.pdf"
+    ]
+  },
+  {
+    "id": "space-condition-id",
+    "question": "Dokumen tentang ketidakhadiran di School operations",
+    "listed": [
+      "Pupil absence - England 2018-2019.pdf",
+      "Pupil absence tables - England 2018-2019.xlsx",
+      "School attendance responsibilities - August 2024.pdf"
+    ],
+    "allowed": [
+      "Behaviour in schools - February 2024.pdf",
+      "Medical conditions templates.docx",
+      "Supporting pupils with medical conditions - December 2015.pdf"
+    ]
+  },
+  {
+    "id": "follow-up-id",
+    "question": "yang Excel saja",
+    "history": [
+      [
+        "human",
+        "Carikan dokumen tentang kecelakaan kerja"
+      ],
+      [
+        "ai",
+        "Dokumen ditemukan: 5"
+      ]
+    ],
+    "listed": [
+      "RIDDOR injuries by detailed industry - 2014-15 to 2025-26.xlsx",
+      "RIDDOR injuries by industry - 1974 to 2025-26.xlsx",
+      "RIDDOR injuries by kind of accident - 2014-15 to 2025-26.xlsx"
+    ],
+    "allowed": []
+  }
+]

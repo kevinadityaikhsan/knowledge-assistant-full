@@ -62,10 +62,8 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
     assert "untrusted-space-name" not in json.dumps([decided, data])
 
 
-@pytest.mark.parametrize("intent", ["catalog", "knowledge"])
 async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
     monkeypatch: pytest.MonkeyPatch,
-    intent: str,
 ) -> None:
     respond = AsyncMock(return_value={"answer": "result", "sources": []})
     monkeypatch.setattr(graph, "respond", respond)
@@ -74,7 +72,7 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
         {
             "question": "untrusted-question",
             "analysis": SimpleNamespace(
-                intent=intent,
+                intent="knowledge",
                 reasoning_effort="low",
                 language="en",
                 visual=False,
@@ -95,7 +93,6 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
             "memory": "untrusted-summary",
             "saved_memories": [{"id": "fact-id", "memory": "untrusted-preference"}],
             "table_error": "untrusted-error",
-            "counts": {"test": 3} if intent == "catalog" else {},
         },
         SimpleNamespace(context=None),
     )
@@ -105,9 +102,7 @@ async def test_answer_generation_keeps_dynamic_context_out_of_instructions(
     assert context["table_error"] == "untrusted-error"
     assert "table_error states" in system
     assert context["saved_memories"] == ["untrusted-preference"]
-    # A space's name states nothing its documents cover, so only a listing's counts carry it.
-    counts = context.pop("active_document_counts")
-    assert counts == ("untrusted-space 3" if intent == "catalog" else "")
+    # A space's name states nothing its documents cover.
     assert "untrusted-space" not in json.dumps(context)
     # An answer repeats the words of its request, and a reader enables no document.
     assert "enabled" not in system + json.dumps(context)
@@ -399,15 +394,12 @@ async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_a_fault_
     assert "Numbers in B3:B3 lie outside every table" in fault["previous_error"]
 
 
-async def test_a_search_refinement_sends_the_failed_query_and_catalog_as_data(
+async def test_a_search_refinement_sends_the_failed_query_and_summaries_as_data(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     model = recorded(monkeypatch, analysis, analysis.SearchQuery(question="Refined question"))
-    summary = "untrusted-summary " * 100
-    catalog = [
-        {"filename": "untrusted-file", "summary": summary, "text": f"untrusted-space\n{summary}"}
-    ]
-    monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=catalog))
+    known = [{"filename": "untrusted-file", "summary": "untrusted-summary"}]
+    monkeypatch.setattr(analysis, "summaries", AsyncMock(return_value=known))
     state = {
         "question": "untrusted-question",
         "space_ids": ["test"],
@@ -420,8 +412,7 @@ async def test_a_search_refinement_sends_the_failed_query_and_catalog_as_data(
     assert data["unsuccessful_query"] == "untrusted-query"
     assert data["latest_message"] == "untrusted-question"
     assert data["history"] == [["human", "untrusted-history"]]
-    [entry] = data["catalog"]
-    assert entry == {"filename": "untrusted-file", "summary": summary[:600]}
+    assert data["documents"] == known
     assert "untrusted-space" not in json.dumps(data)
     assert refined.question == "Refined question" and refined.parts == []
 
@@ -565,7 +556,6 @@ CANDIDATE = (
         ("passages", ["SearchDocuments", "ShowVisual"]),
         ("passages_without_renderer", ["SearchDocuments"]),
         ("mixed_sources", ["SearchDocuments", "DescribeTable", "RunSql", "ShowVisual"]),
-        ("catalog", []),
         ("missing_evidence", []),
     ],
 )
@@ -577,7 +567,7 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     state: dict = {
         "question": "untrusted-question",
         "analysis": SimpleNamespace(
-            intent="catalog" if case == "catalog" else "knowledge",
+            intent="knowledge",
             question="untrusted-resolved",
             reasoning_effort="low",
         ),
@@ -595,8 +585,6 @@ async def test_unified_agent_binds_only_scoped_tools_and_separates_data(
     elif case == "mixed_sources":
         state["sources"] = [SHEET_SOURCE, PASSAGE]
         state["table_candidates"] = {"a1": CANDIDATE}
-    elif case == "catalog":
-        state["sources"] = [PASSAGE]
 
     await generation.respond(state, "Answer from the sources.", "low", lambda _: None)
     request = requests[0]

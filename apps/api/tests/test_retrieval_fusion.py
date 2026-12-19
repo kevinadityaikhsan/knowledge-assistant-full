@@ -41,7 +41,7 @@ async def test_a_question_without_words_skips_full_text_and_results_stay_in_the_
     monkeypatch.setattr(search, "rows", rows)
     monkeypatch.setattr(search, "documents", SimpleNamespace(find=find))
     assert await search.search(["???"], ["finance"], ["d" * 24]) == []
-    assert search.FULLTEXT_QUERY not in calls and len(calls) == 2
+    assert search.FULLTEXT_QUERY not in calls and search.SCOPED_VECTOR_QUERY in calls
     assert find.call_args.args[0]["space_id"] == {"$in": ["finance"]}
 
 
@@ -55,9 +55,29 @@ def _passage(name: str, text: str = "text") -> dict:
     }
 
 
+async def test_passages_keep_their_ranked_order_and_leave_out_a_withdrawn_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(search, "rows", AsyncMock(return_value=[_passage("a"), _passage("b")]))
+    found = await search.passages(["b", "withdrawn", "a"])
+    assert [row["chunk_id"] for row in found] == ["b", "a"]
+
+
+async def test_a_reworded_search_reads_only_the_start_of_each_summary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    records = [{"filename": "a.pdf", "summary": "x" * 2000}, {"filename": "b.pdf", "summary": None}]
+    cursor = SimpleNamespace(to_list=AsyncMock(return_value=records))
+    cursor.limit = lambda _: cursor
+    monkeypatch.setattr(search, "documents", SimpleNamespace(find=Mock(return_value=cursor)))
+    first, second = await search.summaries(["hr"])
+    assert len(first["summary"]) == search.SUMMARY_CHARS and second["summary"] == ""
+
+
 def _judged(monkeypatch: pytest.MonkeyPatch, passages: list[dict], judge: object) -> None:
     monkeypatch.setattr(search, "rankings", AsyncMock(return_value={"vector": passages}))
     monkeypatch.setattr(search, "indexed", AsyncMock(return_value={"d1"}))
+    monkeypatch.setattr(search, "rows", AsyncMock(return_value=passages))
     monkeypatch.setattr(decisions, "decide", SimpleNamespace(ainvoke=judge))
 
 

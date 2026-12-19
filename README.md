@@ -4,7 +4,7 @@ A document knowledge assistant. Users chat with shared knowledge spaces, and ans
 
 - **Evidence and graph exploration:** hybrid retrieval combines meaning, words and extracted facts. Answers cite source pages, where the sentences that prove a claim are marked; the graph exposes shared entities, responsibilities, rules and connections with their supporting quotes.
 - **Visual answers:** a visual agent draws a chart, table, list or calculator with CopilotKit's standard components, between the answer's first sentence and its details. The server fills its data from the answer's queries and checks it is honest before it renders. Jev identifies suitable questions, the per-answer Visualize option asks for a visual, and a follow-up message changes the latest one.
-- **Streaming chat:** English and Indonesian answers, document-scoped conversations, catalog questions, starter questions and evidence-based follow-ups.
+- **Streaming chat:** English and Indonesian answers, document-scoped conversations, requests for every document on a topic, starter questions and evidence-based follow-ups.
 - **Personal memory:** room context stays within each chat; Mem0 saves durable preferences across chats using shared Gemma embeddings and Qdrant. The Saved memories page and chat provide inspect, edit, forget and disable controls. Chat deletion retains memories unless source-memory removal is selected.
 - **Model routing:** Jev classifies intent, safety, language and reasoning effort, with an OpenAI fallback. LiteLLM supplies task aliases and budgets; one CPU embedding service serves document retrieval and personal memory.
 - **Document governance:** PDF, Office and image uploads pass through conversion, OCR and graph indexing. Admin review, version confirmation, active/inactive states, quotas and recoverable cleanup control availability.
@@ -127,7 +127,7 @@ docker compose run --rm --no-deps -e LLM_MODE=mock -e PYTHONPATH=/verify/src -v 
 docker compose run --rm --no-deps -e PYTHONPATH=/verify -v "${PWD}/apps/embedding:/verify:ro" --entrypoint python embedding /verify/checks/encoder.py
 ```
 
-The end-to-end tests cover account and document lifecycles, cited and catalog answers, room scope, graph evidence, feedback, conflicts and quota rules.
+The end-to-end tests cover account and document lifecycles, cited answers, requests for documents, room scope, graph evidence, feedback, conflicts and quota rules.
 
 `docker compose run --rm --no-deps -v "${PWD}/infra/mem0:/verify:ro" --entrypoint python mem0 /verify/check_memory.py` checks shared embeddings, mock extraction, hybrid search and CRUD in an isolated Qdrant collection. It makes no provider calls. The Mem0 image build checks concurrent dashboard session refresh.
 
@@ -162,6 +162,12 @@ The runner asks the questions in `evaluation/golden.jsonl` through the API over 
 
 ```sh
 docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" --entrypoint python api /evaluation/check_decisions.py --live --set routing
+```
+
+`check_finder.py` asks each request for documents in `evaluation/finder_cases.json` through the app's own analysis and search over the indexed public corpus, and scores the documents described against those that state something on the topic and those that may be left out. `--case` runs only the named cases:
+
+```sh
+docker compose run --rm --no-deps -v "${PWD}/evaluation:/evaluation:ro" -w /evaluation --entrypoint python api check_finder.py --live
 ```
 
 `check_ocr.py` transcribes each page of `evaluation/ocr_cases.json` through the app's own transcription, from the PDF the app stores for its indexed document, and scores its phrases, the items a row or path holds on one line, its reading order and, where a case lists them, the only numbers the page prints. `--case` runs only the named cases, `--record <file>` saves each transcript and `--replay <file>` scores recorded transcripts without a model call:

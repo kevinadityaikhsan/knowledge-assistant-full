@@ -93,7 +93,6 @@ def conversation_context(monkeypatch: pytest.MonkeyPatch) -> None:
 def retrieval(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     search = AsyncMock(return_value=[SOURCE])
     monkeypatch.setattr(chat_graph, "search", search)
-    monkeypatch.setattr(chat_graph, "catalog_sources", AsyncMock(return_value=[SOURCE]))
     return search
 
 
@@ -102,9 +101,8 @@ def task(request: httpx.Request, payload: dict) -> str:
     return "decide" if request.url.path.endswith("/systemone") else payload["model"]
 
 
-@pytest.mark.parametrize("intent", ["knowledge", "catalog"])
 async def test_accepted_decisions_prepare_only_text_and_preserve_context(
-    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, intent: str
+    monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
 ) -> None:
     requests = []
 
@@ -115,7 +113,6 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
             raw = decision_response(payload).json()
             if "intent" in raw["answers"]:
                 change_choice(raw, "language", "id")
-                change_choice(raw, "intent", intent)
             return httpx.Response(200, json=raw)
         return respond(request)
 
@@ -135,10 +132,18 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     assert set(schema["properties"]) == set(PreparedQuestion.model_fields)
     count = len(expected)
     assert tracker.input_tokens == count * 50 and tracker.output_tokens == count * 20
-    if intent == "knowledge":
-        assert retrieval.await_args.args[1:] == (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
-    else:
-        assert not retrieval.called
+    assert retrieval.await_args.args[1:] == (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
+
+
+def test_each_intent_takes_its_own_route() -> None:
+    def route(intent: str, in_scope: bool = True) -> str:
+        fields = {"intent": intent, "in_scope": in_scope, "unsafe": False}
+        return chat_graph.route({"analysis": chat_graph.Analysis.model_construct(**fields)})
+
+    assert route("documents") == "find_documents"
+    assert route("knowledge") == "retrieve"
+    assert route("memory") == "memory_reply"
+    assert route("documents", in_scope=False) == "refuse"
 
 
 @pytest.mark.parametrize("unsafe", [False, True])
@@ -334,8 +339,8 @@ def refined(request: httpx.Request, content: str) -> httpx.Response:
 async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_scope(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, second: float
 ) -> None:
-    catalog = AsyncMock(return_value=[CARD])
-    monkeypatch.setattr(analysis, "catalog_sources", catalog)
+    summaries = AsyncMock(return_value=[CARD])
+    monkeypatch.setattr(analysis, "summaries", summaries)
     retrieval.side_effect = [[{**SOURCE, "relevance": score}] for score in (0.3, second)]
     question = "How are unidentified cash receipts handled?"
 
@@ -347,7 +352,7 @@ async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_s
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         final = await chat_graph.graph.ainvoke(STATE)
     assert retrieval.await_count == 2 and final["status"] == "completed"
-    catalog.assert_awaited_once_with("", ["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
+    summaries.assert_awaited_once_with(["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
     scope = (["finance"], ["aaaaaaaaaaaaaaaaaaaaaaaa"])
     assert all(call.args[1:] == scope for call in retrieval.await_args_list)
     assert retrieval.await_args.args[0] == [question]
@@ -356,7 +361,7 @@ async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_s
 async def test_a_failed_rewording_fails_the_answer(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
 ) -> None:
-    monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=[CARD]))
+    monkeypatch.setattr(analysis, "summaries", AsyncMock(return_value=[CARD]))
     retrieval.return_value = [{**SOURCE, "relevance": 0.3}]
 
     def capture(request: httpx.Request) -> httpx.Response:
@@ -382,7 +387,7 @@ async def test_memory_intent_defaults_to_read_only_and_respects_guard(
         language="en",
         intent="memory",
         reasoning_effort="low",
-        catalog_topic="",
+        topic="",
         question="What do you remember about me?",
     )
     listing = AsyncMock(return_value=[{"memory": "Prefers concise answers."}])
@@ -430,10 +435,10 @@ def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
     assert sum(not case["proves"] for case in sets["proof"]) == 1
 
 
-async def test_a_catalog_answer_clears_selected_view_focus(
+async def test_a_request_for_documents_clears_selected_view_focus(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    analysis = chat_graph.Analysis(**{**RESPONSES["analyze"], "intent": "catalog"})
+    analysis = chat_graph.Analysis(**{**RESPONSES["analyze"], "intent": "documents"})
     monkeypatch.setattr(chat_graph, "analyze_question", AsyncMock(return_value=analysis))
     monkeypatch.setattr(chat_graph, "get_stream_writer", lambda: lambda _: None)
     state = {**STATE, "visualization_target": str(ObjectId()), "visualization_context": {"id": "x"}}

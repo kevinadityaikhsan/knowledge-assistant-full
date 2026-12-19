@@ -248,11 +248,8 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     assert (await turn)[1] == " Check it [1]."
 
 
-@pytest.mark.parametrize(
-    "intent,ui", [("catalog", UI), ("knowledge", None)], ids=["catalog", "no-renderer"]
-)
-async def test_a_catalog_answer_or_a_client_without_visuals_binds_no_visual_tool(
-    monkeypatch: pytest.MonkeyPatch, intent: str, ui: dict | None
+async def test_a_client_without_visuals_binds_no_visual_tool(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class Model:
         def bind_tools(self, *args: object, **kwargs: object) -> Self:
@@ -262,8 +259,7 @@ async def test_a_catalog_answer_or_a_client_without_visuals_binds_no_visual_tool
             yield AIMessageChunk(content="No visual.")
 
     monkeypatch.setattr(generation, "chat_model", lambda *_, **__: Model())
-    state = answer_state(ui=ui, visualization_requested=True)
-    state["analysis"].intent = intent
+    state = answer_state(ui=None, visualization_requested=True)
     result = await generation.respond(state, "Answer.", "medium", lambda _: None)
     assert result["visualization"] is None and result["status"] == "completed"
 

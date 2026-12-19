@@ -1,8 +1,7 @@
-"""The chat graph that answers from document evidence, the document catalog or saved memory."""
+"""The chat graph that answers from document evidence, finds documents or manages saved memory."""
 
 import asyncio
 import logging
-from collections import Counter
 from dataclasses import dataclass
 from typing import TypedDict
 
@@ -20,10 +19,10 @@ from knowledge_assistant.chat.analysis import (
     refine_question,
     saved_memories,
 )
+from knowledge_assistant.chat.finding import find_documents
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
 from knowledge_assistant.chat.prompts import (
-    CATALOG_SYSTEM,
     GENERATE_SYSTEM,
     GUARD_REFUSALS,
     LANGUAGES,
@@ -31,7 +30,6 @@ from knowledge_assistant.chat.prompts import (
     format_sources,
 )
 from knowledge_assistant.personal_memory.service import personal_memory
-from knowledge_assistant.retrieval.catalog import catalog_sources, space_counts
 from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
@@ -71,7 +69,6 @@ class ChatState(TypedDict, total=False):
     table_error: str | None
     retrieval_attempts: int
     retry_retrieval: bool
-    counts: dict[str, int]
     reasoning_effort: Effort
     answer: str
     status: str
@@ -84,14 +81,6 @@ class ChatState(TypedDict, total=False):
     visualization_context: dict | None
     visualization: dict | None
     query_results: dict[str, dict]
-
-
-def _counts(counts: dict[str, int], space_ids: list[str], names: dict[str, str]) -> str:
-    return "; ".join(
-        f"{names.get(space_id, space_id)} {n}"
-        + ("" if space_id in space_ids else " (not searched in this chat)")
-        for space_id, n in counts.items()
-    )
 
 
 async def prepare(state: ChatState) -> dict:
@@ -198,7 +187,7 @@ def route(state: ChatState) -> str:
         return "refuse"
     if analysis.intent == "memory":
         return "memory_reply"
-    return "catalog" if analysis.intent == "catalog" else "retrieve"
+    return "find_documents" if analysis.intent == "documents" else "retrieve"
 
 
 def route_retrieval(state: ChatState) -> str:
@@ -262,23 +251,10 @@ async def retrieve(state: ChatState) -> dict:
     }
 
 
-async def catalog(state: ChatState) -> dict:
-    write = get_stream_writer()
-    write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
-    analysis = state["analysis"]
-    scope = state.get("document_ids")
-    sources = await catalog_sources(analysis.catalog_topic, state["space_ids"], scope)
-    # A chat limited to some documents counts those alone, so the answer stays within them.
-    counts = Counter(source["space_id"] for source in sources) if scope else await space_counts()
-    return {"sources": sources, "counts": dict(counts)}
-
-
 async def generate(state: ChatState, runtime: Runtime[RunContext]) -> dict:
     analysis = state["analysis"]
-    listing = analysis.intent == "catalog"
-    effort = state.get("effort_override") or ("low" if listing else analysis.reasoning_effort)
-    template = CATALOG_SYSTEM if listing else GENERATE_SYSTEM
-    system = template.format(language=LANGUAGES[analysis.language])
+    effort = state.get("effort_override") or analysis.reasoning_effort
+    system = GENERATE_SYSTEM.format(language=LANGUAGES[analysis.language])
     if any(source.get("worksheet") for source in state["sources"]) or state.get("table_candidates"):
         system += (
             "\nNative spreadsheet excerpts show sample context and are not complete datasets. "
@@ -291,13 +267,9 @@ async def generate(state: ChatState, runtime: Runtime[RunContext]) -> dict:
             "calculations they would support remain unverified."
         )
     tables = state.get("available_tables") or [], state.get("table_candidates") or {}
-    carried = carried_tables(state)
-    briefs, offered = ([], {}) if listing else with_passages(*tables, state["sources"], carried)
+    briefs, offered = with_passages(*tables, state["sources"], carried_tables(state))
     context = {
         "numbered_sources": format_sources(state["sources"]),
-        "active_document_counts": _counts(
-            state.get("counts", {}), state["space_ids"], state.get("space_names", {})
-        ),
         "available_tables": briefs,
         "table_error": state.get("table_error"),
         "room_summary": state.get("memory", ""),
@@ -325,13 +297,13 @@ def build_graph() -> CompiledStateGraph:
     builder.add_node(refuse)
     builder.add_node(retrieve)
     builder.add_node(refine_search)
-    builder.add_node(catalog)
+    builder.add_node(find_documents)
     builder.add_node(generate)
     builder.add_node(memory_reply)
     builder.add_edge(START, "prepare")
     builder.add_edge("prepare", "analyze")
     builder.add_conditional_edges(
-        "analyze", route, ["retrieve", "catalog", "refuse", "memory_reply"]
+        "analyze", route, ["retrieve", "find_documents", "refuse", "memory_reply"]
     )
     builder.add_conditional_edges(
         "retrieve",
@@ -339,7 +311,7 @@ def build_graph() -> CompiledStateGraph:
         ["refine_search", "generate"],
     )
     builder.add_edge("refine_search", "retrieve")
-    builder.add_edge("catalog", "generate")
+    builder.add_edge("find_documents", END)
     builder.add_edge("generate", END)
     builder.add_edge("refuse", END)
     builder.add_edge("memory_reply", END)

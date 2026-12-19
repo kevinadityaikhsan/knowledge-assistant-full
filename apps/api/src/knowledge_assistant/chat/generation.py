@@ -98,8 +98,6 @@ def _current_surface(state: dict) -> list[dict] | None:
 
 async def authoring_context(state: dict, system: str) -> tuple[str, list]:
     """The system prompt and tools for what this answer has in scope."""
-    if state["analysis"].intent == "catalog":
-        return system + "\n\n" + RESPONSE_STYLE, []
     tools: list = []
     # A further search follows what passages state, and no passages go to refine_search instead.
     if state.get("sources"):

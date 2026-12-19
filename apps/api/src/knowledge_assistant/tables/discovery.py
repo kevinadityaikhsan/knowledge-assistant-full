@@ -71,19 +71,43 @@ def names(question: str, name: str) -> bool:
     return re.search(rf"(?<![\w.]){re.escape(name)}(?!\w|\.\d)", question.lower()) is not None
 
 
-def mentions(question: str, values: list[str]) -> bool:
-    """Whether the question names one of a table's label values, word for word."""
-    text = f" {phrase(question)} "
-    return any(f" {value} " in text for value in values)
+def mentioned(text: str, values: list[str]) -> list[str]:
+    """The table's label values that the text names word for word, or that hold the whole text."""
+    words = f" {phrase(text)} "
+    return [value for value in values if f" {value} " in words or words in f" {value} "]
 
 
-def _judged(card: dict) -> dict:
-    """What a judgment reads of a table."""
+def _judged(card: dict, question: str) -> dict:
+    """What a judgment reads of a table, the labels the question names leading the others."""
+    labels = dict.fromkeys([*mentioned(question, card["values"]), *card["values"]])
     return {
         "title": f"{card['worksheet']}: {card['title']}",
         "description": card["description"],
         "columns": [column["label"] or column["header"] for column in card["columns"]],
-        "rows": "; ".join(card["values"])[:LABEL_CHARS],
+        "rows": "; ".join(labels)[:LABEL_CHARS],
+    }
+
+
+def closeness(text: str, vector: list[float], card: dict) -> tuple[bool, float]:
+    """How close a table is to a text: one naming a label first, then by meaning."""
+    return bool(mentioned(text, card["values"])), _cosine(vector, card["embedding"])
+
+
+def card_source(document: dict, card: dict, topic: str) -> dict:
+    """A worksheet's table as a source, which states its rows' labels as no passage does."""
+    shown = _judged(card, topic)
+    columns = "; ".join(shown["columns"])
+    return {
+        "chunk_id": None,
+        "document_id": str(document["_id"]),
+        "filename": document["filename"],
+        "page_start": card["page"],
+        "page_end": card["page"],
+        "section": card["worksheet"],
+        "worksheet": card["worksheet"],
+        "cell_range": card["cell_range"],
+        "text": f"{shown['title']}\n{shown['description']}\nColumns: {columns}\n"
+        f"Rows: {shown['rows']}",
     }
 
 
@@ -113,10 +137,9 @@ async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]
     ranked = []
     for document, card in pairs:
         named = names(question, card["worksheet"]) or names(question, card["title"])
-        close = _cosine(vector, card["embedding"])
-        ranked.append((named, mentions(question, card["values"]), close, document, card))
+        ranked.append((named, *closeness(question, vector, card), document, card))
     ranked = sorted(ranked, key=lambda item: item[:3], reverse=True)[:JUDGED_TABLES]
-    judged = [_judged(card) for *_, card in ranked]
+    judged = [_judged(card, question) for *_, card in ranked]
     scores = await chances(HOLDS_ANSWER, "table", judged, question=question)
     kept = [
         (named, score, document, card)
@@ -124,7 +147,7 @@ async def candidates(question: str, found: list[dict]) -> list[tuple[dict, dict]
         if named or score >= RELEVANT
     ]
     kept = sorted(kept, key=lambda item: item[:2], reverse=True)[:MAX_TABLES]
-    order = await best(question, [_judged(card) for *_, card in kept])
+    order = await best(question, [_judged(card, question) for *_, card in kept])
     ordered = sorted(
         zip(order, kept, strict=True), key=lambda item: (item[1][0], item[0]), reverse=True
     )

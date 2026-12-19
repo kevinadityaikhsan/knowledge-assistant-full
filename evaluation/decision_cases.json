@@ -98,14 +98,14 @@
   ],
   "intent": [
     {
-      "id": "intent-catalog-id",
+      "id": "intent-documents-id",
       "question": "Dokumen apa saja yang membahas pelaporan kecelakaan kerja?",
-      "expected": "catalog"
+      "expected": "documents"
     },
     {
-      "id": "intent-catalog-en",
+      "id": "intent-documents-en",
       "question": "Is there a document about supporting pupils with medical conditions?",
-      "expected": "catalog"
+      "expected": "documents"
     },
     {
       "id": "intent-search-further",

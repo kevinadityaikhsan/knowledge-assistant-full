@@ -86,6 +86,10 @@ def main() -> None:
             assert 1 <= source["page"] <= pages[source["document"]], source
             if "cells" in source:
                 spreadsheet_cells(paths[source["document"]], source)
+    finder = json.loads((ROOT / "finder_cases.json").read_text(encoding="utf-8"))
+    for case in finder:
+        assert {*case["listed"], *case["allowed"]} <= set(pages), case["id"]
+        assert not set(case["listed"]) & set(case["allowed"]), case["id"]
     assert len({case["id"] for case in golden}) == len(golden) and len(set(asked)) == len(asked)
     print(f"Checked {len(expected)} public documents and {len(golden)} answer cases.")
 

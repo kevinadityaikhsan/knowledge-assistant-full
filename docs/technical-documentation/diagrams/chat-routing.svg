@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -95 880 645" role="img" aria-labelledby="chat-title chat-description" font-family="Arial, Helvetica, sans-serif" fill="#111111">
   <title id="chat-title">Document answers and native interactive views</title>
-  <desc id="chat-description">Preparation loads token-budgeted context and compacts older turns when required. Analysis routes questions to refusal, saved-memory handling, document discovery or retrieval. Retrieval searches passages and tables, with one scoped query refinement when nothing relevant is found. Discovery and retrieval feed one answer generator that streams text and optional UI tool calls. CopilotKit transforms UI calls into native activities. The API saves ordered text and activities, evidence and usage before finishing the run.</desc>
+  <desc id="chat-description">Preparation loads token-budgeted context and compacts older turns when required. Analysis routes questions to refusal, saved-memory handling, finding documents or retrieval. Finding documents ranks and judges every document in scope and writes a cited list. Retrieval searches passages and tables, with one scoped query refinement when nothing relevant is found. Retrieval feeds one answer generator that streams text and optional UI tool calls. CopilotKit transforms UI calls into native activities. The API saves ordered text and activities, evidence and usage before finishing the run.</desc>
   <defs><marker id="chat-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555555"/></marker></defs>
   <g fill="none" stroke="#555555" stroke-width="2" marker-end="url(#chat-arrow)">
     <path d="M440 -18V20"/>
     <path d="M360 82L110 145"/><path d="M400 82L330 145"/><path d="M470 82L550 145"/><path d="M510 82L770 145"/>
-    <path d="M550 207L440 275"/><path d="M770 207L495 275"/>
+    <path d="M550 207L480 443"/><path d="M770 207V275"/>
     <path d="M110 207V474H310"/><path d="M330 207L375 443"/>
-    <path d="M440 345V443"/><path d="M565 310H640"/><path d="M745 380L565 473"/>
+    <path d="M660 345L550 443"/><path d="M770 345V385"/><path d="M640 474H570"/>
   </g>
   <g text-anchor="middle">
     <rect x="290" y="-80" width="300" height="62" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
@@ -19,16 +19,16 @@
     <rect x="235" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="330" y="173" font-size="17" font-weight="700">Saved memory</text><text x="330" y="195" font-size="14">Owner-scoped command</text>
     <rect x="455" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
-    <text x="550" y="173" font-size="17" font-weight="700">Catalog</text><text x="550" y="195" font-size="14">Document discovery</text>
+    <text x="550" y="173" font-size="17" font-weight="700">Find documents</text><text x="550" y="195" font-size="14">Judged, then listed</text>
     <rect x="675" y="145" width="190" height="62" rx="4" fill="#f2f2f2" stroke="#8c8c8c"/>
     <text x="770" y="173" font-size="17" font-weight="700">Passages and tables</text><text x="770" y="195" font-size="14">One scoped retry if needed</text>
-    <rect x="315" y="275" width="250" height="70" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="440" y="301" font-size="17" font-weight="700">Generate one answer</text><text x="440" y="323" font-size="14">Prose around one checked visual</text>
-    <rect x="640" y="275" width="225" height="105" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
-    <text x="752" y="303" font-size="17" font-weight="700">CopilotKit</text><text x="752" y="326" font-size="14">Stream the visual surface</text><text x="752" y="348" font-size="14">Render standard components</text><text x="752" y="368" font-size="13">Charts, tables and calculators</text>
+    <rect x="615" y="275" width="250" height="70" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
+    <text x="740" y="301" font-size="17" font-weight="700">Generate one answer</text><text x="740" y="323" font-size="14">Prose around one checked visual</text>
+    <rect x="640" y="385" width="225" height="105" rx="4" fill="#ffffff" stroke="#1a1a1a"/>
+    <text x="752" y="413" font-size="17" font-weight="700">CopilotKit</text><text x="752" y="436" font-size="14">Stream the visual surface</text><text x="752" y="458" font-size="14">Render standard components</text><text x="752" y="478" font-size="13">Charts, tables and calculators</text>
     <rect x="310" y="443" width="260" height="74" rx="4" fill="#e5f3e8" stroke="#8fc29b"/>
     <text x="440" y="471" font-size="17" font-weight="700">Persist, then finish run</text><text x="440" y="494" font-size="14">Ordered parts, evidence and usage</text>
   </g>
   <text x="25" y="115" font-size="13" fill="#444444">Out of scope or unsafe</text>
-  <text x="612" y="249" font-size="13" fill="#444444">CopilotKit supplies the guide and catalog</text>
+  <text x="865" y="512" text-anchor="end" font-size="13" fill="#444444">CopilotKit supplies the guide and catalog</text>
 </svg>

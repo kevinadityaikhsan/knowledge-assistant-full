@@ -1,6 +1,7 @@
 """Hybrid retrieval over chunk vectors, full text and close facts, each passage judged by Jev."""
 
 import logging
+from collections.abc import Iterable
 from itertools import zip_longest
 
 from bson import ObjectId
@@ -19,6 +20,9 @@ CANDIDATES = 40
 EVIDENCE_CHARS = 28_000
 # Characters one further search adds, a few passages, so it never crowds out the evidence.
 SEARCH_CHARS = 8_000
+# Documents whose summaries a reworded search reads, and the characters of each.
+SUMMARIES = 40
+SUMMARY_CHARS = 600
 # A passage that only defines a term or code the question names can score well under one half.
 RELEVANT = 0.1
 RELEVANCE = {
@@ -59,7 +63,11 @@ query, numbered after the ones you have, to cite as [N], or says that none was f
 the documents do not give a fact only after a search for it found nothing. When the passages hold
 the whole answer, answer from them."""
 
-CHUNK_FIELDS = """c.id AS chunk_id, c.document_id AS document_id, c.filename AS filename,
+# What a ranking returns of each passage, so that ranking a whole library moves no text.
+NAMED = "c.id AS chunk_id, c.document_id AS document_id"
+
+PASSAGES_QUERY = """MATCH (c:Chunk) WHERE c.id IN $ids
+RETURN c.id AS chunk_id, c.document_id AS document_id, c.filename AS filename,
 c.page_start AS page_start, c.page_end AS page_end, c.section AS section, c.text AS text,
 c.worksheet AS worksheet, c.cell_range AS cell_range, c.cells AS cells"""
 
@@ -67,20 +75,20 @@ VECTOR_QUERY = f"""CYPHER 25
 MATCH (c:Chunk)
 SEARCH c IN (VECTOR INDEX chunk_embedding FOR $vector WHERE c.space_id IN $space_ids LIMIT $k)
 SCORE AS score
-RETURN {CHUNK_FIELDS}
+RETURN {NAMED}
 ORDER BY score DESC"""
 
 SCOPED_VECTOR_QUERY = f"""MATCH (c:Chunk)
 WHERE c.document_id IN $document_ids AND c.space_id IN $space_ids
 WITH c, vector.similarity.cosine(c.embedding, $vector) AS score
-RETURN {CHUNK_FIELDS}
+RETURN {NAMED}
 ORDER BY score DESC
 LIMIT $k"""
 
 FULLTEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('chunk_text', $text, {{limit: $candidates}})
 YIELD node AS c, score
 WHERE c.space_id IN $space_ids AND ($document_ids IS NULL OR c.document_id IN $document_ids)
-RETURN {CHUNK_FIELDS}
+RETURN {NAMED}
 ORDER BY score DESC
 LIMIT $k"""
 
@@ -90,28 +98,28 @@ SEARCH f IN (VECTOR INDEX fact_embedding FOR $vector WHERE f.space_id IN $space_
 SCORE AS score
 MATCH (c:Chunk)-[:STATES]->(f)
 WITH c, max(score) AS best
-RETURN {CHUNK_FIELDS}
+RETURN {NAMED}
 ORDER BY best DESC"""
 
 SCOPED_FACT_QUERY = f"""MATCH (c:Chunk)-[:STATES]->(f:Fact)
 WHERE c.document_id IN $document_ids AND c.space_id IN $space_ids
 WITH c, max(vector.similarity.cosine(f.embedding, $vector)) AS best
-RETURN {CHUNK_FIELDS}
+RETURN {NAMED}
 ORDER BY best DESC
 LIMIT $k"""
 
 
 async def rankings(
-    question: str, space_ids: list[str], document_ids: list[str] | None = None
-) -> dict[str, list]:
-    """Each retrieval method's chunks, best first, from methods run concurrently."""
+    question: str, space_ids: list[str], document_ids: list[str] | None = None, k: int = CANDIDATES
+) -> dict[str, list[dict]]:
+    """The k best chunks of each retrieval method by id, best first, from methods run at once."""
     vector = (await embed("query", [question]))[0]
     params = {
         "space_ids": space_ids,
         "document_ids": document_ids,
-        "k": CANDIDATES,
+        "k": k,
         # Full-text hits are filtered after the search, so a few documents need a wider net.
-        "candidates": CANDIDATES * (25 if document_ids else 5),
+        "candidates": k * (25 if document_ids else 5),
     }
     vector_query = SCOPED_VECTOR_QUERY if document_ids else VECTOR_QUERY
     fact_query = SCOPED_FACT_QUERY if document_ids else FACT_QUERY
@@ -122,14 +130,31 @@ async def rankings(
     return dict(zip(queries, await gather_calls(queries.values()), strict=True))
 
 
+async def passages(chunk_ids: list[str]) -> list[dict]:
+    """The passages with these ids, in their order, leaving out any withdrawn meanwhile."""
+    found = {row["chunk_id"]: row for row in await rows(PASSAGES_QUERY, ids=chunk_ids)}
+    return [found[chunk_id] for chunk_id in chunk_ids if chunk_id in found]
+
+
+def searchable(space_ids: list[str], document_ids: Iterable[str] | None = None) -> dict:
+    """The query for the indexed documents of the spaces, or for those named among them."""
+    query: dict = {"status": "indexed", "space_id": {"$in": space_ids}}
+    if document_ids is not None:
+        query["_id"] = {"$in": [ObjectId(i) for i in document_ids]}
+    return query
+
+
 async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:
     """Those of the documents that are indexed in the spaces."""
-    query = {
-        "_id": {"$in": [ObjectId(i) for i in document_ids]},
-        "status": "indexed",
-        "space_id": {"$in": space_ids},
-    }
+    query = searchable(space_ids, document_ids)
     return {str(d["_id"]) for d in await documents.find(query, {"_id": 1}).to_list()}
+
+
+async def summaries(space_ids: list[str], document_ids: list[str] | None = None) -> list[dict]:
+    """What documents in scope are, for a search reworded in the words they use."""
+    fields = {"_id": 0, "filename": 1, "summary": 1}
+    cursor = documents.find(searchable(space_ids, document_ids), fields).limit(SUMMARIES)
+    return [{**d, "summary": (d["summary"] or "")[:SUMMARY_CHARS]} for d in await cursor.to_list()]
 
 
 async def candidates(
@@ -137,12 +162,11 @@ async def candidates(
 ) -> list[dict]:
     """The best CANDIDATES chunks of indexed documents, in the fused order of the rankings."""
     found = list((await rankings(question, space_ids, document_ids)).values())
-    chunks = {row["chunk_id"]: row for ranking in found for row in ranking}
-    usable = await indexed({row["document_id"] for row in chunks.values()}, space_ids)
+    usable = await indexed({row["document_id"] for ranking in found for row in ranking}, space_ids)
     order = reciprocal_rank_fusion(
         [[row["chunk_id"] for row in ranking if row["document_id"] in usable] for ranking in found]
     )
-    return [chunks[chunk_id] for chunk_id in order[:CANDIDATES]]
+    return await passages(order[:CANDIDATES])
 
 
 async def relevance(question: str, passages: list[dict]) -> list[float]:

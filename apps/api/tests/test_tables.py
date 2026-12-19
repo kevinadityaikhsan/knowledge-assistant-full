@@ -600,7 +600,7 @@ async def test_a_question_naming_a_row_offers_its_table_first(
     chosen = await discovery.candidates("What are Darlington's persistent absentees?", found)
     assert [c["worksheet"] for _, c in chosen] == ["Table 9", "Table 1.1"]
     assert "darlington" in table9["values"] and "north east" in table9["values"]
-    assert not discovery.mentions("What about Darlingtonshire?", table9["values"])
+    assert discovery.mentioned("What about Darlingtonshire?", table9["values"]) == []
 
 
 async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_row_named(
@@ -840,8 +840,10 @@ def test_label_values_keep_sheet_order_and_match_at_any_length() -> None:
     found = laid(grid(rows))
     values = card(0, Table(found, "", "", named(found), {}, set(), set()))["values"]
     assert values == ["zeta 2019", long.lower(), "total", "alpha"]
-    assert discovery.mentions(f"What about {long.lower()} in 2019?", values)
-    assert not discovery.mentions("What about Alphaville?", values)
+    assert discovery.mentioned(f"What about {long.lower()} in 2019?", values) == [long.lower()]
+    assert discovery.mentioned("What about Alphaville?", values) == []
+    # A short topic finds the longer label that holds it whole.
+    assert discovery.mentioned("special schools", values) == [long.lower()]
 
 
 def test_a_documents_cards_share_one_budget_of_label_values() -> None:
