@@ -5,7 +5,7 @@
     <p class="lead">Application code requests task aliases. LiteLLM maps each alias to a provider model with its effort, enforces each service key's budget, and logs every call's spend.</p>
   </header>
   <h3>One task interface for application calls</h3>
-  <p><code>chat_model(alias)</code> builds a LangChain OpenAI-compatible client for LiteLLM's base URL. OCR uses the Responses API with high-detail PDF input, <code>reasoning_effort=none</code> and <code>store=false</code>; other tasks use Chat Completions. Requests send the alias as the model name and authenticate with the process's virtual key; the API and the worker each have their own. The OpenAI and TypeSafe keys are held by LiteLLM.</p>
+  <p><code>chat_model(alias)</code> builds a LangChain OpenAI-compatible client for LiteLLM's base URL. OCR uses the Responses API with high-detail PDF input and <code>reasoning_effort=none</code>; other tasks use Chat Completions, which LiteLLM sends on to the Responses API when a call has tools. Every OpenAI alias sets <code>store: false</code> in LiteLLM's configuration, so a stream ends with its last word instead of after the response is stored. Requests send the alias as the model name and authenticate with the process's virtual key; the API and the worker each have their own. The OpenAI and TypeSafe keys are held by LiteLLM.</p>
   <table>
     <thead><tr><th>Task aliases</th><th>Provider model</th><th>Purpose</th></tr></thead>
     <tbody>

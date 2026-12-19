@@ -101,7 +101,7 @@ Execution details: [chat](technical-documentation/main.html#chat), [retrieval an
 
 ## 6. Models
 
-[LiteLLM configuration](../infra/litellm/config.yaml) defines task aliases. [Pricing](../apps/api/src/knowledge_assistant/usage/pricing.py) defines application billing for those aliases; missing upstream prices are also configured in LiteLLM. Both sources change together.
+[LiteLLM configuration](../infra/litellm/config.yaml) defines task aliases. Every OpenAI alias asks for no stored response, as OpenAI's Responses API, which serves each call with tools, ends a stored response's stream about a second after its last word. [Pricing](../apps/api/src/knowledge_assistant/usage/pricing.py) defines application billing for those aliases; missing upstream prices are also configured in LiteLLM. Both sources change together.
 
 | Model | Work |
 |---|---|

@@ -113,7 +113,6 @@ def chat_model(
         max_retries=0,
         timeout=timeout,
         use_responses_api=True if alias == "ocr" else None,
-        store=False if alias == "ocr" else None,
     )
 
 

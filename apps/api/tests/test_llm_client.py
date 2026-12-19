@@ -49,7 +49,6 @@ async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.Monk
         assert page.text.startswith("# Mock page")
         assert tracker.input_tokens == 50 and tracker.output_tokens == 20 and tracker.cost > 0
     assert requests[0]["response_format"]["type"] == "json_schema"
-    assert requests[1]["store"] is False
     assert requests[1]["input"][0]["role"] == "system"
     assert requests[1]["input"][0]["content"] == OCR_PROMPT
     assert requests[1]["input"][1]["content"][0] == {

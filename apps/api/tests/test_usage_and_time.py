@@ -141,6 +141,15 @@ def test_transcription_runs_at_temperature_0_and_temperature_runs_without_reason
             assert params["reasoning_effort"] == "none"
 
 
+def test_openai_stores_no_response_as_storing_holds_the_end_of_a_stream() -> None:
+    config = yaml.safe_load(
+        (Path(__file__).parents[3] / "infra/litellm/config.yaml").read_text(encoding="utf-8")
+    )
+    served = [entry["litellm_params"] for entry in config["model_list"]]
+    openai = [params for params in served if params["model"].startswith("openai/")]
+    assert openai and all(params.get("store") is False for params in openai)
+
+
 def test_a_flex_alias_waits_out_its_flex_attempt_before_the_standard_timeout() -> None:
     assert chat_model("extract", timeout=600).request_timeout == 600 + FLEX_TIMEOUTS["extract"]
     assert chat_model("chat").request_timeout == 120

@@ -1,5 +1,11 @@
 # Task aliases, provider credentials and generation defaults.
+
+# OpenAI's Responses API, which serves calls with tools, ends a stored response a second late.
+x-unstored: &unstored
+  store: false
+
 x-terra: &terra
+  <<: *unstored
   model: openai/gpt-6.1-terra
   api_key: os.environ/OPENAI_API_KEY
 
@@ -14,6 +20,7 @@ x-terra-price: &terra-price
   output_cost_per_token_flex: 0.0000025
 
 x-luna: &luna
+  <<: *unstored
   model: openai/gpt-6-luna
   api_key: os.environ/OPENAI_API_KEY
 

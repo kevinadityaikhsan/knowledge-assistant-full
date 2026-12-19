@@ -275,6 +275,8 @@ Open:
 - An answer leaves out the detail one page adds to an item another page states in 1 of 6 answers.
 - An answer naming the standard that covers a case leaves out the standard's own statement, above the list of what should be happening, in 1 of 3 answers.
 
+Waiting, 2026-12-20, USD 0.05, 11 questions asked one at a time in the app: the first word of a worksheet answer came 2.8 to 3.6 seconds after the question, and the sources of every written answer at most 0.12 seconds after its last word. `test_usage_and_time.py` holds the setting that ends each model turn with its last word. A broad question waits 9 to 12 seconds, as the model searches 3 or 4 more times, one search a turn, and a list of documents 3.7 to 5.2 seconds, as it is shown once every description is written. The first question after all services restart took 15 seconds.
+
 ### Indexing recovery
 
 Services stopped while generated one-page and six-page documents were indexed through the app, 2026-12-16, USD 0.06 over every run. With the model gateway away for 25 seconds and three documents queued, with the file store away for 45 seconds and with Neo4j away for 75 seconds during extraction, every document was indexed by its second attempt, in order, without an admin. By its rests, a document outlasts an outage of 11 minutes, and a longer one fails one document after another; outages past 75 seconds are unmeasured. A worker killed during transcription or extraction takes the document up again after 2 minutes, MongoDB away for 12 seconds and the embedding service away for 35 seconds are waited out within the attempt, and an indexed document held each page once with facts of every page.
