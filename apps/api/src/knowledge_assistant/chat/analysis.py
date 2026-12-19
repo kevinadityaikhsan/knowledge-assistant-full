@@ -44,11 +44,10 @@ QUESTIONS = {
         "instructions": (
             "Could a document state the answer to latest_message? Documents can cover any "
             "subject, such as rules, procedures, guidance, figures and reports for any "
-            "organisation, and enabled_spaces only names their collections. Include follow-ups "
-            "resolved from history or room_summary, questions about selected_documents or about "
-            "which documents exist, requests to visualize document data or adjust a visual "
-            "explanation, and requests to inspect, remember, edit or forget the signed-in user's "
-            "saved memories."
+            "organisation. Include follow-ups resolved from history or room_summary, questions "
+            "about selected_documents or about which documents exist, requests to visualize "
+            "document data or adjust a visual explanation, and requests to inspect, remember, "
+            "edit or forget the signed-in user's saved memories."
         ),
         "criteria": {
             "true": (
@@ -326,11 +325,9 @@ def visual_summary(visualization: dict) -> dict:
 
 
 def decision_context(state: dict) -> dict:
+    # A space's name is left out, as the rewrite would add the place it names to the question.
     return {
         "latest_message": state["question"],
-        "enabled_spaces": ", ".join(
-            state.get("space_names", {}).get(key, key) for key in state["space_ids"]
-        ),
         "selected_documents": state.get("document_names") or [],
         "visualization_requested": state.get("visualization_requested", False),
         "room_summary": state.get("memory", ""),
@@ -394,7 +391,8 @@ async def refine_question(state: dict) -> Analysis:
         **decision_context(state),
         "unsuccessful_query": state["analysis"].question,
         "catalog": [
-            {"filename": source["filename"], "summary": source["text"][:600]} for source in catalog
+            {"filename": source["filename"], "summary": source["summary"][:600]}
+            for source in catalog
         ],
     }
     model = chat_model("analyze").with_structured_output(SearchQuery, method="json_schema")

@@ -8,7 +8,6 @@ from pathlib import Path
 
 from langchain_core.runnables import RunnableLambda
 
-from corpus import MANIFEST
 from knowledge_assistant.chat import proof
 from knowledge_assistant.chat.analysis import ASKED, as_written, decision_analysis, decision_context
 from knowledge_assistant.clients.embedding import embed_query
@@ -28,7 +27,6 @@ async def routing(sets: dict[str, list[dict]], tracker: UsageTracker) -> dict:
     for name, cases in sets.items():
         for case in cases:
             state = {
-                "space_names": MANIFEST["spaces"],
                 "history": [],
                 "memory": "",
                 "document_names": [],

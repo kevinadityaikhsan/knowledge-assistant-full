@@ -17,6 +17,7 @@ TOPIC_PASSAGES = 12
 def card(document: dict, names: dict[str, str]) -> dict:
     indexed = document["processing"]["finished_at"].astimezone(JAKARTA).strftime("%d %b %Y")
     space_name = names.get(document["space_id"], document["space_id"])
+    summary = document["summary"] or ""
     unit = "worksheets" if document["source_format"] in FORMATS else "pages"
     facts = (
         f"{space_name} · {document['source_format'].upper()} · "
@@ -30,7 +31,8 @@ def card(document: dict, names: dict[str, str]) -> dict:
         "page_start": 1,
         "page_end": 1,
         "section": None,
-        "text": f"{facts}\n{document['summary'] or ''}".strip(),
+        "summary": summary,
+        "text": f"{facts}\n{summary}".strip(),
     }
 
 

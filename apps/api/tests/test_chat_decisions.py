@@ -46,6 +46,8 @@ SOURCE = {
     "relevance": 0.9,
 }
 
+CARD = SOURCE | {"summary": "How travel claims are submitted."}
+
 
 def change_choice(raw: dict, name: str, selected: str, confidence: float = 0.99) -> None:
     answer = raw["answers"][name]
@@ -128,7 +130,6 @@ async def test_accepted_decisions_prepare_only_text_and_preserve_context(
     context = requests[0]["state"]
     assert context["room_summary"] == STATE["memory"]
     assert context["selected_documents"] == STATE["document_names"]
-    assert context["enabled_spaces"] == "Finance"
     assert context["history"][0][1] == STATE["history"][0][1]
     schema = requests[1]["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]) == set(PreparedQuestion.model_fields)
@@ -333,7 +334,7 @@ def refined(request: httpx.Request, content: str) -> httpx.Response:
 async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_scope(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock, second: float
 ) -> None:
-    catalog = AsyncMock(return_value=[SOURCE])
+    catalog = AsyncMock(return_value=[CARD])
     monkeypatch.setattr(analysis, "catalog_sources", catalog)
     retrieval.side_effect = [[{**SOURCE, "relevance": score}] for score in (0.3, second)]
     question = "How are unidentified cash receipts handled?"
@@ -355,7 +356,7 @@ async def test_a_search_without_relevant_passages_is_reworded_once_in_the_same_s
 async def test_a_failed_rewording_fails_the_answer(
     monkeypatch: pytest.MonkeyPatch, retrieval: AsyncMock
 ) -> None:
-    monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=[SOURCE]))
+    monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=[CARD]))
     retrieval.return_value = [{**SOURCE, "relevance": 0.3}]
 
     def capture(request: httpx.Request) -> httpx.Response:

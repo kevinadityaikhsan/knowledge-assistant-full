@@ -56,6 +56,10 @@ async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.Mo
     assert data["latest_visual"]["title"] == "untrusted-view-title"
     assert data["room_summary"] == "untrusted-summary"
     assert data["saved_memories"] == [{"id": "fact-id", "memory": "untrusted-preference"}]
+    # A space's name states nothing the user asks, so neither the decisions nor the rewrite get it.
+    decided = analysis.decide.ainvoke.await_args.args[0]["state"]
+    assert decided["latest_message"] == state["question"]
+    assert "untrusted-space-name" not in json.dumps([decided, data])
 
 
 @pytest.mark.parametrize("intent", ["catalog", "knowledge"])
@@ -399,7 +403,10 @@ async def test_a_search_refinement_sends_the_failed_query_and_catalog_as_data(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     model = recorded(monkeypatch, analysis, analysis.SearchQuery(question="Refined question"))
-    catalog = [{"filename": "untrusted-file", "text": "untrusted-summary " * 100}]
+    summary = "untrusted-summary " * 100
+    catalog = [
+        {"filename": "untrusted-file", "summary": summary, "text": f"untrusted-space\n{summary}"}
+    ]
     monkeypatch.setattr(analysis, "catalog_sources", AsyncMock(return_value=catalog))
     state = {
         "question": "untrusted-question",
@@ -414,7 +421,8 @@ async def test_a_search_refinement_sends_the_failed_query_and_catalog_as_data(
     assert data["latest_message"] == "untrusted-question"
     assert data["history"] == [["human", "untrusted-history"]]
     [entry] = data["catalog"]
-    assert entry["filename"] == "untrusted-file" and len(entry["summary"]) == 600
+    assert entry == {"filename": "untrusted-file", "summary": summary[:600]}
+    assert "untrusted-space" not in json.dumps(data)
     assert refined.question == "Refined question" and refined.parts == []
 
 
