@@ -172,6 +172,8 @@ Open:
 
 All 228 pages of the 17 PDFs were transcribed and compared with the text inside each PDF, 2026-12-15, USD 0.05: the words and numbers that differ are running headers, page numbers, footnote marks and the words that describe a chart, and of 297 cells beside a row's label none is printed beside another's. The page whose merged cell names three hazards was transcribed 12 times over three rounds with tables in HTML and 12 times with them in Markdown: 1 and 8 of them set a cell beside the wrong row.
 
+A ministry's signed circular that exists only as a scan, 3 pages of one image each without a text layer, was indexed at the first attempt, 2026-12-19, USD 0.026: its wording, read against the pages, is transcribed word for word, its own shortened spellings, typewritten number and stamped day included, and the faint seal under the signature is left out.
+
 Open:
 - On 1 of 12 transcriptions of the page whose merged cell names three hazards, the harms of all three stood in the first one's row. Its rows name all three hazards, as the page prints them in one cell.
 - A form's table without a header row is given one, `Field`, in 11 of 12 transcriptions of 1 such page.
@@ -216,7 +218,7 @@ Open:
 - The extraction check scores names and links, and no check scores a fact's relation: staff told to inform their manager of pain were extracted as responsible for the manager, though the statement is right, and about 12 of 390 links that say one thing applies to another, 2026-12-15, state an exemption from it.
 - The current prompt has run live on the worksheet's notes alone: the other 9 passages last met their expectations under earlier wordings of its rules on page breaks, on a document's own parts and signs or on the law a rule names.
 - Alternatives or parts joined inside one name stay one entity, such as an air-powered or 110 V alternative.
-- One extraction can leave a rule out by chance: of 4 extractions of the RIDDOR leaflet's last passage, 2026-12-14, one left out that following the guidance is not compulsory, and a rule about the whole document went by a different subject in each of the other 3. Search still finds the passage.
+- One extraction can leave a rule out by chance: of 4 extractions of the RIDDOR leaflet's last passage, 2026-12-14, one left out that following the guidance is not compulsory, and a rule about the whole document went by a different subject in each of the other 3. Search still finds the passage. One extraction of 3 of a circular's page left out the employer's duty with its 7 items, 2026-12-19, and nothing reports such a gap: the passage is still found, and the rule is missing from the facts that contradictions are sought among.
 - 118 statements of 5,013 facts, 2026-12-14, recur word for word in 172 further facts of their document, 47 of them alike in every field: 41 recur inside one chunk, 30 in neighbouring chunks, and 47 in chunks further apart. Where a table is cut between rows that write out the same merged cell, each chunk states the cell's facts again. Explore's fact search can list such a statement twice.
 
 ### Summaries
@@ -267,6 +269,7 @@ Questions whose facts lie on several pages, 2026-12-13, with all 17 workplace sa
 
 Open:
 - An answer can give a figure without saying that its table does not state the place the question names, as 1 of 1 live answer and 2 of 14 replays did, 2026-12-19, mostly where it answers without a further search.
+- A deadline whose rule names its cases on the page before was told as not clearly set for fires, in 1 of 1 answer, 2026-12-19, though both pages were among its sources.
 - A comparison across a change in what is counted opens with the plain difference, as "Yes", before it names the change.
 - An answer leaves out the detail one page adds to an item another page states in 1 of 6 answers.
 - An answer naming the standard that covers a case leaves out the standard's own statement, above the list of what should be happening, in 1 of 3 answers.
@@ -356,6 +359,8 @@ Open:
 - Jev marks a source note that names the claim's period for a claim about that period's figure.
 - A statement never crosses a Markdown block, so a value the transcription writes as its own paragraph under its lead-in, as a policy's named person under the responsibility they hold, is a statement that names no responsibility: 4 of 1,907 stored statements over 8 documents, 2026-12-19, and the answer that John Daly holds overall responsibility had his name marked without the responsibility above it.
 - A value typed into a PDF's form field is drawn on the page and missing from its text layer, so the viewer quotes it above the page instead of marking it, as `Paul Phillips (Assistant manager)` on page 3 of the example health and safety policy, 2026-12-19.
+- A page without a text layer gets no marks: each quote is listed above it, 15 of 15 on a scanned circular, 2026-12-19.
+- A list item is judged without the lead-in that says whom it binds, so on a page giving inspectors and employers similar duties, 3 of the inspectors' 7 items were marked for an answer on the employer's, 2026-12-19. Sent with its lead-in, joined to it or apart, each scored 0.76 or more, and under criteria naming who a statement is about 2 of the 3 still passed at 0.68 and 0.74.
 
 ### Routing decisions
 
