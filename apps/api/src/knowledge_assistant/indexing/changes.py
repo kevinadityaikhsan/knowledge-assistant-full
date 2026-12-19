@@ -3,6 +3,7 @@
 import difflib
 import json
 import logging
+from collections.abc import Iterator
 from typing import NamedTuple
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -59,8 +60,26 @@ class Sentence(NamedTuple):
     place: int
     text: str
     page: int
-    # The heading and the lead-in of the list it stands under, which can decide what it means.
+    # The heading and the lead-in it stands under, which can decide what it means.
     under: str
+
+
+def _leads(statement: dict, text: str) -> bool:
+    return statement["kind"] != "heading" and text.endswith(":")
+
+
+def _worded(chunks: list[dict]) -> Iterator[tuple[int, dict, str, bool]]:
+    """Each worded statement, its page, plain text and whether a lead-in ends the block before."""
+    block, lead, opened = None, False, False
+    for n, chunk in enumerate(chunks):
+        for statement in stored(chunk):
+            text = unmarked(statement["text"], quoted=False)
+            if not any(map(str.isalnum, text)):
+                continue
+            if (n, statement["block"]) != block:
+                block, opened = (n, statement["block"]), lead
+            yield chunk["page_start"], statement, text, opened
+            lead = _leads(statement, text)
 
 
 def sentences(chunks: list[dict]) -> list[Sentence]:
@@ -68,21 +87,18 @@ def sentences(chunks: list[dict]) -> list[Sentence]:
     # How a document numbers its items is no change, so a statement's label stays out.
     found: list[Sentence] = []
     heading = lead = ""
-    for chunk in chunks:
-        for statement in stored(chunk):
-            text = unmarked(statement["text"], quoted=False)
-            if not any(map(str.isalnum, text)):
-                continue
-            if statement["kind"] == "heading":
-                heading = lead = ""
-            elif not (statement["label"] or statement["kind"] == "item"):
-                lead = ""
-            under = " ".join(filter(None, (heading, lead)))
-            found.append(Sentence(len(found), text, chunk["page_start"], under))
-            if statement["kind"] == "heading":
-                heading = text
-            elif text.endswith(":"):
-                lead = text
+    for page, statement, text, opened in _worded(chunks):
+        # A lead-in covers the items of the list after it, or else the one paragraph after it.
+        if statement["kind"] == "heading":
+            heading = lead = ""
+        elif not (statement["label"] or statement["kind"] == "item" or opened):
+            lead = ""
+        under = " ".join(filter(None, (heading, lead)))
+        found.append(Sentence(len(found), text, page, under))
+        if statement["kind"] == "heading":
+            heading = text
+        elif _leads(statement, text):
+            lead = text
     return found
 
 

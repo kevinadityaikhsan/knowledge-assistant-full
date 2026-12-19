@@ -73,6 +73,22 @@ def test_a_sentence_carries_the_heading_and_lead_in_it_stands_under() -> None:
     ]
 
 
+def test_a_lead_in_covers_the_paragraph_right_after_it_and_no_later_one() -> None:
+    owner = "This is the policy statement of:\n\nDaly Response Alarm Systems\n\nIt is signed."
+    cover = "Of which:\n\n- falls;\n\n£17.6 billion\n\nNote:"
+
+    assert [(s.text, s.under) for s in sentences(_chunks(owner, cover, "Smith Ltd"))] == [
+        ("This is the policy statement of:", ""),
+        ("Daly Response Alarm Systems", "This is the policy statement of:"),
+        ("It is signed.", ""),
+        ("Of which:", ""),
+        ("falls;", "Of which:"),
+        ("£17.6 billion", ""),
+        ("Note:", ""),
+        ("Smith Ltd", "Note:"),
+    ]
+
+
 def _change(previous: list[str], new: list[str]) -> Change:
     return Change(previous=previous, new=new, summary="It changed.")
 
