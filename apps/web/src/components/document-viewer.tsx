@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { api, post } from "@/lib/api";
 import { formatPages } from "@/lib/format";
-import type { Proof } from "@/lib/types";
+import type { Proof, Quote } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface ViewerTarget {
@@ -26,7 +26,7 @@ export interface ViewerTarget {
   page?: number;
   pageEnd?: number;
   /** Words of the page to mark on it. */
-  quotes?: string[];
+  quotes?: Quote[];
   /** An answer whose proof of a citation is marked, as one marker or every marker of a source, with the proofs when it has them. */
   proof?: { messageId: string; source: number; marker?: number; proofs?: Proof[] | null };
   /** Asks a question in the chat the page was opened from. */
@@ -75,7 +75,7 @@ export function SourceView({ target }: { target: ViewerTarget }) {
   });
   const proofs = proof?.proofs ?? found.data?.proofs;
   const own = useMemo(() => (proof && proofs ? ownProofs(proofs, proof.source, proof.marker) : []), [proof, proofs]);
-  const quotes = useMemo(() => target.quotes ?? [...new Set(own.flatMap((each) => each.quotes))], [target.quotes, own]);
+  const quotes = useMemo(() => target.quotes ?? own.flatMap((each) => each.quotes), [target.quotes, own]);
   // File links expire after five minutes, so a document not open yet asks for a fresh one.
   const link = useCallback(() => fileLink(documentId, page).then(({ url }) => url.split("#")[0]), [documentId, page]);
   return <PdfView documentId={documentId} link={link} title={filename} page={page} quotes={quotes} waiting={found.isLoading} />;

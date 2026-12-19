@@ -5017,7 +5017,7 @@
                 "proof"
               ]
             },
-            "description": "For each [n] marker of a completed answer in order: its source number and the sentences of that source that state what the answer says before the marker. Found once, usually in the background right after the answer, and then kept with the answer, which history returns as proofs. A worksheet source has no quotes, since its citation carries the cells it highlights. 60 requests per minute."
+            "description": "For each [n] marker of a completed answer in order: its `source` number and `quotes`, the sentences of that source that state what the answer says before the marker, each as its `text` with up to 32 characters of the passage `before` and `after` it, which tell it from the same words elsewhere on the page. Found once, usually in the background right after the answer, and then kept with the answer, which history returns as proofs. A worksheet source has no quotes, since its citation carries the cells it highlights. 60 requests per minute."
           }
         },
         {

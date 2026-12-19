@@ -61,6 +61,24 @@ def test_a_grouped_figure_states_a_value_without_a_word_and_repeats_count_once()
     assert proof.statements(stored) == ["1,250", "Report it."]
 
 
+def test_a_quote_carries_the_words_around_it_at_each_place_it_stands() -> None:
+    stored = _stored(
+        ("paragraph", "Reports help employers avoid work-related deaths."),
+        ("heading", "What must be **reported**?"),
+        ("heading", "Deaths"),
+        ("row", "| All deaths | 126 |"),
+        ("heading", "Deaths"),
+    )
+    assert proof.quoted(stored, ["# Deaths"]) == [
+        {
+            "text": "# Deaths",
+            "before": " deaths. What must be reported ?",
+            "after": "All deaths 126 Deaths",
+        },
+        {"text": "# Deaths", "before": "reported ? Deaths All deaths 126", "after": ""},
+    ]
+
+
 def test_a_question_is_no_statement() -> None:
     stored = _stored(
         ("heading", "What must be reported?"),
@@ -125,10 +143,15 @@ async def test_every_marker_is_proved_once_stored_and_billed(
     monkeypatch.setattr(proof, "messages", SimpleNamespace(update_one=stored))
     answer = {**ANSWER, "content": "Leave is 25 days [1]. Again [1][1]. See the sheet [2]."}
     proofs = await proof.prove(answer)
+    quote = {
+        "text": "Staff get 25 days.",
+        "before": "Leave",
+        "after": "Managers, e.g. team leads, appro",
+    }
     assert proofs == [
-        {"source": 1, "quotes": ["Staff get 25 days."]},
-        {"source": 1, "quotes": ["Staff get 25 days."]},
-        {"source": 1, "quotes": ["Staff get 25 days."]},
+        {"source": 1, "quotes": [quote]},
+        {"source": 1, "quotes": [quote]},
+        {"source": 1, "quotes": [quote]},
         {"source": 2, "quotes": []},
     ]
     # "Again" cites the same source twice but is judged once, and a worksheet is never judged.
@@ -142,7 +165,8 @@ async def test_every_marker_is_proved_once_stored_and_billed(
 
 async def test_a_proved_answer_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(proof, "rows", AsyncMock(side_effect=AssertionError))
-    kept = [{"source": 1, "quotes": ["Staff get 25 days."]}]
+    quote = {"text": "Staff get 25 days.", "before": "Leave", "after": ""}
+    kept = [{"source": 1, "quotes": [quote]}]
     assert await proof.prove({**ANSWER, "content": "x [1]", "proofs": kept}) == kept
 
 

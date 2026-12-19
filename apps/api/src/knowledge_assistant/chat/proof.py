@@ -11,6 +11,7 @@ from knowledge_assistant.clients.mongo import messages
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import NoulAnswer, decide
 from knowledge_assistant.indexing.statements import stored
+from knowledge_assistant.knowledge.identity import unmarked
 from knowledge_assistant.usage.totals import bill_answer
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -24,6 +25,8 @@ ROW_CHARS = 160
 BREAKS = re.compile(r"(?:<br\s*/?>\s*)+", re.I)
 # A grouped figure, which a page number lacks, can state a value without a word.
 FIGURE = re.compile(r"\d[.,]\d{3}")
+# The characters kept on each side of a quote, as its words can stand elsewhere on the page too.
+AROUND = 32
 
 
 def worded(text: str) -> bool:
@@ -32,8 +35,8 @@ def worded(text: str) -> bool:
     return any(first and second for first, second in pairwise(kinds))
 
 
-def statements(stored: list[dict]) -> list[str]:
-    """A passage's statements, a heading marked and a long row as its cells, once each."""
+def _parts(stored: list[dict]) -> list[str]:
+    """A passage's statements in order, a heading marked and a long row as its cells."""
     found: list[str] = []
     for statement in stored:
         text = statement["text"]
@@ -45,11 +48,30 @@ def statements(stored: list[dict]) -> list[str]:
             found.append(f"# {text}")
         else:
             found.append(text)
+    return found
+
+
+def statements(stored: list[dict]) -> list[str]:
+    """The passage's statements that can prove a claim, once each."""
     # A question states nothing, so it cannot prove a claim.
     return [
         text
-        for text in dict.fromkeys(found)
+        for text in dict.fromkeys(_parts(stored))
         if (worded(text) or FIGURE.search(text)) and not text.rstrip("*_ ").endswith("?")
+    ]
+
+
+def quoted(stored: list[dict], proven: list[str]) -> list[dict]:
+    """The proven statements at each place they stand in the passage, with the words around them."""
+    parts = _parts(stored)
+    return [
+        {
+            "text": text,
+            "before": unmarked(" ".join(parts[:n]))[-AROUND:],
+            "after": unmarked(" ".join(parts[n + 1 :]))[:AROUND],
+        }
+        for n, text in enumerate(parts)
+        if text in proven
     ]
 
 
@@ -102,14 +124,15 @@ async def judge(claim: str, stored: list[dict], tracker: UsageTracker) -> list[s
     ]
 
 
-async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) -> list[str]:
-    """The sentences of the numbered source that state what the claim says."""
+async def _quotes(answer: dict, source: int, claim: str, tracker: UsageTracker) -> list[dict]:
+    """The numbered source's statements that state what the claim says, with their places."""
     citation = next((c for c in answer["citations"] if c["n"] == source), None)
     if not claim or citation is None or citation.get("worksheet"):
         return []
     query = "MATCH (c:Chunk {id: $id}) RETURN c.statements AS statements"
     found = await rows(query, id=citation["chunk_id"])
-    return await judge(claim, [s for row in found for s in stored(row)], tracker)
+    held = [s for row in found for s in stored(row)]
+    return quoted(held, await judge(claim, held, tracker))
 
 
 async def prove(answer: dict) -> list[dict]:

@@ -260,7 +260,8 @@ for (const stored of [true, false]) {
     await mockApi(page);
     await mockPdf(page, ["Contents", "Staff get 25 days of leave. Managers approve it."]);
     const content = "Leave is 25 days [1]. Your manager approves it [1].";
-    const proofs = [{ source: 1, quotes: ["Staff get 25 days of leave."] }, { source: 1, quotes: ["Managers approve it.", "Not on this page."] }];
+    const proofs = [{ source: 1, quotes: [{ text: "Staff get 25 days of leave.", before: "", after: "Managers approve it. Not on this" }] },
+      { source: 1, quotes: [{ text: "Managers approve it.", before: "Staff get 25 days of leave.", after: "Not on this page." }, { text: "**Not on this page.**", before: "", after: "" }] }];
     const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
     await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
@@ -284,6 +285,32 @@ for (const stored of [true, false]) {
     expect(asked).toBe(stored ? 0 : 1);
   });
 }
+
+test("a heading is marked where it stands, not in the sentence that holds its word", async ({ page }) => {
+  await mockApi(page);
+  await mockPdf(page, ["Contents"], async (pdf) => {
+    const sheet = pdf.addPage([595, 842]);
+    ["Advice on how to avoid work-related deaths.", "Types of reportable injury", "Deaths", "All deaths to workers must be reported."]
+      .forEach((text, index) => sheet.drawText(text, { x: 60, y: 700 - index * 100, size: 14 }));
+  });
+  const content = "Deaths are reported [1].";
+  const quote = { text: "# Deaths", before: "eaths. Types of reportable injury", after: "All deaths to workers must be re" };
+  // A heading standing twice in its passage under the same words is quoted twice and marked once.
+  const proofs = [{ source: 1, quotes: [quote, { ...quote }] }];
+  const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
+  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+    { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation], proofs },
+  ], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
+  const sheet = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true }).locator('[data-page="2"]');
+  const mark = sheet.locator("mark");
+  await expect(mark).toBeInViewport();
+  await expect(mark).toHaveCount(1);
+  const [marked, whole] = await Promise.all([mark.boundingBox(), sheet.boundingBox()]);
+  expect(Math.abs((marked!.y + marked!.height / 2 - whole!.y) / whole!.height - (842 - 505) / 842)).toBeLessThan(0.015);
+});
 
 for (const width of [1280, 390]) {
   test(`about a cited document asks one of its questions in the same chat at ${width}px`, async ({ page }) => {

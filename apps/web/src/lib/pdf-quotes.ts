@@ -1,4 +1,6 @@
-import search from "approx-string-match";
+import search, { type Match } from "approx-string-match";
+
+import type { Quote } from "@/lib/types";
 
 /** A marked area, as percentages of its page. */
 export interface Box {
@@ -14,10 +16,11 @@ export interface Word {
   box: Box;
 }
 
-/** Where quotes sit on a page, and the quotes it does not hold. */
+/** Where a quote sits on a page, nowhere when the page does not hold it, and how far the words around it agree there, from 0 to 1. */
 export interface Placed {
+  quote: Quote;
   boxes: Box[];
-  missing: string[];
+  agreed: number;
 }
 
 // Markdown around a quote's words: tags, link targets and emphasis.
@@ -31,48 +34,76 @@ export function letters(text: string): string {
   return [...text.replace(MARKUP, " ").normalize("NFKC").toLowerCase()].filter((char) => LETTER.test(char)).join("");
 }
 
-/** Where each quote sits in a page's text layer, and the quotes the page's text does not hold. */
-export function quoteBoxes(layer: HTMLElement, quotes: string[]): Placed {
+function digits(text: string): string {
+  return text.replace(/\P{N}/gu, "");
+}
+
+/** The share of the wanted letters that the text holds in order. */
+function alike(text: string, wanted: string): number {
+  return text ? 1 - search(text, wanted, wanted.length)[0].errors / wanted.length : 0;
+}
+
+/** Where a quote stands among a page's letters, words that stand more than once where most of the words around them agree. */
+function places(page: string, quote: Quote, misread = 0): { matches: Match[]; agreed: number } {
+  const wanted = letters(quote.text);
+  const before = letters(quote.before ?? "");
+  const after = letters(quote.after ?? "");
+  // A misread letter still finds its sentence, but another number is another statement.
+  const found = (wanted ? search(page, wanted, Math.floor(wanted.length * misread)) : [])
+    .filter(({ start, end }) => digits(page.slice(start, end)) === digits(wanted))
+    .map((match) => {
+      const sides = [
+        ...(before ? [alike(page.slice(Math.max(0, match.start - before.length), match.start), before)] : []),
+        ...(after ? [alike(page.slice(match.end, match.end + after.length), after)] : []),
+      ];
+      return { match, agreed: sides.length ? sides.reduce((sum, side) => sum + side) / sides.length : 1 };
+    });
+  const agreed = Math.max(0, ...found.map((each) => each.agreed));
+  const matches: Match[] = [];
+  for (const each of found) {
+    // One misread place can match with several ends.
+    if (each.agreed === agreed && each.match.start >= (matches.at(-1)?.end ?? 0)) matches.push(each.match);
+  }
+  return { matches, agreed };
+}
+
+/** Where each quote sits in a page's text layer. */
+export function quoteBoxes(layer: HTMLElement, quotes: Quote[]): Placed[] {
   let page = "";
-  const places: { node: Text; offset: number }[] = [];
+  const chars: { node: Text; offset: number }[] = [];
   const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     for (let offset = 0; offset < node.data.length; offset++) {
       for (const char of letters(node.data[offset])) {
         page += char;
-        places.push({ node, offset });
+        chars.push({ node, offset });
       }
     }
   }
   const bounds = layer.getBoundingClientRect();
-  const boxes: Box[] = [];
-  const missing: string[] = [];
-  for (const quote of quotes) {
-    const wanted = letters(quote);
-    const start = wanted ? page.indexOf(wanted) : -1;
-    if (start < 0) {
-      missing.push(quote);
-      continue;
-    }
-    // One range per text run, since a range across runs also covers the gaps between columns.
-    const end = start + wanted.length - 1;
-    for (let at = start; at <= end;) {
-      const { node } = places[at];
-      let last = at;
-      while (last < end && places[last + 1].node === node) last++;
-      const range = document.createRange();
-      range.setStart(node, places[at].offset);
-      range.setEnd(node, places[last].offset + 1);
-      for (const rect of range.getClientRects()) {
-        boxes.push({
-          left: ((rect.left - bounds.left) / bounds.width) * 100, top: ((rect.top - bounds.top) / bounds.height) * 100,
-          width: (rect.width / bounds.width) * 100, height: (rect.height / bounds.height) * 100,
-        });
+  return quotes.map((quote) => {
+    const { matches, agreed } = places(page, quote);
+    const boxes: Box[] = [];
+    for (const { start, end } of matches) {
+      // One range per text run, since a range across runs also covers the gaps between columns.
+      for (let at = start; at < end;) {
+        const { node } = chars[at];
+        let last = at;
+        while (last + 1 < end && chars[last + 1].node === node) last++;
+        const range = document.createRange();
+        range.setStart(node, chars[at].offset);
+        range.setEnd(node, chars[last].offset + 1);
+        for (const rect of range.getClientRects()) {
+          boxes.push({
+            left: ((rect.left - bounds.left) / bounds.width) * 100, top: ((rect.top - bounds.top) / bounds.height) * 100,
+            width: (rect.width / bounds.width) * 100, height: (rect.height / bounds.height) * 100,
+          });
+        }
+        at = last + 1;
       }
-      at = last + 1;
     }
-  }
-  return { boxes, missing };
+    return { quote, boxes, agreed };
+  });
 }
 
 function around(one: Box, other: Box): Box {
@@ -103,33 +134,26 @@ export function inColumns(lines: Word[][]): Word[][] {
 }
 
 /** Where each quote sits among the words read from a drawn page, given line by line. */
-export function wordBoxes(lines: Word[][], quotes: string[]): Placed {
+export function wordBoxes(lines: Word[][], quotes: Quote[]): Placed[] {
   let page = "";
-  const places: { line: number; box: Box }[] = [];
+  const chars: { line: number; box: Box }[] = [];
   lines.forEach((words, line) => words.forEach(({ text, box }) => {
     for (const char of letters(text)) {
       page += char;
-      places.push({ line, box });
+      chars.push({ line, box });
     }
   }));
-  const digits = (text: string) => text.replace(/\P{N}/gu, "");
-  const boxes: Box[] = [];
-  const missing: string[] = [];
-  for (const quote of quotes) {
-    const wanted = letters(quote);
-    // A misread letter still finds its sentence, but another number is another statement.
-    const found = wanted && search(page, wanted, Math.floor(wanted.length * MISREAD))
-      .find(({ start, end }) => digits(page.slice(start, end)) === digits(wanted));
-    if (!found) {
-      missing.push(quote);
-      continue;
+  return quotes.map((quote) => {
+    const { matches, agreed } = places(page, quote, MISREAD);
+    const boxes: Box[] = [];
+    for (const { start, end } of matches) {
+      // One mark per line, from its first quoted word to its last.
+      let marked = -1;
+      for (const { line, box } of chars.slice(start, end)) {
+        boxes.push(line === marked ? around(boxes.pop()!, box) : box);
+        marked = line;
+      }
     }
-    // One mark per line, from its first quoted word to its last.
-    let marked = -1;
-    for (const { line, box } of places.slice(found.start, found.end)) {
-      boxes.push(line === marked ? around(boxes.pop()!, box) : box);
-      marked = line;
-    }
-  }
-  return { boxes, missing };
+    return { quote, boxes, agreed };
+  });
 }

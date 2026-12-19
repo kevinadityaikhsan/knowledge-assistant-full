@@ -2,6 +2,7 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import type { Worker } from "tesseract.js";
 
 import { type Box, inColumns, type Placed, type Word, wordBoxes } from "@/lib/pdf-quotes";
+import type { Quote } from "@/lib/types";
 
 // The build copies the reader's program and its languages here.
 const ASSETS = "/ocr-assets";
@@ -12,6 +13,8 @@ const AUTO = "3";
 const SPARSE = "11";
 // The picture's longer side in pixels is about 150 and 200 dots an inch on A4, as each size reads words the other misses.
 const READINGS = [{ layout: AUTO, side: 1732 }, { layout: SPARSE, side: 2338 }];
+// The share of the words around a quote that shows it was read where it stands.
+const SURE = 0.5;
 // Quarter turns clockwise, as a page can be printed sideways.
 const TURNS = [0, 1, 3];
 
@@ -49,12 +52,20 @@ async function readLines(page: PDFPageProxy, { layout, side }: typeof READINGS[n
   return (layout === SPARSE ? inColumns(lines) : lines).map((words) => words.map(({ text, box }) => ({ text, box: turnedBack(box, turn) })));
 }
 
+function sure({ boxes, agreed }: Placed): boolean {
+  return boxes.length > 0 && agreed >= SURE;
+}
+
+/** The surer of two readings of a quote, as one can miss its words where they stand and hold them elsewhere. */
+export function surer(first: Placed, next: Placed): Placed {
+  return next.boxes.length && (!first.boxes.length || (!sure(first) && next.agreed > first.agreed)) ? next : first;
+}
+
 /** Where quotes sit on a page as it is drawn, for words its text layer lacks, as on a scan or in a filled form. */
-export async function drawnBoxes(page: PDFPageProxy, quotes: string[], upright: boolean): Promise<Placed> {
+export async function drawnBoxes(page: PDFPageProxy, quotes: Quote[], upright: boolean): Promise<Placed[]> {
   const known = read.get(page) ?? new Map<string, Promise<Word[][]>>();
   read.set(page, known);
-  const boxes: Box[] = [];
-  let missing = quotes;
+  let placed: Placed[] = quotes.map((quote) => ({ quote, boxes: [], agreed: 0 }));
   let reader: Promise<Worker> | null = null;
   try {
     for (const turn of upright ? [0] : TURNS) {
@@ -67,17 +78,16 @@ export async function drawnBoxes(page: PDFPageProxy, quotes: string[], upright: 
           known.set(key, lines);
           lines.catch(() => known.delete(key));
         }
-        const placed = wordBoxes(await lines, missing);
-        boxes.push(...placed.boxes);
-        missing = placed.missing;
-        if (!missing.length) return { boxes, missing };
+        const found = wordBoxes(await lines, quotes);
+        placed = placed.map((best, index) => surer(best, found[index]));
+        if (placed.every(sure)) return placed;
       }
       // A page that holds one of its quotes is the right way up.
-      if (boxes.length) break;
+      if (placed.some(({ boxes }) => boxes.length)) break;
     }
   } finally {
     // The reader holds its languages in memory, so it leaves with the page it was started for.
     void reader?.then((worker) => worker.terminate(), () => undefined);
   }
-  return { boxes, missing };
+  return placed;
 }

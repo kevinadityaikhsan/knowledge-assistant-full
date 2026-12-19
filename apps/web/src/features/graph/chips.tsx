@@ -35,7 +35,7 @@ export function EntityChip({ entity, onOpen, href, className }: {
 export function PageChip({ documentId, filename, page, quote }: { documentId: string; filename: string; page: number; quote?: string }) {
   const view = useDocumentViewer();
   return (
-    <button type="button" onClick={() => view({ documentId, filename, page, quotes: quote ? [quote] : undefined })} aria-label={`${filename}, page ${page}`}
+    <button type="button" onClick={() => view({ documentId, filename, page, quotes: quote ? [{ text: quote }] : undefined })} aria-label={`${filename}, page ${page}`}
       className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 pointer-coarse:px-2.5 pointer-coarse:py-1.5">
       p. {page}
     </button>
@@ -46,7 +46,7 @@ export function PageChip({ documentId, filename, page, quote }: { documentId: st
 export function SourceChip({ documentId, filename, page, quote }: { documentId: string; filename: string; page: number; quote?: string }) {
   const view = useDocumentViewer();
   return (
-    <button type="button" onClick={() => view({ documentId, filename, page, quotes: quote ? [quote] : undefined })}
+    <button type="button" onClick={() => view({ documentId, filename, page, quotes: quote ? [{ text: quote }] : undefined })}
       aria-label={`${filename}, page ${page}`} className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 pointer-coarse:py-1.5">
       <FileText aria-hidden className="size-3 shrink-0" />
       <span className="truncate">{filename}</span>

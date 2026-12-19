@@ -97,10 +97,17 @@ export type DocumentStatus =
   | "replaced"
   | "deleted";
 
+/** Words of a page, with the words around them that tell them from the same words elsewhere on it. */
+export interface Quote {
+  text: string;
+  before?: string;
+  after?: string;
+}
+
 /** A citation marker's source and the sentences of it that state what the answer says there. */
 export interface Proof {
   source: number;
-  quotes: string[];
+  quotes: Quote[];
 }
 
 export interface Citation {

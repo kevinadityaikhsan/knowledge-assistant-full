@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { drawnBoxes } from "@/lib/drawn-words";
-import { type Box, quoteBoxes } from "@/lib/pdf-quotes";
+import { plainWords } from "@/lib/format";
+import { type Box, type Placed, quoteBoxes } from "@/lib/pdf-quotes";
+import type { Quote } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // The build copies the library's worker, fonts and image decoders here.
 const ASSETS = "/pdf-assets/";
-const NO_QUOTES: string[] = [];
+const NO_QUOTES: Quote[] = [];
 // Documents kept open for the session, so a citation of one already read opens at once.
 const KEPT = 4;
 // The longest a page stays hidden while its marks are found, after which it shows without them.
@@ -48,8 +50,8 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
   number: number;
   width: number;
   ratio: number;
-  quotes: string[];
-  onDrawn?: (first: HTMLElement | null, missing: string[]) => void;
+  quotes: Quote[];
+  onDrawn?: (first: HTMLElement | null, missing: Quote[]) => void;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -97,10 +99,13 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
   useEffect(() => {
     if (!drawn || !text.current) return;
     let left = false;
-    const { boxes: written, missing } = quoteBoxes(text.current, quotes);
-    const show = (placed: Box[], unmarked: string[], move: boolean) => {
+    const placed = quoteBoxes(text.current, quotes);
+    const written = placed.filter((each) => each.boxes.length);
+    const missing = placed.filter((each) => !each.boxes.length).map(({ quote }) => quote);
+    const show = (marked: Placed[], unmarked: Quote[], move: boolean) => {
       if (left) return;
-      setBoxes(placed);
+      // Claims proved by the same words mark them once.
+      setBoxes([...new Map(marked.flatMap((each) => each.boxes).map((box) => [`${box.left} ${box.top}`, box])).values()]);
       setReading(false);
       requestAnimationFrame(() => { if (!left) onDrawn?.(move ? marks.current?.querySelector("mark") ?? null : null, unmarked); });
     };
@@ -110,7 +115,7 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
       setReading(true);
       // A page already resting on a mark stays there, and one that can't be read lists its quotes above it.
       pdf.getPage(number).then((page) => drawnBoxes(page, missing, written.length > 0)).then(
-        (drawnOn) => show([...written, ...drawnOn.boxes], drawnOn.missing, !written.length),
+        (drawn) => show([...written, ...drawn], drawn.filter((each) => !each.boxes.length).map(({ quote }) => quote), !written.length),
         () => show(written, missing, false),
       );
     });
@@ -139,7 +144,7 @@ export function PdfView({ documentId, link, title, page, quotes = NO_QUOTES, wai
   link: () => Promise<string>;
   title: string;
   page: number;
-  quotes?: string[];
+  quotes?: Quote[];
   /** The quotes are still being found, so the page waits for them before it shows. */
   waiting?: boolean;
   className?: string;
@@ -188,10 +193,10 @@ export function PdfView({ documentId, link, title, page, quotes = NO_QUOTES, wai
     return () => window.clearTimeout(timer);
   }, [ready, page]);
 
-  const showMarked = useCallback((first: HTMLElement | null, unmarked: string[]) => {
+  const showMarked = useCallback((first: HTMLElement | null, unmarked: Quote[]) => {
     if (waiting) return;
     first?.scrollIntoView({ block: "center" });
-    setMissing(unmarked);
+    setMissing([...new Set(unmarked.map(({ text }) => plainWords(text)))]);
     setPlaced(true);
   }, [waiting]);
 
