@@ -1,13 +1,13 @@
 """Which tables an answer is offered: those that fit the question, and those its passages hold."""
 
 import re
-from collections import Counter
 from itertools import zip_longest
 from typing import cast
 
 from bson import ObjectId
 
 from knowledge_assistant.clients.embedding import embed_query
+from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import ChoiceAnswer, chances, decide
@@ -18,7 +18,7 @@ from knowledge_assistant.tables.store import listed_rows
 from knowledge_assistant.tables.structure import Column, phrase
 
 MAX_TABLES = 6
-# The closest tables in scope, each of which Jev judges.
+# The first tables in scope that a question calls for, each of which Jev judges.
 JUDGED_TABLES = 40
 # Characters of a table's row labels that a judgment reads.
 LABEL_CHARS = 700
@@ -54,19 +54,17 @@ BEST_TABLE = (
     "`{name}` holds the value, ranking or comparison the question asks for, measured for the "
     "group it asks about."
 )
-# A row label counts when the text names it word for word, or when it holds the whole text.
-NAMED_LABELS = (
-    "[label IN {labels} WHERE $words CONTAINS ' ' + label + ' ' "
-    "OR ' ' + label + ' ' CONTAINS $words]"
-)
+SCOPE = "c.space_id IN $space_ids AND ($document_ids IS NULL OR c.document_id IN $document_ids)"
 # A table is found by its own passage, the one of its document that names the table it describes.
-LOCATED = f"""MATCH (c:Chunk)
-WHERE c.table IS NOT NULL AND c.space_id IN $space_ids
-  AND ($document_ids IS NULL OR c.document_id IN $document_ids)
+NEAREST = f"""MATCH (c:Chunk) WHERE c.table IS NOT NULL AND {SCOPE}
 RETURN c.id AS chunk_id, c.document_id AS document_id, c.table AS table,
-       c.worksheet AS worksheet, c.title AS title,
-       {NAMED_LABELS.format(labels="c.row_labels")} AS labels
+       c.worksheet AS worksheet, c.title AS title
 ORDER BY vector.similarity.cosine(c.embedding, $vector) DESC"""
+# People name a row by the word that sets it apart, such as a city's, not by its whole label.
+HOLDING = f"""UNWIND $words AS word
+CALL db.index.fulltext.queryNodes('table_row_labels', word) YIELD node AS c
+WHERE {SCOPE}
+RETURN word, collect(c.id) AS chunk_ids"""
 ROW_LABELS = """MATCH (c:Chunk) WHERE c.id IN $ids
 RETURN c.id AS chunk_id, c.row_labels AS row_labels"""
 # The candidate tables whose briefs list their rows, so a first query can name them.
@@ -101,17 +99,38 @@ def _place(table: dict) -> tuple[str, str]:
     return table["document_id"], table["table"]
 
 
+def ordered(text: str, found: list[dict], holding: dict[str, set[str]]) -> list[dict]:
+    """Tables given nearest in meaning first, in the order the text calls for them."""
+    # Those named, those holding each word and the nearest take turns, rarest word first.
+    words = sorted(holding, key=lambda word: len(holding[word]))
+    tables = [
+        {**table, "words": [word for word in words if table["chunk_id"] in holding[word]]}
+        for table in found
+    ]
+    lists = [[table for table in tables if word in table["words"]] for word in words]
+    named = [table for table in tables if _named(text, table)]
+    turns = (table for turn in zip_longest(named, *lists, tables) for table in turn if table)
+    return list({_place(table): table for table in turns}.values())
+
+
 async def located(
     text: str, space_ids: list[str], document_ids: list[str] | None = None
 ) -> list[dict]:
-    """Every table in scope, nearest in meaning first, with those of its row labels named."""
-    return await rows(
-        LOCATED,
-        vector=await embed_query(text),
-        words=f" {phrase(text)} ",
-        space_ids=space_ids,
-        document_ids=document_ids,
+    """Every table in scope in the order the text calls for them, with its words each holds."""
+    scope = {"space_ids": space_ids, "document_ids": document_ids}
+    words = list(dict.fromkeys(phrase(text).split()))
+    vector = await embed_query(text)
+    found, holding = await gather_calls(
+        [rows(NEAREST, vector=vector, **scope), rows(HOLDING, words=words, **scope)]
     )
+    held = {row["word"]: set(row["chunk_ids"]) for row in holding}
+    return ordered(text, found, {word: held[word] for word in words if word in held})
+
+
+def leading(labels: list[str], words: list[str]) -> list[str]:
+    """The labels holding the words first, in the words' order, then the others as they stand."""
+    at = {word: n for n, word in enumerate(words)}
+    return sorted(labels, key=lambda label: min(at.get(w, len(at)) for w in label.split()))
 
 
 async def cards(
@@ -129,16 +148,16 @@ async def cards(
     ]
     stored = await rows(ROW_LABELS, ids=[table["chunk_id"] for table in tables])
     labels = {row["chunk_id"]: row["row_labels"] for row in stored}
-    # The labels named lead, so a judgment that reads only the first ones sees them.
-    leading = {
-        _place(table): list(dict.fromkeys([*table["labels"], *labels.get(table["chunk_id"], [])]))
+    # The labels asked about lead, so a judgment that reads only the first ones sees them.
+    shown = {
+        _place(table): leading(labels.get(table["chunk_id"], []), table["words"])
         for table in tables
     }
     found = {}
     async for document in await documents.aggregate(pipeline):
         card = document.pop("tables")
         place = str(document["_id"]), card["table"]
-        found[place] = (document, {**card, "row_labels": leading[place]})
+        found[place] = (document, {**card, "row_labels": shown[place]})
     return found
 
 
@@ -175,16 +194,6 @@ async def best(question: str, judged: list[dict]) -> list[float]:
     )
     found = cast(ChoiceAnswer, result.answers["best"]).probabilities
     return [found[name] for name in tables]
-
-
-def nearest(question: str, found: list[dict]) -> list[dict]:
-    """The tables to judge, from those in scope, which come nearest in meaning first."""
-    # Tables named, near in meaning and holding each label take turns, so none hides a rare one.
-    held = Counter(label for table in found for label in table["labels"])
-    labelled = [[t for t in found if label in t["labels"]] for label in sorted(held, key=held.get)]
-    rankings = [[table for table in found if _named(question, table)], found, *labelled]
-    turns = (table for turn in zip_longest(*rankings) for table in turn if table)
-    return list({_place(table): table for table in turns}.values())[:JUDGED_TABLES]
 
 
 async def candidates(question: str, pairs: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
@@ -234,7 +243,7 @@ async def discover(state: dict) -> tuple[list[dict], dict[str, tuple[dict, dict]
     question = state["analysis"].question
     found = await located(question, state["space_ids"], state.get("document_ids"))
     aliases = {_place(t): t["alias"] for t in carried_tables(state) if t["alias"][0] == "a"}
-    judged = nearest(question, found)
+    judged = found[:JUDGED_TABLES]
     carried = [table for table in found if _place(table) in aliases]
     read = await cards([*judged, *carried], state["space_ids"])
     offered = {alias: read[place] for place, alias in aliases.items() if place in read}

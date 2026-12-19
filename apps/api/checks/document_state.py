@@ -585,22 +585,24 @@ async def check_table_search() -> None:
     rare = await book(900, space, "darlington", "special schools of the north")
     await book(0, other)
     await book(0, space, shown=False)
-    asked = "Total of pupils in Darlington?"
+    asked = "Total pupils in Darlington?"
     found = await ask(asked)
-    assert [table["document_id"] for table in found] == [*books, rare], found[:3]
-    assert found[-1]["labels"] == ["total", "darlington"] and found[0]["labels"] == ["total"]
-    # A label counts word for word, or when it holds the whole text.
-    assert (await ask("What about Darlingtonshire?"))[-1]["labels"] == []
-    assert (await ask("Special schools"))[-1]["labels"] == ["special schools of the north"]
+    # The table holding the rarest word comes first, and the others nearest in meaning first.
+    assert [table["document_id"] for table in found] == [rare, *books], found[:3]
+    assert found[0]["words"] == ["darlington", "total"] and found[1]["words"] == ["total"]
+    # One word of a label is enough, and it counts as a whole word.
+    part = (await ask("Schools up north"))[0]
+    assert part["document_id"] == rare and part["words"] == ["schools", "north"]
+    apart = await ask("What about Darlingtonshire?")
+    assert [table["document_id"] for table in apart] == [*books, rare] and not apart[-1]["words"]
     assert [table["document_id"] for table in await ask(asked, [books[7]])] == [books[7]]
-    judged = discovery.nearest(asked, found)
-    assert rare in [table["document_id"] for table in judged[:3]]
+    judged = found[: discovery.JUDGED_TABLES]
     await mongo.documents.update_one({"_id": ObjectId(books[0])}, {"$set": {"status": "replaced"}})
     read = await discovery.cards(judged, [space])
     assert (books[0], "t0") not in read and len(read) == len(judged) - 1
     document, card = read[rare, "t0"]
     assert "tables" not in document and card["title"] == "Pupils 900"
-    assert card["row_labels"] == ["total", "darlington", "special schools of the north"]
+    assert card["row_labels"] == ["darlington", "total", "special schools of the north"]
     print("A table is found by its own passage, and a rare row among many tables.")
 
 

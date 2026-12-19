@@ -226,7 +226,7 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
     document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
     pct = {c.letter: c.name for c in table.columns}["AE"]
     found["row_labels"] = store.row_labels(table)
-    place = {"document_id": str(document["_id"]), "chunk_id": "c", "labels": []}
+    place = {"document_id": str(document["_id"]), "chunk_id": "c", "words": []}
     place |= {key: found[key] for key in ("table", "worksheet", "title")}
     monkeypatch.setattr(discovery, "located", AsyncMock(return_value=[place]))
     read = AsyncMock(return_value={(str(document["_id"]), "t0"): (document, found)})
@@ -344,7 +344,7 @@ async def test_a_follow_up_keeps_the_alias_of_a_table_it_carries(
     held = {"table": "t0", "worksheet": "Counts", "title": "Counts", "rows": 1, "columns": []}
     stored = {(str(d["_id"]), "t0"): (d, held) for d in (first, second)}
 
-    found = [{**held, "document_id": str(d["_id"]), "labels": []} for d in (first, second)]
+    found = [{**held, "document_id": str(d["_id"]), "words": []} for d in (first, second)]
     monkeypatch.setattr(discovery, "located", AsyncMock(return_value=found))
     monkeypatch.setattr(discovery, "cards", AsyncMock(return_value=stored))
     monkeypatch.setattr(discovery, "candidates", AsyncMock(side_effect=lambda _, pairs: pairs))
@@ -609,24 +609,40 @@ def test_a_queried_worksheet_adds_its_context_to_search_and_not_its_rows(sheets:
     assert all(p["cells"] is None for p in passages if p["kind"] != "table")
 
 
-def place(document: str, *labels: str, title: str = "Counts") -> dict:
-    """A table as the search returns it, with the labels the question names."""
+def place(document: str, title: str = "Counts") -> dict:
+    """A table as the search returns it."""
     shown = {"table": "t0", "worksheet": "Sheet", "title": title}
-    return {**shown, "document_id": document, "labels": list(labels)}
+    return {**shown, "document_id": document, "chunk_id": document}
 
 
-def judged_first(question: str, found: list[dict]) -> list[str]:
-    return [table["document_id"] for table in discovery.nearest(question, found)]
+def judged_first(question: str, found: list[dict], **holding: list[dict]) -> list[str]:
+    """The documents judged, given which tables hold each word of the question in a row label."""
+    held = {word: {table["chunk_id"] for table in tables} for word, tables in holding.items()}
+    called = discovery.ordered(question, found, held)
+    return [table["document_id"] for table in called[: discovery.JUDGED_TABLES]]
 
 
 def test_a_rare_row_is_judged_however_many_tables_are_nearer_or_share_a_common_one() -> None:
     nearer = [place(f"near {n}") for n in range(500)]
-    dated = [place(f"dated {n}", "2018 19") for n in range(500)]
-    found = [*nearer, *dated, place("rare", "2018 19", "darlington")]
-    judged = judged_first("How many were absent in Darlington in 2018/19?", found)
+    total, rare = [place(f"total {n}") for n in range(500)], place("rare")
+    question = "How many in total were absent in Bristol?"
+    found = [*nearer, *total, rare]
+    judged = judged_first(question, found, total=[*total, rare], bristol=[rare])
     assert len(judged) == len(set(judged)) == discovery.JUDGED_TABLES
-    # The nearest in meaning and the nearest of each label all keep their places.
-    assert set(judged[:3]) == {"near 0", "rare", "dated 0"}
+    # A table holding the rarest word comes first, as it stands for its document in the finder.
+    assert judged[:3] == ["rare", "total 0", "near 0"]
+
+
+def test_the_labels_asked_about_lead_those_holding_a_common_word() -> None:
+    labels = ["england", "yorkshire and the humber", "bristol city of", "south west"]
+    words = ["bristol", "the"]
+    assert discovery.leading(labels, words) == [
+        "bristol city of",
+        "yorkshire and the humber",
+        "england",
+        "south west",
+    ]
+    assert discovery.leading(labels, []) == labels
 
 
 def test_a_table_the_question_names_is_judged_and_a_shared_name_hides_no_rare_row() -> None:
@@ -634,8 +650,8 @@ def test_a_table_the_question_names_is_judged_and_a_shared_name_hides_no_rare_ro
     asked = "What does Table 5.3 show for Darlington?"
     assert judged_first(asked, [*near, place("far", title="Table 5.3")])[0] == "far"
     shared = [place(f"shared {n}", title="Table 5.3") for n in range(100)]
-    found = [*near, *shared, place("rare", "darlington", title="Table 5.3")]
-    assert "rare" in judged_first(asked, found)[:3]
+    rare = place("rare", title="Table 5.3")
+    assert "rare" in judged_first(asked, [*near, *shared, rare], darlington=[rare])[:3]
 
 
 async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_row_named(

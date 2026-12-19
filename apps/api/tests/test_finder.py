@@ -64,14 +64,22 @@ def library(
 
     async def located(topic: str, _: list[str], within: list[str]) -> list[dict]:
         assert within == [str(r["_id"]) for r in records]
-        return [
-            {"document_id": i, "table": t, "labels": [x for x in found["row_labels"] if topic in x]}
-            for (i, t), (_, found) in held.items()
+        found = [
+            {"document_id": i, "chunk_id": t, "table": t, "worksheet": "Table 1", "title": t}
+            for i, t in held
         ]
+        rows = {t: " ".join(card["row_labels"]).split() for (_, t), (_, card) in held.items()}
+        holding = {word: {t for t in rows if word in rows[t]} for word in topic.split()}
+        return discovery.ordered(topic, found, holding)
 
     async def cards(tables: list[dict], _: list[str]) -> dict[tuple, tuple[dict, dict]]:
         asked.read = [(table["document_id"], table["table"]) for table in tables]
-        return {place: held[place] for place in asked.read}
+        words = {(table["document_id"], table["table"]): table["words"] for table in tables}
+        return {
+            place: (held[place][0], card | {"row_labels": discovery.leading(card["row_labels"], w)})
+            for place, w in words.items()
+            for card in [held[place][1]]
+        }
 
     monkeypatch.setattr(finder, "located", located)
     monkeypatch.setattr(finder, "cards", cards)
@@ -139,10 +147,10 @@ async def test_a_workbook_is_judged_by_the_table_whose_row_names_the_topic(
 ) -> None:
     others = [f"industry number {n}" for n in range(200)]
     near = table("Near", others)
-    named = table("Named", ["agriculture forestry and fishing", *others])
+    named = table("Named", [*others, "agriculture forestry and fishing"])
     records = [record("0.1 leaflet"), record("0.9 book")]
     asked = library(monkeypatch, records, {}, {"0.9 book": [near, named]})
-    [book] = await finder.find("forestry", "Documents about forestry", SPACES)
+    [book] = await finder.find("forestry industry", "Documents about forestry", SPACES)
     source = book["sources"][-1]
     assert (source["worksheet"], source["cell_range"], source["page_start"]) == (
         "Table 1",

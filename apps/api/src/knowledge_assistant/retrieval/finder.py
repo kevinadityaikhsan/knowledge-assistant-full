@@ -49,16 +49,16 @@ async def _ranked(topic: str, space_ids: list[str], document_ids: list[str]) -> 
         for row in found:
             first.setdefault(row["document_id"], row["chunk_id"])
         closest.append(first)
-    # A table with a row on the topic comes before those only near it in meaning.
-    nearest: dict[str, dict] = {}
-    for table in sorted(tables, key=lambda table: not table["labels"]):
-        nearest.setdefault(table["document_id"], table)
+    # A document is judged by the first of its tables that the topic calls for.
+    called: dict[str, dict] = {}
+    for table in tables:
+        called.setdefault(table["document_id"], table)
     return {
         key: {
             "passages": list(dict.fromkeys(first[key] for first in closest if key in first)),
-            "table": nearest.get(key),
+            "table": called.get(key),
         }
-        for key in reciprocal_rank_fusion([*map(list, closest), list(nearest)])
+        for key in reciprocal_rank_fusion([*map(list, closest), list(called)])
     }
 
 
