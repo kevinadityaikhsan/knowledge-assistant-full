@@ -127,6 +127,17 @@ async def confirmed_versions(document: dict) -> list[dict]:
     return older
 
 
+async def refuse_copy(space_id: str, sha256: str, user: dict) -> None:
+    """Refuses an upload whose bytes a document of its space already holds."""
+    copy = await documents.find_one(
+        {"space_id": space_id, "sha256": sha256, "status": {"$in": list(PDF_STATUSES)}}
+    )
+    if copy is not None:
+        name = f' as "{copy["filename"]}"' if can_see(user, copy) else ""
+        message = f"This file is already in this space{name}."
+        raise ApiError(409, "DOCUMENT_ALREADY_UPLOADED", message)
+
+
 async def finish_upload(document: dict) -> dict:
     """Publishes a stored upload's record, unless its reservation expired meanwhile."""
     stored = await documents.find_one_and_update(

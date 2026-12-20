@@ -93,7 +93,7 @@ The chunk full-text query applies its limit before the space filter (`FULLTEXT_Q
   - [kg_eval.py](../../evaluation/kg_eval.py) gains a space selector, and scores each graph with the same gold set and judge. Scoring one graph twice measures only the judge.
   - The `extract` alias and its price in [pricing.py](../../apps/api/src/knowledge_assistant/usage/pricing.py) change together if fact recall, grounded precision, merges and cross-document links hold.
 - **Limits.**
-  - Office files and images are converted by Gotenberg inside the upload request, and PDFs skip conversion.
+  - Word and PowerPoint files are converted by Gotenberg inside the upload request, and PDFs skip conversion.
   - Raising the page limit for converted formats first moves their conversion to the worker, with a visible state for a conversion that fails. A higher size limit streams uploads to storage.
   - The limits rise once stage outputs are reused and workers are fenced.
 
@@ -102,10 +102,9 @@ The chunk full-text query applies its limit before the space filter (`FULLTEXT_Q
 The reader keeps raw values with their displayed text. It marks hidden sheets, rows and columns, and uncached formulas. It detects `,`, `;` and tab delimiters, and guards expanded size and cell counts. Regions, number formats and visibility are in [visualization.md](visualization.md). On top of those:
 - **Uncached formulas.** An uncached formula is a missing value in SQL tables and figures, and the card notes its column.
 - **Chart sheets.** Preview pages map to sheets in workbook order. Worksheets are read from their cells, and chart-sheet pages go through OCR as passages. The mapping is tested with hidden, empty and chart sheets in one workbook.
-- **CSV encoding and decimals.**
-  - A CSV that does not decode as UTF-8 is read as cp1252, and the document records it.
+- **CSV decimals.**
   - A column's decimal commas parse when its values are unambiguous. Otherwise the column stays text, and its card states the limit.
-  - Both are verified against the source values.
+  - Parsed values are verified against the source values.
 - **`.tsv` and `.xlsm`.** `.tsv` goes through the CSV reader. `.xlsm` is read as static values, once the preview conversion is checked to run no macro.
 - **Large text sheets.** Indexing declares an encoder budget per document before any limit rises.
 

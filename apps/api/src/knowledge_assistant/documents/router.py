@@ -1,6 +1,7 @@
 """Document upload, list, review, activation, deletion and citation file links."""
 
 import asyncio
+import hashlib
 import logging
 import re
 from contextlib import AsyncExitStack
@@ -23,7 +24,7 @@ from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.documents import revisions, spreadsheets
+from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.conversion import (
     check_format,
     clean_filename,
@@ -44,6 +45,7 @@ from knowledge_assistant.documents.service import (
     indexing_version,
     invalid_state,
     pending_uploads,
+    refuse_copy,
     replacement_confirmation,
     retire,
     sync_search_state,
@@ -102,7 +104,7 @@ def _new_document(
     space_id: str,
     filename: str,
     file_format: str,
-    size: int,
+    data: bytes,
     replaces: ObjectId | None,
 ) -> dict:
     return {
@@ -111,7 +113,8 @@ def _new_document(
         "filename": filename,
         "filename_key": filename_key(filename),
         "source_format": file_format,
-        "size_bytes": size,
+        "size_bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
         "page_count": 0,
         "status": "pending_review",
         "status_history": [],
@@ -192,10 +195,9 @@ async def upload(
         )
     filename = clean_filename(file.filename or "document")
     file_format = check_format(filename, data)
-    if file_format == "docx":
-        await asyncio.to_thread(revisions.check, data)
     document_id = ObjectId()
-    document = _new_document(document_id, user, space_id, filename, file_format, len(data), chosen)
+    document = _new_document(document_id, user, space_id, filename, file_format, data, chosen)
+    await refuse_copy(space_id, document["sha256"], user)
     pdf = None
     if file_format in FORMATS:
         # A workbook past the reader's cell limit is refused here, before it is stored.

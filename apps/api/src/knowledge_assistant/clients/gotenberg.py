@@ -1,4 +1,4 @@
-"""Client for Gotenberg, which converts Office files and images to PDF with LibreOffice."""
+"""Client for Gotenberg, which converts Word and PowerPoint files to PDF with LibreOffice."""
 
 import httpx
 

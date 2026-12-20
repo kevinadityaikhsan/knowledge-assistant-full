@@ -46,7 +46,7 @@ interface Item {
 function toItem(file: File): Item {
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
   const error = !EXTENSIONS.includes(extension)
-    ? "This format isn't supported."
+    ? "Only PDF, Word, Excel, PowerPoint and CSV files are accepted. Save the file as a PDF and upload that."
     : file.size > MAX_BYTES
       ? "The file is larger than 20 MB."
       : null;
@@ -73,7 +73,7 @@ export function DropZone({ onFiles, compact = false, className }: {
         // Dropped text or links carry no files.
         if (event.dataTransfer.files.length) onFiles(Array.from(event.dataTransfer.files));
       }}
-      title={compact ? "PDF, Office files or images, up to 20 MB" : undefined}
+      title={compact ? "PDF, Office or CSV files, up to 20 MB" : undefined}
       className={cn(
         "relative flex cursor-pointer items-center rounded-xl border-dashed border-input transition-colors hover:border-primary/60 hover:bg-accent/50 has-focus-visible:border-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/40",
         compact ? "gap-3 border bg-card px-3.5 py-2.5 text-left shadow-xs" : "flex-col justify-center gap-2 border-2 px-6 py-8 text-center",
@@ -89,7 +89,7 @@ export function DropZone({ onFiles, compact = false, className }: {
           <span className="text-sm font-medium">Upload documents</span>
           <span className="text-xs text-muted-foreground">
             <span className="pointer-coarse:hidden">Drop files here or <span className="text-primary underline underline-offset-4">browse</span></span>
-            <span className="hidden pointer-coarse:inline">PDF, Office files or images, up to 20 MB</span>
+            <span className="hidden pointer-coarse:inline">PDF, Office or CSV files, up to 20 MB</span>
           </span>
         </span>
       ) : (
@@ -99,10 +99,10 @@ export function DropZone({ onFiles, compact = false, className }: {
           </span>
           <span className="hidden text-sm font-medium text-primary pointer-coarse:inline">Choose files</span>
           <span className="text-xs text-balance text-muted-foreground">
-            PDF, Word, Excel, PowerPoint or images, each up to 20 MB and 100 pages.
+            PDF, Word, Excel, PowerPoint or CSV, each up to 20 MB and 100 pages.
           </span>
           <span className="text-xs text-balance text-muted-foreground">
-            Accept or reject tracked changes in Word documents before uploading.
+            Hidden slides and speaker notes are left out.
           </span>
         </>
       )}
@@ -178,7 +178,7 @@ function ItemRow({ item, documents, uploading, onRemove, onReplaces, onResult }:
           <div className="grid gap-1">
             <Progress value={item.progress} label={`Uploading ${item.file.name}`} />
             <span className="text-xs text-muted-foreground">
-              {item.progress < 100 ? `Uploading… ${item.progress}%` : "Converting to PDF…"}
+              {item.progress < 100 ? `Uploading… ${item.progress}%` : "Checking the file…"}
             </span>
           </div>
         )}

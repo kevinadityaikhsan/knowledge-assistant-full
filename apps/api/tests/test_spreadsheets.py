@@ -14,7 +14,6 @@ from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.table import Table as NamedTable
 
 from knowledge_assistant.chat.citations import build_citations
-from knowledge_assistant.documents import packages
 from knowledge_assistant.documents import spreadsheets as native
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.indexing import extract, pipeline
@@ -222,7 +221,7 @@ def test_corrupt_expanded_and_oversized_inputs_fail_without_partial_evidence(
 ) -> None:
     with pytest.raises(ApiError, match="could not be read"):
         native.read(b"PK not a workbook", "xlsx")
-    monkeypatch.setattr(packages, "MAX_EXPANDED_BYTES", 100)
+    monkeypatch.setattr(native, "MAX_EXPANDED_BYTES", 100)
     with pytest.raises(ApiError, match="expanded"):
         native.read(workbook(), "xlsx")
     monkeypatch.setattr(native, "MAX_CELLS", 2)
@@ -339,6 +338,19 @@ def test_a_percent_cell_holds_the_percentage_its_sheet_shows() -> None:
     cells = [row[0] for row in native.read(data.getvalue(), "xlsx")[0].rows]
     assert [cell.value for cell in cells] == [16.07125, 50, 16.1, True]
     assert [cell.text for cell in cells[:3]] == ["16.1%", "50%", "16.1"]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp1252"])
+def test_a_csv_reads_the_same_in_each_encoding_excel_saves(encoding: str) -> None:
+    text = "Nama;Biaya\nCafé “Kopi” – £5;1.250,50\n"
+    (header, row) = native.read(text.encode(encoding), "csv")[0].rows
+    assert [cell.value for cell in header] == ["Nama", "Biaya"]
+    assert (row[0].value, row[1].value) == ("Café “Kopi” – £5", 1250.5)
+
+
+def test_a_file_that_only_calls_itself_a_csv_is_refused() -> None:
+    with pytest.raises(ApiError, match="isn't text"):
+        native.read(b"\x89PNG\r\n\x00\x01", "csv")
 
 
 def test_a_csv_number_reads_as_written_unless_it_is_a_long_calculation() -> None:

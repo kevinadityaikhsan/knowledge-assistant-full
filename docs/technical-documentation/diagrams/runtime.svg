@@ -25,7 +25,7 @@
     <rect x="655" y="155" width="165" height="68" rx="3" fill="#ffffff" stroke="#1a1a1a"/>
     <text x="737" y="184" font-weight="700">Worker</text><text x="737" y="206" font-size="14">Index + maintenance</text>
     <rect x="240" y="155" width="170" height="68" rx="3" fill="#f2f2f2" stroke="#8c8c8c"/>
-    <text x="325" y="184" font-weight="700">Gotenberg</text><text x="325" y="206" font-size="14">Office / image to PDF</text>
+    <text x="325" y="184" font-weight="700">Gotenberg</text><text x="325" y="206" font-size="14">Word, slides to PDF</text>
   </g>
   <text x="250" y="130" font-size="12" fill="#444444">AG-UI runs</text>
   <g font-size="14" fill="#444444"><text x="552" y="135">records</text><text x="667" y="143">claims and heartbeats</text><text x="398" y="130" text-anchor="end">conversion</text></g>

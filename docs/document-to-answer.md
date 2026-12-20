@@ -38,7 +38,7 @@ flowchart TB
   classDef jev fill:#eee8fd,stroke:#6a4fc4,color:#2b1c63
   classDef group fill:none,stroke:#8a94a6,stroke-dasharray:4 4
 
-  pdf[/PDF, Word, slides, images/]:::data --> read["Read each page<br>text, tables,<br>diagrams, charts"]:::llm
+  pdf[/PDF, Word, slides/]:::data --> read["Read each page<br>text, tables,<br>diagrams, charts"]:::llm
   sheet[/Excel, CSV/]:::data --> cells["Read every cell<br>values, formats,<br>merged headers"]:::code
 
   read --> cut["Cut into passages<br>one page each,<br>named by section"]:::code

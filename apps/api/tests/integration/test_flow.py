@@ -57,6 +57,8 @@ def _docx(*paragraphs: str) -> bytes:
 def _pdf() -> bytes:
     writer = PdfWriter()
     writer.add_blank_page(width=595, height=842)
+    # A space holds one copy of a file, so each call's bytes differ.
+    writer.add_metadata({"/Title": uuid.uuid4().hex})
     buffer = io.BytesIO()
     writer.write(buffer)
     return buffer.getvalue()
@@ -549,7 +551,7 @@ def _commented_docx(text: str, comment: str) -> bytes:
     return buffer.getvalue()
 
 
-def test_word_previews_leave_out_comments_and_tracked_changes_are_refused(
+def test_word_previews_leave_out_comments(
     admin: httpx.Client, user: httpx.Client, catalogs: dict[str, str]
 ) -> None:
     from pypdf import PdfReader
@@ -571,12 +573,3 @@ def test_word_previews_leave_out_comments_and_tracked_changes_are_refused(
         assert "Reviewer only remark" not in text
     finally:
         admin.post(f"/documents/{document['id']}/reject", json={"note": "Integration check"})
-    deleted = '<w:del w:id="1" w:author="Reviewer"><w:r><w:delText>never</w:delText></w:r></w:del>'
-    tracked = _docx(f"Pupils attend.</w:t></w:r>{deleted}<w:r><w:t>")
-    refused = user.post(
-        "/documents",
-        data={"space_id": space},
-        files={"file": (f"{name} revised.docx", tracked, "application/octet-stream")},
-    )
-    assert refused.status_code == 422
-    assert refused.json()["error"]["code"] == "DOCUMENT_HAS_REVISIONS"

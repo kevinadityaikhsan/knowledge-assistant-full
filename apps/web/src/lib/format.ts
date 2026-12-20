@@ -30,7 +30,7 @@ export const STAGE_LABELS: Record<string, string> = {
   finalize: "Finishing",
 };
 
-export const ACCEPTED_FILES = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg";
+export const ACCEPTED_FILES = ".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.csv";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",

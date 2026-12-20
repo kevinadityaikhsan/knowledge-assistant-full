@@ -20,6 +20,10 @@ from knowledge_assistant.shared.time import now
 class UploadRecords:
     def __init__(self) -> None:
         self.record: dict = {}
+        self.copy: dict | None = None
+
+    async def find_one(self, _: dict) -> dict | None:
+        return self.copy
 
     async def insert_one(self, document: dict) -> None:
         self.record = copy.deepcopy(document)
@@ -73,6 +77,26 @@ async def submit() -> dict:
         UploadFile(filename="A.pdf", file=io.BytesIO(b"%PDF fixture")),
         "finance",
     )
+
+
+async def test_the_same_file_under_another_name_is_refused_before_it_is_stored(
+    upload_records: UploadRecords,
+) -> None:
+    upload_records.copy = {"filename": "Policy.pdf", "status": "indexed"}
+    with pytest.raises(ApiError, match='already in this space as "Policy.pdf"'):
+        await submit()
+    storage.put_file.assert_not_awaited()
+
+
+async def test_another_users_unpublished_copy_is_not_named(upload_records: UploadRecords) -> None:
+    upload_records.copy = {
+        "filename": "Policy.pdf",
+        "status": "pending_review",
+        "uploaded_by": {"user_id": ObjectId()},
+    }
+    with pytest.raises(ApiError) as refused:
+        await service.refuse_copy("finance", "hash", {"_id": ObjectId(), "role": "user"})
+    assert refused.value.message == "This file is already in this space."
 
 
 async def test_storage_requires_an_acknowledged_reservation(

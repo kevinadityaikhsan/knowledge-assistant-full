@@ -18,7 +18,7 @@ import xlrd
 from defusedxml.ElementTree import fromstring, iterparse
 from openpyxl.utils.cell import get_column_letter, range_boundaries
 
-from knowledge_assistant.documents import notation, number_formats, packages
+from knowledge_assistant.documents import notation, number_formats
 from knowledge_assistant.shared.errors import ApiError
 
 FORMATS = {"xlsx", "xls", "csv"}
@@ -28,6 +28,7 @@ MAX_SCAN_CELLS = 2_000_000
 MAX_FORMAT_CHARS = 255
 # A workbook's named tables share the space's table catalog, which holds 200,000 characters.
 MAX_TABLE_CHARS = 20_000
+MAX_EXPANDED_BYTES = 128 * 1024 * 1024
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
@@ -157,8 +158,11 @@ def _xlsx_metadata(data: bytes) -> dict[str, dict]:
     metadata = {}
     scanned = populated = 0
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        if found := packages.problem(archive):
-            raise invalid(f"The workbook {found}.")
+        parts = archive.infolist()
+        if any(p.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for p in parts):
+            raise invalid("The workbook uses unsupported ZIP compression.")
+        if sum(part.file_size for part in parts) > MAX_EXPANDED_BYTES:
+            raise invalid("The workbook exceeds 128 MiB once expanded.")
         for name in archive.namelist():
             if not re.fullmatch(r"xl/worksheets/[^/]+\.xml", name):
                 continue
@@ -400,7 +404,14 @@ def _csv_cell(coordinate: str, text: str, mark: str | None) -> Cell:
 
 
 def _csv(data: bytes) -> list[Sheet]:
-    text = data.decode("utf-8-sig")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # Excel on Windows saves a plain CSV in this encoding.
+        text = data.decode("cp1252", errors="replace")
+    # Text holds no null character, while nearly every other file does.
+    if "\0" in text:
+        raise invalid("The CSV isn't text. Save it as CSV in Excel and upload that.")
     try:
         dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t")
     except csv.Error:
@@ -459,7 +470,7 @@ def read(data: bytes, file_format: str) -> list[Sheet]:
         raise
     except Exception as error:
         raise invalid(
-            "The spreadsheet could not be read. Check its format and cached formula results."
+            "The spreadsheet could not be read. Remove its password or save it again."
         ) from error
 
 

@@ -18,7 +18,7 @@ from knowledge_assistant.shared.errors import ApiError
         ("policy.pdf", b"%PDF-1.7\n...", "pdf"),
         ("Form.DOCX", b"PK\x03\x04rest", "docx"),
         ("legacy.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest", "xls"),
-        ("scan.JPG", b"\xff\xd8\xffrest", "jpg"),
+        ("Policy.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest", "doc"),
         ("budget.csv", b"name,amount\nTiket,100\n", "csv"),
     ],
 )
@@ -27,16 +27,17 @@ def test_accepted_formats(filename: str, data: bytes, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("filename", "data"),
+    ("filename", "data", "reason"),
     [
-        ("renamed.pdf", b"PK\x03\x04rest"),
-        ("binary.csv", b"a,b\x00\x01"),
-        ("script.exe", b"MZ\x90\x00"),
-        ("no-extension", b"%PDF-1.7"),
+        ("renamed.pdf", b"PK\x03\x04rest", "isn't a readable .pdf file"),
+        # Office saves a .docx with a password in the container of an old Office file.
+        ("locked.docx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest", "Remove its password"),
+        ("scan.jpg", b"\xff\xd8\xffrest", "Save the file as a PDF"),
+        ("no-extension", b"%PDF-1.7", "Save the file as a PDF"),
     ],
 )
-def test_rejected_files(filename: str, data: bytes) -> None:
-    with pytest.raises(ApiError) as caught:
+def test_a_refused_file_says_what_to_do(filename: str, data: bytes, reason: str) -> None:
+    with pytest.raises(ApiError, match=reason) as caught:
         check_format(filename, data)
     assert caught.value.code == "UNSUPPORTED_FILE_TYPE"
 

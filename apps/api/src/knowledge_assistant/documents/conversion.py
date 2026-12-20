@@ -7,32 +7,26 @@ from pathlib import PurePath
 
 import httpx
 from pypdf import PdfReader
-from pypdf.errors import FileNotDecryptedError, PdfReadError
+from pypdf.errors import FileNotDecryptedError
 
 from knowledge_assistant.clients.gotenberg import convert_to_pdf
 from knowledge_assistant.shared.errors import ApiError
 
 logger = logging.getLogger(__name__)
 
-PDF = b"%PDF"
-PNG = b"\x89PNG\r\n\x1a\n"
-JPEG = b"\xff\xd8\xff"
 ZIP = b"PK\x03\x04"
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
-# Expected leading bytes per extension, with a CSV checked as UTF-8 text instead.
-SIGNATURES: dict[str, bytes | None] = {
-    "pdf": PDF,
-    "png": PNG,
-    "jpg": JPEG,
-    "jpeg": JPEG,
+# The leading bytes per extension, where a CSV has none and is checked when it is read.
+SIGNATURES = {
+    "pdf": b"%PDF",
     "docx": ZIP,
     "xlsx": ZIP,
     "pptx": ZIP,
     "doc": OLE,
     "xls": OLE,
     "ppt": OLE,
-    "csv": None,
+    "csv": b"",
 }
 
 
@@ -50,37 +44,26 @@ def filename_key(filename: str) -> str:
     return " ".join(PurePath(filename).stem.lower().split())
 
 
-def _is_text(data: bytes) -> bool:
-    if b"\x00" in data:
-        return False
-    try:
-        data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return False
-    return True
-
-
 def check_format(filename: str, data: bytes) -> str:
     """Returns the format when the extension is accepted and the content matches it."""
     extension = PurePath(filename).suffix.lower().lstrip(".")
     if extension not in SIGNATURES:
-        raise unsupported()
+        raise _unsupported(
+            "Only PDF, Word, Excel, PowerPoint and CSV files are accepted. "
+            "Save the file as a PDF and upload that."
+        )
     if not data:
         raise ApiError(422, "EMPTY_DOCUMENT", "The file is empty.")
-    signature = SIGNATURES[extension]
-    matches = _is_text(data) if signature is None else data.startswith(signature)
-    if not matches:
-        raise unsupported()
+    if not data.startswith(SIGNATURES[extension]):
+        raise _unsupported(
+            f"This isn't a readable .{extension} file. Remove its password if it has one, "
+            f"or save it as .{extension} again."
+        )
     return extension
 
 
-def unsupported() -> ApiError:
-    return ApiError(
-        415,
-        "UNSUPPORTED_FILE_TYPE",
-        "Upload a PDF, Word, Excel, PowerPoint or image file.",
-        {"allowed": list(SIGNATURES)},
-    )
+def _unsupported(message: str) -> ApiError:
+    return ApiError(415, "UNSUPPORTED_FILE_TYPE", message, {"allowed": list(SIGNATURES)})
 
 
 async def to_pdf(filename: str, file_format: str, data: bytes) -> bytes:
@@ -90,7 +73,8 @@ async def to_pdf(filename: str, file_format: str, data: bytes) -> bytes:
         return await convert_to_pdf(filename, data)
     except httpx.HTTPError as exc:
         logger.warning("Conversion failed for %s: %s", filename, exc)
-        raise ApiError(422, "CONVERSION_FAILED", "The file couldn't be converted to PDF.") from exc
+        message = "The file couldn't be converted to PDF. Remove its password if it has one."
+        raise ApiError(422, "CONVERSION_FAILED", message) from exc
 
 
 def page_count(pdf: bytes) -> int:
@@ -99,8 +83,10 @@ def page_count(pdf: bytes) -> int:
     except FileNotDecryptedError as exc:
         message = "The PDF has a password. Remove it and upload the file again."
         raise ApiError(422, "CONVERSION_FAILED", message) from exc
-    except (PdfReadError, ValueError) as exc:
-        raise ApiError(422, "CONVERSION_FAILED", "The PDF couldn't be read.") from exc
+    # A damaged PDF can break the parser anywhere.
+    except Exception as exc:
+        message = "The PDF is damaged and can't be read. Save it again and upload that."
+        raise ApiError(422, "CONVERSION_FAILED", message) from exc
     if pages == 0:
         raise ApiError(422, "EMPTY_DOCUMENT", "The document has no pages.")
     return pages

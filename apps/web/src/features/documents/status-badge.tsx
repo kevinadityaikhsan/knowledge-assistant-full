@@ -6,7 +6,6 @@ import {
   CirclePause,
   CircleX,
   Clock,
-  FileImage,
   FileSpreadsheet,
   FileText,
   Hourglass,
@@ -119,9 +118,6 @@ const FORMAT_ICONS: Record<string, LucideIcon> = {
   csv: FileSpreadsheet,
   ppt: Presentation,
   pptx: Presentation,
-  png: FileImage,
-  jpg: FileImage,
-  jpeg: FileImage,
 };
 
 export function FileIcon({ format, className }: { format: string; className?: string }) {

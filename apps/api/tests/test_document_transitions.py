@@ -38,6 +38,7 @@ async def test_two_auto_approved_uploads_cannot_take_the_same_version_slot(
     monkeypatch.setattr(router, "current_versions", AsyncMock(return_value=[]))
     monkeypatch.setattr(router, "indexing_version", AsyncMock(return_value=False))
     monkeypatch.setattr(router, "page_count", lambda _: 1)
+    monkeypatch.setattr(router, "refuse_copy", AsyncMock())
     monkeypatch.setattr(router, "documents", SimpleNamespace(insert_one=insert))
     monkeypatch.setattr(service, "documents", SimpleNamespace(find_one_and_update=publish))
     monkeypatch.setattr(router, "document_view", view)
@@ -117,6 +118,7 @@ async def test_an_upload_names_the_document_it_replaces_and_waits_for_confirmati
     monkeypatch.setattr(service, "get_document", AsyncMock(return_value=current))
     monkeypatch.setattr(router, "current_versions", asked)
     monkeypatch.setattr(router, "page_count", lambda _: 1)
+    monkeypatch.setattr(router, "refuse_copy", AsyncMock())
     monkeypatch.setattr(
         router, "documents", SimpleNamespace(insert_one=AsyncMock(side_effect=stored.append))
     )

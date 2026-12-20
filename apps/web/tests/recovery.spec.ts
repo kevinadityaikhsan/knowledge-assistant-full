@@ -360,6 +360,23 @@ test("older paginated answers cannot confirm an interrupted current answer", asy
   await expect(page.getByText("Partial text", { exact: true })).toHaveCount(1);
 });
 
+for (const width of [390, 1440]) {
+  test(`a file of another format says which formats to save it as at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockApi(page);
+    await page.goto("/documents");
+    const input = page.locator('input[type="file"]').first();
+    await expect(input).toHaveAttribute("accept", ".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.csv");
+    const names = ["Scan.jpg", "Notes.txt", "Policy.doc", "Deck.pptx"];
+    await input.setInputFiles(names.map((name) => ({ name, mimeType: "", buffer: Buffer.from("fixture") })));
+    const dialog = page.getByRole("dialog", { name: "Upload documents" });
+    await expect(dialog.getByText("Only PDF, Word, Excel, PowerPoint and CSV files are accepted.")).toHaveCount(2);
+    // The accepted files of the same batch can still be sent.
+    await expect(dialog.getByRole("button", { name: "Upload 2 files", exact: true })).toBeEnabled();
+    await page.screenshot({ path: info.outputPath("formats.png") });
+  });
+}
+
 test("a batch whose every upload failed can be tried again", async ({ page }) => {
   await mockApi(page);
   const uploaded: string[] = [];
@@ -368,7 +385,7 @@ test("a batch whose every upload failed can be tried again", async ({ page }) =>
     const filename = route.request().postDataBuffer()!.toString().match(/filename="([^"]+)"/)![1];
     uploaded.push(filename);
     return uploaded.length === 1
-      ? route.fulfill({ status: 409, json: { error: { code: "DUPLICATE_DOCUMENT", message: "This file is already in the space.", details: null } } })
+      ? route.fulfill({ status: 409, json: { error: { code: "DOCUMENT_ALREADY_UPLOADED", message: 'This file is already in this space as "Policy.pdf".', details: null } } })
       : route.fulfill({ status: 201, json: { ...documentFixture, id: filename, filename } });
   });
   await page.goto("/documents");
@@ -376,7 +393,7 @@ test("a batch whose every upload failed can be tried again", async ({ page }) =>
   await page.locator('input[type="file"]').first().setInputFiles(file("A.pdf"));
   const dialog = page.getByRole("dialog", { name: "Upload documents" });
   await dialog.getByRole("button", { name: "Upload file", exact: true }).click();
-  await expect(dialog.getByText("This file is already in the space.")).toBeVisible();
+  await expect(dialog.getByText('This file is already in this space as "Policy.pdf".')).toBeVisible();
   await dialog.locator('input[type="file"]').setInputFiles(file("B.pdf"));
   await dialog.getByRole("button", { name: "Upload file", exact: true }).click();
   await expect.poll(() => uploaded).toEqual(["A.pdf", "B.pdf"]);
