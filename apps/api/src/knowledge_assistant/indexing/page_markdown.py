@@ -1,4 +1,4 @@
-"""A page's tables, which the model writes in HTML, as the Markdown tables later steps read."""
+"""A transcribed page as later steps read it: tables in Markdown and links as their words."""
 
 import html
 import re
@@ -9,6 +9,10 @@ from bs4.element import Tag
 
 # An HTML table states which rows a cell spans, so the model copies it without assigning it to one.
 TABLE = re.compile(r"\s*(<table\b.*?</table>)\s*", re.I | re.S)
+# A page prints a link's words only, so the model invents the address, unlike the (a) of "5[2](a)".
+LINK = re.compile(
+    r"\[(?![ xX]?\])([^\[\]\n]+)\]\((?![^\W_]{1,6}\))[^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)"
+)
 
 
 def _text(cell: Tag) -> str:
@@ -48,7 +52,7 @@ def _table(source: str) -> str:
 
 
 def markdown(page: str) -> str:
-    """The page with its HTML tables as Markdown, in characters instead of HTML entities."""
-    parts = TABLE.split(page)
+    """The page with Markdown tables, its links' printed words and characters for HTML entities."""
+    parts = TABLE.split(LINK.sub(r"\1", page))
     written = [_table(part) if n % 2 else html.unescape(part) for n, part in enumerate(parts)]
     return "\n\n".join(filter(None, written))

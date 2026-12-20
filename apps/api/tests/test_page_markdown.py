@@ -1,8 +1,8 @@
-"""HTML tables of a transcribed page, written as the Markdown tables every later step reads."""
+"""A transcribed page's tables and links, written as every later step reads them."""
 
 import pytest
 
-from knowledge_assistant.indexing.printed_tables import markdown
+from knowledge_assistant.indexing.page_markdown import markdown
 
 HEAD = "<tr><th>Hazard</th><th>Harm</th><th>Action</th></tr>"
 
@@ -68,3 +68,19 @@ def test_the_text_around_tables_stays_and_each_table_stands_apart() -> None:
     )
     assert markdown("No table | here") == "No table | here"
     assert markdown("<table></table>") == ""
+
+
+@pytest.mark.parametrize(
+    ("written", "printed"),
+    [
+        ("the [figures on our site](unreadable URL).", "the figures on our site."),
+        ("the [figures](https://www.example.org/a_(b)/) here", "the figures here"),
+        ("[www.example.org/risk](https://www.example.org/risk)", "www.example.org/risk"),
+        ("<table><tr><td>See [examples](#)</td></tr></table>", "| See examples |\n|---|"),
+        ("under section 5[2](a) and 6[12](iv)", "under section 5[2](a) and 6[12](iv)"),
+        ("- [ ](tick one) or [x](done today)", "- [ ](tick one) or [x](done today)"),
+    ],
+    ids=["unreadable", "invented", "printed address", "in a table", "legal reference", "tick box"],
+)
+def test_a_link_is_the_words_the_page_prints(written: str, printed: str) -> None:
+    assert markdown(written) == printed

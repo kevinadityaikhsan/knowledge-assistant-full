@@ -9,7 +9,7 @@ from pypdf import PdfReader, PdfWriter
 
 from knowledge_assistant import tracing
 from knowledge_assistant.clients.llm import chat_model, gather_calls
-from knowledge_assistant.indexing.printed_tables import markdown
+from knowledge_assistant.indexing.page_markdown import markdown
 from knowledge_assistant.metrics import OCR_PAGES
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker

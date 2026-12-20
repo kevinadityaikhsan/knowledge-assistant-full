@@ -6,14 +6,14 @@ import json
 from contextlib import closing
 from pathlib import Path
 
-from knowledge_assistant.clients import storage
-from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.documents.conversion import to_pdf
 from knowledge_assistant.indexing.ocr import split_pages, transcribe
 from knowledge_assistant.knowledge.identity import numeric_tokens, squash
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
 CASES = Path(__file__).with_name("ocr_cases.json")
+DOCUMENTS = Path(__file__).with_name("documents")
 
 
 def _items(text: str) -> list[str]:
@@ -54,11 +54,10 @@ async def _no_progress(_: int) -> None:
 
 
 async def transcript(case: dict, tracker: UsageTracker) -> str:
-    """The case's page as indexing transcribes it, from the PDF the app stores for the document."""
-    document = await documents.find_one({"filename": case["document"], "status": "indexed"})
-    if document is None:
-        raise LookupError(f"{case['document']} is not indexed")
-    with closing(split_pages(await storage.get_file(str(document["_id"]), "pdf"))) as pages:
+    """The case's page as indexing transcribes it, from the corpus file as the app converts it."""
+    file = next(DOCUMENTS.rglob(case["document"]))
+    pdf = await to_pdf(file.name, file.suffix.lstrip("."), file.read_bytes())
+    with closing(split_pages(pdf)) as pages:
         page = next(page for number, page in enumerate(pages, 1) if number == case["page"])
     return (await transcribe([page], tracker, _no_progress))[0]
 
