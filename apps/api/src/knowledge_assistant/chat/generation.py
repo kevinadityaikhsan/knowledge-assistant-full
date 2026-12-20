@@ -141,9 +141,9 @@ async def _stream_turn(
     async for chunk in model.astream(messages):
         response = chunk if response is None else response + chunk
         text = chunk.text
-        # A turn after a tool call starts a sentence, which the last one's marker must not touch.
-        if text and not written and before and not before[-1].isspace() and not text[0].isspace():
-            text = " " + text
+        # A turn after a tool call can open with a list or heading, which needs a line of its own.
+        if text and not written and before:
+            text = "\n\n" + text.lstrip()
         if text:
             written += text
             write({"event": "token", "data": {"text": text}})

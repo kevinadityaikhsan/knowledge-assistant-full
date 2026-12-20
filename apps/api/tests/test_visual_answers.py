@@ -217,7 +217,7 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     call = {"name": "ShowVisual", "id": "v", "args": {"point": "Rates", "queries": ["q1"]}}
     writer = Writer(
         [
-            AIMessageChunk(content="North leads at 10.1% [2]. ", tool_calls=[call]),
+            AIMessageChunk(content="North leads at 10.1% [2].", tool_calls=[call]),
             AIMessageChunk(content="Rates count authorised absence too."),
         ]
     )
@@ -236,6 +236,7 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     state["sources"] = [{"document_id": "d1", "text": "Absence by site."}]
     result = await generation.respond(state, "Answer.", "medium", events.append)
     kinds = [e["event"] for e in events if e["event"] != "status"]
+    assert result["answer"] == "North leads at 10.1% [2].\n\nRates count authorised absence too."
     assert writer.bound == [["SearchDocuments", "ShowVisual"], []]
     if refused:
         assert kinds == ["token", "token"] and result["visualization"] is None
@@ -243,11 +244,6 @@ async def test_the_visual_shows_between_the_answer_sentence_and_the_rest(
     assert kinds == ["token", "activity", "token"]
     assert result["visualization"]["activities"] == [activity]
     assert result["visualization"]["sources"] == [2]
-    assert result["answer"] == "North leads at 10.1% [2]. Rates count authorised absence too."
-    # A turn's first word never touches the last turn's marker.
-    loose = AIMessageChunk(content="Check it [1].")
-    turn = generation._stream_turn(Writer([loose]), [], lambda _: None, "A [2].")
-    assert (await turn)[1] == " Check it [1]."
 
 
 async def test_a_client_without_visuals_binds_no_visual_tool(
