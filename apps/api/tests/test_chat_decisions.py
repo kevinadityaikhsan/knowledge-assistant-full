@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -40,6 +41,7 @@ SOURCE = {
     "filename": "Travel Policy.pdf",
     "page_start": 1,
     "page_end": 1,
+    "chunk_id": "c1",
     "text": "Claims must be submitted within 30 days.",
     "space_id": "finance",
     "relevance": 0.9,
@@ -94,6 +96,37 @@ def retrieval(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 def task(request: httpx.Request, payload: dict) -> str:
     """The alias of a chat request, or the System One task of a decision request."""
     return "decide" if request.url.path.endswith("/systemone") else payload["model"]
+
+
+def _page(document: str, page: int, relevance: float, **more: object) -> dict:
+    at = {"document_id": document, "filename": f"{document}.pdf", "page_start": page}
+    text = {"page_end": page, "chunk_id": f"{document}{page}", "text": f"Page {page}."}
+    return {**at, **text, "relevance": relevance, **more}
+
+
+async def test_the_first_pages_that_state_part_of_the_answer_are_shown_before_it_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The evidence takes turns between a question's parts, so its order is kept.
+    found = [_page("leave", 3, 0.6), _page("leave", 3, 0.9), _page("near", 1, 0.4)]
+    sheet = {"worksheet": "Table 1", "cell_range": "A1:C9"}
+    found += [_page("pay", 2, 0.95, **sheet), _page("late", 7, 0.8)]
+    monkeypatch.setattr(chat_graph, "search", AsyncMock(return_value=found))
+    monkeypatch.setattr(chat_graph, "discover", AsyncMock(return_value=([], {})))
+    events: list[dict] = []
+    monkeypatch.setattr(chat_graph, "get_stream_writer", lambda: events.append)
+    state = {"analysis": SimpleNamespace(parts=[], question="Leave?"), "space_ids": ["hr"]}
+    assert (await chat_graph.retrieve(state))["sources"] == found
+    [searching, reading] = events
+    assert searching["data"]["step"] == "searching" and reading["event"] == "reading"
+    shown = reading["data"]["citations"]
+    assert [(c["document_id"], c["page_start"]) for c in shown] == [("leave", 3), ("pay", 2)]
+    assert shown[1]["worksheet"] == "Table 1" and "relevance" not in shown[0]
+
+    events.clear()
+    monkeypatch.setattr(chat_graph, "search", AsyncMock(return_value=[_page("near", 1, 0.4)]))
+    await chat_graph.retrieve(state)
+    assert [event["event"] for event in events] == ["status"]
 
 
 async def test_accepted_decisions_prepare_only_text_and_preserve_context(

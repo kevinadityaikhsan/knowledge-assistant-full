@@ -48,12 +48,14 @@ function SheetReference({ worksheet, citation }: { worksheet: string; citation: 
 export const AnswerContext = createContext<{ messageId: string; proofs: Proof[] | null; ask?: (question: string) => void } | null>(null);
 
 /** A source card opening its page, or a preview for grouped and deleted sources. */
-export function CitationCard({ citation, marker, additional = [], previewOnClick = false, label, className, children }: {
+export function CitationCard({ citation, marker, additional = [], previewOnClick = false, numbered = true, label, className, children }: {
   citation: Citation;
   /** The marker's place among the answer's markers, or every marker of the source without it. */
   marker?: number;
   additional?: Citation[];
   previewOnClick?: boolean;
+  /** Whether the source has its number in an answer, which a page still being read has not. */
+  numbered?: boolean;
   label?: string;
   className: string;
   children: React.ReactNode;
@@ -99,7 +101,7 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
         {sources.map((source) => <div key={source.n} className="grid gap-2 border-b pb-3 last:border-0 last:pb-0">
           <p className="flex items-start gap-1.5 font-medium">
             <FileText aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-            <span className="shrink-0 text-primary">[{shown(source.n)}]</span>
+            {numbered && <span className="shrink-0 text-primary">[{shown(source.n)}]</span>}
             <span className="min-w-0 flex-1 wrap-anywhere">{source.filename}</span>
             {!source.worksheet && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{citationLocation(source)}</span>}
           </p>

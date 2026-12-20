@@ -201,7 +201,7 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
     setDraft("");
     setVisualize(false);
     stopRequested.current = false;
-    let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], error: null, messageId: null, finished: false, finishedAt: null, userMessageId: null };
+    let answer: PendingAnswer = { question, status: "Understanding your question…", compacting: false, citations: [], reading: [], error: null, messageId: null, finished: false, finishedAt: null, userMessageId: null };
     // The previous turn leaves the runtime before the new answer shows, so it never stands in for it.
     agent.setMessages([{ id: newId(), role: "user", content: question }]);
     setPending(answer);
@@ -213,6 +213,7 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
         if (event.type === "CUSTOM") {
           if (event.name === "accepted") { accepted = true; answer = { ...answer, userMessageId: (event.value as { user_message_id?: string } | null)?.user_message_id ?? null }; }
           if (event.name === "status") { const status = event.value as Parameters<typeof statusText>[0]; answer = { ...answer, status: statusText(status, spaceNames), compacting: status.step === "compacting" }; }
+          if (event.name === "reading") answer = { ...answer, reading: (event.value as { citations: Citation[] }).citations };
           if (event.name === "citations") answer = { ...answer, citations: (event.value as { citations: Citation[] }).citations };
           if (event.name === "done") answer = { ...answer, messageId: (event.value as { message_id: string }).message_id };
         } else if (event.type === "TEXT_MESSAGE_CONTENT") answer = { ...answer, status: "" };

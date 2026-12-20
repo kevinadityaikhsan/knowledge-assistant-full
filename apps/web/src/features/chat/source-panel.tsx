@@ -32,7 +32,9 @@ export function SourceBeside({ children }: { children: React.ReactNode }) {
   }
   function leave() {
     setSource(null);
-    if (opener.current instanceof HTMLElement) opener.current.focus();
+    // A page opened while its answer was written outlives the card that opened it.
+    const back = opener.current?.isConnected ? opener.current : document.querySelector("#question");
+    if (back instanceof HTMLElement) back.focus();
   }
 
   return (

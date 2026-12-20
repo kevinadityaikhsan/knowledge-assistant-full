@@ -4,7 +4,7 @@ import type { Message as AgentMessage } from "@ag-ui/core";
 import { LoaderCircle } from "lucide-react";
 
 import { SURFACE_TYPE, SurfaceView } from "@/features/chat/surface-view";
-import { AnswerMarkdown, CitationList } from "@/features/chat/answer";
+import { AnswerMarkdown, CitationList, ReadingPages } from "@/features/chat/answer";
 import { CitationNumbers, useNumbering } from "@/lib/citation-numbers";
 import type { Citation, ReasoningEffort } from "@/lib/types";
 
@@ -14,6 +14,8 @@ export interface PendingAnswer {
   status: string;
   compacting: boolean;
   citations: Citation[];
+  /** The pages it is being written from, shown until its text arrives. */
+  reading: Citation[];
   error: string | null;
   messageId: string | null;
   finished: boolean;
@@ -50,6 +52,7 @@ export function PendingMessage({ pending, messages }: { pending: PendingAnswer; 
         : part.role === "assistant" && typeof part.content === "string"
           ? <AnswerMarkdown key={part.id} content={part.content} citations={pending.citations} /> : null)}
       {working && (pending.compacting ? <div role="status" className="flex items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm"><LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" /><div className="grid gap-1"><p className="font-medium">{pending.status}</p><p className="text-xs text-muted-foreground">Keeping recent messages and useful details. Your saved history stays available.</p></div></div> : <p role="status" className="flex items-center gap-2.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />{pending.status}</p>)}
+      {parts.length === 0 && pending.reading.length > 0 && <ReadingPages pages={pending.reading} label={working ? "Reading" : "Pages found"} />}
       <CitationList citations={pending.citations} content={written.join("\n")} reserveSpace={ready.size > 0} />
       {pending.error && <p role="alert" className="text-sm text-destructive">{pending.error}</p>}
     </div></CitationNumbers>

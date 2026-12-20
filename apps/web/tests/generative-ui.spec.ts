@@ -28,6 +28,8 @@ test("native compaction progress precedes the answer without a separate saved tu
   await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
   await expect(page.getByText("Revenue by year", { exact: true })).toBeVisible();
   await expect(page.getByText("Compacting conversation", { exact: false })).toHaveCount(0);
+  // The history is still being read again when the last check passes.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("the runtime offers CopilotKit's catalog and shows the visual between the answer and its details", async ({ page, request }) => {
@@ -101,6 +103,60 @@ test("an answer still at work after its first sentences says so under them until
   await expect(point).toBeVisible();
   await expect(working).toHaveCount(0);
   await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
+});
+
+const reading = [
+  { n: 1, document_id: "aaaaaaaaaaaaaaaaaaaaaaaa", filename: "Behaviour in schools - February 2024.pdf", page_start: 25, page_end: 25, snippet: "Suspension and permanent exclusion", document_status: "indexed" },
+  { n: 2, document_id: "bbbbbbbbbbbbbbbbbbbbbbbb", filename: "Pupil absence tables.xlsx", page_start: 2, page_end: 2, snippet: "Table 1", document_status: "indexed", worksheet: "Table 1", cell_range: "A1:C9" },
+];
+
+for (const width of [1440, 390]) {
+  test(`the pages an answer is written from open while the reader waits at ${width}px`, async ({ page, request }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", reading } });
+    await mockApi(page);
+    await page.unroute("**/api/copilotkit");
+    await mockRooms(page, [room]);
+    await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+    await page.goto(`/chat/${roomId}`);
+    await page.getByRole("textbox", { name: "Your question" }).fill("How should a school decide on an exclusion?");
+    await page.getByRole("button", { name: "Send question" }).click();
+    const pages = page.getByRole("group", { name: "Reading" });
+    await expect(pages.getByRole("button")).toHaveCount(2, { timeout: 15_000 });
+    await expect(page.getByRole("status").filter({ hasText: "Thinking it through" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath("reading.png") });
+    await pages.getByRole("button", { name: "Pupil absence tables.xlsx, Table 1" }).click();
+    await expect(page.getByRole("button", { name: "Copy 'Table 1'!A1:C9" })).toBeVisible();
+    await expect(page.getByText("[2]", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await pages.getByRole("button", { name: "Behaviour in schools - February 2024.pdf, p. 25" }).click();
+    const opened = width > 900 ? page.getByRole("complementary", { name: /^Source: Behaviour in schools/ }) : page.getByRole("dialog", { name: /Behaviour in schools/ });
+    await expect(opened).toBeVisible();
+    await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
+    await expect(page.getByText("Both figures are in USD.", { exact: true })).toBeAttached();
+    await expect(pages).toHaveCount(0);
+    await expect(opened).toBeVisible();
+    await page.screenshot({ path: info.outputPath("opened.png") });
+    await page.keyboard.press("Escape");
+    await expect(opened).toHaveCount(0);
+    if (width > 900) await expect(page.getByRole("textbox", { name: "Your question" })).toBeFocused();
+  });
+}
+
+test("an answer that fails keeps the pages it had found", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", reading, fails: true } });
+  await mockApi(page);
+  await page.unroute("**/api/copilotkit");
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  await page.getByRole("textbox", { name: "Your question" }).fill("How should a school decide on an exclusion?");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("group", { name: "Reading" })).toBeVisible({ timeout: 15_000 });
+  await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
+  await expect(page.getByRole("alert").filter({ hasText: "The answer failed" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Pages found" }).getByRole("button")).toHaveCount(2);
 });
 
 test("stopping a native answer disconnects the remote generation", async ({ page, request }) => {

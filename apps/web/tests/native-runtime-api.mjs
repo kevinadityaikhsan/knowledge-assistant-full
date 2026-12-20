@@ -55,6 +55,12 @@ createServer(async (request, response) => {
     await new Promise((resolve) => { item.release = resolve; });
     event({ type: "CUSTOM", name: "status", value: { step: "writing", effort: "medium" } });
   }
+  if (item.reading) {
+    event({ type: "CUSTOM", name: "reading", value: { citations: item.reading } });
+    event({ type: "CUSTOM", name: "status", value: { step: "writing", effort: "medium" } });
+    await new Promise((resolve) => { item.release = resolve; });
+    if (item.fails) { item.finished = true; event({ type: "RUN_ERROR", message: "The answer failed. Try again.", code: "UPSTREAM_ERROR" }); return response.end(); }
+  }
   const text = (id, delta) => {
     event({ type: "TEXT_MESSAGE_START", messageId: id, role: "assistant" });
     event({ type: "TEXT_MESSAGE_CONTENT", messageId: id, delta });

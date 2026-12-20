@@ -78,20 +78,36 @@ export const AnswerMarkdown = memo(function AnswerMarkdown({ content, first = 0,
   );
 });
 
+const SOURCE_CARD = "flex min-h-8 max-w-full min-w-0 items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 text-left text-sm transition-colors hover:bg-muted active:bg-muted sm:max-w-80 pointer-coarse:min-h-11";
+
+/** The pages an answer is being written from, to open before its text arrives. */
+export function ReadingPages({ pages, label }: { pages: Citation[]; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2 text-sm">
+      <span aria-hidden className="text-muted-foreground">{label}</span>
+      {pages.map((page) => (
+        <CitationCard key={page.n} citation={page} numbered={false} label={`${page.filename}, ${citationLocation(page)}`} className={cn(SOURCE_CARD, "pl-3")}>
+          <span className="min-w-0 flex-1 truncate">{page.filename}</span>
+          <span className="max-w-[45%] min-w-0 truncate whitespace-nowrap text-muted-foreground">{citationLocation(page)}</span>
+        </CitationCard>
+      ))}
+    </div>
+  );
+}
+
 export function CitationList({ citations, content, drawn = [], reserveSpace = false }: { citations: Citation[]; content: string; drawn?: number[]; reserveSpace?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const shown = useShownNumber();
   const used = new Set([...content.matchAll(MARKER)].map((match) => Number(match[1])).concat(drawn));
   const visible = citations.filter((citation) => used.has(citation.n));
   const additional = visible.slice(3);
-  const card = "flex min-h-8 max-w-full min-w-0 items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1.5 text-left text-sm transition-colors hover:bg-muted active:bg-muted sm:max-w-80 pointer-coarse:min-h-11";
   return (
     <div ref={root} data-read-anchor={visible.length > 0 || undefined} role="group" aria-label="Sources" aria-hidden={!visible.length || undefined}
       className={visible.length > 0 || (reserveSpace && citations.length > 0) ? "mt-4 flex min-h-8 flex-wrap gap-2 pointer-coarse:min-h-11" : "hidden"}>
       {visible.slice(0, 3).map((citation) => {
         const gone = citation.document_status === "deleted";
         return (
-          <CitationCard key={citation.n} citation={citation} className={cn(card, gone && "border-dashed")}>
+          <CitationCard key={citation.n} citation={citation} className={cn(SOURCE_CARD, gone && "border-dashed")}>
             <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-mark px-1 text-xs font-medium text-mark-foreground tabular-nums">
               {shown(citation.n)}
             </span>
@@ -103,7 +119,7 @@ export function CitationList({ citations, content, drawn = [], reserveSpace = fa
         );
       })}
       {additional.length > 0 && <CitationCard citation={additional[0]} additional={additional.slice(1)} previewOnClick
-        label={`${additional.length} more cited sources`} className={card}>
+        label={`${additional.length} more cited sources`} className={SOURCE_CARD}>
         <span className="pl-1.5 text-muted-foreground">{additional.length} more</span>
       </CitationCard>}
     </div>

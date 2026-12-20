@@ -19,6 +19,7 @@ from knowledge_assistant.chat.analysis import (
     refine_question,
     saved_memories,
 )
+from knowledge_assistant.chat.citations import build_citations
 from knowledge_assistant.chat.finding import find_documents
 from knowledge_assistant.chat.generation import respond
 from knowledge_assistant.chat.memory import recall
@@ -29,6 +30,7 @@ from knowledge_assistant.chat.prompts import (
     REFUSALS,
     format_sources,
 )
+from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.retrieval.search import search
 from knowledge_assistant.settings import settings
@@ -40,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 # A passage that states part of an answer is judged at least this relevant.
 ANSWERS = 0.5
+# Pages shown while an answer is written, as answers cite most of the first two found.
+READING = 2
 
 
 @dataclass
@@ -224,6 +228,17 @@ def answerable(found: list[dict]) -> bool:
     return any(source["relevance"] >= ANSWERS for source in found)
 
 
+def reading(found: list[dict]) -> list[dict]:
+    """The first pages found that state part of an answer, each once, to open meanwhile."""
+    pages: dict[tuple[str, int], dict] = {}
+    for source in found:
+        if source["relevance"] >= ANSWERS:
+            pages.setdefault((source["document_id"], source["page_start"]), source)
+    first = list(pages.values())[:READING]
+    markers = "".join(f"[{n}]" for n in range(1, len(first) + 1))
+    return [citation_out(citation) for citation in build_citations(markers, first)]
+
+
 async def retrieve(state: ChatState) -> dict:
     write = get_stream_writer()
     write({"event": "status", "data": {"step": "searching", "space_ids": state["space_ids"]}})
@@ -237,6 +252,8 @@ async def retrieve(state: ChatState) -> dict:
         ),
         discover(state),
     )
+    if pages := reading(found):
+        write({"event": "reading", "data": {"citations": pages}})
     sources = found or state.get("sources", [])
     if state.get("visualization_target"):
         sources = _merge_selected_sources(sources, state.get("visualization_context"))
