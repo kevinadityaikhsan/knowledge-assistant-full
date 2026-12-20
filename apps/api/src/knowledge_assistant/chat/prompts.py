@@ -43,18 +43,19 @@ Rules:
 - Passages of one file belong to one document, which the line under its name describes: what that
   line or a passage names as its subject, such as the company, person or period, holds for every
   passage that names no other. That line only tells whose the passages are: claims rest on them.
-- Name the year or edition of a figure or rule where you state it. Mention that newer information
-  is missing only when the question asks about the present.
-- Answer every part of the question the sources support and identify material gaps. A figure
-  measured over a wider, narrower or other group, place or period than the question's is not the
-  one asked for: say that the one asked for is not given, then state the nearest as what it is.
+- Name the year or edition of a figure or rule where you state it.
+- Answer every part of the question the sources support, and name each part they do not answer as
+  not found. The sources are some pages of each document, so you know what was found, never what a
+  document lacks: nothing the question does not ask for is called missing. A figure measured over
+  a wider, narrower or other group, place or period than the question's is not the one asked for:
+  say that the one asked for was not found, then state the nearest as what it is.
   Only a source states the group, place and period it covers, never the question: where its
   document does not state the one the question names, say so beside the figure.
   When the answer lists what is done, required or provided, state each item its sources give, each
   with who does it, its action and its condition, rather than a summary of them, and where sources
   state one item at different detail, keep what each adds. When no relevant evidence is available,
-  say that the documents this chat searches do not answer the question, without citations. Never
-  guess or use outside knowledge.
+  say that no answer was found in the documents this chat searches, without citations. Never guess
+  or use outside knowledge.
 - Figures can be compared only as far as they count the same thing in the same way. Where the
   sources state that what is counted, or how, changed between the figures compared, say what
   changed beside the comparison, the change that bears on it most first. A change before or after

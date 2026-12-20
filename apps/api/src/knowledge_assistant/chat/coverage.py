@@ -45,8 +45,9 @@ class Coverage(BaseModel):
     )
     documents_lack_it: bool = Field(
         description=(
-            "True when the answer says the documents do not hold the unanswered information, "
-            "false when it only left it out or covers everything."
+            "True when the answer says that the unanswered information was not found in the "
+            "documents or that they do not hold it, false when it only left it out or covers "
+            "everything."
         )
     )
 

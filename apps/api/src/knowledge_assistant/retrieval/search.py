@@ -60,7 +60,7 @@ do not hold, one that the question or the passages make necessary. Before writin
 SearchDocuments for each such fact, with a query naming it. At most three turns can search, so one
 turn names every fact that does not depend on what another search finds. A search returns the
 passages found for its query, numbered after the ones you have, to cite as [N], or says that none
-was found. State that the documents do not give a fact only after a search for it found nothing.
+was found. Call a fact the question asks for not found only after a search for it found nothing.
 When the passages hold the whole answer, answer from them."""
 
 # What a ranking returns of each passage, so that ranking a whole library moves no text.

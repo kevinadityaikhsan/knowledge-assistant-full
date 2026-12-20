@@ -337,6 +337,15 @@ async def test_coverage_titles_and_compaction_send_their_inputs_as_named_fields(
     }
 
 
+def test_a_gap_is_judged_by_the_words_an_answer_names_it_with() -> None:
+    from knowledge_assistant.chat import coverage, prompts
+
+    # An answer sees some pages alone, and a judgement of other words would empty the gap list.
+    judged = coverage.Coverage.model_fields["documents_lack_it"].description
+    assert "not found" in judged
+    assert "name each part they do not answer as\n  not found" in prompts.GENERATE_SYSTEM
+
+
 async def test_indexing_reviews_send_their_inputs_as_named_fields(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
