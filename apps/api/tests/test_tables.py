@@ -247,7 +247,7 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         reply = await session.run_sql(
             {"sql": f"SELECT max(\"{pct}\") AS top FROM a1 WHERE row_kind = 'data'"}, results, added
         )
-        assert '"mode": "computed"' in reply and '"source": 1' in reply
+        assert '"mode": "computed"' in reply and '"sources": {"a1": 1}' in reply
         top = {"sql": f'SELECT "{pct}" FROM a1 ORDER BY 1 DESC LIMIT 3'}
         listing = await session.run_sql(top, results, [])
         assert "LIMIT left rows out" in listing
@@ -1827,6 +1827,38 @@ async def test_a_query_tells_a_mark_once_and_cites_cells_only_when_every_query_n
     assert "Notes: British: Includes Gypsy and Roma" in sources[0]["text"]
     # A query that found no row changes nothing, while a join names no cells for what it found.
     assert cells == [None, ["C4"], ["C4", "C3"], ["C4", "C3"], []]
+
+
+async def test_a_query_over_several_tables_tells_the_source_of_each(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = _ethnic_table()
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    document = {"_id": "doc", "filename": "Ethnicity.xlsx"}
+    sheet = card(0, table)
+    label = {"header": "", "unit": "", "period": "", "label": "", "type": "category"}
+    passage = {
+        "passage": 1,
+        "columns": [{**label, "name": "ethnicity"}],
+        "records": [{"_row": 1, "ethnicity": "Irish"}],
+        "title": "",
+        "worksheet": "",
+    }
+    offered = {
+        "a1": (document, sheet),
+        "a2": (document, {**sheet, "worksheet": "Other"}),
+        "p1": ({"_id": "d", "filename": "a.pdf"}, passage),
+    }
+    session = queries.TableSession(offered)
+    sources: list[dict] = [{"text": "Irish", "worksheet": None}]
+    joined = "SELECT count(*) FROM a2 JOIN a1 USING (ethnicity) JOIN p1 USING (ethnicity)"
+    try:
+        reply = json.loads(await session.run_sql({"sql": joined}, {}, sources))
+    finally:
+        await session.close()
+    told = {alias: sources[number - 1]["worksheet"] for alias, number in reply["sources"].items()}
+    assert told == {"a1": sheet["worksheet"], "a2": "Other", "p1": None}
+    assert len(sources) == 3
 
 
 def test_value_columns_over_periods_need_a_period_each_and_a_label_per_measure() -> None:

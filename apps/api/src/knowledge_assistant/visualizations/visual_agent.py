@@ -216,9 +216,9 @@ async def draw(
     queries = datasets.with_turns({key: datasets.prepared(results[key]) for key in keys})
     # A source's number is its place in the answer's sources, counted from one.
     cited = [{**s, "n": n} for n, s in enumerate(sources, 1) if n in brief.get("sources", [])]
-    numbers = [results[key]["source"] for key in keys if results[key].get("source")]
+    numbers = {n for key in keys for n in results[key]["sources"].values()}
     # A query's own source holds its worksheet's title and notes, such as the year it covers.
-    read = [sources[n - 1]["text"] for n in numbers if 0 < n <= len(sources)]
+    read = [sources[n - 1]["text"] for n in numbers]
     allowed = surfaces.allowed_numbers(queries, [question, *(s["text"] for s in cited), *read])
     task = {
         "question": question,

@@ -36,7 +36,7 @@ RESULT = {
     ],
     "rows": [["North", 10.12], ["South", 5.49]],
     "truncated": False,
-    "source": 2,
+    "sources": {},
 }
 
 
@@ -78,7 +78,8 @@ async def test_a_refused_surface_gets_one_correction_and_is_drawn_with_its_data(
     brief = {"point": "Rates by site", "queries": ["q1"], "sources": [3]}
     # Sources are numbered by their place, as the answer's state holds them.
     sources = [{"text": "Site list."}, {"text": "Rates sheet."}, {"text": "Rates count leave."}]
-    drawn = await visual_agent.draw(brief, UI, {"q1": RESULT}, sources, "Rates?", "en", None)
+    results = {"q1": RESULT | {"sources": {"a1": 2}}}
+    drawn = await visual_agent.draw(brief, UI, results, sources, "Rates?", "en", None)
     task = json.loads(drawer.prompts[0][1].content)
     assert task["passages"] == [{"n": 3, "text": "Rates count leave."}]
     refusal = drawer.prompts[1][-1]
@@ -166,9 +167,10 @@ async def test_a_number_the_querys_own_source_holds_may_be_written(
     drawer = Drawer([titled, titled])
     monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
     brief = {"point": "Rates in 2018/19", "queries": ["q1"], "sources": []}
-    # The query's source is the second one, the worksheet whose title names the year.
+    # The query reads two tables, and the title of the second one's worksheet names the year.
+    results = {"q1": RESULT | {"sources": {"a1": 1, "a2": 2}}}
     sources = [{"text": "Site list."}, {"text": sheet}]
-    drawing = visual_agent.draw(brief, UI, {"q1": RESULT}, sources, "Rates?", "en", None)
+    drawing = visual_agent.draw(brief, UI, results, sources, "Rates?", "en", None)
     if "2018/19" in sheet:
         assert "bar chart of q1" in (await drawing).shown
     else:

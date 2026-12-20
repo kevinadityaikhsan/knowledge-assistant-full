@@ -55,8 +55,8 @@ label, unit and period, and the first ones list their rows by label. Every table
   (percent, count, amount or measure) in a table with a mixed column.
 - label columns, and value columns paired with `<name>_shown`, their displayed text.
 Call DescribeTable only when a brief leaves the rows or columns unclear. RunSql runs one
-read-only DuckDB SELECT to look up or compute a value, and returns a numbered source to cite as
-[N]:
+read-only DuckDB SELECT to look up or compute a value, and returns `sources`, the number of each
+table's source by the table's alias, to cite as [N] for every table a stated value was read from:
 - Select `_row`, label columns and stored value columns directly, without expressions, so each
   value keeps its cell and displayed text.
 - A table whose measures span periods holds a row per `period`.
@@ -432,7 +432,6 @@ class TableSession:
         result = await asyncio.to_thread(workspace.run, sql)
         aliases = result["tables"]
         books = [alias for alias in aliases if "passage" not in self.offered[alias][1]]
-        passages = sorted({self.offered[a][1]["passage"] for a in aliases if a not in books})
         lineage = result["projection"]
         found = None
         if len(aliases) == 1 and lineage:
@@ -455,11 +454,14 @@ class TableSession:
         # A query names cells only where it read one worksheet table.
         cells = _cells(result, self.offered[books[0]][1]) if len(aliases) == 1 == len(books) else []
         cells = cells if result["rows"] else None
-        numbers, marked = [], []
-        for document, card in (self.offered[a] for a in books):
+        # The model cites each value by the table it was read from, which only its alias tells.
+        numbers = {alias: self.offered[alias][1].get("passage") for alias in aliases}
+        marked = []
+        for alias in books:
+            document, card = self.offered[alias]
             notes = query_labels.marked(sql, result["rows"][:READ_ROWS], card)
             noted = {**card, "notes": [*notes, *card["notes"]]}
-            numbers.append(_cite(document, noted, sql, result, cells, sources))
+            numbers[alias] = _cite(document, noted, sql, result, cells, sources)
             marked += [note for note in notes if note not in self._told]
             self._told.update(notes)
         key = f"q{uuid4().hex[:12]}"
@@ -467,7 +469,7 @@ class TableSession:
             "key": key,
             "sql": sql,
             "tables": aliases,
-            "source": (numbers or passages or [None])[0],
+            "sources": numbers,
             "wholes": result["wholes"],
             "missed": result["missed"],
             "over": result["over"],
@@ -514,7 +516,7 @@ class TableSession:
         decimals = display.places(columns, read, names)
         reply = {
             "key": found["key"],
-            "source": found["source"],
+            "sources": found["sources"],
             "mode": found["mode"],
             "columns": [column["name"] for column in columns],
             "rows": [

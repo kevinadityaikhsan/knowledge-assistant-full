@@ -152,7 +152,7 @@ async def test_a_query_over_a_passage_table_cites_the_passage_and_adds_no_source
         )
     finally:
         await session.close()
-    assert len(sources) == 1 and found["source"] == 1 and found["mode"] == "stored"
+    assert len(sources) == 1 and found["sources"] == {"p1": 1} and found["mode"] == "stored"
     assert [c["role"] for c in found["columns"]] == ["row", "label", "value", "shown"]
     assert found["columns"][2]["type"] == "percent" and found["columns"][2]["period"] == "2019"
     assert [(c["type"], c["role"]) for c in summed["columns"]] == [
