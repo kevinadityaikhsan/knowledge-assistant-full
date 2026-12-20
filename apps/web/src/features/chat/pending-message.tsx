@@ -10,6 +10,7 @@ import type { Citation, ReasoningEffort } from "@/lib/types";
 
 export interface PendingAnswer {
   question: string;
+  /** What the answer is doing while it writes nothing, empty while its text arrives. */
   status: string;
   compacting: boolean;
   citations: Citation[];
@@ -40,6 +41,7 @@ export function PendingMessage({ pending, messages }: { pending: PendingAnswer; 
   const parts = messages.filter((item) => (!pending.error && item.role === "activity" && item.activityType === SURFACE_TYPE) || (item.role === "assistant" && item.content));
   const ready = new Set(parts.filter((item) => item.role === "activity").map((item) => item.id));
   const written = parts.flatMap((part) => part.role === "assistant" && typeof part.content === "string" ? [part.content] : []);
+  const working = !!pending.status && !pending.finished && !pending.error;
   const numbers = useNumbering(pending.citations.map((citation) => citation.n), written);
   return (
     <CitationNumbers value={numbers}><div data-answer className="min-w-0 space-y-3">
@@ -47,7 +49,7 @@ export function PendingMessage({ pending, messages }: { pending: PendingAnswer; 
         ? <SurfaceView key={part.id} activity={part} />
         : part.role === "assistant" && typeof part.content === "string"
           ? <AnswerMarkdown key={part.id} content={part.content} citations={pending.citations} /> : null)}
-      {!parts.length && (pending.compacting ? <div role="status" className="flex items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm"><LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" /><div className="grid gap-1"><p className="font-medium">{pending.status}</p><p className="text-xs text-muted-foreground">Keeping recent messages and useful details. Your saved history stays available.</p></div></div> : <p role="status" className="flex items-center gap-2.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />{pending.status}</p>)}
+      {working && (pending.compacting ? <div role="status" className="flex items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm"><LoaderCircle aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" /><div className="grid gap-1"><p className="font-medium">{pending.status}</p><p className="text-xs text-muted-foreground">Keeping recent messages and useful details. Your saved history stays available.</p></div></div> : <p role="status" className="flex items-center gap-2.5 text-muted-foreground"><LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />{pending.status}</p>)}
       <CitationList citations={pending.citations} content={written.join("\n")} reserveSpace={ready.size > 0} />
       {pending.error && <p role="alert" className="text-sm text-destructive">{pending.error}</p>}
     </div></CitationNumbers>

@@ -81,6 +81,28 @@ test("the runtime offers CopilotKit's catalog and shows the visual between the a
   await expect(page.getByRole("button", { name: "Visualize", exact: true })).toHaveAttribute("aria-pressed", "false");
 });
 
+test("an answer still at work after its first sentences says so under them until it goes on", async ({ page, request }) => {
+  await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", gated: true, status: { step: "visualizing" } } });
+  await mockApi(page);
+  await page.unroute("**/api/copilotkit");
+  await mockRooms(page, [room]);
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, (route) => route.fulfill({ json: { items: [], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  await page.getByRole("textbox", { name: "Your question" }).fill("How did revenue change?");
+  await page.getByRole("button", { name: "Send question" }).click();
+  const point = page.getByText("Revenue increased between the reported periods.", { exact: false });
+  const working = page.getByRole("status").filter({ hasText: "Preparing the visual" });
+  await expect(point).toBeVisible({ timeout: 15_000 });
+  await expect(working).toBeVisible();
+  const [above, below] = [await point.boundingBox(), await working.boundingBox()];
+  expect(below!.y).toBeGreaterThanOrEqual(above!.y + above!.height);
+  await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
+  await expect(page.getByText("Both figures are in USD.", { exact: true })).toBeVisible();
+  await expect(point).toBeVisible();
+  await expect(working).toHaveCount(0);
+  await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
+});
+
 test("stopping a native answer disconnects the remote generation", async ({ page, request }) => {
   await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", activity, gated: true } });
   await mockApi(page);

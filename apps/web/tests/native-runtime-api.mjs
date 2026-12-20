@@ -61,6 +61,7 @@ createServer(async (request, response) => {
     event({ type: "TEXT_MESSAGE_END", messageId: id });
   };
   text("text", "Revenue increased between the reported periods. [1]");
+  if (item.status) event({ type: "CUSTOM", name: "status", value: item.status });
   // The visual arrives where the answer reached when it was drawn, then the details follow.
   const visual = () => {
     if (item.activity) event({ type: "ACTIVITY_SNAPSHOT", messageId: item.activity.id, activityType: item.activity.activityType, content: item.activity.content });

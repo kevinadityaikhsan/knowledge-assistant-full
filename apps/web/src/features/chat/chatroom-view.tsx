@@ -215,7 +215,8 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
           if (event.name === "status") { const status = event.value as Parameters<typeof statusText>[0]; answer = { ...answer, status: statusText(status, spaceNames), compacting: status.step === "compacting" }; }
           if (event.name === "citations") answer = { ...answer, citations: (event.value as { citations: Citation[] }).citations };
           if (event.name === "done") answer = { ...answer, messageId: (event.value as { message_id: string }).message_id };
-        } else if (event.type === "RUN_ERROR") answer = { ...answer, error: runError(event) };
+        } else if (event.type === "TEXT_MESSAGE_CONTENT") answer = { ...answer, status: "" };
+        else if (event.type === "RUN_ERROR") answer = { ...answer, error: runError(event) };
         setPending(answer);
       },
       // HTTP and connection failures end the run before any event arrives.
