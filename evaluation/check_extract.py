@@ -64,10 +64,15 @@ async def check_cases(cases: list[dict], recorded: dict[str, dict] | None) -> tu
             outputs[case["id"]] = Extraction.model_validate(recorded[case["id"]])
             continue
         chunk = {"id": case["id"], "text": case["passage"], "section": case["section"]}
-        # The passage before a case's own was read with its page, so it is not asked for again.
-        read = {"text": case.get("previous", ""), "section": None, "kind": "rows"}
+        # The passages beside a case's own are read with their pages, so they are not asked for.
+        before, after = (
+            {"text": case.get(beside, ""), "section": None, "kind": "rows"}
+            for beside in ("previous", "next")
+        )
         context = {"title": case["title"], "description": case["description"]}
-        outputs[case["id"]] = (await extract([read, chunk], context, tracker, _no_progress))[1]
+        outputs[case["id"]] = (
+            await extract([before, chunk, after], context, tracker, _no_progress)
+        )[1]
     results = [{"id": case["id"], "misses": misses(case, outputs[case["id"]])} for case in cases]
     wrong = [result for result in results if result["misses"]]
     report = {"cases": len(cases), "errors": len(wrong), "results": wrong}

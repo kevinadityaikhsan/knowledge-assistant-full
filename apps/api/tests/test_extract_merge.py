@@ -8,6 +8,7 @@ from knowledge_assistant.indexing.extract import (
     Extraction,
     _distinct,
     check,
+    following,
     group,
     preceding,
 )
@@ -400,6 +401,13 @@ def test_each_passage_is_read_after_the_page_or_part_of_a_worksheet_it_continues
     sheets = [{"text": str(n), "worksheet": w, "kind": k} for n, (w, k) in enumerate(parts)]
     assert preceding(sheets) == ["", "0", "", "2"]
     assert preceding([]) == []
+
+
+def test_each_page_is_read_with_the_page_after_it_and_a_worksheet_without_one() -> None:
+    pages = [{"text": "One"}, {"text": "Two"}, {"text": "Three"}]
+    assert following(pages) == ["Two", "Three", ""]
+    assert following([{"text": str(n), "worksheet": "Notes"} for n in range(2)]) == ["", ""]
+    assert following([]) == []
 
 
 def test_two_rules_between_the_same_entities_are_both_kept_and_a_repeat_is_not() -> None:

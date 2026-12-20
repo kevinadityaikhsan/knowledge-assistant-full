@@ -25,8 +25,9 @@ from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
 EXTRACT_SYSTEM = """You turn one passage of a source document into knowledge-graph facts.
-The input supplies the document title, catalog description, section, the previous passage and the
-passage. Extract facts only from the passage; the rest is context for identifying its subject.
+The input supplies the document title, catalog description, section, the previous passage, the
+passage and the next passage. Extract facts only from the passage; the rest is context that
+identifies its subject and completes a name that the passage's start or end cuts short.
 A rule belongs to the passage it ends in. Leave out a rule that the passage's end cuts short, as
 the next passage states it. A sentence, list or table row that the previous passage begins and the
 passage finishes is stated nowhere else: join its two parts into one rule with who it binds, what
@@ -57,8 +58,9 @@ is a thing named by a noun; a step or instruction is a fact about the process or
 Facts are the passage's rules and statements. Each fact carries one whole rule: its value, every
 condition the passage attaches to it, such as who, how much, when and by when, and the law, policy
 or document the passage names as setting it.
-- `subject` and `object` are entity names from your list; `object` is empty when the fact states a
-  value. A rule linking its subject to several entities gives one fact for each of them.
+- `subject` and `object` are entity names from your list; `object` is empty when the rule links its
+  subject to no entity. A value that counts or measures a named thing has that thing as `object`.
+  A rule linking its subject to several entities gives one fact for each of them.
 - `predicate`: approves (a role, department or organization approves something), requires
   (something needs a form, document, step or condition), responsible_for (a role, department or
   organization does, must do or owns something), applies_to (a rule covers someone or something),
@@ -71,7 +73,7 @@ or document the passage names as setting it.
   In a table, each cell is one fact, and its row and column headers make the condition.
   A diagram path retains its parent category, branch condition and outcome together; never
   transfer a branch's treatment or value to a neighboring category.
-- `statement` is one self-contained sentence.
+- `statement` is one self-contained sentence that states the fact with its value and condition.
 - `quote` is copied character for character from the passage and shows the fact.
 Extract every rule in the passage. Write statements in the passage's language."""
 
@@ -116,6 +118,15 @@ def preceding(chunks: list[dict]) -> list[str]:
     return ["", *found][: len(chunks)]
 
 
+def following(chunks: list[dict]) -> list[str]:
+    """The page after each page, which may finish its last row, as a worksheet's rows stay whole."""
+    found = [
+        "" if chunk.get("worksheet") else after["text"]
+        for chunk, after in zip(chunks, chunks[1:], strict=False)
+    ]
+    return [*found, ""][: len(chunks)]
+
+
 def _distinct(chunks: list[dict]) -> list[str]:
     """Each chunk's text, a worksheet table's without the lines an earlier table already states."""
     seen: set[str] = set()
@@ -149,7 +160,7 @@ async def extract(
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
     texts = _distinct(chunks)
 
-    async def one(chunk: dict, text: str, before: str) -> Extraction:
+    async def one(chunk: dict, text: str, before: str, after: str) -> Extraction:
         # Table rows are answered with SQL, while table headings and worksheet text are extracted.
         if chunk.get("kind") == "rows":
             await progress(1)
@@ -160,6 +171,7 @@ async def extract(
                 "section": chunk["section"] or "-",
                 "previous_passage": before or "-",
                 "passage": text,
+                "next_passage": after or "-",
             },
             ensure_ascii=False,
         )
@@ -179,7 +191,7 @@ async def extract(
         return result
 
     return await gather_calls(
-        one(*read) for read in zip(chunks, texts, preceding(chunks), strict=True)
+        one(*read) for read in zip(chunks, texts, preceding(chunks), following(chunks), strict=True)
     )
 
 

@@ -124,6 +124,7 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
         [
             {"text": "untrusted-previous", "section": None},
             {"text": "untrusted-passage", "section": "untrusted-section"},
+            {"text": "untrusted-next", "section": None, "kind": "rows"},
         ],
         {"title": "untrusted-title", "description": "untrusted-description"},
         UsageTracker(),
@@ -136,6 +137,7 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
         "section": "untrusted-section",
         "previous_passage": "untrusted-previous",
         "passage": "untrusted-passage",
+        "next_passage": "untrusted-next",
     }
 
 
