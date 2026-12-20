@@ -31,7 +31,7 @@ What each feature promises its reader, what checks that promise, and what is not
 | Conflict review | A conflict shows two statements from different documents that cannot both hold in the same situation, each with its document and page, once however often a document repeats it | `test_changes_conflicts.py`, `apps/api/checks/document_state.py`, `evaluation/decision_cases.json` (5 rules) with `check_decisions.py --set conflicts` (paid) | Measured | See [Conflict review](#conflict-review) |
 | Retry and rebuild | A retried attempt or a rebuild switches a document's knowledge in one step, starts from its stored passages and extracts only those without an extraction or whose request changed, what a failed attempt stored stays hidden, and a service that is away for a few minutes fails no queued document | `test_indexing_recovery.py`, `test_rebuild_atomicity.py`, `test_extract_merge.py`, `apps/api/checks/document_state.py` | Measured | A spreadsheet whose tables stage fails is read again in full; see [Indexing recovery](#indexing-recovery) |
 | Version changes | A new version lists what changed in meaning anywhere in its text, each change shown by the documents' own statements, and in each kept worksheet's values, matched by worksheet and row labels however each version divides the worksheet into tables, and says when its tables could not be compared | `test_tables.py`, `test_changes_conflicts.py`, `knowledge.spec.ts`, `evaluation/change_cases.json` with `check_changes.py` (paid) | Measured | See [Version changes](#version-changes) |
-| Summaries | A summary states what a document covers in its own language, the one most of its words are in | `test_prompt_contracts.py` | Measured | A labelled check of faithfulness; see [Summaries](#summaries) |
+| Summaries | A summary states what a document covers, and the organization, person or place it is about where its text names one, in its own language, the one most of its words are in | `test_prompt_contracts.py` | Measured | A labelled check of faithfulness; see [Summaries](#summaries) |
 | Suggested questions | Each question is answered in full from its document, in the language it is asked in, and its English and Indonesian ask the same open question | `test_questions.py`, `evaluation/check_suggestions.py` (paid) | Measured | See [Suggested questions](#suggested-questions) |
 
 ### Answering
@@ -225,6 +225,10 @@ Open:
 ### Summaries
 
 Two English workbooks whose titles are repeated in Chinese were summarised four times each, 2026-12-16, USD 0.001: told to write in the excerpt's language, 6 of 8 summaries came out in Chinese, and told to write in the one most of its words are in, 8 of 8 came out in English.
+
+The 23 documents of the public corpus were described once each, 2026-12-20, USD 0.005, and read against their text. The 7 about one company, six example risk assessments and a policy, name it, though the assessments state it on their second page alone; the templates and the guidance name no such party, and every name, date and figure stands in the document. With that second page kept from every search, the number of first-aiders the warehouse needs was answered right from the first page, its description beside it, on one run. In the app, 2026-12-20, USD 0.05 for 12 questions asked once each, the same question was answered right, a question on an office of that company, which no document describes, was answered with its warehouse and said so, and no answer rested a claim on a description. Given to the search judgment as well, the description raised three pages that state no staff number to between 0.87 and 0.98 for a question on the number of staff, so the judgment reads none.
+
+Limit: a description reads the first 300 to 8,000 characters of each page, fewer the more pages there are, so a party named only further down a page is missed, and a wrong name would mislead every answer on its document.
 
 ### Version changes
 

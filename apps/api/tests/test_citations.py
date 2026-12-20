@@ -58,3 +58,19 @@ def test_passages_stand_under_their_document_in_page_order_with_their_own_number
         "# Document: Assessment.pdf",
         "[2] p. 1\ntext b1",
     ]
+
+
+def test_what_a_document_is_stands_once_under_its_name() -> None:
+    def passage(document: str, page: int, **more: str) -> dict:
+        page_of = {"page_start": page, "page_end": page, "text": f"text {document}{page}"}
+        return {"document_id": document, "filename": f"{document}.pdf", **page_of, **more}
+
+    described = passage("a", 2, summary="The bakery's safety assessment.")
+    given = format_sources([passage("a", 1), passage("b", 1), described])
+    assert given.split("\n\n") == [
+        "# Document: a.pdf\nThe bakery's safety assessment.",
+        "[1] p. 1\ntext a1",
+        "[3] p. 2\ntext a2",
+        "# Document: b.pdf",
+        "[2] p. 1\ntext b1",
+    ]

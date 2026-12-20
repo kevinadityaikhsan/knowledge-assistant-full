@@ -136,10 +136,10 @@ async def passages(chunk_ids: list[str]) -> list[dict]:
     return [found[chunk_id] for chunk_id in chunk_ids if chunk_id in found]
 
 
-async def indexed(document_ids: set[str], space_ids: list[str]) -> set[str]:
-    """Those of the documents that are indexed in the spaces."""
-    query = searchable(space_ids, document_ids)
-    return {str(d["_id"]) for d in await documents.find(query, {"_id": 1}).to_list()}
+async def indexed(document_ids: set[str], space_ids: list[str]) -> dict[str, str]:
+    """What each of the documents indexed in the spaces is, by its id."""
+    cursor = documents.find(searchable(space_ids, document_ids), {"summary": 1})
+    return {str(d["_id"]): d["summary"] or "" for d in await cursor.to_list()}
 
 
 async def summaries(space_ids: list[str], document_ids: list[str] | None = None) -> list[dict]:
@@ -152,13 +152,14 @@ async def summaries(space_ids: list[str], document_ids: list[str] | None = None)
 async def candidates(
     question: str, space_ids: list[str], document_ids: list[str] | None = None
 ) -> list[dict]:
-    """The best CANDIDATES chunks of indexed documents, in the fused order of the rankings."""
+    """The best CANDIDATES chunks of indexed documents, each with what its document is."""
     found = list((await rankings(question, space_ids, document_ids)).values())
     usable = await indexed({row["document_id"] for ranking in found for row in ranking}, space_ids)
     order = reciprocal_rank_fusion(
         [[row["chunk_id"] for row in ranking if row["document_id"] in usable] for ranking in found]
     )
-    return await passages(order[:CANDIDATES])
+    best = await passages(order[:CANDIDATES])
+    return [{**passage, "summary": usable[passage["document_id"]]} for passage in best]
 
 
 async def relevance(question: str, passages: list[dict]) -> list[float]:

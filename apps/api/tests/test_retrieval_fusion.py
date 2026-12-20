@@ -45,10 +45,13 @@ async def test_a_question_without_words_skips_full_text_and_results_stay_in_the_
     assert find.call_args.args[0]["space_id"] == {"$in": ["finance"]}
 
 
+DOCUMENT = "d" * 24
+
+
 def _passage(name: str, text: str = "text") -> dict:
     return {
         "chunk_id": name,
-        "document_id": "d1",
+        "document_id": DOCUMENT,
         "filename": "a.pdf",
         "section": None,
         "text": text,
@@ -76,7 +79,9 @@ async def test_a_reworded_search_reads_only_the_start_of_each_summary(
 
 def _judged(monkeypatch: pytest.MonkeyPatch, passages: list[dict], judge: object) -> None:
     monkeypatch.setattr(search, "rankings", AsyncMock(return_value={"vector": passages}))
-    monkeypatch.setattr(search, "indexed", AsyncMock(return_value={"d1"}))
+    records = [{"_id": DOCUMENT, "summary": "What the document is."}]
+    found = SimpleNamespace(to_list=AsyncMock(return_value=records))
+    monkeypatch.setattr(search, "documents", SimpleNamespace(find=Mock(return_value=found)))
     monkeypatch.setattr(search, "rows", AsyncMock(return_value=passages))
     monkeypatch.setattr(decisions, "decide", SimpleNamespace(ainvoke=judge))
 
@@ -101,6 +106,20 @@ async def test_search_keeps_relevant_passages_most_relevant_first(
     _judged(monkeypatch, [_passage(name, name) for name in scores], judge)
     found = await search.search(["How much leave?"], ["hr"])
     assert [row["chunk_id"] for row in found] == ["answer", "definition"]
+
+
+async def test_a_passage_brings_what_its_document_is_and_is_judged_by_its_own_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def judge(payload: dict) -> SimpleNamespace:
+        # A judge that reads what a document is about finds its other pages relevant as well.
+        assert "What the document is." not in str(payload)
+        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+
+    _judged(monkeypatch, [_passage("a"), _passage("b")], judge)
+    first = await search.search(["How much leave?"], ["hr"])
+    later = await search.further("How much leave?", ["hr"], None, {"a"})
+    assert [row["summary"] for row in first + later] == ["What the document is."] * 3
 
 
 async def test_a_search_judges_only_the_best_of_its_rankings(

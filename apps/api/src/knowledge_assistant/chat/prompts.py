@@ -40,8 +40,9 @@ Rules:
   distinct source, critical threshold or exception where needed; avoid repeating the same
   reference on every sentence, heading, table cell or diagram node. A figure caption can cite
   the whole supported diagram. Keep claims traceable without scattering redundant markers.
-- Passages of one file belong to one document: what one names as its subject, such as the company,
-  person or period, holds for the others unless they name another.
+- Passages of one file belong to one document, which the line under its name describes: what that
+  line or a passage names as its subject, such as the company, person or period, holds for every
+  passage that names no other. That line only tells whose the passages are: claims rest on them.
 - Name the year or edition of a figure or rule where you state it. Mention that newer information
   is missing only when the question asks about the present.
 - Answer every part of the question the sources support and identify material gaps. A figure
@@ -98,11 +99,13 @@ GUARD_REFUSALS = {
 
 
 def format_sources(sources: list[dict], start: int = 1) -> str:
-    """The passages numbered from `start` under their document's name, in reading order."""
+    """The passages numbered from `start` under what their document is, in reading order."""
     if not sources:
         return NO_SOURCES
     documents: dict[str, list[tuple[int, int, str]]] = {}
     names = {source["document_id"]: source["filename"] for source in sources}
+    # A table an earlier visual drew from comes without its document's summary.
+    described = {s["document_id"]: f"\n{s['summary']}" for s in sources if s.get("summary")}
     for n, source in enumerate(sources, start=start):
         pages = f"p. {source['page_start']}"
         if source["page_end"] != source["page_start"]:
@@ -117,6 +120,7 @@ def format_sources(sources: list[dict], start: int = 1) -> str:
         passage = (source["page_start"], n, f"{heading}\n{source['text']}")
         documents.setdefault(source["document_id"], []).append(passage)
     return "\n\n".join(
-        f"# Document: {names[key]}\n\n" + "\n\n".join(text for *_, text in sorted(passages))
+        f"# Document: {names[key]}{described.get(key, '')}\n\n"
+        + "\n\n".join(text for *_, text in sorted(passages))
         for key, passages in documents.items()
     )
