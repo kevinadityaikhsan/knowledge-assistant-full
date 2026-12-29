@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -16,14 +17,9 @@ os.environ.update(
         "JWT_SECRET": "unit-test-secret-0123456789abcdef0123456789",
         "MEM0_TELEMETRY": "false",
         "MEM0_DIR": tempfile.gettempdir() + "/knowledge-memory-tests",
+        "LITELLM_CONFIG": str(Path(__file__).resolve().parents[3] / "infra/litellm/config.yaml"),
     }
 )
-
-
-@pytest.fixture(autouse=True)
-def no_retry_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A failed Jev call asks again at once, twice."""
-    monkeypatch.setattr("knowledge_assistant.decisions.RETRY_SECONDS", (0, 0))
 
 
 @pytest.fixture(autouse=True)

@@ -80,7 +80,7 @@ def test_a_call_is_priced_at_the_tier_that_answered_it_with_its_cached_tokens(
     standard, flex = costs
     assert standard["total_cost"] == standard["input_cost"] + standard["output_cost"]
     assert standard["total_cost"] == pytest.approx(cost_usd("extract", 6000, 400, cache_read=1000))
-    assert standard["output_cost"] == pytest.approx(400 * 5.00 / 1_000_000)
+    assert standard["output_cost"] == pytest.approx(400 * 0.50 / 1_000_000)
     assert flex == pytest.approx({key: value / 2 for key, value in standard.items()})
 
 

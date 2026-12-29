@@ -374,7 +374,7 @@ async def test_a_rule_is_asked_about_with_its_neighbours_and_likely_ones_again_i
             if not key.endswith("5.")
         ]
 
-    monkeypatch.setattr(decisions, "_asked", asked)
+    monkeypatch.setattr(decisions, "_ask", asked)
     monkeypatch.setattr(conflicts, "rows", rows)
     others = [_rule("b", f"Limit is {n}.") for n in range(1, conflicts.NEIGHBOURS + 1)]
     judged = await conflicts.judge(_rule("a", "Limit is 1."), others, UsageTracker())

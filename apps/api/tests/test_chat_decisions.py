@@ -14,6 +14,7 @@ from knowledge_assistant.chat import analysis, stream
 from knowledge_assistant.chat import graph as chat_graph
 from knowledge_assistant.chat.analysis import ASKED, EFFORT_LEVELS, QUESTIONS, PreparedQuestion
 from knowledge_assistant.clients import llm
+from knowledge_assistant.clients.llm import REASKS
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
 from knowledge_assistant.tables import discovery
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -256,7 +257,9 @@ async def test_an_answer_fails_when_its_decisions_do(
         monkeypatch.setattr("knowledge_assistant.decisions.http_client", lambda _: client)
         with pytest.raises((httpx.HTTPStatusError, ValueError)):
             await chat_graph.graph.ainvoke(STATE)
-    assert calls == ["decide"] * 3 and not retrieval.called
+    # A malformed answer is asked again up to its bound, and a provider's fault fails at once.
+    assert calls == ["decide"] * (1 + REASKS if failure == "malformed" else 1)
+    assert not retrieval.called
 
 
 @pytest.mark.parametrize(

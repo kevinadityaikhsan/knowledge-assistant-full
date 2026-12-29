@@ -2,6 +2,8 @@
 
 from prometheus_client import Counter, Gauge, Histogram
 
+from knowledge_assistant.aliases import CALLED
+
 CHAT_ANSWERS = Counter("knowledge_chat_answers_total", "Chat answers by outcome", ["status"])
 # `effort` is the answer's reasoning effort, with "none" for refusals and canned replies.
 CHAT_FIRST_TOKEN = Histogram(
@@ -56,27 +58,12 @@ for effort in ("low", "medium", "high", "none"):
     CHAT_ANSWER.labels(effort)
 for rating in ("up", "down"):
     CHAT_FEEDBACK.labels(rating)
-for purpose in (
-    "chat",
-    "analyze",
-    "decide",
-    "decide_indexing",
-    "ocr",
-    "split",
-    "extract",
-    "suggest",
-    "review",
-    "coverage",
-    "specify",
-    "summarize",
-    "title",
-    "memory",
-):
+for purpose in CALLED:
     LLM_CALL.labels(purpose)
     LLM_COST.labels(purpose)
     for direction in ("input", "output"):
         LLM_TOKENS.labels(purpose, direction)
-    for kind in ("budget", "rate_limit", "server", "timeout", "bad_response", "other"):
+    for kind in ("budget", "rate_limit", "server", "timeout", "refused", "other"):
         LLM_ERRORS.labels(purpose, kind)
 for result in ("indexed", "failed"):
     DOCUMENTS_PROCESSED.labels(result)

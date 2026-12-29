@@ -327,7 +327,7 @@ async def respond(
     """Run the answer loop and stream the prose around the visual it shows."""
     system, tools = await authoring_context(state, system)
     write({"event": "status", "data": {"step": "writing", "effort": effort}})
-    base = chat_model("chat", streaming=True, reasoning_effort=effort, timeout=180)
+    base = chat_model("chat", streaming=True, reasoning_effort=effort)
     model = base.bind_tools(tools, max_completion_tokens=16_000) if tools else base
     task = _answer_context(state, context)
     # The last field, as the model often overlooks it among the sources it is about.

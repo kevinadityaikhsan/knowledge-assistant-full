@@ -81,7 +81,7 @@ class MemoryModel:
 
     def __init__(self) -> None:
         self.tracker = UsageTracker()
-        self.model = chat_model("memory", timeout=30).bind(response_format=EXTRACTION_FORMAT)
+        self.model = chat_model("memory", deadline=30).bind(response_format=EXTRACTION_FORMAT)
 
     def generate_response(
         self,

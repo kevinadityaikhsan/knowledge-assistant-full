@@ -16,8 +16,8 @@ from mlflow.entities import LiveSpan, SpanType
 from mlflow.langchain.langchain_tracer import MlflowLangchainTracer
 from mlflow.tracing.constant import SpanAttributeKey
 
+from knowledge_assistant.aliases import ALIASES
 from knowledge_assistant.settings import settings
-from knowledge_assistant.usage.pricing import PRICES
 from knowledge_assistant.usage.tracker import UsageTracker, reply, reply_cost
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ class PricedTracer(MlflowLangchainTracer):
         span = self._get_span_by_run_id(run_id)
         alias = span.get_attribute(SpanAttributeKey.MODEL)
         message = reply(response)
-        if alias in PRICES and message is not None:
+        if alias in ALIASES and message is not None:
             input_cost, output_cost = reply_cost(alias, message)
             span.set_attribute(
                 SpanAttributeKey.LLM_COST,

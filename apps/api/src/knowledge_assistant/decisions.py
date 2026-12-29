@@ -1,23 +1,24 @@
 """Typed System One decisions from TypeSafe's Jev, through LiteLLM's /v1/systemone route."""
 
-import asyncio
-import hashlib
 import json
 import logging
 import time
 from collections.abc import Iterator
-from contextlib import suppress
 from typing import Annotated, Literal, Self, cast
 
-import httpx
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import chain
 from pydantic import BaseModel, Field, model_validator
-from redis.exceptions import RedisError
 
 from knowledge_assistant import tracing
-from knowledge_assistant.clients import decision_queue
-from knowledge_assistant.clients.llm import error_kind, gather_calls, http_client
+from knowledge_assistant.clients.llm import (
+    Refused,
+    ask_checked,
+    error_kind,
+    gather_calls,
+    http_client,
+    request_key,
+)
 from knowledge_assistant.clients.redis import redis
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
@@ -29,10 +30,7 @@ TASKS = ("decide", "decide_indexing")
 # Items one request judges, each by a question of its own, within the model's context.
 JUDGED_TOGETHER = 4
 JUDGED_CHARS = 30_000
-# Seconds before a failed call asks again, after which its failure counts.
-RETRY_SECONDS = (0.5, 1, 2, 4)
 CALL_SECONDS = 5
-# shortcut: a new model behind an alias waits this long unless the saved keys are deleted.
 SAVED_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
@@ -152,9 +150,8 @@ async def _ask(payload: dict) -> DecisionResult:
             LLM_CALL.labels(purpose).observe(time.perf_counter() - started)
         try:
             usage = Usage.model_validate(raw["usage"])
-        except (KeyError, TypeError, ValueError):
-            LLM_ERRORS.labels(purpose, "bad_response").inc()
-            raise
+        except (KeyError, TypeError, ValueError) as error:
+            raise Refused("The decision model's answer states no usage.", repr(error)) from error
         # Invalid answers still consume provider credits and must count toward spending totals.
         await adispatch_custom_event("system_one_usage", {"purpose": purpose, **usage.model_dump()})
         if span is not None:
@@ -177,47 +174,32 @@ async def _ask(payload: dict) -> DecisionResult:
         try:
             result = DecisionResult.model_validate(raw)
             result.check_questions(payload["questions"])
-        except ValueError:
-            LLM_ERRORS.labels(purpose, "bad_response").inc()
-            raise
+        except ValueError as error:
+            reason = "The decision model's answers don't match the questions asked."
+            raise Refused(reason, str(error)) from error
         return result
 
 
-def _temporary(error: Exception) -> bool:
-    """Whether asking again may succeed: no answer, a refusal for load or an unreadable answer."""
-    if isinstance(error, httpx.TransportError | RedisError | ValueError | KeyError | TypeError):
-        return True
-    return error_kind(error) in ("rate_limit", "timeout", "server")
+async def _checked(payload: dict) -> DecisionResult:
+    """The answers as their checks accept them, each refusal kept in the asking step's record."""
+    refusals: list[str] = []
+    try:
+        return await ask_checked(payload["model"], lambda _: _ask(payload), refusals)
+    finally:
+        if refusals:
+            await adispatch_custom_event("model_refusals", refusals)
 
 
-def _saved_key(payload: dict) -> str:
-    return "jev-answers:" + hashlib.sha256(json.dumps(payload).encode()).hexdigest()
-
-
-async def _asked(payload: dict) -> DecisionResult:
-    """One call's answers, which asks again from its place in line while it fails."""
-    purpose = payload["model"]
-    queued = settings.llm_mode == "live"
-    place: decision_queue.Place | None = None
-
-    async def attempt() -> DecisionResult:
-        nonlocal place
-        if queued:
-            place = place or await decision_queue.join(purpose)
-            await decision_queue.turn(place, payload)
-        return await _ask(payload)
-
-    for delay in RETRY_SECONDS:
-        try:
-            return await attempt()
-        except Exception as error:
-            if not _temporary(error):
-                raise
-            logger.warning("Asking Jev again after %s", type(error).__name__)
-            if queued and error_kind(error) == "rate_limit":
-                await decision_queue.pause(delay)
-        await asyncio.sleep(delay)
-    return await attempt()
+async def _cached(payload: dict, request: str) -> DecisionResult:
+    """The answers, with the same request asked once a day."""
+    if settings.llm_mode != "live":
+        return await _checked(payload)
+    key = "jev-answers:" + request
+    if saved := await redis.get(key):
+        return DecisionResult.model_validate_json(saved)
+    result = await _checked(payload)
+    await redis.set(key, result.model_dump_json(), ex=SAVED_SECONDS)
+    return result
 
 
 @chain
@@ -225,16 +207,7 @@ async def decide(payload: dict) -> DecisionResult:
     """Answers to typed questions, with the same request asked once a day."""
     if payload["model"] not in TASKS:
         raise ValueError("Unknown System One task")
-    if settings.llm_mode != "live":
-        return await _asked(payload)
-    key = _saved_key(payload)
-    with suppress(RedisError, ValueError):
-        if saved := await redis.get(key):
-            return DecisionResult.model_validate_json(saved)
-    result = await _asked(payload)
-    with suppress(RedisError):
-        await redis.set(key, result.model_dump_json(), ex=SAVED_SECONDS)
-    return result
+    return await _cached(payload, request_key(payload["model"], json.dumps(payload)))
 
 
 def _together(items: list[dict], count: int) -> Iterator[list[dict]]:

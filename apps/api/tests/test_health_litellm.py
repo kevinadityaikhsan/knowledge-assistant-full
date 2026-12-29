@@ -4,8 +4,7 @@ import httpx
 import pytest
 
 from knowledge_assistant import health
-from knowledge_assistant.clients.llm import ALIASES
-from knowledge_assistant.decisions import TASKS as DECISION_TASKS
+from knowledge_assistant.aliases import ALIASES
 
 
 @pytest.mark.parametrize("complete", [False, True])
@@ -15,7 +14,7 @@ async def test_litellm_readiness_requires_every_alias(
     def respond(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "http://litellm:4000/v1/models"
         assert request.headers["authorization"] == "Bearer test"
-        names = [*ALIASES, *DECISION_TASKS] if complete else ["chat"]
+        names = [*ALIASES] if complete else ["chat"]
         return httpx.Response(200, json={"data": [{"id": name} for name in names]})
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(respond))

@@ -1,108 +1,132 @@
 # Task aliases, provider credentials and generation defaults.
 
 # OpenAI's Responses API, which serves calls with tools, ends a stored response a second late.
-x-unstored: &unstored
+x-openai: &openai
   store: false
-
-x-terra: &terra
-  <<: *unstored
-  model: openai/gpt-6.1-terra
   api_key: os.environ/OPENAI_API_KEY
-
-x-terra-price: &terra-price
-  input_cost_per_token: 0.000001
-  cache_read_input_token_cost: 0.00000005
-  cache_creation_input_token_cost: 0.00000125
-  output_cost_per_token: 0.000005
-  input_cost_per_token_flex: 0.0000005
-  cache_read_input_token_cost_flex: 0.000000025
-  cache_creation_input_token_cost_flex: 0.000000625
-  output_cost_per_token_flex: 0.0000025
 
 x-luna: &luna
-  <<: *unstored
+  <<: *openai
   model: openai/gpt-6-luna
-  api_key: os.environ/OPENAI_API_KEY
+
+# luna's prices as LiteLLM's bundled list states them, which the API reads for its own costs too.
+x-luna-price: &luna-price
+  input_cost_per_token: 0.0000001
+  cache_read_input_token_cost: 0.00000001
+  cache_creation_input_token_cost: 0.000000125
+  output_cost_per_token: 0.0000005
+  input_cost_per_token_flex: 0.00000005
+  cache_read_input_token_cost_flex: 0.000000005
+  cache_creation_input_token_cost_flex: 0.0000000625
+  output_cost_per_token_flex: 0.00000025
 
 # Flex costs half but can leave a call unanswered, so each Flex alias falls back to -standard.
 x-flex: &flex
   service_tier: flex
   timeout: 180
 
-# Transcription runs at temperature 0, which its model accepts only without reasoning.
-x-steady: &steady
-  reasoning_effort: none
-  temperature: 0
+# Transcription reasons at medium effort, where its readings of a page are most faithful.
+x-transcribe: &transcribe
+  reasoning_effort: medium
 
 x-jev: &jev
-  model: typesafe/jev-1.14.0
+  model: typesafe/jev-1.16.0
   api_key: os.environ/TYPESAFE_API_KEY
+
+x-jev-price: &jev-price
+  input_cost_per_token: 0.000000042
+  cache_read_input_token_cost: 0.000000042
+  cache_creation_input_token_cost: 0.000000042
+  output_cost_per_token: 0
 
 model_list:
   # Answers stream for up to the API's 180-second answer deadline.
   - model_name: chat
     litellm_params: { <<: *luna, reasoning_effort: low, timeout: 180 }
+    model_info: *luna-price
   - model_name: analyze
     litellm_params: { <<: *luna, reasoning_effort: none }
+    model_info: *luna-price
   # Indexing and answer coverage run in the background, where no one waits on the reply.
   - model_name: ocr
-    litellm_params: { <<: [*luna, *flex, *steady] }
+    litellm_params: { <<: [*luna, *flex, *transcribe] }
+    model_info: *luna-price
   - model_name: ocr-standard
-    litellm_params: { <<: [*luna, *steady] }
+    litellm_params: { <<: [*luna, *transcribe] }
+    model_info: *luna-price
+  # Extraction reasons at high effort, where a rule keeps its conditions and its values their wording.
   - model_name: extract
-    litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
-    model_info: *terra-price
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: high }
+    model_info: *luna-price
   - model_name: extract-standard
-    litellm_params: { <<: *terra, reasoning_effort: low, timeout: 600 }
-    model_info: *terra-price
+    litellm_params: { <<: *luna, reasoning_effort: high, timeout: 600 }
+    model_info: *luna-price
   - model_name: suggest
-    litellm_params: { <<: [*terra, *flex], reasoning_effort: low }
-    model_info: *terra-price
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
+    model_info: *luna-price
   - model_name: suggest-standard
-    litellm_params: { <<: *terra, reasoning_effort: low }
-    model_info: *terra-price
+    litellm_params: { <<: *luna, reasoning_effort: low }
+    model_info: *luna-price
   # A rewritten document's changes take minutes to write.
   - model_name: review
     litellm_params: { <<: [*luna, *flex], reasoning_effort: medium, timeout: 900 }
+    model_info: *luna-price
   - model_name: review-standard
     litellm_params: { <<: *luna, reasoning_effort: medium, timeout: 900 }
+    model_info: *luna-price
   # Statements are read once per passage at indexing, where a wrong cut misleads proof and comparison.
   - model_name: split
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
+    model_info: *luna-price
   - model_name: split-standard
     litellm_params: { <<: *luna, reasoning_effort: low }
+    model_info: *luna-price
   - model_name: coverage
     litellm_params: { <<: [*luna, *flex], reasoning_effort: low }
+    model_info: *luna-price
   - model_name: coverage-standard
     litellm_params: { <<: *luna, reasoning_effort: low }
+    model_info: *luna-price
   # A worksheet's whole-sheet reading runs at high effort, whose longest answers outlast 180 s.
   - model_name: specify
     litellm_params: { <<: [*luna, *flex], reasoning_effort: high, timeout: 900 }
+    model_info: *luna-price
   - model_name: specify-standard
     litellm_params: { <<: *luna, reasoning_effort: high, timeout: 900 }
+    model_info: *luna-price
   - model_name: summarize
     litellm_params: { <<: *luna, reasoning_effort: low }
+    model_info: *luna-price
   - model_name: title
     litellm_params: { <<: *luna, reasoning_effort: none }
+    model_info: *luna-price
   - model_name: memory
     litellm_params: { <<: *luna, reasoning_effort: low }
+    model_info: *luna-price
+  # MLflow's judges send tool_choice, which LiteLLM's bundled model list lacks for this model.
   - model_name: judge
-    litellm_params: { <<: [*terra, *flex], reasoning_effort: high }
-    model_info: *terra-price
+    litellm_params: { <<: [*luna, *flex], reasoning_effort: high, allowed_openai_params: [tool_choice] }
+    model_info: *luna-price
   - model_name: judge-standard
-    litellm_params: { <<: *terra, reasoning_effort: high, timeout: 600 }
-    model_info: *terra-price
+    litellm_params:
+      { <<: *luna, reasoning_effort: high, timeout: 600, allowed_openai_params: [tool_choice] }
+    model_info: *luna-price
   - model_name: decide
     litellm_params: *jev
+    model_info: *jev-price
   - model_name: decide_indexing
     litellm_params: *jev
+    model_info: *jev-price
 
 litellm_settings:
-  num_retries: 3
+  # A failed call is never asked again: its error reaches the app, which stops and reports it.
+  num_retries: 0
   request_timeout: 120
-  drop_params: true
+  # A call with a setting that its model doesn't take fails, and never runs without it.
+  drop_params: false
 
 router_settings:
+  # A call the Flex tier refuses runs once on the same model's standard tier, its only second try.
   fallbacks:
     - ocr: [ocr-standard]
     - split: [split-standard]
@@ -112,18 +136,6 @@ router_settings:
     - coverage: [coverage-standard]
     - specify: [specify-standard]
     - judge: [judge-standard]
-  # A timed-out call has run its whole timeout and billed what it generated, so it is not repeated.
-  retry_policy:
-    TimeoutErrorRetries: 0
-  # The app asks Jev again from the call's place in its queue, which a retry here would jump.
-  model_group_retry_policy:
-    decide: &jev-retries
-      TimeoutErrorRetries: 0
-      RateLimitErrorRetries: 0
-      InternalServerErrorRetries: 0
-      ServiceUnavailableErrorRetries: 0
-      DefaultRetries: 0
-    decide_indexing: *jev-retries
 
 general_settings:
   # Daily totals per key and model stay, while each call's own record is dropped.

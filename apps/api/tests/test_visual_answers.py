@@ -136,26 +136,20 @@ async def test_a_surface_whose_arguments_are_not_json_gets_a_correction(
     assert refusal.tool_call_id == "c1" and "bar chart of q1" in drawn.shown
 
 
-@pytest.mark.parametrize("stalls", [1, 2])
-async def test_a_stalled_call_is_asked_again_once_before_the_answer_goes_on_in_prose(
-    monkeypatch: pytest.MonkeyPatch, stalls: int
+async def test_a_stalled_call_ends_the_visual_at_once_and_the_answer_goes_on_in_prose(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class Stalling(Drawer):
         async def ainvoke(self, messages: list) -> AIMessage:
-            if len(self.prompts) < stalls:
-                self.prompts.append(list(messages))
-                raise openai.APITimeoutError(request=httpx.Request("POST", "http://litellm"))
-            return await super().ainvoke(messages)
+            self.prompts.append(list(messages))
+            raise openai.APITimeoutError(request=httpx.Request("POST", "http://litellm"))
 
     drawer = Stalling([bars()])
     monkeypatch.setattr(visual_agent, "chat_model", lambda *_, **__: drawer)
     brief = {"point": "Rates", "queries": ["q1"], "sources": []}
-    drawing = visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Rates?", "en", None)
-    if stalls == 2:
-        with pytest.raises(SurfaceRefused, match="too long"):
-            await drawing
-    else:
-        assert "bar chart of q1" in (await drawing).shown
+    with pytest.raises(SurfaceRefused, match="too long"):
+        await visual_agent.draw(brief, UI, {"q1": RESULT}, [], "Rates?", "en", None)
+    assert len(drawer.prompts) == 1
 
 
 @pytest.mark.parametrize("sheet", ["Rates by site, 2018/19.", "Rates by site."])

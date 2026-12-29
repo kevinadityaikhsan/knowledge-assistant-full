@@ -18,6 +18,8 @@ class UsageTracker(AsyncCallbackHandler):
         self.input_tokens = 0
         self.output_tokens = 0
         self.cost = 0.0
+        # Why each model answer of the stage was refused, in the order the checks refused them.
+        self.refused: list[str] = []
         self._calls: dict[UUID, tuple[str, float]] = {}
 
     async def on_chat_model_start(
@@ -44,6 +46,8 @@ class UsageTracker(AsyncCallbackHandler):
         LLM_ERRORS.labels(self._finish(run_id), error_kind(error)).inc()
 
     async def on_custom_event(self, name: str, data: Any, *, run_id: UUID, **kwargs: Any) -> None:
+        if name == "model_refusals":
+            self.refused += data
         if name != "system_one_usage":
             return
         purpose = data["purpose"]

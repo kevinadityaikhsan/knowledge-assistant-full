@@ -164,17 +164,14 @@ def _shown(operations: list[dict]) -> str:
 
 
 async def _reply(model: object, messages: list) -> object:
-    """The model's reply, asked once more after a call that stalled and answered nothing."""
-    for stalls in (False, True):
-        # A traced call leaves its span current, so its own task keeps that context.
-        try:
-            return await asyncio.create_task(model.ainvoke(messages))
-        except Exception as error:
-            if error_kind(error) != "timeout":
-                raise
-            if stalls:
-                # A visual not drawn in time leaves the answer to its prose, which says so if asked.
-                raise SurfaceRefused("The visual took too long to draw.") from error
+    """The model's reply, where a stalled call ends the visual and the prose says so."""
+    # A traced call leaves its span current, so its own task keeps that context.
+    try:
+        return await asyncio.create_task(model.ainvoke(messages))
+    except Exception as error:
+        if error_kind(error) != "timeout":
+            raise
+        raise SurfaceRefused("The visual took too long to draw.") from error
 
 
 def _operations(call: dict, ui: dict, queries: dict, allowed: set[str]) -> list[dict]:
@@ -242,7 +239,7 @@ async def draw(
         },
     ]
     # Medium effort chooses a visual's form reliably, where the alias's low effort does not.
-    model = chat_model("chat", reasoning_effort="medium", timeout=CALL_SECONDS)
+    model = chat_model("chat", reasoning_effort="medium", deadline=CALL_SECONDS)
     model = model.bind_tools(tools, tool_choice="any")
     messages: list = [
         SystemMessage(f"{SYSTEM}\n\n{ui['guide']}"),

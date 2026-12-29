@@ -50,6 +50,13 @@ class Settings(BaseSettings):
 
     user_daily_cost_limit_usd: float = 1.00
     llm_concurrency: int = Field(default=8, ge=1)
+    # Each provider account's limits, in the units its provider publishes, which every call shares.
+    openai_requests_per_minute: int = Field(default=5_000, gt=0)
+    openai_tokens_per_minute: int = Field(default=2_000_000, gt=0)
+    typesafe_requests_per_second: int = Field(default=80, gt=0)
+    typesafe_tokens_per_second: int = Field(default=100_000, gt=0)
+    # The LiteLLM config, which states each alias's model, tier, time and price for the API too.
+    litellm_config: str = "/etc/litellm/config.yaml"
 
     chat_compaction_tokens: int = Field(default=16_000, ge=4096)
     max_pending_uploads: int = 5
@@ -59,6 +66,12 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"
+
+    @property
+    def repeats_provider_faults(self) -> bool:
+        """Whether a call a provider fails in passing is asked again, as development never does."""
+        # Development raises a provider's first fault, so each one is seen at its cause.
+        return not self.is_development
 
 
 settings = Settings()

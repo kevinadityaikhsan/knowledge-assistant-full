@@ -62,7 +62,7 @@ async def _described(
                 str(number): source["text"] for number, source in enumerate(document["sources"], 1)
             },
         }
-    model = chat_model("chat", reasoning_effort=effort, timeout=180)
+    model = chat_model("chat", reasoning_effort=effort)
     reply = await model.with_structured_output(_form(group), method="json_schema").ainvoke(
         [SystemMessage(system), HumanMessage(json.dumps(task, ensure_ascii=False))]
     )

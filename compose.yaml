@@ -16,6 +16,10 @@ x-app-env: &app-env
   # mock answers every model call with canned responses and needs no provider key.
   LLM_MODE: ${LLM_MODE:-live}
   USER_DAILY_COST_LIMIT_USD: ${USER_DAILY_COST_LIMIT_USD:-1.00}
+  OPENAI_REQUESTS_PER_MINUTE: ${OPENAI_REQUESTS_PER_MINUTE:-5000}
+  OPENAI_TOKENS_PER_MINUTE: ${OPENAI_TOKENS_PER_MINUTE:-2000000}
+  TYPESAFE_REQUESTS_PER_SECOND: ${TYPESAFE_REQUESTS_PER_SECOND:-80}
+  TYPESAFE_TOKENS_PER_SECOND: ${TYPESAFE_TOKENS_PER_SECOND:-100000}
   # Each HTTP server outlasts the idle connections its callers reuse, NGINX for 60 seconds at most.
   UVICORN_TIMEOUT_KEEP_ALIVE: "75"
 
@@ -42,6 +46,9 @@ x-mem0-env: &mem0-env
   POSTGRES_PASSWORD: ${POSTGRES_MEM0_PASSWORD}
   APP_DB_NAME: mem0
   DASHBOARD_URL: ${MEM0_DASHBOARD_URL:-http://localhost:3002}
+
+# Every service that runs the app reads each alias's model, time and price from the file LiteLLM serves.
+x-litellm-config: &litellm-config ./infra/litellm/config.yaml:/etc/litellm/config.yaml:ro
 
 # Mem0 extends the API image with its memory dependencies.
 x-mem0-build: &mem0-build
@@ -112,6 +119,8 @@ services:
       FIRST_ADMIN_NAME: ${FIRST_ADMIN_NAME:-Admin}
       MEM0_API_KEY: ${MEM0_API_KEY}
       MAX_SAVED_MEMORIES: ${MAX_SAVED_MEMORIES:-100}
+    volumes:
+      - *litellm-config
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -135,6 +144,8 @@ services:
     environment:
       <<: *app-env
       LITELLM_API_KEY: ${LITELLM_KEY_WORKER}
+    volumes:
+      - *litellm-config
     depends_on:
       api: { condition: service_healthy }
       litellm: { condition: service_healthy }
@@ -169,6 +180,7 @@ services:
     environment: *mem0-env
     volumes:
       - memory-data:/var/lib/knowledge-memory
+      - *litellm-config
     ports:
       - "127.0.0.1:8888:8000"
     depends_on:

@@ -3,7 +3,6 @@
 import asyncio
 import copy
 import json
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -12,7 +11,8 @@ from langchain_core.runnables import RunnableLambda
 from redis.exceptions import ConnectionError as RedisDown
 
 from knowledge_assistant import decisions
-from knowledge_assistant.clients.llm import is_budget_error
+from knowledge_assistant.aliases import ALIASES
+from knowledge_assistant.clients.llm import REASKS, is_budget_error
 from knowledge_assistant.clients.mock_llm import decision_response
 from knowledge_assistant.indexing.resolve import judge_merges
 from knowledge_assistant.usage.tracker import UsageTracker
@@ -76,7 +76,7 @@ def test_a_score_off_its_probabilities_or_levels_is_refused(
 def test_a_score_with_other_levels_than_its_question_is_refused() -> None:
     result = decisions.DecisionResult.model_validate(
         {
-            "model": "jev-1.14.0",
+            "model": "jev-1.16.0",
             "answers": {
                 "effort": {
                     "type": "score",
@@ -118,42 +118,44 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.parametrize(
-    ("status", "body", "spent"),
+    ("status", "kind", "spent"),
     [
-        (429, "Rate limit reached", False),
-        (529, "Temporarily overloaded", False),
-        (408, "Timed out", False),
-        (401, "Invalid credentials", False),
-        (400, "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0", True),
-        (429, "credit_balance_exhausted", True),
-        (402, "insufficient_quota", True),
-        (402, "Payment Required", True),
+        (429, "rate_limit_error", False),
+        (529, "internal_server_error", False),
+        (408, "timeout", False),
+        (401, "authentication_error", False),
+        (400, "budget_exceeded", True),
+        (429, "insufficient_quota", True),
+        (402, "invalid_request_error", True),
+        # Words that name a budget decide nothing, as only the stated type and status do.
+        (400, "invalid_request_error", False),
     ],
 )
-async def test_only_temporary_errors_ask_again_before_they_raise(
-    monkeypatch: pytest.MonkeyPatch, status: int, body: str, spent: bool
+async def test_every_error_raises_on_the_first_call(
+    monkeypatch: pytest.MonkeyPatch, status: int, kind: str, spent: bool
 ) -> None:
     calls = []
     calls_before = call_count()
 
     def reject(request: httpx.Request) -> httpx.Response:
         calls.append(request)
-        return httpx.Response(status, json={"error": body})
+        message = "Budget has been exceeded! Current cost: 10.01, Max budget: 10.0"
+        error = {"message": message, "type": kind, "param": None, "code": str(status)}
+        return httpx.Response(status, json={"error": error})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError) as caught:
             await decisions.decide.ainvoke(PAYLOAD)
-    expected = 1 if spent or status == 401 else 3
-    assert len(calls) == expected
-    assert call_count() == calls_before + expected
+    assert len(calls) == 1
+    assert call_count() == calls_before + 1
     assert is_budget_error(caught.value) is spent
 
 
 @pytest.mark.parametrize(
     "failure", [httpx.ReadTimeout("Timed out"), asyncio.CancelledError()], ids=["timeout", "cancel"]
 )
-async def test_a_timeout_asks_again_and_a_cancelled_call_ends(
+async def test_a_timeout_or_a_cancelled_call_ends_at_once(
     monkeypatch: pytest.MonkeyPatch, failure: BaseException
 ) -> None:
     calls = []
@@ -166,7 +168,7 @@ async def test_a_timeout_asks_again_and_a_cancelled_call_ends(
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(type(failure)):
             await decisions.decide.ainvoke(PAYLOAD)
-    assert len(calls) == (1 if isinstance(failure, asyncio.CancelledError) else 3)
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -202,8 +204,8 @@ async def test_invalid_answers_are_rejected_but_returned_usage_is_counted(
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(ValueError):
             await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
-    # Each of the three attempts is paid for.
-    assert tracker.input_tokens == 150 and tracker.cost > 0
+    # Each ask is paid for, though every answer is refused and asked again up to its bound.
+    assert tracker.input_tokens == 50 * (1 + REASKS) and tracker.cost > 0
 
 
 @pytest.mark.parametrize("tokens", [-1, 1.5, True, "50"])
@@ -250,7 +252,7 @@ async def test_entity_merge_provider_failure_is_not_a_negative_verdict(
     def reject(_: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"error": "Invalid credential"})
 
-    item = {"name": "HR", "type": "department", "aliases": []}
+    item = {"name": "HR", "type": "department", "aliases": [], "key": "hr"}
     async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         with pytest.raises(httpx.HTTPStatusError):
@@ -258,11 +260,11 @@ async def test_entity_merge_provider_failure_is_not_a_negative_verdict(
 
 
 def bad_responses() -> float:
-    return decisions.LLM_ERRORS.labels("decide", "bad_response")._value.get()
+    return decisions.LLM_ERRORS.labels("decide", "refused")._value.get()
 
 
 @pytest.mark.parametrize("missing", ["usage", "answers"])
-async def test_malformed_decisions_count_as_failed_calls(
+async def test_malformed_decisions_are_refused_and_counted(
     monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
     raw = decision_response(PAYLOAD).json()
@@ -272,29 +274,25 @@ async def test_malformed_decisions_count_as_failed_calls(
         transport=httpx.MockTransport(lambda _: httpx.Response(200, json=raw))
     ) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
-        with pytest.raises((KeyError, ValueError)):
+        with pytest.raises(decisions.Refused):
             await decisions.decide.ainvoke(PAYLOAD)
-    assert bad_responses() == before + 3
+    assert bad_responses() == before + 1 + REASKS
 
 
-async def test_a_call_that_fails_asks_again_from_its_place_and_holds_the_others_back(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    places, pauses = [], []
-    replies = iter([httpx.Response(429, json={"error": "Too many"}), decision_response(PAYLOAD)])
-    queue = SimpleNamespace(
-        join=AsyncMock(return_value="place 7"),
-        turn=AsyncMock(side_effect=lambda place, _: places.append(place)),
-        pause=AsyncMock(side_effect=pauses.append),
-    )
-    monkeypatch.setattr(decisions, "decision_queue", queue)
+async def test_a_refusal_is_raised_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
     monkeypatch.setattr(decisions, "redis", AsyncMock(get=AsyncMock(return_value=None)))
     monkeypatch.setattr(decisions.settings, "llm_mode", "live")
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: next(replies))) as client:
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(429, json={"error": "Too many"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(refuse)) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
-        await decisions.decide.ainvoke(PAYLOAD)
-    queue.join.assert_awaited_once_with("decide")
-    assert places == ["place 7", "place 7"] and pauses == [0]
+        with pytest.raises(httpx.HTTPStatusError):
+            await decisions.decide.ainvoke(PAYLOAD)
+    assert len(asked) == 1
 
 
 def _live(monkeypatch: pytest.MonkeyPatch, redis: object, asked: list, reply: object) -> None:
@@ -305,7 +303,6 @@ def _live(monkeypatch: pytest.MonkeyPatch, redis: object, asked: list, reply: ob
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
     monkeypatch.setattr(decisions, "http_client", lambda _: client)
-    monkeypatch.setattr(decisions, "decision_queue", AsyncMock())
     monkeypatch.setattr(decisions, "redis", redis)
     monkeypatch.setattr(decisions.settings, "llm_mode", "live")
 
@@ -332,6 +329,9 @@ async def test_the_same_decision_is_asked_and_billed_once(monkeypatch: pytest.Mo
     changed["questions"]["intent"]["instructions"] = "Choose another way."
     await decisions.decide.ainvoke(changed)
     assert len(asked) == 2
+    monkeypatch.setitem(ALIASES, "decide", ALIASES["decide"]._replace(model="typesafe/jev-next"))
+    await decisions.decide.ainvoke(PAYLOAD)
+    assert len(asked) == 3
 
 
 async def test_an_invalid_answer_is_never_saved(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -342,10 +342,28 @@ async def test_an_invalid_answer_is_never_saved(monkeypatch: pytest.MonkeyPatch)
     assert kept == {}
 
 
-async def test_a_decision_is_answered_without_its_saved_answers(
+async def test_a_decision_whose_saved_answers_cannot_be_read_fails_and_asks_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    asked: list = []
     down = AsyncMock(side_effect=RedisDown("down"))
-    _live(monkeypatch, AsyncMock(get=down, set=down), [], decision_response)
-    result = await decisions.decide.ainvoke(PAYLOAD)
-    assert result.answers["intent"].choice == "knowledge"
+    _live(monkeypatch, AsyncMock(get=down, set=down), asked, decision_response)
+    with pytest.raises(RedisDown):
+        await decisions.decide.ainvoke(PAYLOAD)
+    assert asked == []
+
+
+async def test_a_refused_decision_is_kept_in_the_asking_steps_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = decision_response(PAYLOAD).json()
+    raw.pop("answers")
+    tracker = UsageTracker()
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=raw))
+    ) as client:
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
+        with pytest.raises(decisions.Refused):
+            await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
+    assert len(tracker.refused) == 1 + REASKS
+    assert all("decision model" in reason for reason in tracker.refused)
