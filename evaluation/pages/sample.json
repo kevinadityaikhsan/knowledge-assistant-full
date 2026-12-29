@@ -1,0 +1,146 @@
+{
+  "searched": "2026-12-24",
+  "rule": [
+    "Each phrase gives one document: the first result, in the order returned, that is a PDF of at least 5 pages and at most 20 MB in the language of the phrase, can be downloaded and has not been used in a check before.",
+    "No PDF of H1 has 5 pages, so its first two are joined, result 3 as pages 1 to 4 and result 4 as pages 5 to 8.",
+    "No result of F2 is a PDF, so its document is the first PDF of a 2025 report in English that a result page links.",
+    "Five pages of each document are drawn: random.Random(f\"20261224-{name}\").sample(range(1, pages + 1), 5).",
+    "The set is the ten drawn pages on which most can go wrong unseen, five of health and five of finance, chosen before a model read any. H3, a hospital's infection prevention program, is mostly plain text and has none."
+  ],
+  "counting": [
+    "The printed page decides, also where the text inside the PDF differs from it. Text that is not visible on the page counts as added.",
+    "A cell that spans columns belongs to each of them.",
+    "A logo and a watermark may be read or left out.",
+    "A footnote's own number may be raised or not, while a mark in a sentence or a cell may not join the word or number before it.",
+    "A model is judged on its own reading, and the app's code on what it stores of a reading."
+  ],
+  "documents": [
+    {
+      "name": "H1",
+      "phrase": "hospital insulin infusion protocol adult pdf",
+      "files": [
+        {
+          "result": 3,
+          "url": "https://www.dshs.texas.gov/sites/default/files/txdiabetes/toolkit/Ins_IVInsulinInfusionProtocol.pdf",
+          "sha256": "e134585674e95af56060c803a5c556ac9479c0b66ebc7a10974ded4c8e0dc933"
+        },
+        {
+          "result": 4,
+          "url": "https://diabetes.org.uk/sites/default/files/2018-10/DKA%20and%20HHS%20prescription%20JBDS%20April%202018%20.pdf",
+          "sha256": "6bc613471c123934fc47bcda9e413430ffa9cd249cd97dcd79ec8ceb56578a86"
+        }
+      ],
+      "passed_over": {
+        "1": "no longer there",
+        "2": "not a PDF",
+        "5": "no longer there",
+        "6": "not a PDF",
+        "7": "answers with a web page",
+        "8": "2 pages",
+        "9": "not a PDF",
+        "10": "3 pages"
+      },
+      "pages": {
+        "5": "An insulin prescription form: doses by weight in small tables, limits with ≥, < and > in the prose, blanks to fill in and rules in capitals."
+      }
+    },
+    {
+      "name": "H2",
+      "phrase": "hospital antibiotic dosing guideline adults pdf",
+      "files": [
+        {
+          "result": 1,
+          "url": "https://medsites.vumc.org/sites/default/files/2026-01/VUMC%20Antimicrobial%20Dosing%20Recommendations%2012.18.25%20.pdf",
+          "sha256": "5ccb9c0498f6da911b6f64de31505b6ee31a84a1a101f547f401a1b7d98b4fe6"
+        }
+      ],
+      "passed_over": {},
+      "pages": {
+        "5": "Doses by kidney function, where one printed cell gives the dose of several columns.",
+        "9": "Two dose tables under different limits, with >, ≥ and < in the headings and raised notes."
+      }
+    },
+    {
+      "name": "H4",
+      "phrase": "pedoman tata laksana hipertensi kementerian kesehatan pdf",
+      "files": [
+        {
+          "result": 1,
+          "url": "https://keslan.kemkes.go.id/unduhan/fileunduhan1780387327_362636.pdf",
+          "sha256": "f706d247d8f05bbaa2d140969f31ab269af7c11307608913bdfcac04d8a74835"
+        }
+      ],
+      "passed_over": {},
+      "pages": {
+        "31": "Indonesian blood pressure limits, with ≥ in nearly every cell, merged headings, a table cut by the page break and a watermark.",
+        "43": "Indonesian drug steps drawn as boxes and arrows, with limits in lettered notes and a watermark."
+      }
+    },
+    {
+      "name": "F1",
+      "phrase": "bank pillar 3 disclosure report 2025 pdf",
+      "files": [
+        {
+          "result": 2,
+          "url": "https://alrajhibank.com.sa/-/media/Project/AlRajhi/ARBRevamp/Investor-Relation/Basel_Reports/2025/Pillar-III-Disclosures-Q3-2025.pdf",
+          "sha256": "4ab19aa680645950146d09c742f9b66ffd9408017981b747131bc0fd136c0ee0"
+        }
+      ],
+      "passed_over": {
+        "1": "not a PDF"
+      },
+      "pages": {
+        "4": "A bank's key figures, 223 cells with a number under five dates."
+      }
+    },
+    {
+      "name": "F2",
+      "phrase": "annual report 2025 consolidated financial statements pdf",
+      "files": [
+        {
+          "result": 1,
+          "url": "https://cdn.erstegroup.com/content/dam/at/spk-steiermaerkische/steiermaerkische.com/Annual%20Reports/Konzernabschluss-2025_en.pdf",
+          "sha256": "82e6408ab74ada94948609b7520eecdf9854cd168089c3320767235921ea284b"
+        }
+      ],
+      "passed_over": {},
+      "pages": {
+        "18": "Emission goals under two rows of merged headings, with negative percentages and raised units."
+      }
+    },
+    {
+      "name": "F3",
+      "phrase": "bank anti-money laundering policy pdf",
+      "files": [
+        {
+          "result": 3,
+          "url": "https://www.fsa.go.jp/inter/bis/20140121-1/02.pdf",
+          "sha256": "1ca23f89ed73bdaf5a4958dd20020312a504bb2af9a450c25e8c0a8c6f7ef064"
+        }
+      ],
+      "passed_over": {
+        "1": "not a PDF",
+        "2": "refused"
+      },
+      "pages": {
+        "7": "Numbered rules whose raised note marks stand right behind words and full stops."
+      }
+    },
+    {
+      "name": "F4",
+      "phrase": "laporan keuangan konsolidasi bank 2025 pdf",
+      "files": [
+        {
+          "result": 1,
+          "url": "https://www-cms.bankneo.co.id/storage/files/1/Laporan%20Keuangan/Informasi%20Eksposur%20Risiko/Eksposur%20Risiko%20Juni%202025.pdf",
+          "sha256": "cf878341c9e4c7870a7429c0452603cf8f49af8ad2aa85352db0d96da86a7b0e"
+        }
+      ],
+      "passed_over": {},
+      "pages": {
+        "15": "Indonesian claims by sector in thirteen columns, with many empty cells and dashes.",
+        "21": "Indonesian loan loss changes, where parentheses mean a loss and two years share the same three headings."
+      }
+    }
+  ]
+}

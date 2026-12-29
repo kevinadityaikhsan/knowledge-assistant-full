@@ -23,6 +23,7 @@ Knowledge Assistant: a Next.js web app, a FastAPI + LangGraph API with an indexi
 | Python lint, every directory | `uvx ruff@0.16.10 check . && uvx ruff@0.16.10 format --check .` |
 | Corpus, settings, comment and guide checks | `uv run evaluation/check_documents.py && python scripts/test_configure_env.py && uv run scripts/check_comments.py && uv run scripts/test_check_comments.py && python docs/technical-documentation/test_build.py && python docs/technical-documentation/build.py --check` |
 | Offline evaluation checks | `uv run evaluation/test_client.py && uv run evaluation/test_run.py && uv run evaluation/test_kg.py` |
+| Page scorer checks | `cd apps/api && uv run python ../../evaluation/test_page_checks.py` |
 | Visual scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_visual_checks.py` |
 | Transcription scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_ocr_checks.py` |
 | Extraction scorer checks (API image built) | `docker compose run --rm --no-deps -v ./evaluation:/evaluation:ro -w /evaluation --entrypoint python api test_extract_checks.py` |
