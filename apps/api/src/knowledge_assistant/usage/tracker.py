@@ -8,6 +8,7 @@ from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import LLMResult
 
+from knowledge_assistant.aliases import ALIASES
 from knowledge_assistant.clients.llm import error_kind
 from knowledge_assistant.metrics import LLM_CALL, LLM_COST, LLM_ERRORS, LLM_TOKENS
 from knowledge_assistant.usage.pricing import cost_usd
@@ -20,12 +21,15 @@ class UsageTracker(AsyncCallbackHandler):
         self.cost = 0.0
         # Why each model answer of the stage was refused, in the order the checks refused them.
         self.refused: list[str] = []
+        # The models behind the aliases the stage asked, which its activity names as its agents.
+        self.models: set[str] = set()
         self._calls: dict[UUID, tuple[str, float]] = {}
 
     async def on_chat_model_start(
         self, serialized: dict, messages: list, *, run_id: UUID, **kwargs: Any
     ) -> None:
         purpose = (kwargs.get("metadata") or {}).get("ls_model_name", "unknown")
+        self.models.add(ALIASES[purpose].model)
         self._calls[run_id] = (purpose, time.perf_counter())
 
     async def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
@@ -51,6 +55,7 @@ class UsageTracker(AsyncCallbackHandler):
         if name != "system_one_usage":
             return
         purpose = data["purpose"]
+        self.models.add(ALIASES[purpose].model)
         tokens_in, tokens_out = data["input_tokens"], data["output_tokens"]
         cost = cost_usd(purpose, tokens_in, tokens_out)
         self.input_tokens += tokens_in

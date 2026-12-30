@@ -19,6 +19,10 @@ documents = db.documents
 conflicts = db.conflicts
 spaces = db.spaces
 groups = db.groups
+# Lineage: each run of a step, each model answer a run rests on, and each judgment made of one.
+activities = db.activities
+answers = db.answers
+decisions = db.decisions
 
 
 async def ensure_indexes() -> None:
@@ -40,6 +44,14 @@ async def ensure_indexes() -> None:
             },
             upsert=True,
         )
+    await activities.create_index(
+        [("subject.document", ASCENDING), ("round", ASCENDING), ("started_at", ASCENDING)]
+    )
+    await activities.create_index("subject.space")
+    await answers.create_index([("request", ASCENDING), ("at", DESCENDING)])
+    await answers.create_index("activities")
+    await decisions.create_index("activity")
+    await decisions.create_index("subject.documents")
     await users.create_index("email", unique=True)
     await auth_sessions.create_index("token_hash", unique=True)
     await auth_sessions.create_index("previous_hash")

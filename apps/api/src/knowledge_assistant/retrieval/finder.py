@@ -106,7 +106,7 @@ async def find(
     for wave in batched(ranked.items(), WAVE, strict=False):
         read = await _with_sources(list(wave), records, list(spaces))
         judged = [_judged(document, spaces) for document in read]
-        scores = await chances(HOLDS_TOPIC, "document", judged, request=request)
+        scores = [j.value for j in await chances(HOLDS_TOPIC, "document", judged, request=request)]
         fitting = [pair for pair in zip(scores, read, strict=True) if pair[0] >= 0.5]
         if not fitting:
             break

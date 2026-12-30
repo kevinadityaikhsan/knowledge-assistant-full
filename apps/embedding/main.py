@@ -17,9 +17,8 @@ from sentence_transformers import SentenceTransformer
 
 MODEL_ID = "google/embeddinggemma-2"
 MODEL_REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"
+MODEL = f"{MODEL_ID}@{MODEL_REVISION}"
 QUERY_PROMPT = "task: search result | query: "
-# Requests a caller still awaits, beyond which more are refused with retry information.
-QUEUE_CAPACITY = 8
 # Padded tokens in one encode, which batches short texts and leaves each long passage alone.
 BATCH_TOKENS = 1024
 BATCH_TEXTS = 32
@@ -72,11 +71,9 @@ pending: asyncio.PriorityQueue[tuple[int, int, Job]] = asyncio.PriorityQueue()
 arrivals = itertools.count()
 
 
-def error(status: int, code: str, message: str, retry: bool = False) -> JSONResponse:
+def error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(
-        {"error": {"code": code, "message": message, "details": None}},
-        status_code=status,
-        headers={"Retry-After": "1"} if retry else None,
+        {"error": {"code": code, "message": message, "details": None}}, status_code=status
     )
 
 
@@ -111,7 +108,8 @@ async def encode_requests() -> None:
             if len(job.vectors) < len(job.texts):
                 pending.put_nowait((priority, arrival, job))
             else:
-                job.result.set_result({"vectors": job.vectors})
+                # Each answer names the model that made its vectors, which a run records.
+                job.result.set_result({"vectors": job.vectors, "model": MODEL})
         except Exception as failure:
             if not job.result.done():
                 job.result.set_exception(failure)
@@ -154,7 +152,7 @@ Instrumentator(excluded_handlers=["/metrics", "/health"]).instrument(app).expose
 
 @app.exception_handler(EncoderStopped)
 async def stopped(*_: object) -> JSONResponse:
-    return error(503, "ENCODER_BUSY", "The encoder is restarting.", retry=True)
+    return error(503, "ENCODER_STOPPED", "The encoder is restarting.")
 
 
 @app.exception_handler(Exception)
@@ -168,9 +166,8 @@ async def health() -> dict | JSONResponse:
         return error(503, "ENCODER_STOPPED", "The encoder is not running.")
     return {
         "status": "ok",
-        "model": MODEL_ID,
+        "model": MODEL,
         "queued_requests": admitted,
-        "queue_capacity": QUEUE_CAPACITY,
     }
 
 
@@ -181,10 +178,9 @@ async def disconnected(request: Receive) -> None:
 
 @app.post("/embed", response_model=None)
 async def embed(body: EmbedRequest, request: Request) -> dict | JSONResponse:
-    """Vectors for the inputs, freeing a disconnected caller's place at once."""
+    """Vectors for the inputs in their turn, freeing a disconnected caller's place at once."""
+    # Every request waits its turn, questions first, so load slows a caller and never refuses it.
     global admitted
-    if admitted >= QUEUE_CAPACITY:
-        return error(503, "ENCODER_BUSY", "Encoder queue is full.", retry=True)
     result = asyncio.get_running_loop().create_future()
     admitted += 1
 

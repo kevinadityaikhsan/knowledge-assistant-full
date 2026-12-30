@@ -4,13 +4,15 @@ import json
 import logging
 import time
 from collections.abc import Iterator
-from typing import Annotated, Literal, Self, cast
+from functools import partial
+from typing import Annotated, Literal, NamedTuple, Self, cast
 
 from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.runnables import chain
 from pydantic import BaseModel, Field, model_validator
 
 from knowledge_assistant import tracing
+from knowledge_assistant.aliases import ALIASES
 from knowledge_assistant.clients.llm import (
     Refused,
     ask_checked,
@@ -20,6 +22,7 @@ from knowledge_assistant.clients.llm import (
     request_key,
 )
 from knowledge_assistant.clients.redis import redis
+from knowledge_assistant.lineage import answered, current, reused
 from knowledge_assistant.metrics import LLM_CALL, LLM_ERRORS
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.pricing import cost_usd
@@ -106,6 +109,8 @@ class DecisionResult(BaseModel):
         str, Annotated[NoulAnswer | ChoiceAnswer | ScoreAnswer, Field(discriminator="type")]
     ]
     usage: Usage
+    # The id of the kept answer, by which a decision names what it rests on, inside a run alone.
+    answer: str = ""
 
     def check_questions(self, questions: dict) -> None:
         if self.answers.keys() != questions.keys():
@@ -136,13 +141,16 @@ async def _request(payload: dict) -> dict:
     return response.json()
 
 
-async def _ask(payload: dict) -> DecisionResult:
-    """One call's checked answers, with its usage counted and traced."""
+async def _ask(payload: dict, tries: list[dict] | None = None) -> DecisionResult:
+    """One call's checked answers, with its usage counted and traced, and each answer noted."""
     purpose = payload["model"]
     started = time.perf_counter()
     with tracing.decision_trace(payload) as span:
         try:
             raw = await _request(payload)
+            # The answer as received, kept beside any its checks refuse before it.
+            if tries is not None:
+                tries.append({"model": raw.get("model"), "answers": raw.get("answers")})
         except Exception as error:
             LLM_ERRORS.labels(purpose, error_kind(error)).inc()
             raise
@@ -180,18 +188,18 @@ async def _ask(payload: dict) -> DecisionResult:
         return result
 
 
-async def _checked(payload: dict) -> DecisionResult:
+async def _checked(payload: dict, tries: list[dict] | None = None) -> DecisionResult:
     """The answers as their checks accept them, each refusal kept in the asking step's record."""
     refusals: list[str] = []
     try:
-        return await ask_checked(payload["model"], lambda _: _ask(payload), refusals)
+        return await ask_checked(payload["model"], lambda _: _ask(payload, tries), refusals)
     finally:
         if refusals:
             await adispatch_custom_event("model_refusals", refusals)
 
 
 async def _cached(payload: dict, request: str) -> DecisionResult:
-    """The answers, with the same request asked once a day."""
+    """The answers outside a run, which keeps no answer, with the same request asked once a day."""
     if settings.llm_mode != "live":
         return await _checked(payload)
     key = "jev-answers:" + request
@@ -202,12 +210,39 @@ async def _cached(payload: dict, request: str) -> DecisionResult:
     return result
 
 
+def _held(payload: dict, answer: dict) -> DecisionResult:
+    """A kept answer as a result, which spends nothing when read again."""
+    result = DecisionResult.model_validate(
+        {**answer, "usage": Usage(input_tokens=0, output_tokens=0)}
+    )
+    result.check_questions(payload["questions"])
+    return result
+
+
 @chain
 async def decide(payload: dict) -> DecisionResult:
-    """Answers to typed questions, with the same request asked once a day."""
+    """Answers to typed questions, kept as received where a run's items rest on them."""
     if payload["model"] not in TASKS:
         raise ValueError("Unknown System One task")
-    return await _cached(payload, request_key(payload["model"], json.dumps(payload)))
+    request = request_key(payload["model"], json.dumps(payload))
+    if current() is None:
+        return await _cached(payload, request)
+    if found := await reused(request, partial(_held, payload)):
+        result, answer = found
+    else:
+        tries: list[dict] = []
+        result = await _checked(payload, tries)
+        task = payload["model"]
+        answer = await answered(request, task, ALIASES[task].model, payload, tries)
+    return result.model_copy(update={"answer": answer})
+
+
+class Judgment(NamedTuple):
+    """A model's chance for one item, with the kept answer and the question it reads."""
+
+    value: float
+    answer: str
+    question: str
 
 
 def _together(items: list[dict], count: int) -> Iterator[list[dict]]:
@@ -233,12 +268,12 @@ async def chances(
     together: int = JUDGED_TOGETHER,
     tracker: UsageTracker | None = None,
     **context: str | dict,
-) -> list[float]:
-    """The chance that a yes-or-no question about `name` holds for each item."""
+) -> list[Judgment]:
+    """The chance that a yes-or-no question about `name` holds for each item, with its answer."""
     # Inside a chat the calls count in its own run, while indexing passes its stage's tracker.
     asked = decide.with_config(callbacks=tracing.callbacks(tracker)) if tracker else decide
 
-    async def judge(group: list[dict]) -> list[float]:
+    async def judge(group: list[dict]) -> list[Judgment]:
         named = {f"{name}_{n}": item for n, item in enumerate(group, 1)}
         text = question["instructions"]
         questions = {
@@ -247,7 +282,10 @@ async def chances(
         result = await asked.ainvoke(
             {"model": task, "state": {**context, **named}, "questions": questions}
         )
-        return [cast(NoulAnswer, result.answers[key]).noul for key in named]
+        return [
+            Judgment(cast(NoulAnswer, result.answers[key]).noul, result.answer, key)
+            for key in named
+        ]
 
     judged = await gather_calls(judge(group) for group in _together(items, together))
     return [chance for group in judged for chance in group]

@@ -87,7 +87,8 @@ async def check() -> None:
                 asking = asyncio.create_task(main.embed(query, Caller()))
                 await asyncio.sleep(0)
                 model.release.set()
-                assert (await asking)["vectors"] == [[1.0, 0.0]]
+                asked = await asking
+                assert asked["vectors"] == [[1.0, 0.0]] and asked["model"] == main.MODEL
                 assert len((await indexing)["vectors"]) == 3
                 assert model.batches[1] == [main.QUERY_PROMPT + "Manager"]
                 assert len(model.batches) == 4
@@ -99,20 +100,18 @@ async def check() -> None:
                 leaving = Caller()
                 departed = asyncio.create_task(main.embed(passages, leaving))
                 assert await asyncio.to_thread(model.started.wait, 5)
-                callers = [Caller() for _ in range(main.QUEUE_CAPACITY - 1)]
+                # However many wait, each is admitted to the line and answered in its turn.
+                callers = [Caller() for _ in range(20)]
                 waiting = [asyncio.create_task(main.embed(query, c)) for c in callers]
                 await asyncio.sleep(0)
-                busy = await main.embed(query, Caller())
-                assert busy.status_code == 503 and busy.headers["Retry-After"] == "1"
-                assert (await main.health())["queued_requests"] == main.QUEUE_CAPACITY
+                assert (await main.health())["queued_requests"] == 21
                 leaving.gone.set()
                 assert (await departed).status_code == 503
-                # The place a departed caller held admits a new caller at once.
-                joined = asyncio.create_task(main.embed(query, Caller()))
+                # A departed caller's place is freed at once.
                 await asyncio.sleep(0)
-                assert main.admitted == main.QUEUE_CAPACITY
+                assert main.admitted == 20
                 model.release.set()
-                replies = await asyncio.gather(*waiting, joined)
+                replies = await asyncio.gather(*waiting)
                 assert all(reply["vectors"] == [[1.0, 0.0]] for reply in replies)
                 await main.pending.join()
                 # The departed request stopped after its first batch.

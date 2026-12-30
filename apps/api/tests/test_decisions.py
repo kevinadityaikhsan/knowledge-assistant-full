@@ -14,7 +14,8 @@ from knowledge_assistant import decisions
 from knowledge_assistant.aliases import ALIASES
 from knowledge_assistant.clients.llm import REASKS, is_budget_error
 from knowledge_assistant.clients.mock_llm import decision_response
-from knowledge_assistant.indexing.resolve import judge_merges
+from knowledge_assistant.indexing.resolve import SIMILAR_NAME, judge_merges
+from knowledge_assistant.lineage import acting
 from knowledge_assistant.usage.tracker import UsageTracker
 
 PAYLOAD = {
@@ -110,7 +111,7 @@ async def test_native_wire_format_and_inherited_usage(monkeypatch: pytest.Monkey
     async with httpx.AsyncClient(transport=httpx.MockTransport(capture)) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
         result = await RunnableLambda(nested).ainvoke({}, config={"callbacks": [tracker]})
-    assert result.model == "jev-1.14.0"
+    assert result.model == "jev-1.16.0"
     assert result.answers["intent"].choice == "knowledge"
     assert tracker.input_tokens == 50 and tracker.output_tokens == 20
     assert tracker.cost == pytest.approx(50 * 0.042 / 1_000_000)
@@ -223,7 +224,7 @@ async def test_invalid_usage_is_not_silently_coerced(
 
 
 async def test_entity_merge_requires_a_conclusive_probability(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
 ) -> None:
     probabilities = [0.99, 0.95, 0.949, 0.5, 0.01]
 
@@ -236,13 +237,31 @@ async def test_entity_merge_requires_a_conclusive_probability(
             raw["answers"][name]["noul"] = probability
         return httpx.Response(200, json=raw)
 
-    first = {"name": "HR", "type": "department", "aliases": []}
-    second = {"name": "Human Resources", "type": "department", "aliases": []}
+    first = {"name": "HR", "type": "department", "aliases": [], "key": "hr"}
+    second = {
+        "name": "Human Resources",
+        "type": "department",
+        "aliases": [],
+        "key": "human resources",
+    }
     tracker = UsageTracker()
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         monkeypatch.setattr(decisions, "http_client", lambda _: client)
-        verdicts = await judge_merges([(first, second)] * len(probabilities), tracker)
+        with acting("resolve-run"):
+            verdicts = await judge_merges([(first, second)] * len(probabilities), tracker)
     assert verdicts == [True, True, False, False, False]
+    # Each judgment is recorded with what it judged, the answer it reads and its cutoff.
+    made = list(lineage_records["decisions"].rows.values())
+    assert [(d["value"], d["cutoff"], d["outcome"]) for d in made][:3] == [
+        (probabilities[0], SIMILAR_NAME, True),
+        (probabilities[1], SIMILAR_NAME, True),
+        (probabilities[2], SIMILAR_NAME, False),
+    ]
+    assert made[0]["subject"] == {"of": "entity", "pair": ["hr", "human resources"]}
+    assert made[0]["rests_on"][0]["question"] == "pair_1" and made[0]["activity"] == "resolve-run"
+    assert lineage_records["answers"].rows[made[0]["rests_on"][0]["answer"]]["task"] == (
+        "decide_indexing"
+    )
     assert tracker.input_tokens == 50 and tracker.cost > 0
 
 
@@ -334,6 +353,24 @@ async def test_the_same_decision_is_asked_and_billed_once(monkeypatch: pytest.Mo
     assert len(asked) == 3
 
 
+async def test_a_run_reads_its_decisions_from_the_kept_answers_and_never_from_the_cache(
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
+) -> None:
+    asked: list[dict] = []
+    saved, redis = _store()
+    _live(monkeypatch, redis, asked, decision_response)
+    with acting("run-1"):
+        first = await decisions.decide.ainvoke(PAYLOAD)
+    tracker = UsageTracker()
+    with acting("run-2"):
+        again = await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
+    # The second run rests on the first run's answer, which it neither asks for nor pays again.
+    assert len(asked) == 1 and not saved and tracker.cost == 0
+    assert again.answer == first.answer and again.answers == first.answers
+    kept = lineage_records["answers"].rows[first.answer]
+    assert kept["activities"] == ["run-1", "run-2"] and kept["asked"] == PAYLOAD
+
+
 async def test_an_invalid_answer_is_never_saved(monkeypatch: pytest.MonkeyPatch) -> None:
     kept, redis = _store()
     _live(monkeypatch, redis, [], lambda _: httpx.Response(200, json={"answers": {}}))
@@ -367,3 +404,21 @@ async def test_a_refused_decision_is_kept_in_the_asking_steps_record(
             await decisions.decide.ainvoke(PAYLOAD, config={"callbacks": [tracker]})
     assert len(tracker.refused) == 1 + REASKS
     assert all("decision model" in reason for reason in tracker.refused)
+
+
+async def test_a_kept_decision_holds_every_try_its_checks_judged(
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
+) -> None:
+    good = decision_response(PAYLOAD).json()
+    bad = {**good, "answers": {}}
+    replies = iter([bad, good])
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=next(replies)))
+    ) as client:
+        monkeypatch.setattr(decisions, "http_client", lambda _: client)
+        with acting("run-1"):
+            result = await decisions.decide.ainvoke(PAYLOAD)
+    kept = lineage_records["answers"].rows[result.answer]
+    # The refused answer stays beside the one that passed, as every model step keeps its tries.
+    assert [try_["answers"] for try_ in kept["tries"]] == [{}, good["answers"]]
+    assert kept["answer"]["answers"] == good["answers"]
