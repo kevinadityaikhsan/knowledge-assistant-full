@@ -1,19 +1,18 @@
 """Which tables an answer is offered: those that fit the question, and those its passages hold."""
 
 import re
-from difflib import get_close_matches
 from itertools import zip_longest
 from typing import cast
 
 from bson import ObjectId
 
-from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import rows, spellings
+from knowledge_assistant.clients.neo4j import rows
 from knowledge_assistant.decisions import ChoiceAnswer, chances, decide
 from knowledge_assistant.documents import number_formats
 from knowledge_assistant.documents.service import searchable
+from knowledge_assistant.lineage import queried
 from knowledge_assistant.tables.passages import passage_tables
 from knowledge_assistant.tables.store import listed_rows
 from knowledge_assistant.tables.structure import Column, phrase
@@ -56,23 +55,16 @@ BEST_TABLE = (
     "group it asks about."
 )
 SCOPE = "c.space_id IN $space_ids AND ($document_ids IS NULL OR c.document_id IN $document_ids)"
-# A table is found by its own passage, the one of its document that names the table it describes.
+# A table is found by its own passages, those of its document that name the table they describe.
 NEAREST = f"""MATCH (c:Chunk) WHERE c.table IS NOT NULL AND {SCOPE}
 RETURN c.id AS chunk_id, c.document_id AS document_id, c.table AS table,
        c.worksheet AS worksheet, c.title AS title
 ORDER BY vector.similarity.cosine(c.embedding, $vector) DESC"""
-# People name a row by one word of its label, which they can misspell in a way no passage does.
-HOLDING = f"""UNWIND $words AS forms
-CALL (forms) {{
-  UNWIND range(0, size(forms) - 1) AS slips
-  CALL db.index.fulltext.queryNodes('table_row_labels', forms[slips]) YIELD node AS c
-  WHERE {SCOPE}
-  RETURN slips, collect(c.id) AS chunk_ids ORDER BY slips LIMIT 1
-}}
-OPTIONAL CALL db.index.fulltext.queryNodes('chunk_text', forms[0], {{limit: 1}})
-YIELD node AS passage
-WITH forms, slips, chunk_ids, passage WHERE slips = 0 OR passage IS NULL
-RETURN forms[0] AS word, chunk_ids"""
+# People name a row by one word of its label, which no passage of the table may hold.
+HOLDING = f"""UNWIND $words AS word
+CALL db.index.fulltext.queryNodes('table_row_labels', word) YIELD node AS c
+WHERE {SCOPE}
+RETURN word, collect(c.id) AS chunk_ids"""
 ROW_LABELS = """MATCH (c:Chunk) WHERE c.id IN $ids
 RETURN c.id AS chunk_id, c.row_labels AS row_labels"""
 # The candidate tables whose briefs list their rows, so a first query can name them.
@@ -108,8 +100,12 @@ def _place(table: dict) -> tuple[str, str]:
 
 
 def ordered(text: str, found: list[dict], holding: dict[str, set[str]]) -> list[dict]:
-    """Tables given nearest in meaning first, in the order the text calls for them."""
-    # Those named, those holding each word and the nearest take turns, rarest word first.
+    """The tables of passages given nearest first, in the order the text calls for them."""
+    # Each passage of a table holds its row labels, so the nearest one stands for the table.
+    nearest = {_place(table): table["chunk_id"] for table in reversed(found)}
+    found = [table for table in found if table["chunk_id"] == nearest[_place(table)]]
+    holding = {word: ids & {*nearest.values()} for word, ids in holding.items()}
+    # Those named, those holding each word and the nearest take turns, rarest word first, for Jev.
     words = sorted(holding, key=lambda word: len(holding[word]))
     tables = [
         {**table, "words": [word for word in words if table["chunk_id"] in holding[word]]}
@@ -127,11 +123,11 @@ async def located(
     """Every table in scope in the order the text calls for them, with its words each holds."""
     scope = {"space_ids": space_ids, "document_ids": document_ids}
     words = list(dict.fromkeys(phrase(text).split()))
-    vector = await embed_query(text)
+    vector = await queried(text, space_ids)
     found, holding = await gather_calls(
         [
             rows(NEAREST, vector=vector, **scope),
-            rows(HOLDING, words=[spellings(word) for word in words], **scope),
+            rows(HOLDING, words=words, **scope),
         ]
     )
     held = {row["word"]: set(row["chunk_ids"]) for row in holding}
@@ -140,12 +136,9 @@ async def located(
 
 def leading(labels: list[str], words: list[str]) -> list[str]:
     """The labels holding the words first, in the words' order, then the others as they stand."""
-    held = sorted({word for label in labels for word in label.split()})
     at: dict[str, int] = {}
     for n, word in enumerate(words):
-        # The table holds each word, so one its labels lack is a misspelling of their closest.
-        for written in [word] if word in held else get_close_matches(word, held, n=1):
-            at.setdefault(written, n)
+        at.setdefault(word, n)
     return sorted(labels, key=lambda label: min(at.get(w, len(at)) for w in label.split()))
 
 
@@ -213,20 +206,17 @@ async def best(question: str, judged: list[dict]) -> list[float]:
 
 
 async def candidates(question: str, pairs: list[tuple[dict, dict]]) -> list[tuple[dict, dict]]:
-    """Up to MAX_TABLES tables Jev judges to hold the answer or named, named and best ones first."""
+    """Up to MAX_TABLES tables Jev judges to hold the answer, the best one first."""
     judged = [_judged(card) for _, card in pairs]
-    scores = await chances(HOLDS_ANSWER, "table", judged, question=question)
-    kept = [
-        (named, score, document, card)
-        for score, (document, card) in zip(scores, pairs, strict=True)
-        if (named := _named(question, card)) or score >= RELEVANT
-    ]
-    kept = sorted(kept, key=lambda item: item[:2], reverse=True)[:MAX_TABLES]
-    order = await best(question, [_judged(card) for *_, card in kept])
-    ordered = sorted(
-        zip(order, kept, strict=True), key=lambda item: (item[1][0], item[0]), reverse=True
-    )
-    return [(document, card) for _, (_, _, document, card) in ordered]
+    scores = [j.value for j in await chances(HOLDS_ANSWER, "table", judged, question=question)]
+    kept = sorted(
+        ((score, pair) for score, pair in zip(scores, pairs, strict=True) if score >= RELEVANT),
+        key=lambda item: item[0],
+        reverse=True,
+    )[:MAX_TABLES]
+    order = await best(question, [_judged(card) for _, (_, card) in kept])
+    ranked = sorted(zip(order, kept, strict=True), key=lambda item: item[0], reverse=True)
+    return [pair for _, (_, pair) in ranked]
 
 
 def brief(alias: str, document: dict, card: dict, rows: bool) -> dict:

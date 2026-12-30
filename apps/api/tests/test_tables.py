@@ -21,6 +21,7 @@ import httpx
 import pytest
 import table_specs
 from bson import ObjectId
+from held import held
 from openpyxl import Workbook
 from openpyxl.utils.cell import coordinate_from_string, get_column_letter
 from openpyxl.worksheet.table import Table as ExcelTable
@@ -28,10 +29,13 @@ from table_specs import laid, named, plain_table, table
 
 from knowledge_assistant.chat import grounding
 from knowledge_assistant.clients import mock_llm
+from knowledge_assistant.decisions import Judgment
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.spreadsheets import is_number
-from knowledge_assistant.indexing.chunking import chunk_sheets
+from knowledge_assistant.indexing import chunking, statements
+from knowledge_assistant.indexing.chunking import CHUNK_SIZE, chunk_sheets
 from knowledge_assistant.shared.errors import ApiError
+from knowledge_assistant.shared.html import seen
 from knowledge_assistant.tables import (
     compare,
     discovery,
@@ -39,16 +43,12 @@ from knowledge_assistant.tables import (
     index,
     observations,
     queries,
+    query_labels,
     sandbox,
     store,
     structure,
 )
-from knowledge_assistant.tables.layout import (
-    CONTEXT_CHARS,
-    context,
-    heading,
-    text_rows,
-)
+from knowledge_assistant.tables.layout import heading, lead, text_rows
 from knowledge_assistant.tables.store import card, workbook
 from knowledge_assistant.tables.structure import Column, Table, records
 from knowledge_assistant.visualizations import datasets
@@ -68,10 +68,20 @@ SPECIFIED = {
 }
 
 
+# The footnote marks that end a label column's texts, as a specification reads them from the notes.
+MARKED = {"Table 9": [("D", "(5)")]}
+
+
 def specified(sheets: dict, name: str) -> Table:
-    """A workbook table with header-derived names and no row roles."""
+    """A workbook table with header-derived names, its marks and no row roles."""
     cell_range, header_rows, labels = SPECIFIED[name]
-    return plain_table(sheets[name], labels, header_rows, cell_range)
+    found = plain_table(sheets[name], labels, header_rows, cell_range)
+    marks = [
+        structure.Mark(letter=letter, mark=mark, note="") for letter, mark in MARKED.get(name, [])
+    ]
+    found.marks, faults = structure._marked(table(cell_range, [], marks=marks), found.layout)
+    assert not faults, faults
+    return found
 
 
 def searched(sheets: dict, name: str) -> index.SearchInputs:
@@ -295,7 +305,7 @@ async def test_table_session_describes_and_runs_sql_into_cited_sources(
         await session.close()
 
 
-async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> None:
+async def test_a_filter_no_label_matches_is_told_with_the_labels_to_choose_from() -> None:
     labels = [*(f"Council {n}" for n in range(150)), "2024/25r", "2025/26p", "Construction"]
     rows = [
         {"_row": n, "row_group": "Construction work", "label": label, "deaths": n}
@@ -311,20 +321,22 @@ async def test_a_filter_no_label_matches_names_the_labels_written_like_it() -> N
 
     async def note(where: str) -> str:
         found = {"tables": ["p1"], "sql": f"SELECT deaths FROM p1 WHERE {where}"}
-        return await session.other_spellings(found)
+        return await session.unlabelled(found)
 
     try:
-        assert (
-            await note("label = '2024/25'") == "no row is labelled '2024/25', but '2024/25r' exist"
+        assert await note("label = '2024/25' OR label = 'urin'") == (
+            "No row is labelled '2024/25', 'urin'. "
+            "List the labels with SELECT DISTINCT to choose one."
         )
-        assert "'Construction'" in await note("label = 'construction'")
         for matched in (
             "label ILIKE '%2025/26%'",
             "label = 'Council 149' AND row_kind = 'data'",
-            "label = 'Something else entirely'",
             "label = 'Council 1' AND row_group = 'Construction work'",
         ):
             assert await note(matched) == ""
+        assert query_labels.unlabelled("SELECT 1 WHERE label = 'curing'", ["Urine", "Blood"]) == (
+            "No row is labelled 'curing'. The labels are 'Blood', 'Urine'."
+        )
     finally:
         await session.close()
 
@@ -622,6 +634,16 @@ def judged_first(question: str, found: list[dict], **holding: list[dict]) -> lis
     return [table["document_id"] for table in called[: discovery.JUDGED_TABLES]]
 
 
+def test_a_table_with_many_passages_takes_one_turn_and_its_words_count_once() -> None:
+    long, near = [place("long") | {"chunk_id": n} for n in ("1", "2", "3")], place("near")
+    others = [place("other 1"), place("other 2")]
+    found = [near, long[1], *others, long[0], long[2]]
+    # One table holds "leeds" and two hold "pupils", so its rarer word leads.
+    held = {"pupils": others, "leeds": long}
+    assert judged_first("pupils in leeds", found, **held) == ["long", "other 1", "near", "other 2"]
+    assert discovery.ordered("leeds", found, {"leeds": {"1", "2", "3"}})[0]["chunk_id"] == "2"
+
+
 def test_a_rare_row_is_judged_however_many_tables_are_nearer_or_share_a_common_one() -> None:
     nearer = [place(f"near {n}") for n in range(500)]
     total, rare = [place(f"total {n}") for n in range(500)], place("rare")
@@ -643,8 +665,8 @@ def test_the_labels_asked_about_lead_those_holding_a_common_word() -> None:
         "south west",
     ]
     assert discovery.leading(labels, []) == labels
-    # A misspelt word leads with the label it stands for.
-    assert discovery.leading(labels, ["bristoll", "the"]) == discovery.leading(labels, words)
+    # A near spelling may name another place, so only the word as written leads.
+    assert discovery.leading(labels, ["bristoll"]) == labels
 
 
 def test_a_table_the_question_names_is_judged_and_a_shared_name_hides_no_rare_row() -> None:
@@ -656,7 +678,7 @@ def test_a_table_the_question_names_is_judged_and_a_shared_name_hides_no_rare_ro
     assert "rare" in judged_first(asked, [*near, *shared, rare], darlington=[rare])[:3]
 
 
-async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_row_named(
+async def test_a_table_counts_only_when_judged_to_hold_the_answer_named_or_not(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     labels = {"row_labels": store.row_labels(regions(sheets))}
@@ -664,17 +686,21 @@ async def test_a_table_counts_when_named_or_judged_to_hold_the_answer_not_for_a_
     close |= {"worksheet": "Table 1.1", "title": "Absence by school type"}
     document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
     pairs = [(document, close), (document, table9)]
-    monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.02, 0.02]))
+    monkeypatch.setattr(
+        discovery,
+        "chances",
+        AsyncMock(return_value=[Judgment(0.02, "r", "a"), Judgment(0.02, "r", "b")]),
+    )
     # A row's name in a question about duties is no reason to offer the table of its figures.
     assert await discovery.candidates("What must schools in Darlington do?", pairs) == []
-    chosen = await discovery.candidates("What does Table 9 say about Darlington?", pairs)
-    assert [c["worksheet"] for _, c in chosen] == ["Table 9"]
+    # Naming a table brings it before Jev, who alone judges whether it holds the answer.
+    assert await discovery.candidates("What does Table 9 say about Darlington?", pairs) == []
     monkeypatch.setattr(discovery, "chances", AsyncMock(side_effect=httpx.ConnectError("down")))
     with pytest.raises(httpx.ConnectError):
         await discovery.candidates("What must schools do?", pairs)
 
 
-async def test_tables_are_offered_by_their_comparison_after_those_the_question_names(
+async def test_tables_are_offered_by_their_comparison(
     sheets: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     document = {"_id": ObjectId(), "filename": "Absence.xlsx"}
@@ -685,13 +711,15 @@ async def test_tables_are_offered_by_their_comparison_after_those_the_question_n
         )
         for sheet, title in (("Table 2.3", "Some pupils"), ("Table 2.1", "All pupils"))
     ]
-    monkeypatch.setattr(discovery, "chances", AsyncMock(return_value=[0.85, 0.8]))
+    monkeypatch.setattr(
+        discovery,
+        "chances",
+        AsyncMock(return_value=[Judgment(0.85, "r", "a"), Judgment(0.8, "r", "b")]),
+    )
     compared = AsyncMock(return_value=[0.1, 0.9])
     monkeypatch.setattr(discovery, "best", compared)
     chosen = await discovery.candidates("How much absence was illness?", pairs)
     assert [found["worksheet"] for _, found in chosen] == ["Table 2.1", "Table 2.3"]
-    chosen = await discovery.candidates("What does Table 2.3 say of illness?", pairs)
-    assert [found["worksheet"] for _, found in chosen] == ["Table 2.3", "Table 2.1"]
 
 
 async def test_one_table_is_compared_with_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -730,7 +758,14 @@ def test_a_new_version_reports_its_table_changes_value_by_value() -> None:
         ("added", "Staff", None, "Title Staff"),
     }
     assert versions([new, staff], [new]) == [
-        {"kind": "removed", "summary": "Staff", "before": "Title Staff", "after": None, "page": 1}
+        {
+            "kind": "removed",
+            "summary": "Staff",
+            "before": "Title Staff",
+            "after": None,
+            "page": 1,
+            "worksheet": "Staff",
+        }
     ]
 
 
@@ -927,16 +962,96 @@ def test_an_edited_or_added_data_row_reaches_only_the_table_diff() -> None:
         chunk_sheets([sheet], {("Counts", ""): inputs(sheet)})[0]["text"]
         for sheet in (old, new, longer)
     }
-    assert passages == {"# Counts\nColumns: Area | Pupils on roll"}
+    head = (
+        '<thead><tr><th scope="col">Area</th><th scope="col">Pupils<br/>on roll</th></tr></thead>'
+    )
+    assert passages == {f"<h1>Counts</h1>\n<table>{head}</table>"}
     [found] = versions([plain_table(old)], [plain_table(new)])
     assert (found["before"], found["after"]) == ("3", "7")
 
 
-def test_a_table_search_passage_stays_within_its_size_however_long_its_notes() -> None:
-    rows = [["Area", "Pupils"], ["Leeds", 5], ["York", 7], []]
-    rows += [[f"Note {n}: " + "a long explanation " * 10] for n in range(400)]
-    text = context(laid(grid(rows), cell_range="A1:B3"), {})
-    assert len(text) <= CONTEXT_CHARS and text.endswith("explanation ".strip())
+def test_each_column_title_is_a_cell_of_its_own_whatever_signs_it_prints() -> None:
+    sheet = grid([["Area", "Pupils | staff <5"], ["Leeds", 5], ["York", 3]], "Counts")
+    [passage] = chunk_sheets([sheet], {("Counts", ""): inputs(sheet)})
+    assert '<th scope="col">Pupils | staff &lt;5</th>' in passage["text"]
+
+
+MERGED = [["Area", "Pupils", None, "Rate"], [None, 2024, 2025, None], ["Leeds", 5, 6, 1.5]]
+
+
+def merged_sheet() -> spreadsheets.Sheet:
+    found = grid(MERGED, "Counts")
+    found.merged = ["A1:A2", "B1:C1", "D1:D2"]
+    return found
+
+
+def test_a_tables_passage_states_its_header_rows_as_the_sheet_prints_them() -> None:
+    found = merged_sheet()
+    table = plain_table(found, header_rows=(1, 2))
+    [passage] = chunk_sheets([found], {("Counts", ""): index.search_inputs(0, table)})
+    assert (
+        '<table><thead><tr><th rowspan="2" scope="col">Area</th>'
+        '<th colspan="2" scope="col">Pupils</th><th rowspan="2" scope="col">Rate</th></tr>'
+        '<tr><th scope="col">2024</th><th scope="col">2025</th></tr></thead></table>'
+    ) in passage["text"]
+    assert "Columns:" not in passage["text"]
+
+
+def test_a_tables_header_is_drawn_over_its_own_columns_alone() -> None:
+    # A note below the table starts in column A, which the table itself does not hold.
+    found = grid([[None, "Area", "Pupils"], [None, "Leeds", 5], ["Note: provisional."]])
+    table = plain_table(found, labels="B", cell_range="B1:C2")
+    passages = chunk_sheets([found], {("Sheet", ""): index.search_inputs(0, table)})
+    head = '<thead><tr><th scope="col">Area</th><th scope="col">Pupils</th></tr></thead>'
+    assert head in passages[0]["text"]
+
+
+def test_a_title_merged_across_an_empty_column_heads_the_values_of_its_own_columns() -> None:
+    # Column C holds no cell at all, as a sheet's spacer column, inside the merged title.
+    found = grid([["Area", "Pupils", None, None], [None, 2024, None, 2025], ["Leeds", 5, None, 6]])
+    found.merged = ["A1:A2", "B1:D1"]
+    table = as_text(plain_table(found, header_rows=(1, 2)), "A")
+    passages = chunk_sheets([found], {("Sheet", ""): index.search_inputs(0, table)})
+    [rows] = [p for p in passages if p["kind"] == "rows"]
+    said = [statements.said(s) for s in held(rows["text"]) if s["kind"] == "cell"]
+    assert said == ["Leeds · Pupils · 2024: 5", "Leeds · Pupils · 2025: 6"]
+    # The merged title covers its own two columns, never the empty one between them.
+    assert [cell.columns for cell in chunking._rows(found, {1, 2}, {1})[1].written] == [
+        (1,),
+        (2, 4),
+    ]
+
+
+def test_a_row_passage_titles_each_value_by_its_header_rows_and_its_row_label() -> None:
+    found = merged_sheet()
+    table = as_text(plain_table(found, header_rows=(1, 2)), "A")
+    passages = chunk_sheets([found], {("Counts", ""): index.search_inputs(0, table)})
+    [rows] = [p for p in passages if p["kind"] == "rows"]
+    assert '<tr><th scope="row">Leeds</th><td>5</td><td>6</td><td>1.5</td></tr>' in rows["text"]
+    said = [statements.said(s) for s in held(rows["text"]) if s["kind"] == "cell"]
+    assert said == ["Leeds · Pupils · 2024: 5", "Leeds · Pupils · 2025: 6", "Leeds · Rate: 1.5"]
+
+
+def test_every_column_name_and_note_of_a_table_stands_whole_in_one_of_its_passages() -> None:
+    asked = [f"{n}. How far do you agree that area {n} of your work is safe?" for n in range(199)]
+    notes = [f"Note {n}: a long explanation. " + "It goes on. " * 15 for n in range(400)]
+    rows = [["Area", *asked], ["Leeds", *range(199)], ["York", *range(199)]]
+    rows += [[note.strip()] for note in notes]
+    found = laid(sheet := grid(rows), cell_range="A1:GR3")
+    table = Table(found, "Survey", "", named(found), {}, set(), set())
+    passages = chunk_sheets([sheet], {("Sheet", ""): index.search_inputs(0, table)})
+    assert all(len(p["seen"]) <= CHUNK_SIZE for p in passages) and len(passages) > 10
+    texts = [p["text"] for p in passages]
+    # A header wider than a passage is cut into bands, each repeating the label column's title.
+    bands = [text for text in texts if "<thead>" in text]
+    assert len(bands) > 1 and all('<th scope="col">Area</th>' in band for band in bands)
+    assert all(text.count("<table>") == text.count("</table>") for text in texts)
+    for whole in (*asked, *(note.strip() for note in notes)):
+        assert sum(whole in text for text in texts) == 1
+    # Each is the table's own, so a question about any part of them finds the table and its cells.
+    assert {(p["kind"], p["table"], *p["cells"][:2]) for p in passages} == {
+        ("table", "t0", "A1", "B1")
+    }
 
 
 def test_a_note_names_the_headings_its_mark_ends_in_the_table_search_passage() -> None:
@@ -960,7 +1075,8 @@ def test_a_note_names_the_headings_its_mark_ends_in_the_table_search_passage() -
         "Rate of possible sessions (2):": ("Rate of possible sessions", "Of possible sessions"),
         "Provisional (p)": ("Provisional", "provisional"),
     }
-    notes = [line for line in index.search_inputs(0, table).context.split("\n") if "Note" in line]
+    found = seen(index.search_inputs(0, table).notes).split("\n")
+    notes = [line for line in found if "Note" in line]
     assert notes == [
         'Note on "Share of absent sessions": (1) Of all sessions absent.',
         'Note on "Rate of possible sessions": (2) Of possible sessions.',
@@ -1166,6 +1282,13 @@ def test_two_tables_on_one_sheet_keep_their_own_rows_and_headers(named: bool) ->
     assert {row[city]: row[budget] for row in records(second)}["Jakarta"] == 900
     if not named:
         assert first.layout.title == ["Sales report"]
+
+
+def test_a_title_that_opens_with_a_sign_starts_no_quotation_in_its_passages() -> None:
+    found = plain_table(grid([["Area", "Staff"], ["North", 4]])).layout
+    found.title = ["> 7 days absent"]
+    assert "> 7 days absent" in seen(lead(found)).splitlines()
+    assert "> 7 days absent" in seen(heading(found)).splitlines()
 
 
 def test_each_table_has_its_own_passage_range_and_its_change_names_the_worksheet() -> None:
@@ -1859,6 +1982,21 @@ async def test_a_query_over_several_tables_tells_the_source_of_each(
     told = {alias: sources[number - 1]["worksheet"] for alias, number in reply["sources"].items()}
     assert told == {"a1": sheet["worksheet"], "a2": "Other", "p1": None}
     assert len(sources) == 3
+
+
+async def test_a_query_result_is_a_table_whose_cells_keep_the_signs_they_print(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = _ethnic_table()
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([table])))
+    session = queries.TableSession({"a1": ({"_id": "d", "filename": "a.xlsx"}, card(0, table))})
+    sources: list[dict] = []
+    try:
+        await session.run_sql({"sql": "SELECT '|Z| < 2' AS score, 'x' AS y FROM a1"}, {}, sources)
+    finally:
+        await session.close()
+    assert "<tr><th>score</th><th>y</th>" in sources[0]["text"]
+    assert "<tr><td>|Z| &lt; 2</td><td>x</td>" in sources[0]["text"]
 
 
 def test_value_columns_over_periods_need_a_period_each_and_a_label_per_measure() -> None:

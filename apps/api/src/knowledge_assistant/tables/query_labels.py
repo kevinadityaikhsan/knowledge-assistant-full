@@ -1,9 +1,11 @@
 """What a query's conditions, labels and periods miss, pass over or carry, told beside it."""
 
-import difflib
 import re
 
 from knowledge_assistant.tables.store import CARD_CHARS
+
+# Labels a refusal lists for the model, which beyond them lists the labels by a query.
+LISTED_LABELS = 40
 
 ROW_KINDS = {"data", "subtotal", "total"}
 TEXT_LITERAL = re.compile(r"'((?:[^']|'')*)'")
@@ -74,20 +76,26 @@ def empty(zeros: dict[tuple[str, ...], list[str]]) -> str:
     return ZEROS.format(counts="; ".join(counts)) if counts else ""
 
 
-def unmatched(sql: str, labels: list[str]) -> dict[str, list[str]]:
-    """Each text a query filters on that no label matches, with the labels written most like it."""
-    found = {}
-    for literal in _literals(sql):
+def _unmatched(sql: str, labels: list[str]) -> list[str]:
+    """Each text a query filters on that no label matches."""
+    found = []
+    for literal in sorted(_literals(sql)):
         pattern = ".*".join(map(re.escape, literal.split("%")))
-        if any(re.fullmatch(pattern, label, re.I if "%" in literal else 0) for label in labels):
-            continue
-        plain = literal.strip("%").casefold()
-        near = [label for label in labels if plain and plain in label.casefold()]
-        folded = {label.casefold(): label for label in labels}
-        near = near or [folded[n] for n in difflib.get_close_matches(plain, folded, n=3)]
-        if near:
-            found[literal] = near[:3]
+        if not any(re.fullmatch(pattern, label, re.I if "%" in literal else 0) for label in labels):
+            found.append(literal)
     return found
+
+
+def unlabelled(sql: str, labels: list[str]) -> str:
+    """The texts a query filters on that name no row, with the labels the model chooses among."""
+    missed = _unmatched(sql, labels)
+    if not missed:
+        return ""
+    named = ", ".join(f"'{literal}'" for literal in missed)
+    # Which label means a missed text is a judgement of meaning, so the model makes it.
+    if len(written := sorted(set(labels))) <= LISTED_LABELS:
+        return f"No row is labelled {named}. The labels are {', '.join(map(repr, written))}."
+    return f"No row is labelled {named}. List the labels with SELECT DISTINCT to choose one."
 
 
 def skipped(sql: str, cards: list[dict], results: dict[str, dict]) -> str:

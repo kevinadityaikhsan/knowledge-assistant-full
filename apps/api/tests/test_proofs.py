@@ -142,3 +142,35 @@ def test_levels_under_a_heading_stand_inside_its_group() -> None:
     found = stored(rows, [*LEVELS, *COUNTS], [group])
     assert found[3] == ("subtotal", "North · Section Farming")
     assert found[13] == ("data", "South · Section Mining")
+
+
+REGIONS = [role("A", "category", "Area"), role("B", "count", "X"), role("C", "count", "Y")]
+
+
+def _regions(*roles: RowRole) -> dict[int, tuple]:
+    rows = [["Area", "X", "Y"], ["England", 30, 60], ["West", 12, 24], ["Leeds", 5, 10]]
+    rows += [["York", 7, 14], ["London", 18, 36], ["Inner", 8, 16], ["Camden", 8, 16]]
+    rows += [["Outer", 10, 20], ["Barnet", 10, 20]]
+    return stored(rows, REGIONS, [EVERY, *roles])
+
+
+def _group(level: int, *rows: int) -> RowRole:
+    return RowRole(role="group", level=level, rows=list(rows), column="", text="")
+
+
+def test_a_group_row_that_adds_up_its_own_rows_is_a_subtotal_without_being_named_one() -> None:
+    found = _regions(_group(1, 3, 6), _group(2, 7, 9))
+    assert [found[row][0] for row in (3, 6, 7, 9)] == ["subtotal"] * 4
+    assert [found[row][0] for row in (4, 5, 8, 10)] == ["data"] * 4
+
+
+def test_sums_place_groups_the_reading_put_beside_the_one_holding_them() -> None:
+    # The total of everything needs no group, and London holds the two groups after it.
+    found = _regions(_group(1, 2, 3, 6, 7, 9))
+    assert found[2] == ("total", None)
+    assert found[8] == ("data", "London · Inner") and found[10] == ("data", "London · Outer")
+
+
+def test_a_group_without_rows_that_no_sum_explains_is_refused_with_both_cures() -> None:
+    with pytest.raises(ValueError, match="rows 5 are followed .* a deeper level .* no group role"):
+        _regions(_group(1, 3, 5, 6), _group(2, 7, 9))

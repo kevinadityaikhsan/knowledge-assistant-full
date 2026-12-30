@@ -5,13 +5,14 @@ from itertools import zip_longest
 
 from pydantic import BaseModel, Field
 
-from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.clients.neo4j import lucene_text, rows
 from knowledge_assistant.decisions import chances
 from knowledge_assistant.documents.service import searchable
+from knowledge_assistant.lineage import queried
 from knowledge_assistant.retrieval.fusion import reciprocal_rank_fusion
+from knowledge_assistant.shared.html import unbroken
 
 # Passages each ranking offers, and how many of their fused order Jev judges.
 CANDIDATES = 40
@@ -69,7 +70,8 @@ NAMED = "c.id AS chunk_id, c.document_id AS document_id"
 PASSAGES_QUERY = """MATCH (c:Chunk) WHERE c.id IN $ids
 RETURN c.id AS chunk_id, c.document_id AS document_id, c.filename AS filename,
 c.page_start AS page_start, c.page_end AS page_end, c.section AS section, c.text AS text,
-c.worksheet AS worksheet, c.cell_range AS cell_range, c.cells AS cells"""
+c.worksheet AS worksheet, c.cell_range AS cell_range, c.cells AS cells,
+c.unconfirmed <> [] AS unconfirmed"""
 
 VECTOR_QUERY = f"""CYPHER 25
 MATCH (c:Chunk)
@@ -85,7 +87,7 @@ RETURN {NAMED}
 ORDER BY score DESC
 LIMIT $k"""
 
-FULLTEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('chunk_text', $text, {{limit: $candidates}})
+FULLTEXT_QUERY = f"""CALL db.index.fulltext.queryNodes('chunk_seen', $text, {{limit: $candidates}})
 YIELD node AS c, score
 WHERE c.space_id IN $space_ids AND ($document_ids IS NULL OR c.document_id IN $document_ids)
 RETURN {NAMED}
@@ -113,7 +115,7 @@ async def rankings(
     question: str, space_ids: list[str], document_ids: list[str] | None = None, k: int = CANDIDATES
 ) -> dict[str, list[dict]]:
     """The k best chunks of each retrieval method by id, best first, from methods run at once."""
-    vector = (await embed("query", [question]))[0]
+    vector = await queried(question, space_ids)
     params = {
         "space_ids": space_ids,
         "document_ids": document_ids,
@@ -132,7 +134,11 @@ async def rankings(
 
 async def passages(chunk_ids: list[str]) -> list[dict]:
     """The passages with these ids, in their order, leaving out any withdrawn meanwhile."""
-    found = {row["chunk_id"]: row for row in await rows(PASSAGES_QUERY, ids=chunk_ids)}
+    # A passage is read as it prints, without the marks of where its page breaks fall.
+    found = {
+        row["chunk_id"]: row | {"text": unbroken(row["text"])}
+        for row in await rows(PASSAGES_QUERY, ids=chunk_ids)
+    }
     return [found[chunk_id] for chunk_id in chunk_ids if chunk_id in found]
 
 
@@ -172,7 +178,9 @@ async def relevance(question: str, passages: list[dict]) -> list[float]:
         }
         for passage in passages
     ]
-    return await chances(RELEVANCE, "passage", items, question=question)
+    return [
+        judgment.value for judgment in await chances(RELEVANCE, "passage", items, question=question)
+    ]
 
 
 async def relevant(question: str, passages: list[dict]) -> list[dict]:

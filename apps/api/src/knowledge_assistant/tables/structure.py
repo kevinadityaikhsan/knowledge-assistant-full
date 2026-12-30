@@ -25,29 +25,29 @@ ColumnType = Literal[
 ]
 RowType = Literal["percent", "count", "amount", "measure"]
 RANGE = r"^[A-Z]{1,3}[0-9]{1,7}:[A-Z]{1,3}[0-9]{1,7}$"
-FOOTNOTE = re.compile(r"\s*(?:\([0-9]{1,2}\)|\[note [^\]]*\])", re.I)
 
 
+# A length limit ends a model's text in mid-sentence, so only texts matched to cells carry one.
 class ColumnRole(BaseModel):
     letter: str = Field(pattern=r"^[A-Z]{1,3}$")
     name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,59}$")
     type: ColumnType
-    label: str = Field(max_length=80)
-    unit: str = Field(max_length=40)
-    period: str = Field(max_length=40)
+    label: str
+    unit: str
+    period: str
     parent: str = Field(pattern=r"^([A-Z]{1,3})?$")
 
 
 class Mark(BaseModel):
     letter: str = Field(pattern=r"^[A-Z]{1,3}$")
     mark: str = Field(min_length=1, max_length=40)
-    note: str = Field(max_length=500)
+    note: str
 
 
 class Measure(BaseModel):
     text: str = Field(max_length=CELL_CHARS)
     type: RowType
-    unit: str = Field(max_length=40)
+    unit: str
 
 
 class RowRole(BaseModel):
@@ -61,8 +61,8 @@ class RowRole(BaseModel):
 class TableSpec(BaseModel):
     cell_range: str = Field(pattern=RANGE)
     header_rows: list[int] = Field(max_length=10)
-    title: str = Field(max_length=200)
-    description: str = Field(max_length=800)
+    title: str
+    description: str
     columns: list[ColumnRole] = Field(max_length=200)
     rows: list[RowRole] = Field(max_length=200)
     measures: list[Measure] = Field(max_length=200)
@@ -71,7 +71,7 @@ class TableSpec(BaseModel):
 
 class LeftOut(BaseModel):
     cell_range: str = Field(pattern=RANGE)
-    reason: str = Field(max_length=300)
+    reason: str
 
 
 class SheetSpec(BaseModel):
@@ -109,20 +109,20 @@ class Table:
     subtotal_rows: set[int]
     # Each measure-naming label's phrase with the type the rows it labels or heads take.
     measures: dict[str, str] = field(default_factory=dict)
-    # Each marked label, heading or period text with its plain text and what its marks mean.
+    # Each sign and each marked label, heading or period, with its plain text and its meaning.
     marks: dict[str, tuple[str, str]] = field(default_factory=dict)
     # Each row of a mixed column whose block states its kind of quantity, with that kind.
     row_types: dict[int, str] = field(default_factory=dict)
 
 
 def phrase(text: str) -> str:
-    """Text as lowercase words without footnote markers, as questions and labels are compared."""
-    return " ".join(re.findall(r"\w+", FOOTNOTE.sub(" ", text).casefold()))
+    """Text as lowercase words, as questions and labels are compared."""
+    return " ".join(re.findall(r"\w+", text.casefold()))
 
 
 def plain(text: str) -> str:
-    """A header or label as people read it, without footnote markers or a trailing colon."""
-    return FOOTNOTE.sub("", text).strip().rstrip(":").strip()
+    """A header or label as its page prints it, on one line."""
+    return " ".join(text.split())
 
 
 def slug(text: str) -> str:
@@ -324,7 +324,7 @@ def _before(text: str, mark: str) -> str:
     return text[: inside.start()] + text[inside.end() :] if inside else ""
 
 
-def _placed(mark: Mark, texts: dict[str, set[str]], layout: Layout) -> Mark:
+def _placed(mark: Mark, texts: dict[str, list[str]], layout: Layout) -> Mark:
     """The mark in the one column whose texts it ends, when the column it names has none."""
     text = mark.mark.strip()
     ends = [k for k, found in texts.items() if any(_before(t, text) for t in found)]
@@ -376,15 +376,25 @@ def _marked_periods(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str
     return found
 
 
+def _signs(spec: TableSpec, layout: Layout) -> dict[str, tuple[str, str]]:
+    """Each named mark that fills cells of value columns in place of a value, with its meaning."""
+    cells = {row[k].text.strip() for row in layout.rows.values() for k in layout.values if k in row}
+    named = {mark.mark.strip(): mark.note.strip() for mark in spec.marks}
+    return {text: (text, note) for text, note in named.items() if text in cells}
+
+
 def _marked(spec: TableSpec, layout: Layout) -> tuple[dict[str, tuple[str, str]], list[str]]:
     """Each text marks end, without them and with their notes, and the faults of misplaced marks."""
-    texts = {letter: set(found) for letter, found in _naming_texts(layout).items()}
-    placed = [_placed(m, texts, layout) for m in spec.marks if m.letter not in layout.values]
+    # The marked texts stay in sheet order, so one worksheet is always described in one way.
+    texts = {letter: [*dict.fromkeys(found)] for letter, found in _naming_texts(layout).items()}
+    signs = _signs(spec, layout)
+    ending = [m for m in spec.marks if m.mark.strip() not in signs]
+    placed = [_placed(m, texts, layout) for m in ending if m.letter not in layout.values]
     # A mark named twice for one column, as placing can make it, is one mark.
     named = list({(m.letter, m.mark.strip()): m for m in placed}.values())
     # A longer mark, such as (2): beside (2), is cut before a shorter one it ends with.
     named.sort(key=lambda m: -len(m.mark.strip()))
-    found = _marked_periods(spec, layout)
+    found = signs | _marked_periods(spec, layout)
     used: set[tuple[str, str]] = set()
     for letter, listed in texts.items():
         marks = [mark for mark in named if mark.letter == letter]

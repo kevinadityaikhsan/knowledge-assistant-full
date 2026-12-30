@@ -25,6 +25,7 @@ class Row(NamedTuple):
 
 
 class Worksheet(NamedTuple):
+    name: str
     page: int
     title: str
     rows: list[Row]
@@ -62,6 +63,7 @@ def worksheets(cards: list[dict], rows: dict[str, list[dict]]) -> dict[str, Work
         by_sheet[card["worksheet"]].append(card)
     return {
         name: Worksheet(
+            name,
             own[0]["page"],
             own[0]["title"],
             [row for card in own for row in _rows(card, rows[card["table"]])],
@@ -81,8 +83,9 @@ def _values(shown: dict[str, str]) -> str:
     return text if len(text) <= ROW_CHARS else text[:ROW_CHARS] + "…"
 
 
-def _item(kind: str, summary: str, before: str | None, after: str | None, page: int) -> dict:
-    return {"kind": kind, "summary": summary, "before": before, "after": after, "page": page}
+def _item(kind: str, summary: str, before: str | None, after: str | None, sheet: Worksheet) -> dict:
+    place = {"page": sheet.page, "worksheet": sheet.name}
+    return {"kind": kind, "summary": summary, "before": before, "after": after, **place}
 
 
 def _pairs(before: list[Row], after: list[Row]) -> tuple[dict[int, Row], list[Row]]:
@@ -122,13 +125,13 @@ def _row_changes(worksheet: str, before: Worksheet, after: Worksheet) -> list[di
     for at, row in enumerate(after.rows):
         old = paired.get(at)
         if old is None:
-            items.append(_item("added", name(row), None, _values(row.shown), after.page))
+            items.append(_item("added", name(row), None, _values(row.shown), after))
             continue
         for header in dict.fromkeys([*row.shown, *old.shown]):
             was, now = old.shown.get(header), row.shown.get(header)
             if was != now:
-                items.append(_item("changed", f"{name(row)} · {header}", was, now, after.page))
-    items += [_item("removed", name(row), _values(row.shown), None, before.page) for row in removed]
+                items.append(_item("changed", f"{name(row)} · {header}", was, now, after))
+    items += [_item("removed", name(row), _values(row.shown), None, before) for row in removed]
     return items
 
 
@@ -136,8 +139,8 @@ def _capped(items: list[dict], worksheet: str, limit: int, what: str) -> list[di
     if len(items) <= limit:
         return items
     rest = len(items) - limit
-    closing = _item("changed", f"{worksheet}{rest} more {what}", None, None, items[limit]["page"])
-    return [*items[:limit], closing]
+    told = {"kind": "changed", "summary": f"{worksheet}{rest} more {what}"}
+    return [*items[:limit], {**items[limit], **told, "before": None, "after": None}]
 
 
 def changes(
@@ -151,13 +154,13 @@ def changes(
     # A kept worksheet holding tables in only one version is compared through its passages.
     for worksheet, found in after.items():
         if worksheet not in old_sheets:
-            items.append(_item("added", worksheet, None, found.title or None, found.page))
+            items.append(_item("added", worksheet, None, found.title or None, found))
         elif worksheet in before:
             listed = _row_changes(worksheet, before[worksheet], found)
             items += _capped(listed, f"{worksheet} · ", MAX_SHEET_CHANGES, "changes")
     for worksheet, found in before.items():
         if worksheet not in new_sheets:
-            items.append(_item("removed", worksheet, found.title or None, None, found.page))
+            items.append(_item("removed", worksheet, found.title or None, None, found))
     return _capped(items, "", MAX_CHANGES, "table changes")
 
 

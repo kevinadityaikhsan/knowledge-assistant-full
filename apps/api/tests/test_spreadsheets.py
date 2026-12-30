@@ -1,5 +1,6 @@
 import io
 import zipfile
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from xml.etree import ElementTree
 import openpyxl
 import pytest
 from bson import ObjectId
+from held import with_statements
 from openpyxl.worksheet.filters import AutoFilter, FilterColumn, Filters
 from openpyxl.worksheet.formula import ArrayFormula
 from openpyxl.worksheet.table import Table as NamedTable
@@ -18,8 +20,16 @@ from knowledge_assistant.documents import spreadsheets as native
 from knowledge_assistant.documents.citations import citation_out
 from knowledge_assistant.indexing import extract, pipeline
 from knowledge_assistant.indexing.chunking import chunk_sheets
+from knowledge_assistant.lineage import acting
 from knowledge_assistant.shared.errors import ApiError
 from knowledge_assistant.usage.tracker import UsageTracker
+
+
+@pytest.fixture(autouse=True)
+def run() -> Iterator[None]:
+    """Each test runs in one indexing run, whose activity every kept answer names."""
+    with acting("tables-run"):
+        yield
 
 
 def workbook() -> bytes:
@@ -179,8 +189,7 @@ async def test_native_summary_samples_worksheets_instead_of_every_row_chunk(
             "_id": ObjectId(),
             "source_format": "xlsx",
             "page_count": 2,
-            "original_available": True,
-            "processing": {"attempts": 1},
+            "processing": {"round": 0, "attempts": 1},
         }
     )
     assert texts == ["One", "Two"] and chunks is prepared
@@ -200,8 +209,8 @@ def test_real_workbook_values_ranges_and_citation_metadata() -> None:
     )
     chunks = chunk_sheets(sheets)
     assert all(c["page_start"] == c["page_end"] for c in chunks)
-    assert any("| 1,596 |" in c["text"] for c in chunks if c["worksheet"] == "Table 9")
-    assert any("| 4.7 |" in c["text"] for c in chunks if c["worksheet"] == "Table 1.1")
+    assert any("<td>1,596</td>" in c["text"] for c in chunks if c["worksheet"] == "Table 9")
+    assert any("<td>4.7</td>" in c["text"] for c in chunks if c["worksheet"] == "Table 1.1")
     source_chunk = {
         **chunks[-1],
         "document_id": "a" * 24,
@@ -251,10 +260,15 @@ async def test_table_rows_are_not_extracted_while_worksheet_text_is(
     model.ainvoke.return_value = empty
     monkeypatch.setattr(extract, "chat_model", lambda *a, **k: model)
     progress = AsyncMock()
-    rows = {"worksheet": "Values", "section": "Values", "text": "B2=0", "kind": "rows"}
-    notes = {**rows, "text": 'A1="Figures are provisional."', "kind": "text"}
+    rows = {"worksheet": "Values", "section": "Values", "kind": "rows"}
+    rows, notes = with_statements(
+        [
+            {**rows, "text": "<table><tr><td>0</td></tr></table>"},
+            {**rows, "text": "<p>Figures are provisional.</p>", "kind": "text"},
+        ]
+    )
     result = await extract.extract([rows, notes], {}, UsageTracker(), progress)
-    assert result == [empty, empty]
+    assert result == [([], []), ([], [])]
     model.ainvoke.assert_awaited_once()
     assert "provisional" in model.ainvoke.await_args.args[0][1][1]
 
@@ -348,6 +362,12 @@ def test_a_csv_reads_the_same_in_each_encoding_excel_saves(encoding: str) -> Non
     assert (row[0].value, row[1].value) == ("Café “Kopi” – £5", 1250.5)
 
 
+def test_a_csv_in_neither_encoding_is_refused_rather_than_read_with_replaced_signs() -> None:
+    # 0x81 is a byte Windows-1252 leaves undefined, and no UTF-8 text holds it here.
+    with pytest.raises(ApiError, match="isn't UTF-8 or Windows-1252"):
+        native.read("Nama;Biaya\nCaf\u00e9;5\n".encode("cp1252") + b"\x81", "csv")
+
+
 def test_a_file_that_only_calls_itself_a_csv_is_refused() -> None:
     with pytest.raises(ApiError, match="isn't text"):
         native.read(b"\x89PNG\r\n\x00\x01", "csv")
@@ -379,5 +399,7 @@ def test_rows_a_filter_or_a_closed_group_folds_away_are_not_hidden() -> None:
     book.worksheets[2].auto_filter.ref = "A1:B7"
     data = io.BytesIO()
     book.save(data)
-    hidden = [sheet.hidden_rows for sheet in native.read(data.getvalue(), "xlsx")]
-    assert hidden == [{9}, {9}, {3, 9}]
+    sheets = native.read(data.getvalue(), "xlsx")
+    assert [sheet.hidden_rows for sheet in sheets] == [{9}, {9}, {3, 9}]
+    # A filter's buttons declare a list as a named table does, whose top row names its columns.
+    assert [sheet.lists for sheet in sheets] == [["A1:B7"]] * 3

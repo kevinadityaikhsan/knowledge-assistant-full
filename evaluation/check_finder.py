@@ -81,6 +81,7 @@ async def check(cases: list[dict], names: list[str] | None = None) -> dict:
     return {
         "right": sum(result["ok"] for result in results),
         "cases": len(results),
+        "refusals": tracker.refused,
         "usage": tracker.totals(),
         "results": results,
     }

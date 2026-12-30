@@ -4,11 +4,11 @@ import asyncio
 import re
 from itertools import zip_longest
 
-from knowledge_assistant.clients.embedding import embed_query
 from knowledge_assistant.clients.llm import gather_calls
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import lucene_words, rows
+from knowledge_assistant.clients.neo4j import SEARCH_CANDIDATES, lucene_words, rows
 from knowledge_assistant.documents.service import visible_to
+from knowledge_assistant.lineage import queried
 from knowledge_assistant.spaces.evidence import (
     ENDS,
     FACT_FIELDS,
@@ -17,8 +17,6 @@ from knowledge_assistant.spaces.evidence import (
     published_ids,
 )
 
-# Matches the indexes return before the space, document and relation filters apply.
-SEARCH_CANDIDATES = 200
 SEARCH_LIMIT = 20
 # Facts close in meaning join the ones holding the words until a search has this many.
 ENOUGH = 20
@@ -50,7 +48,7 @@ FACT_WORDS_QUERY = f"""CALL db.index.fulltext.queryNodes(
 YIELD node AS f, score
 MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f)
 WHERE c.document_id IN $published_ids
-  AND (size($predicates) = 0 OR f.predicate IN $predicates)
+  AND (size($forces) = 0 OR f.force IN $forces)
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY score DESC
@@ -64,7 +62,7 @@ SEARCH f IN (
 SCORE AS score
 MATCH (c:Chunk)-[:STATES]->(f)
 WHERE c.document_id IN $published_ids
-  AND (size($predicates) = 0 OR f.predicate IN $predicates)
+  AND (size($forces) = 0 OR f.force IN $forces)
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY score DESC
@@ -88,7 +86,7 @@ async def find_entities(space_id: str, q: str, limit: int, published: list[str])
     if len(matches) < limit:
         near = await rows(
             ENTITY_NEAR_QUERY,
-            vector=await embed_query(q),
+            vector=await queried(q, [space_id]),
             candidates=SEARCH_CANDIDATES,
             limit=limit,
             **params,
@@ -99,11 +97,11 @@ async def find_entities(space_id: str, q: str, limit: int, published: list[str])
 
 
 async def search_facts(
-    space_id: str, text: str, limit: int, published: list[str], predicates: list[str]
+    space_id: str, text: str, limit: int, published: list[str], forces: list[str]
 ) -> list[dict]:
     """Facts holding the words of `text`, then those closest in meaning."""
     found: dict[str, dict] = {}
-    params = {"space_id": space_id, "published_ids": published, "predicates": predicates}
+    params = {"space_id": space_id, "published_ids": published, "forces": forces}
     if query := lucene_words(text):
         hits = await rows(
             FACT_WORDS_QUERY, query=query, candidates=SEARCH_CANDIDATES, limit=limit, **params
@@ -111,7 +109,7 @@ async def search_facts(
         found = {fact["id"]: {**fact, "match": "words"} for fact in hits}
     enough = min(limit, ENOUGH)
     if len(found) < enough:
-        vector = await embed_query(text)
+        vector = await queried(text, [space_id])
         near = await rows(
             FACT_NEAR_QUERY, vector=vector, candidates=SEARCH_CANDIDATES, limit=enough, **params
         )

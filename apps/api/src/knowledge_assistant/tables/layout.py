@@ -1,8 +1,10 @@
-"""A worksheet table's place: its headers, rows and headings, and the passages search reads."""
+"""A worksheet table's place: its headers, rows and headings, and the text search reads."""
 
+import html
 import os
 import re
 from dataclasses import dataclass, field
+from itertools import accumulate
 
 from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
@@ -11,8 +13,6 @@ from knowledge_assistant.documents.spreadsheets import Cell, Sheet
 ADDRESS = re.compile(r"([A-Z]+)([0-9]+)")
 # A row passage's heading stays short, so its rows decide its embedding.
 HEADING_CHARS = 1000
-# Characters of a table's search passage, two row groups' worth, however long its notes run.
-CONTEXT_CHARS = 6000
 # A note's mark as a text carries it: a bracketed number or note, or a run of letters or signs.
 MARK = re.compile(r"\([^()]*\)|\[[^\]]*\]|[^\s()\[\],;:.]+")
 
@@ -152,18 +152,14 @@ def label_header(grid: dict, origin: dict, header_rows: list[int], column: int) 
     return " / ".join(dict.fromkeys(c.text for c in cells if c and c.text))
 
 
-def _lines(found: Layout) -> list[str]:
-    headers = [*found.labels.values(), *found.values.values()]
-    columns = [" ".join(header.split()) for header in headers if header]
-    return [
-        f"# {found.worksheet}",
-        *found.title,
-        "Columns: " + " | ".join(columns),
-    ]
+def _lead(found: Layout) -> list[str]:
+    titles = (f"<p>{html.escape(line, quote=False)}</p>" for line in found.title)
+    return [f"<h1>{html.escape(found.worksheet, quote=False)}</h1>", *titles]
 
 
-def _cut(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit].rsplit("\n", 1)[0]
+def lead(found: Layout) -> str:
+    """The table's worksheet and title, which open its own passage."""
+    return "\n".join(_lead(found))
 
 
 def _carried(text: str, plain: str) -> list[str]:
@@ -196,14 +192,14 @@ def _note(note: str, marks: dict[str, tuple[str, str]]) -> str:
     )
 
 
-def context(found: Layout, marks: dict[str, tuple[str, str]]) -> str:
-    """The table's title, column headers and notes as one search passage, without its rows."""
-    notes = [_note(note, marks) for note in found.notes]
-    return _cut("\n".join([*_lines(found), *notes]), CONTEXT_CHARS)
+def notes(found: Layout, marks: dict[str, tuple[str, str]]) -> str:
+    """The table's notes, each naming the headings and labels its mark ends."""
+    written = (html.escape(_note(note, marks), quote=False) for note in found.notes)
+    return "\n".join(f"<p>{note}</p>" for note in written)
 
 
 def context_cells(found: Layout) -> list[str]:
-    """The cells the table's search passage reads: its title, its header rows and its notes."""
+    """The cells the table's own passages read: its title, its header rows and its notes."""
     # The header rows span the table's first to last column, as one block of the sheet.
     columns = [column_index_from_string(letter) for letter in [*found.labels, *found.values]]
     letters = [get_column_letter(column) for column in range(min(columns), max(columns) + 1)]
@@ -212,8 +208,12 @@ def context_cells(found: Layout) -> list[str]:
 
 
 def heading(found: Layout) -> str:
-    """The table's worksheet, title and column headers, which head its row passages."""
-    return _cut("\n".join(_lines(found)), HEADING_CHARS)
+    """The table's worksheet and the title lines that fit, over its row passages."""
+    lines = _lead(found)
+    ends = accumulate(len(line) + 1 for line in lines)
+    # The worksheet's name always stands, as a row passage is found by its table.
+    fitting = zip(lines, ends, strict=True)
+    return "\n".join(line for n, (line, end) in enumerate(fitting) if not n or end <= HEADING_CHARS)
 
 
 def text_rows(found: Layout, letters: set[str]) -> set[int]:

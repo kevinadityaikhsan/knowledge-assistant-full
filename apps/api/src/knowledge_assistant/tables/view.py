@@ -4,7 +4,6 @@ from collections import defaultdict
 
 from openpyxl.utils.cell import get_column_letter
 
-from knowledge_assistant.documents import notation
 from knowledge_assistant.documents.spreadsheets import Cell, Sheet, is_number
 from knowledge_assistant.tables.layout import position
 
@@ -17,10 +16,8 @@ CELL_CHARS = 200
 
 
 def kind(cell: Cell) -> str:
-    """Whether a cell holds a number, a mark standing in for a missing value, or words."""
-    if is_number(cell):
-        return "number"
-    return "mark" if notation.missing(cell.text) else "text"
+    """Whether a cell holds a number or text, which the reader judges a mark or words."""
+    return "number" if is_number(cell) else "text"
 
 
 def _shown(cell: Cell) -> str:

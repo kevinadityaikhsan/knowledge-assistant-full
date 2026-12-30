@@ -2,20 +2,24 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from functools import partial
 from typing import NamedTuple
 
 import bson
-from openpyxl.utils.cell import get_column_letter, range_boundaries
+from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.clients.llm import gather_calls
+from knowledge_assistant.clients.llm import finish_calls
 from knowledge_assistant.clients.mongo import documents
 from knowledge_assistant.documents.spreadsheets import Sheet, invalid
+from knowledge_assistant.lineage import activity
 from knowledge_assistant.tables.layout import (
     Layout,
-    context,
+    box,
     context_cells,
     heading,
+    lead,
+    notes,
     position,
     text_rows,
 )
@@ -31,11 +35,16 @@ MAX_CARDS_BYTES = 12 * 1024 * 1024
 
 
 class SearchInputs(NamedTuple):
-    """What a table's passages are written from, and what its own passage is found by."""
+    """What a table's passages are written from, and what its own passages are found by."""
 
-    context: str
-    cells: list[str]
+    lead: str
     heading: str
+    notes: str
+    # The rows that name the table's columns, its own columns and those naming its rows, by number.
+    header_rows: list[int]
+    columns: list[int]
+    labels: set[int]
+    cells: list[str]
     text_rows: set[int]
     found_by: dict
 
@@ -57,18 +66,22 @@ def tabled(parsed: list[Sheet]) -> list[Sheet]:
 
 async def worksheet_tables(
     parsed: list[Sheet], tracker: UsageTracker, done: Callable[[int], Awaitable[None]]
-) -> list[Table]:
-    """The workbook's tables in worksheet order, reporting each worksheet once it is read."""
-    gate = asyncio.Semaphore(CONCURRENCY)
+) -> tuple[list[Table], list[dict]]:
+    """The workbook's tables in worksheet order, and the kept answer of each worksheet read."""
 
-    async def one(sheet: Sheet) -> list[Table]:
-        async with gate:
-            found = await specify(sheet, workbook_notes(parsed, sheet), tracker)
+    async def one(sheet: Sheet) -> tuple[list[Table], str | None]:
+        found = await specify(sheet, workbook_notes(parsed, sheet), tracker)
         await done(1)
         return found
 
-    found = await gather_calls(one(sheet) for sheet in tabled(parsed))
-    return [table for tables in found for table in tables]
+    sheets = tabled(parsed)
+    found = await finish_calls((partial(one, sheet) for sheet in sheets), CONCURRENCY)
+    answers = [
+        {"worksheet": sheet.name, "answer": answer}
+        for sheet, (_, answer) in zip(sheets, found, strict=True)
+        if answer
+    ]
+    return [table for tables, _ in found for table in tables], answers
 
 
 def _slice(sheet: Sheet, inside: Callable[[int, int], bool], region: str) -> Sheet:
@@ -89,6 +102,7 @@ def _slice(sheet: Sheet, inside: Callable[[int, int], bool], region: str) -> She
         sheet.hidden_rows,
         sheet.hidden_columns,
         region,
+        sheet.filter_range,
     )
 
 
@@ -120,13 +134,17 @@ def slices(parsed: list[Sheet], tables: list[Table]) -> list[Sheet]:
 
 
 def search_inputs(index: int, table: Table) -> SearchInputs:
-    """The table's passage with its cells, name, title and row labels, and its row passages."""
+    """The table's own text with its cells, name, title and row labels, and its row passages."""
     found = table.layout
     letters = {column.letter for column in table.columns if column.type == "text"}
     return SearchInputs(
-        context(found, table.marks),
-        context_cells(found),
+        lead(found),
         heading(found),
+        notes(found, table.marks),
+        found.header_rows,
+        list(range(box(found.cell_range)[0], box(found.cell_range)[1] + 1)),
+        {column_index_from_string(letter) for letter in found.labels},
+        context_cells(found),
         text_rows(found, letters),
         {
             "table": table_name(index),
@@ -136,11 +154,12 @@ def search_inputs(index: int, table: Table) -> SearchInputs:
     )
 
 
-async def index_tables(document: dict, tables: list[Table]) -> int:
-    """Stores the tables with their cards, and returns how many."""
+async def index_tables(document: dict, tables: list[Table], answers: list[dict]) -> int:
+    """Stores the tables with their cards beside the answers that specify them, and counts them."""
     cards = await asyncio.to_thread(_fitted, tables)
     if cards:
         data = await asyncio.to_thread(workbook, tables)
         await storage.put_file(str(document["_id"]), "tables", data)
-    await documents.update_one({"_id": document["_id"]}, {"$set": {"tables": cards}})
+    found = {"tables": cards, "tables_answers": answers, "tables_activity": activity()}
+    await documents.update_one({"_id": document["_id"]}, {"$set": found})
     return len(cards)

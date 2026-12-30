@@ -9,6 +9,7 @@ from pathlib import Path
 
 from openpyxl.utils.cell import coordinate_from_string
 
+from knowledge_assistant.clients.llm import Refused
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError
@@ -17,6 +18,7 @@ from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.store import row_label
 from knowledge_assistant.tables.structure import Table, records
 from knowledge_assistant.usage.tracker import UsageTracker
+from lineage_held import scored
 
 DOCUMENTS = Path(__file__).with_name("documents")
 CASES = Path(__file__).with_name("table_cases.json")
@@ -146,6 +148,11 @@ def faults(case: dict, tables: list[Table]) -> list[str]:
 
 
 async def check(chosen: list[str], answers: Answers | None = None) -> dict:
+    with scored("tables"):
+        return await _checked(chosen, answers)
+
+
+async def _checked(chosen: list[str], answers: Answers | None) -> dict:
     cases = json.loads(CASES.read_text(encoding="utf-8"))
     cases = [case for case in cases if not chosen or case["id"] in chosen]
     if unknown := set(chosen) - {case["id"] for case in cases}:
@@ -160,24 +167,30 @@ async def check(chosen: list[str], answers: Answers | None = None) -> dict:
         parsed = spreadsheets.read(path.read_bytes(), path.suffix.lstrip("."))
         sheets = {case["worksheet"] for case in listed}
         started = time.monotonic()
+        before = len(tracker.refused)
         tables, unread = [], {}
         for sheet in (s for s in parsed if s.name in sheets):
             if answers:
                 answers.sheet = f"{workbook}|{sheet.name}"
             try:
-                tables += await specify.specify(
-                    sheet, specify.workbook_notes(parsed, sheet), tracker
-                )
+                tables += (
+                    await specify.specify(sheet, specify.workbook_notes(parsed, sheet), tracker)
+                )[0]
             except LookupError:
                 unread[sheet.name] = "the recorded answers end before the checks accept one"
             except ApiError as error:
-                unread[sheet.name] = error.message
+                unread[sheet.name] = str(error.__cause__ or error)
+            except Refused as refused:
+                # A worksheet still refused at its bound fails its cases, and the others go on.
+                unread[sheet.name] = str(refused)
         seconds = round(time.monotonic() - started, 1)
         for case in listed:
             on_sheet = [table for table in tables if table.layout.worksheet == case["worksheet"]]
             wrong = [unread[case["worksheet"]]] if case["worksheet"] in unread else []
             wrong = wrong or faults(case, on_sheet)
-            results.append({"case": case["id"], "faults": wrong, "workbook_seconds": seconds})
+            result = {"case": case["id"], "faults": wrong, "workbook_seconds": seconds}
+            # Every answer refused on the way stays in the report, though a correction put it right.
+            results.append(result | {"refusals": tracker.refused[before:]})
     failed = [result for result in results if result["faults"]]
     return {"cases": len(results), "failed": len(failed), "results": results} | {
         "usage": tracker.totals()

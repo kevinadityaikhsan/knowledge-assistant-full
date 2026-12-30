@@ -1,18 +1,33 @@
 """Worksheet tables from a model's specification: the compact view, the checks and the reading."""
 
+import asyncio
+import re
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from table_specs import grid, read, role, sheet, split, table
 
+from knowledge_assistant.clients import llm
+from knowledge_assistant.clients.llm import REASKS, Refused
+from knowledge_assistant.documents.spreadsheets import Sheet
+from knowledge_assistant.lineage import acting
 from knowledge_assistant.shared.errors import ApiError
-from knowledge_assistant.tables import specify, structure
+from knowledge_assistant.tables import index, specify, structure
 from knowledge_assistant.tables.observations import observed
 from knowledge_assistant.tables.store import card
 from knowledge_assistant.tables.structure import Mark, Measure
 from knowledge_assistant.tables.view import view
 from knowledge_assistant.usage.tracker import UsageTracker
+
+
+@pytest.fixture(autouse=True)
+def run() -> Iterator[None]:
+    """Each worksheet is read in one indexing run, as the tables stage reads it."""
+    with acting("tables-run"):
+        yield
+
 
 LONG = [["Year", "Industry", "Injuries"]] + [
     [year, industry, n]
@@ -27,8 +42,10 @@ def test_a_run_of_alike_rows_shows_its_first_rows_and_its_last_with_every_text_l
     rows[8][2] = "[x]"
     shown = view(sheet(rows))
     assert "4: A'Y2' B'A' C=2" in shown and "21: A'Y19'" in shown
-    assert "rows 5-20: 16 more rows holding the same columns as row 2" in shown
-    assert "\n9: " not in shown and "'Y7'@9" in shown and "'[x]'@9" in shown
+    assert "rows 5-7: 3 more rows holding the same columns as row 2" in shown
+    # A row holding text where the rows beside it hold numbers is shown whole for the reader.
+    assert "\n9: A'Y7' B'A' C'[x]'" in shown and "'[x]'@9" in shown
+    assert "rows 13-20: 8 more rows holding the same columns as row 10" in shown
 
 
 def test_a_role_given_by_a_label_text_takes_every_row_reading_it_marks_and_all() -> None:
@@ -72,7 +89,7 @@ CODES = [["Year", "Section", "Injuries"], ["2020", "A-U", 9], ["2020", "A", 4], 
         (LONG, [table("A1:C7", COLUMNS), table("C5:C7", COLUMNS[2:], header_rows=[5])], "overlap"),
         (LONG, [table("A1:C4", COLUMNS)], "Numbers in C5:C7 lie outside every table"),
         (WIDE, [table("A1:D7", COLUMNS)], "Column D of A1:D7 holds numbers under"),
-        (LONG, [table("A1:C7", WORDS)], "words"),
+        (LONG, [table("A1:C7", WORDS)], "no number and no mark the answer names"),
         (CODES, [table("A1:C4", WORDS)], "Column B of A1:C4 holds no number in its data rows"),
         (LONG, [table("A1:C7", COLUMNS, header_rows=[2])], "Start the range of A1:C7 at its"),
         (LONG, [table("A1:C7", COLUMNS[:2])], "Numbers in C2:C7 lie outside every table"),
@@ -118,7 +135,7 @@ def test_a_group_followed_by_another_group_and_columns_differing_in_more_than_pe
     groups = structure.RowRole(role="group", level=1, rows=[2, 3], column="", text="")
     columns = [role("A", "category", "Area"), role("B", "count", "Pupils")]
     columns.append(role("C", "percent", "Pupils"))
-    with pytest.raises(ValueError, match="Group row 2 is followed by no row of its own group"):
+    with pytest.raises(ValueError, match="Group rows 2 are followed by no row of their own group"):
         read(sheet(rows), table("A1:C4", columns, rows=[groups]))
     single = structure.RowRole(role="group", level=1, rows=[3], column="", text="")
     [found] = read(sheet(rows), table("A1:C4", columns, rows=[single]))
@@ -179,42 +196,91 @@ def test_rows_that_code_proves_are_sums_of_the_others_take_the_total_role() -> N
     assert found.total_rows == {2, 5}
 
 
-async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_gets_one_correction(
+async def test_a_sheet_without_numbers_makes_no_call_and_a_refused_spec_is_asked_to_its_bound(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    good = structure.SheetSpec(tables=[table("A1:C7", COLUMNS)], left_out=[])
     bad = structure.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
-    calls = AsyncMock(side_effect=[bad, good])
+    calls = AsyncMock(return_value=bad)
     model = SimpleNamespace(ainvoke=calls)
     monkeypatch.setattr(
         specify,
         "chat_model",
         lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
-    assert await specify.specify(sheet([["Notes"], ["Read me"]]), "", UsageTracker()) == []
+    assert await specify.specify(sheet([["Notes"], ["Read me"]]), "", UsageTracker()) == ([], None)
     assert calls.await_count == 0
-    [found] = await specify.specify(sheet(LONG), "", UsageTracker())
-    assert sorted(found.layout.rows) == [2, 3, 4, 5, 6, 7]
-    assert "lie outside every table" in calls.await_args_list[1].args[0][1][1]
+    with pytest.raises(Refused, match="lie outside every table"):
+        await specify.specify(sheet(LONG), "", UsageTracker())
+    assert calls.await_count == 1 + REASKS
 
 
-async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_its_reason(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_retry_reads_a_worksheet_from_the_specification_its_checks_accepted(
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
 ) -> None:
-    short = structure.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
-    broken = structure.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
-    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[short, broken]))
+    good = structure.SheetSpec(tables=[table("A1:C7", COLUMNS)], left_out=[])
+    bad = structure.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[good, good]))
     monkeypatch.setattr(
         specify,
         "chat_model",
         lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
     )
-    with pytest.raises(ApiError, match="could not be read: Column B of A1:C7 holds no number"):
+    kept = lineage_records["answers"].rows
+
+    async def rows() -> list[int]:
+        [found], answer = await specify.specify(sheet(LONG), "", UsageTracker())
+        assert answer in kept
+        return sorted(found.layout.rows)
+
+    assert await rows() == await rows() == [2, 3, 4, 5, 6, 7]
+    [held] = kept.values()
+    assert model.ainvoke.await_count == 1 and held["answer"] == good.model_dump(mode="json")
+    # A kept answer that today's checks refuse stays where it is, and the worksheet is asked afresh.
+    held["answer"] = bad.model_dump(mode="json")
+    assert await rows() == [2, 3, 4, 5, 6, 7]
+    assert model.ainvoke.await_count == 2 and len(kept) == 2
+
+
+async def test_a_worksheet_that_fails_lets_those_in_progress_finish(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    finished: list[str] = []
+
+    async def read_sheet(found: Sheet, *_: object) -> list:
+        if found.name == "Broken":
+            await asyncio.sleep(0)
+            raise RuntimeError("The model is away.")
+        await asyncio.sleep(0.01)
+        finished.append(found.name)
+        return [], None
+
+    monkeypatch.setattr(index, "specify", read_sheet)
+    sheets = [sheet(LONG, name) for name in ("Broken", "Leeds", "York")]
+    with pytest.raises(RuntimeError, match="The model is away"):
+        await index.worksheet_tables(sheets, UsageTracker(), AsyncMock())
+    assert finished == ["Leeds", "York"]
+
+
+async def test_a_worksheet_no_answer_specifies_or_too_large_to_view_fails_with_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    broken = structure.SheetSpec(tables=[table("A1:C7", WORDS)], left_out=[])
+    model = SimpleNamespace(ainvoke=AsyncMock(return_value=broken))
+    monkeypatch.setattr(
+        specify,
+        "chat_model",
+        lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    with pytest.raises(Refused) as refused:
         await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())
+    # The admin reads which worksheet, and the log keeps what the checks found.
+    assert refused.value.reason == "The model couldn't read the tables of worksheet Injuries."
+    assert "Column B of A1:C7 holds no number" in str(refused.value)
     monkeypatch.setattr(specify, "MAX_VIEW_CHARS", 100)
     with pytest.raises(ApiError, match="Worksheet Injuries is too large to read its tables"):
         await specify.specify(sheet(LONG, "Injuries"), "", UsageTracker())
-    assert model.ainvoke.await_count == 2
+    # A sheet too large to view is never asked.
+    assert model.ainvoke.await_count == 1 + REASKS
 
 
 def test_blocks_without_header_rows_under_a_table_of_their_columns_join_it() -> None:
@@ -601,3 +667,87 @@ def test_a_path_names_its_groups_in_sheet_order_and_ends_where_their_column_goes
         10: "Injury · Gradual onset",
         11: "Injury",
     }
+
+
+def test_no_length_limit_cuts_what_the_model_writes_for_people() -> None:
+    # A limited string is ended at its limit while it is written, so it stops in mid-sentence.
+    defined = structure.SheetSpec.model_json_schema()["$defs"]
+    limited = {
+        name
+        for model in defined.values()
+        for name, schema in model["properties"].items()
+        if "maxLength" in schema
+    }
+    assert limited == {"mark", "text"}
+
+
+def test_a_shared_note_names_its_rows_in_the_sheets_order() -> None:
+    regions = ["London", "Leeds", "York", "Hull", "Bath", "Derby", "Truro", "Kent", "Essex"]
+    cells = [["Region", "Deaths"], *([f"{name} (5)", 4] for name in regions), ["(5) Rounded."]]
+    columns = [role("A", "category", "Region"), role("B", "count", "Deaths")]
+    marks = [Mark(letter="A", mark="(5)", note="Rounded.")]
+    [found] = read(sheet(cells), table("A1:B10", columns, marks=marks))
+    assert [mark["plain"] for mark in card(0, found)["marks"]] == regions
+    named = ", ".join(f'"{name}"' for name in regions)
+    context = index.search_inputs(0, found).notes
+    assert context.endswith(f"<p>Note on {named}: (5) Rounded.</p>")
+
+
+def test_a_marks_meaning_reaches_the_card_whole() -> None:
+    meaning = ("Affected by the pandemic. " * 30).strip()
+    marks = [Mark(letter="A", mark="[Note 1]", note=meaning)]
+    cells = sheet([["Year", "Deaths"], ["2020 [Note 1]", 4]])
+    columns = [role("A", "period", "Year"), role("B", "count", "Deaths")]
+    [found] = read(cells, table("A1:B2", columns, marks=marks))
+    assert card(0, found)["marks"][0]["note"] == meaning
+
+
+def test_a_sign_in_place_of_a_value_keeps_its_meaning_and_its_cells_stay_empty() -> None:
+    marks = [
+        Mark(letter="B", mark="[k]", note="Less than 1%"),
+        Mark(letter="B", mark="[z]", note=""),
+    ]
+    cells = sheet([["Industry", "Share"], ["Farming", 4], ["Mining", "[k]"], ["Fishing", 2]])
+    columns = [role("A", "category", "Industry"), role("B", "percent", "Share")]
+    [found] = read(cells, table("A1:B4", columns, marks=marks))
+    # A named sign that no value cell holds says nothing of the table, so it is left out.
+    assert card(0, found)["marks"] == [{"text": "[k]", "plain": "[k]", "note": "Less than 1%"}]
+    assert [row["share_b"] for row in structure.records(found)] == [4, None, 2]
+    # A sign named for a label column is read as the sign it is, not refused as a mark.
+    misnamed = [Mark(letter="A", mark="[k]", note="Less than 1%")]
+    [same] = read(cells, table("A1:B4", columns, marks=misnamed))
+    assert same.marks == found.marks
+
+
+async def test_production_corrects_a_refused_reading_with_its_faults_and_its_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(llm.settings, "app_env", "production")
+    good = structure.SheetSpec(tables=[table("A1:C7", COLUMNS)], left_out=[])
+    bad = structure.SheetSpec(tables=[table("A1:C4", COLUMNS)], left_out=[])
+    model = SimpleNamespace(ainvoke=AsyncMock(side_effect=[bad, good]))
+    monkeypatch.setattr(
+        specify,
+        "chat_model",
+        lambda _, **k: SimpleNamespace(with_structured_output=lambda *a, **k: model),
+    )
+    tracker = UsageTracker()
+    [found], _ = await specify.specify(sheet(LONG), "", tracker)
+    assert sorted(found.layout.rows) == [2, 3, 4, 5, 6, 7]
+    asked = model.ainvoke.await_args.args[0]
+    assert asked[-2] == ("ai", bad.model_dump_json())
+    assert "lie outside every table" in asked[-1][1]
+    assert tracker.refused == ["The model couldn't read the tables of worksheet Sheet."]
+
+
+@pytest.mark.parametrize("sign", ["NA", "Nil", "[low]", "[x]", ".."])
+def test_a_value_cell_writing_no_number_stands_for_a_value_as_the_marks_name_it(sign: str) -> None:
+    rows = [["Area", "Injuries"], ["Leeds", 4], ["York", sign], ["Hull", 7]]
+    columns = [role("A", "category", "Area"), role("B", "count", "Injuries")]
+    # Whatever the cell prints, only the reader names what stands in for a value.
+    with pytest.raises(ValueError, match=rf"B3 holds '{re.escape(sign)}' in a value column"):
+        read(sheet(rows), table("A1:B4", columns))
+    named = [Mark(letter="B", mark=sign, note="Not available.")]
+    [found] = read(sheet(rows), table("A1:B4", columns, marks=named))
+    values = [row["injuries_b"] for row in observed(found).rows]
+    assert values == [4, None, 7] and found.marks[sign] == (sign, "Not available.")

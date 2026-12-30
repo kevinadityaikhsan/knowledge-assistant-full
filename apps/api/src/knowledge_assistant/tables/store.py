@@ -211,7 +211,7 @@ def card(index: int, table: Table) -> dict:
         ],
         "notes": [note[:NOTE_CHARS] for note in table.layout.notes[:20]],
         "marks": [
-            {"text": _short(text), "plain": _short(plain), "note": note[:NOTE_CHARS]}
+            {"text": _short(text), "plain": _short(plain), "note": note}
             for text, (plain, note) in list(table.marks.items())[:LISTED_MARKS]
         ],
     }

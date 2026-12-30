@@ -45,7 +45,7 @@ SCHEMA = [
         "CYPHER 25 CREATE VECTOR INDEX fact_embedding IF NOT EXISTS "
         f"FOR (f:Fact) ON f.embedding WITH [f.space_id, f.document_id] {VECTOR_OPTIONS}"
     ),
-    "CREATE FULLTEXT INDEX chunk_text IF NOT EXISTS FOR (c:Chunk) ON EACH [c.text]",
+    "CREATE FULLTEXT INDEX chunk_seen IF NOT EXISTS FOR (c:Chunk) ON EACH [c.seen]",
     "CREATE FULLTEXT INDEX table_row_labels IF NOT EXISTS FOR (c:Chunk) ON EACH [c.row_labels]",
     (
         "CREATE FULLTEXT INDEX entity_names IF NOT EXISTS "
@@ -81,15 +81,5 @@ def lucene_text(text: str) -> str:
 
 
 def lucene_words(text: str) -> str:
-    """Every word of `text` as a prefix or a close spelling, all of them required."""
-    terms = []
-    for word in WORD.findall(text.casefold()):
-        terms.append(f"({word}* OR {word}~)" if len(word) > 3 else f"{word}*")
-    return " AND ".join(terms)
-
-
-def spellings(word: str) -> list[str]:
-    """A case-folded word as written, then with as many slips of spelling as its length bears."""
-    # One slip turns a short word into another word, and a number into another number.
-    slips = 0 if len(word) < 3 or not word.isalpha() else 1 if len(word) < 6 else 2
-    return [word, *(f"{word}~{n}" for n in range(1, slips + 1))]
+    """Every whole word of `text`, all required, as near meanings are the vectors' to find."""
+    return " AND ".join(WORD.findall(text.casefold()))

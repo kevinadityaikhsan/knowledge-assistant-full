@@ -305,6 +305,26 @@ async def test_a_query_is_compared_only_with_vectors_of_its_own_model(
             await lineage.queried("fire exits", ["s"])
 
 
+async def test_a_query_is_refused_beside_entity_vectors_of_another_model(
+    monkeypatch, lineage_records: dict
+) -> None:
+    from conftest import Records
+
+    held = Records()
+    held.rows = {"d1": {"_id": "d1", "space_id": "s", "status": "indexed"}}
+    monkeypatch.setattr(lineage, "documents", held)
+    monkeypatch.setattr(lineage, "embed_query", AsyncMock(return_value=([0.5], "gemma@1")))
+    runs = lineage_records["activities"]
+    runs.rows["e1"] = {"_id": "e1", "subject": {"document": "d1"}, "vectors": ["gemma@1"]}
+    found = {"name": "entities", "vectors": ["gemma@9"]}
+    # Another space's entities are not searched, so their model refuses no query here.
+    runs.rows["other"] = {"_id": "other", "subject": {"space": "t"}} | found
+    assert await lineage.queried("fire exits", ["s"]) == [0.5]
+    runs.rows["e2"] = {"_id": "e2", "subject": {"space": "s"}} | found
+    with pytest.raises(RuntimeError, match="indexed again with one model"):
+        await lineage.queried("fire exits", ["s"])
+
+
 async def test_an_entity_refresh_outside_any_stage_is_a_run_its_entities_name(
     monkeypatch, lineage_records: dict
 ) -> None:

@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from knowledge_assistant.clients.neo4j import lucene_words, spellings
+from knowledge_assistant.clients.neo4j import lucene_words
 from knowledge_assistant.spaces import search
 from knowledge_assistant.spaces.facts import assemble
 
@@ -34,19 +34,12 @@ def test_a_path_whose_fact_is_gone_is_left_out() -> None:
     assert len(assemble(found, facts, entities)) == 1
 
 
-def test_search_words_become_prefixes_and_close_spellings() -> None:
-    assert lucene_words("Petty cash") == "(petty* OR petty~) AND (cash* OR cash~)"
-    assert lucene_words("HR") == "hr*"
-    assert lucene_words("EC-01?") == "ec* AND 01*"
+def test_search_words_are_whole_words_all_required() -> None:
+    # A part or near spelling of a word, such as "urin" in "curing", names something else.
+    assert lucene_words("Petty cash") == "petty AND cash"
+    assert lucene_words("urin") == "urin"
+    assert lucene_words("EC-01?") == "ec AND 01"
     assert lucene_words("  ") == ""
-
-
-def test_a_word_bears_as_many_slips_as_leave_it_recognisable() -> None:
-    assert spellings("bristoll") == ["bristoll", "bristoll~1", "bristoll~2"]
-    assert spellings("leeds") == ["leeds", "leeds~1"]
-    assert spellings("di") == ["di"]
-    # Another digit names another year.
-    assert spellings("2018") == ["2018"] and spellings("covid19") == ["covid19"]
 
 
 async def test_fact_search_asks_the_indexes_for_more_matches_than_it_shows(
@@ -59,7 +52,7 @@ async def test_fact_search_asks_the_indexes_for_more_matches_than_it_shows(
         return [{"id": f"{len(asked)}-{n}"} for n in range(5)]
 
     monkeypatch.setattr(search, "rows", rows)
-    monkeypatch.setattr(search, "embed_query", AsyncMock(return_value=[0.1]))
+    monkeypatch.setattr(search, "queried", AsyncMock(return_value=[0.1]))
     monkeypatch.setattr(search, "public_facts", AsyncMock(side_effect=lambda found, _: found))
     # Document and relation filters apply after the indexes, so both searches oversample.
     found = await search.search_facts("finance", "claim deadline", 8, ["document"], ["deadline"])

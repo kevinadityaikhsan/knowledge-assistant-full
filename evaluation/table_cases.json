@@ -63,8 +63,11 @@
       "11": {"kinds": ["total"], "labels": {"D": "ENGLAND"}},
       "13": {"kinds": ["subtotal"], "labels": {"D": "NORTH EAST"}},
       "14": {"kinds": ["data"], "group": "north east"},
+      "80": {"kinds": ["subtotal"]},
+      "96": {"kinds": ["subtotal"]},
+      "97": {"kinds": ["data"], "group": "east of england"},
       "109": {"kinds": ["subtotal"]},
-      "110": {"kinds": ["subtotal"]},
+      "110": {"kinds": ["subtotal"], "group": "london · inner london"},
       "111": {"kinds": ["data"], "group": "inner london"},
       "126": {"kinds": ["subtotal"]},
       "127": {"kinds": ["data"], "group": "outer london"}
@@ -137,6 +140,7 @@
       "61": {"labels": {"B": "Agriculture"}},
       "113": {"kinds": ["data"]}
     },
+    "notes": {"[x]": "unavailable", "[z]": "not applicable"},
     "values": {"G9": 651, "F9": null, "G113": 257}
   },
   {
@@ -158,6 +162,7 @@
       "51": {"labels": {"A": "2024/25"}},
       "52": {"labels": {"A": "2025/26"}}
     },
+    "notes": {"[x]": "unavailable"},
     "values": {"F8": 3, "G8": null, "F51": null}
   },
   {
@@ -180,6 +185,7 @@
       "47": {"kinds": ["total", "subtotal"], "labels": {"C": "All industries"}},
       "668": {"kinds": ["data"]}
     },
+    "notes": {"[u]": "not provided", "[x]": "unavailable", "[z]": "not applicable"},
     "values": {"G9": 336722, "G668": 76, "J668": null}
   },
   {

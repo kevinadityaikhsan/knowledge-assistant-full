@@ -128,6 +128,7 @@ def split() -> structure.Table:
     inner = structure.RowRole(role="group", level=2, rows=[4, 9], column="", text="")
     whole = structure.RowRole(role="total", level=0, rows=[2], column="", text="")
     part = structure.RowRole(role="subtotal", level=0, rows=[4], column="", text="")
-    given = table("A1:D11", columns, rows=[outer, inner, whole, part])
+    blank = structure.Mark(letter="D", mark="..", note="Not available.")
+    given = table("A1:D11", columns, rows=[outer, inner, whole, part], marks=[blank])
     [found] = read(sheet(SPLIT), given)
     return found

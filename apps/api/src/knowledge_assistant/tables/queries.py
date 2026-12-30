@@ -1,9 +1,11 @@
 """Read-only SQL over the offered tables, with each result typed, rounded and cited."""
 
 import asyncio
+import html
 import json
 import logging
 import re
+from collections.abc import Iterable
 from uuid import uuid4
 
 import duckdb
@@ -83,15 +85,19 @@ class RunSql(BaseModel):
     sql: str = Field(max_length=4000)
 
 
+def _row(name: str, cells: Iterable[str]) -> str:
+    written = (html.escape(cell, quote=False) for cell in cells)
+    return "<tr>" + "".join(f"<{name}>{cell}</{name}>" for cell in written) + "</tr>"
+
+
 def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str] | None) -> dict:
-    lines = [" | ".join(result["columns"])]
-    lines += [
-        " | ".join("" if value is None else str(display.readable(value)) for value in row)
+    rows = [
+        _row("td", ("" if value is None else str(display.readable(value)) for value in row))
         for row in result["rows"][:READ_ROWS]
     ]
-    if len(result["rows"]) > READ_ROWS:
-        lines.append("(more rows not shown)")
+    more = "<p>(more rows not shown)</p>" if len(result["rows"]) > READ_ROWS else ""
     notes = " ".join(card["notes"][:5])
+    named = f"{card['title']} ({card['worksheet']}, {card['cell_range']}). {card['description']}"
     return {
         "document_id": str(document["_id"]),
         "filename": document["filename"],
@@ -102,9 +108,16 @@ def _source(document: dict, card: dict, sql: str, result: dict, cells: list[str]
         "cell_range": card["source_range"],
         "section": card["worksheet"],
         "cells": cells,
-        "text": f"{card['title']} ({card['worksheet']}, {card['cell_range']}). "
-        f"{card['description']}\nNotes: {notes}\nVerified SQL over the native workbook:\n{sql}\n"
-        "Result:\n" + "\n".join(lines),
+        "text": "\n".join(
+            [
+                f"<p>{html.escape(named, quote=False)}</p>",
+                f"<p>Notes: {html.escape(notes, quote=False)}</p>",
+                "<p>Verified SQL over the native workbook:</p>",
+                f"<p>{html.escape(sql, quote=False)}</p>",
+                "<p>Result:</p>",
+                f"<table>{_row('th', result['columns'])}{''.join(rows)}</table>{more}",
+            ]
+        ),
     }
 
 
@@ -482,8 +495,8 @@ class TableSession:
         results[key] = found
         return found
 
-    async def other_spellings(self, found: dict) -> str:
-        """What the tables call the values a query filters on that name none of their rows."""
+    async def unlabelled(self, found: dict) -> str:
+        """The values a query filters on that name none of the offered tables' rows."""
         workspace, labels = await self._workspace_ready(), []
         for alias in found["tables"]:
             columns = self.offered[alias][1]["columns"]
@@ -492,17 +505,14 @@ class TableSession:
             for name in [*names, "row_group"]:
                 if name in found["sql"]:
                     labels += await asyncio.to_thread(workspace.labels, alias, name)
-        return "; ".join(
-            f"no row is labelled '{literal}', but {' and '.join(repr(n) for n in near)} exist"
-            for literal, near in query_labels.unmatched(found["sql"], labels).items()
-        )
+        return query_labels.unlabelled(found["sql"], labels)
 
     async def run_sql(self, args: dict, results: dict[str, dict], sources: list[dict]) -> str:
         """Execute one read-only DuckDB SELECT for the model and reply with its rows and source."""
         try:
             sql = RunSql.model_validate(args).sql
             found = await self.query(sql, results, sources)
-            spelled = await self.other_spellings(found)
+            unnamed = await self.unlabelled(found)
             cards = [self.offered[a][1] for a in found["tables"]]
             skipped = query_labels.skipped(found["sql"], cards, results)
         except ValidationError as error:
@@ -536,7 +546,7 @@ class TableSession:
             query_labels.empty(found["zeros"]),
             _left_out(found),
             _rounded(found),
-            spelled,
+            unnamed,
             skipped,
             found["marked"],
         ]

@@ -37,7 +37,7 @@ async def test_a_question_without_words_skips_full_text_and_results_stay_in_the_
 
     found = SimpleNamespace(to_list=AsyncMock(return_value=[]))
     find = Mock(return_value=found)
-    monkeypatch.setattr(search, "embed", AsyncMock(return_value=[[0.0]]))
+    monkeypatch.setattr(search, "queried", AsyncMock(return_value=[0.0]))
     monkeypatch.setattr(search, "rows", rows)
     monkeypatch.setattr(search, "documents", SimpleNamespace(find=find))
     assert await search.search(["???"], ["finance"], ["d" * 24]) == []
@@ -98,9 +98,10 @@ async def test_search_keeps_relevant_passages_most_relevant_first(
         for name, question in payload["questions"].items():
             assert f"`{name}.text`" in question["instructions"]
         return SimpleNamespace(
+            answer="answer",
             answers={
                 n: SimpleNamespace(noul=scores[state[n]["text"]]) for n in payload["questions"]
-            }
+            },
         )
 
     _judged(monkeypatch, [_passage(name, name) for name in scores], judge)
@@ -114,7 +115,9 @@ async def test_a_passage_brings_what_its_document_is_and_is_judged_by_its_own_wo
     async def judge(payload: dict) -> SimpleNamespace:
         # A judge that reads what a document is about finds its other pages relevant as well.
         assert "What the document is." not in str(payload)
-        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+        return SimpleNamespace(
+            answer="answer", answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]}
+        )
 
     _judged(monkeypatch, [_passage("a"), _passage("b")], judge)
     first = await search.search(["How much leave?"], ["hr"])
@@ -129,7 +132,9 @@ async def test_a_search_judges_only_the_best_of_its_rankings(
 
     async def judge(payload: dict) -> SimpleNamespace:
         judged.extend(payload["state"][name]["text"] for name in payload["questions"])
-        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+        return SimpleNamespace(
+            answer="answer", answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]}
+        )
 
     names = [f"p{n}" for n in range(search.CANDIDATES * 2)]
     _judged(monkeypatch, [_passage(name, name) for name in names], judge)
@@ -160,7 +165,9 @@ async def test_a_further_search_judges_its_own_query_and_adds_only_new_passages_
 
     async def judge(payload: dict) -> SimpleNamespace:
         asked.append(payload["state"]["question"])
-        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+        return SimpleNamespace(
+            answer="answer", answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]}
+        )
 
     third = "x" * (search.SEARCH_CHARS // 3)
     names = ["held", "a", "b", "c", "d"]
@@ -181,7 +188,9 @@ async def test_a_further_search_returns_its_best_passage_however_long(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def judge(payload: dict) -> SimpleNamespace:
-        return SimpleNamespace(answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]})
+        return SimpleNamespace(
+            answer="answer", answers={n: SimpleNamespace(noul=0.9) for n in payload["questions"]}
+        )
 
     long = "x" * (search.SEARCH_CHARS + 1)
     _judged(monkeypatch, [_passage("a", long), _passage("b", long)], judge)
@@ -198,7 +207,8 @@ async def test_many_passages_share_requests_in_order_and_a_long_one_fills_its_ow
         sizes.append(len(payload["questions"]))
         texts = {n: payload["state"][n]["text"] for n in payload["questions"]}
         return SimpleNamespace(
-            answers={n: SimpleNamespace(noul=float(t[:3])) for n, t in texts.items()}
+            answer="answer",
+            answers={n: SimpleNamespace(noul=float(t[:3])) for n, t in texts.items()},
         )
 
     long = decisions.JUDGED_CHARS
@@ -222,9 +232,18 @@ async def test_the_parts_of_a_question_take_turns_filling_the_evidence(
             near = name.startswith(state["question"])
             score = 0.9 - 0.1 * int(name[-1]) if near else 0.01
             answers[key] = SimpleNamespace(noul=score)
-        return SimpleNamespace(answers=answers)
+        return SimpleNamespace(answer="answer", answers=answers)
 
     names = ["leave1", "leave2", "leave3", "travel1"]
     _judged(monkeypatch, [_passage(name, name) for name in names], judge)
     found = await search.search(["leave", "travel"], ["hr"])
     assert [row["chunk_id"] for row in found] == ["leave1", "travel1", "leave2", "leave3"]
+
+
+def test_the_word_index_reads_the_words_a_reader_sees() -> None:
+    from knowledge_assistant.clients.neo4j import SCHEMA
+    from knowledge_assistant.knowledge.graph_store import WRITE_CHUNKS
+
+    assert "seen: chunk.seen" in WRITE_CHUNKS
+    assert any("chunk_seen" in index and "[c.seen]" in index for index in SCHEMA)
+    assert "'chunk_seen'" in search.FULLTEXT_QUERY

@@ -9,6 +9,7 @@ from table_specs import read, role, sheet, table
 
 from knowledge_assistant.tables import queries, query_labels
 from knowledge_assistant.tables.store import card, workbook
+from knowledge_assistant.tables.structure import Mark
 
 
 def test_a_query_of_two_ends_of_a_trend_names_the_periods_between_that_no_result_holds() -> None:
@@ -117,5 +118,23 @@ async def test_a_count_of_zero_in_another_period_is_not_told(
             reply = await session.run_sql({"sql": sql}, {}, [])
             assert reply.startswith("{"), reply
             assert ("City in pupils" in reply) is told
+    finally:
+        await session.close()
+
+
+async def test_a_query_that_reads_a_sign_in_place_of_a_value_is_told_its_meaning(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marks = [Mark(letter="B", mark="[k]", note="Less than 1%")]
+    cells = sheet([["Industry", "Share"], ["Farming", 4], ["Mining", "[k]"]])
+    columns = [role("A", "category", "Industry"), role("B", "percent", "Share")]
+    [found] = read(cells, table("A1:B3", columns, marks=marks))
+    monkeypatch.setattr(queries.storage, "get_file", AsyncMock(return_value=workbook([found])))
+    session = queries.TableSession({"a1": ({"_id": "d", "filename": "a.xlsx"}, card(0, found))})
+    try:
+        for industry, told in (("Farming", False), ("Mining", True)):
+            sql = f"SELECT share_b FROM a1 WHERE industry_a = '{industry}'"
+            reply = json.loads(await session.run_sql({"sql": sql}, {}, []))
+            assert ("[k]: Less than 1%" in reply.get("note", "")) is told, reply
     finally:
         await session.close()

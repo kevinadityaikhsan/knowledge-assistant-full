@@ -56,8 +56,8 @@ def _divides(rows: list[dict], part: Column, whole: Column) -> bool:
     return any(len(found) > 1 for found in parts.values())
 
 
-def _joined(table: Table) -> list[tuple[int, int]]:
-    """The first and last row of the groups after a group row that it adds up beside its own."""
+def _joined(table: Table) -> tuple[list[tuple[int, int]], set[int]]:
+    """The first and last row of the groups a group row adds up after its own, and all such rows."""
     rows = records(table)
     added = [c.name for c in table.columns if c.type in ADDED]
     labels = [c.name for c in table.columns if c.kind == "label" and c.type != "period"]
@@ -83,8 +83,9 @@ def _joined(table: Table) -> list[tuple[int, int]]:
         end = next(outer, len(rows))
         after = [m for m in range(n + 1, end) if level.get(m) == level[n]] + [end]
         places[tuple(rows[n][name] for name in labels)].append((n, after))
-    found = []
-    for place in places.values():
+    found, wholes = [], set()
+    # An inner group's row is told from its parts before the group around it is added up.
+    for place in sorted(places.values(), key=lambda place: -level[place[0][0]]):
         # One sum can be a coincidence, so the group's figures other than zero are several.
         if sum(bool(rows[n][name]) for n, _ in place for name in added) < 2:
             continue
@@ -92,9 +93,14 @@ def _joined(table: Table) -> list[tuple[int, int]]:
         least = 0 if all(after[0] > n + 1 for n, after in place) else 2
         most = min(len(after) for _, after in place)
         fits = (s for s in range(least, most) if all(adds_up(*at, s) for at in place))
-        if size := next(fits, 0):
-            found += [(rows[after[0]]["_row"], rows[after[size] - 1]["_row"]) for _, after in place]
-    return found
+        if (size := next(fits, None)) is None:
+            continue
+        for n, after in place:
+            rows[n]["row_kind"] = "subtotal"
+            wholes.add(rows[n]["_row"])
+            if size:
+                found.append((rows[after[0]]["_row"], rows[after[size] - 1]["_row"]))
+    return found, wholes
 
 
 def _apart(rows: list[dict], names: list[str], added: list[str]) -> dict[tuple, list[float]]:
@@ -201,7 +207,9 @@ def proven(table: Table) -> None:
     given = [table.group_rows[row] - levels[row] for row in levels if row in table.group_rows]
     for row, level in levels.items():
         table.group_rows.setdefault(row, level + min(given, default=max(headed, default=0)))
-    for start, end in _joined(table):
+    joined, wholes = _joined(table)
+    table.subtotal_rows |= wholes
+    for start, end in joined:
         for row in (row for row in table.group_rows if start <= row <= end):
             table.group_rows[row] += 1
     lacked = _lacked(observed(table))

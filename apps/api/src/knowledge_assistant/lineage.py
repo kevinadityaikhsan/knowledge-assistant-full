@@ -105,7 +105,10 @@ async def queried(text: str, space_ids: list[str]) -> list[float]:
     vector, model = await embed_query(text)
     query = {"space_id": {"$in": space_ids}, "status": "indexed"}
     published = [str(found) for found in await documents.distinct("_id", query)]
-    stored = await activities.distinct("vectors", {"subject.document": {"$in": published}})
+    # The spaces' entities are searched by their vectors too, which their refresh runs name.
+    entities = {"subject.space": {"$in": space_ids}, "name": "entities"}
+    made = {"$or": [{"subject.document": {"$in": published}}, entities]}
+    stored = await activities.distinct("vectors", made)
     if stray := set(stored) - {model}:
         raise RuntimeError(
             f"The query's vector comes from {model} and the spaces' vectors from {sorted(stray)}, "

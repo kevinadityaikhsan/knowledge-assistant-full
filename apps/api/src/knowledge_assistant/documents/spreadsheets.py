@@ -91,6 +91,14 @@ class Sheet:
     hidden_columns: set[int] = field(default_factory=set)
     # The table region a slice of the sheet holds, empty for a whole sheet.
     region: str = ""
+    # The range its author gave filter buttons, whose top row holds them over its columns.
+    filter_range: str = ""
+
+    @property
+    def lists(self) -> list[str]:
+        """The ranges its author declared as lists, whose top rows name their columns."""
+        declared = [table["cell_range"] for table in self.tables]
+        return [*declared, self.filter_range] if self.filter_range else declared
 
     @cached_property
     def cell_range(self) -> str:
@@ -191,6 +199,7 @@ def _worksheet_metadata(
         "hidden_rows": set(),
         "hidden_columns": set(),
         "filtered": [],
+        "filter_range": "",
         "empty_strings": set(),
     }
     coordinates = []
@@ -241,6 +250,7 @@ def _metadata_element(element: Element, meta: dict, coordinates: list[tuple[int,
         _merged(element.get("ref", ""), meta)
     elif element.tag == NS + "autoFilter":
         meta["filtered"] += _narrowed(element)
+        meta["filter_range"] = element.get("ref", "")
     elif element.get("hidden") == "1" and not int(element.get("outlineLevel", 0)):
         _hide(element, meta)
 
@@ -279,6 +289,7 @@ def _xlsx(data: bytes) -> list[Sheet]:
             filtered = meta["filtered"] + [ref for t in result.tables for ref in t["filtered"]]
             meta["hidden_rows"] = _outside(meta["hidden_rows"], filtered)
             result.hidden_rows, result.hidden_columns = meta["hidden_rows"], meta["hidden_columns"]
+            result.filter_range = meta["filter_range"]
             left, top, right, bottom = meta["bounds"]
             scope = {"min_row": top, "max_row": bottom, "min_col": left, "max_col": right}
             cached = values[sheet.title].iter_rows(**scope)
@@ -407,8 +418,13 @@ def _csv(data: bytes) -> list[Sheet]:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        # Excel on Windows saves a plain CSV in this encoding.
-        text = data.decode("cp1252", errors="replace")
+        # Excel on Windows saves a plain CSV in this encoding, which leaves five bytes undefined.
+        try:
+            text = data.decode("cp1252")
+        except UnicodeDecodeError:
+            raise invalid(
+                "The CSV's text isn't UTF-8 or Windows-1252. Save it as CSV UTF-8 and upload that."
+            ) from None
     # Text holds no null character, while nearly every other file does.
     if "\0" in text:
         raise invalid("The CSV isn't text. Save it as CSV in Excel and upload that.")

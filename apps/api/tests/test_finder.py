@@ -10,6 +10,7 @@ from langchain_core.messages import BaseMessage
 from knowledge_assistant.chat import finding
 from knowledge_assistant.chat.analysis import Analysis
 from knowledge_assistant.chat.proof import claims
+from knowledge_assistant.decisions import Judgment
 from knowledge_assistant.retrieval import finder
 from knowledge_assistant.tables import discovery
 
@@ -51,10 +52,10 @@ def library(
     async def read(chunk_ids: list[str]) -> list[dict]:
         return [{"chunk_id": i, "filename": i.rsplit("-", 1)[0], "text": i} for i in chunk_ids]
 
-    async def chances(_: dict, __: str, items: list[dict], **context: str) -> list[float]:
+    async def chances(_: dict, __: str, items: list[dict], **context: str) -> list[Judgment]:
         asked.judged.append(items)
         asked.request = context["request"]
-        return [float(item["name"].split()[0]) for item in items]
+        return [Judgment(float(item["name"].split()[0]), "r", "q") for item in items]
 
     held = {
         (str(r["_id"]), found["table"]): (r, found)

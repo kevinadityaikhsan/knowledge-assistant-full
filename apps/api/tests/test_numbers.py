@@ -79,10 +79,13 @@ def test_codes_and_open_notations_are_never_turned_into_numbers() -> None:
         (["1.250", "3.400"], "", None),
         (["1.250", "3.400"], "Total anggaran Rp 4.650.000", [1250, 3400]),
         (["1.250", "0.125"], "", [1.25, 0.125]),
-        (["1,250", "3,400"], "", [1250, 3400]),
-        (["(1,250)", "-3,400"], "", [-1250, -3400]),
+        (["1,250", "3,400"], "", None),
+        (["1,250", "3,400"], "Total 4,650,000", [1250, 3400]),
+        (["(1,250)", "-3,400"], "Net of 1,000,000", [-1250, -3400]),
         (["12,5%", "7,25%"], "", [12.5, 7.25]),
         (["0.1234", "1.0832"], "", [0.1234, 1.0832]),
+        (["1,234*", "2,000"], "Of 12,500,000 in all", [1234, 2000]),
+        (["10⁹", "12"], "", None),
     ],
 )
 def test_a_printed_table_is_read_only_in_a_notation_its_document_proves(
@@ -185,3 +188,10 @@ def test_values_that_differ_but_round_alike_take_the_fewest_decimals_that_part_t
     values: list[tuple[float, int]], more: int
 ) -> None:
     assert number_formats.apart(values) == more
+
+
+def test_a_currencys_sign_is_any_currency_symbol_an_iso_code_or_rp() -> None:
+    written = {"NT$ 1,250.5": 1250.5, "₹100": 100.0, "100 EUR": 100.0, "CHF 7.5": 7.5}
+    assert {text: notation.number(text, ".") for text in written} == written
+    assert notation.number("Rp 1.000,5", ",") == 1000.5
+    assert notation.number("12 kg", ".") is None and notation.number("LOT 12", ".") is None

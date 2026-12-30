@@ -1,38 +1,44 @@
 """Numbers as people write them, 1,250.5 in English and 1.250,5 in Indonesian."""
 
 import re
+import sys
+import unicodedata
 from collections.abc import Iterable
+
+import pycountry
 
 # The mark before the decimals in each answer language.
 SWAP = str.maketrans(".,", ",.")
-CODES = "USD|EUR|GBP|IDR|JPY|NTD|TWD|CNY|SGD|MYR|AUD"
-CURRENCY = re.compile(
-    rf"^(?:(?P<pre>[$€£¥]|Rp\.?|NT\$|{CODES})\s?)?(?P<core>.+?)(?:\s?(?P<post>{CODES}))?$"
+# A currency is written as a symbol, a letter prefix and symbol as in NT$, an ISO 4217 code or Rp.
+SYMBOLS = re.escape(
+    "".join(c for c in map(chr, range(sys.maxunicode + 1)) if unicodedata.category(c) == "Sc")
 )
+CODES = "|".join(sorted(currency.alpha_3 for currency in pycountry.currencies))
+SIGN = rf"[A-Z]{{0,3}}[{SYMBOLS}]|(?:{CODES})|Rp\.?"
+CURRENCY = re.compile(rf"^(?:(?:{SIGN})\s?)?(?P<core>.+?)(?:\s?(?:{SIGN}))?$")
 # Codes such as 007 and numbers longer than a value holds exactly stay text.
 DIGITS = {
     ".": re.compile(r"(?:[1-9]\d{0,2}(?:,\d{3})+|0|[1-9]\d{0,14})(?:\.\d+)?"),
     ",": re.compile(r"(?:[1-9]\d{0,2}(?:\.\d{3})+|0|[1-9]\d{0,14})(?:,\d+)?"),
 }
 NUMBERS = re.compile(r"(?<![\w.,])\d[\d.,]*\d(?!\w)")
-# Two letters in a row make a word, which a mark standing in for a value never holds.
+# Two letters in a row make a word.
 WORD = re.compile(r"[^\W\d_]{2}")
 
 
-def missing(text: str) -> bool:
-    """Whether a text stands in for a value without writing one, as a blank, a dash or [x] does."""
-    return not any(char.isdigit() for char in text) and not WORD.search(text)
+def numberless(text: str) -> bool:
+    """Whether a text writes no number, whatever signs, letters or words it prints instead."""
+    return not any(char.isdigit() for char in text)
 
 
-def core(text: str) -> tuple[str, bool, str]:
-    """A written number without its signs, whether it is negative, and its currency."""
+def core(text: str) -> tuple[str, bool]:
+    """A written number without its signs and currency, and whether it is negative."""
     text = text.strip()
     negative = text.startswith(("-", "−")) or (text.startswith("(") and text.endswith(")"))
     text = text.strip("()").lstrip("+-−").rstrip("%").strip()
     found = CURRENCY.match(text)
-    currency = (found["pre"] or found["post"] or "") if found else ""
     digits = (found["core"] if found else text).replace(" ", "").lstrip("-−")
-    return digits, negative, currency
+    return digits, negative
 
 
 def _read(digits: str, mark: str) -> float | None:
@@ -43,7 +49,7 @@ def _read(digits: str, mark: str) -> float | None:
 
 def number(text: str, mark: str) -> float | None:
     """The value a text writes with this decimal mark, or None for a text it can't be."""
-    digits, negative, _ = core(text)
+    digits, negative = core(text)
     value = _read(digits, mark)
     return -value if value is not None and negative else value
 
@@ -68,8 +74,8 @@ def decimal_mark(texts: Iterable[str], around: str = "") -> str | None:
         # Nearby text counts only where it groups thousands, since times and sections use dots too.
         proven = _proofs(n for n in NUMBERS.findall(around) if n.count(".") + n.count(",") > 1)[0]
     if not proven:
-        # English writes 1,250 for a thousand, while 1.250 is one in English and not in Indonesian.
-        return None if any("." in digits for digits in open_) else "."
+        # 1,250 and 1.250 each read one way in English and the other in Indonesian, so stay text.
+        return None if open_ else "."
     return proven.pop() if len(proven) == 1 else None
 
 

@@ -19,17 +19,12 @@ import mlflow
 from mlflow.entities import Feedback
 from mlflow.genai.scorers import Correctness, Guidelines, scorer
 
-from client import ApiClient, read_events
+from client import ApiClient, read_env, read_events
 from corpus import MANIFEST, resolve_spaces, source_path
 
 ROOT = Path(__file__).resolve().parent
 JUDGE = "openai:/judge"
 EFFORTS = ("low", "medium", "high")
-
-
-def read_env() -> dict[str, str]:
-    lines = (ROOT.parent / ".env").read_text(encoding="utf-8-sig").splitlines()
-    return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
 def login(email: str, password: str) -> ApiClient:
