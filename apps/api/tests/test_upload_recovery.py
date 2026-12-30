@@ -233,7 +233,7 @@ async def test_a_spreadsheet_stores_only_its_original_and_counts_its_worksheets(
         )
     assert stored == ["source"]
     record = upload_records.record
-    assert record["page_count"] == 1 and record["original_available"]
+    assert record["page_count"] == 1 and "original_available" not in record
     # A write that fails leaves the upload unpublished until the cleanup removes it.
     assert record["status"] == "uploading"
     record["upload_started_at"] = now() - timedelta(hours=2)
@@ -255,3 +255,24 @@ async def test_deleting_artifacts_propagates_a_partial_storage_failure(
     with pytest.raises(RuntimeError, match="Source removal failed"):
         await storage.delete_artifacts("a" * 24)
     assert deleted == [f"documents/{'a' * 24}.{kind}" for kind in ("pdf", "html", "source")]
+
+
+async def test_a_received_file_is_held_as_received_and_a_made_pdf_names_its_conversion(
+    monkeypatch: pytest.MonkeyPatch, upload_records: UploadRecords, lineage_records: dict
+) -> None:
+    await submit()
+    # A PDF upload is its own PDF, held once.
+    assert [call.args[1] for call in storage.put_file.await_args_list] == ["pdf"]
+    storage.put_file.reset_mock()
+    monkeypatch.setattr(router, "check_format", lambda *_: "docx")
+    monkeypatch.setattr(router, "to_pdf", AsyncMock(return_value=b"%PDF made"))
+    await router.upload(
+        {"_id": ObjectId(), "role": "admin", "name": "Admin"},
+        UploadFile(filename="B.docx", file=io.BytesIO(b"word bytes")),
+        "finance",
+    )
+    stored = {call.args[1]: call.args[2] for call in storage.put_file.await_args_list}
+    assert stored == {"source": b"word bytes", "pdf": b"%PDF made"}
+    [run] = lineage_records["activities"].rows.values()
+    assert (run["name"], run["agents"]) == ("convert", ["gotenberg"])
+    assert upload_records.record["pdf_activity"] == run["_id"]

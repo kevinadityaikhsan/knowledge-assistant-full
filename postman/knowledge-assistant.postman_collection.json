@@ -6726,6 +6726,67 @@
               }
             }
           ]
+        },
+        {
+          "name": "Download original file",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/documents/{{document_id}}/source",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "documents",
+                "{{document_id}}",
+                "source"
+              ]
+            },
+            "description": "Authenticated download of the file as it was uploaded, PDF, Word, Excel, PowerPoint or CSV; a Word or PowerPoint file's PDF is only for viewing. Uses the document read boundary: uploader/admin for private proposals, signed-in users for shared eligible documents. Requires a status in which the document keeps its files, which `original_available` reports. Returns attachment bytes, application/octet-stream and private,no-store caching. A replaced, rejected or deleted document returns 410 SOURCE_UNAVAILABLE; hidden/private documents retain the normal 404 access boundary. Citations from native row evidence include worksheet and cell_range strings. A query citation also carries cells, the cells of the columns it read in the rows it read, and a table's passage the title, header and note cells it quotes, for example {\"n\":1,\"document_id\":\"507f1f77bcf86cd799439011\",\"filename\":\"Absence.xlsx\",\"page_start\":18,\"page_end\":18,\"worksheet\":\"Table 9\",\"cell_range\":\"A7:AE193\",\"cells\":[\"D14\",\"AE14\"],\"chunk_id\":null,\"snippet\":\"Darlington: 1,596 persistent absentees\",\"document_status\":\"indexed\"}; cells is empty for a join or a read of more than 100 rows, and a row passage has no cells and names its own cell_range. The web app shows these as Excel references beside the original download."
+          },
+          "response": [
+            {
+              "name": "Original unavailable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/documents/{{document_id}}/source",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "documents",
+                    "{{document_id}}",
+                    "source"
+                  ]
+                },
+                "description": "Authenticated download of the file as it was uploaded, PDF, Word, Excel, PowerPoint or CSV; a Word or PowerPoint file's PDF is only for viewing. Uses the document read boundary: uploader/admin for private proposals, signed-in users for shared eligible documents. Requires a status in which the document keeps its files, which `original_available` reports. Returns attachment bytes, application/octet-stream and private,no-store caching. A replaced, rejected or deleted document returns 410 SOURCE_UNAVAILABLE; hidden/private documents retain the normal 404 access boundary."
+              },
+              "status": "Gone",
+              "code": 410,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"SOURCE_UNAVAILABLE\",\n    \"message\": \"The original file is unavailable.\",\n    \"details\": null\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Original spreadsheet download\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Private attachment\", () => { pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"attachment;\"); pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\"); });"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

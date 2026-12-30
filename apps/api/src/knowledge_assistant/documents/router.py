@@ -24,6 +24,7 @@ from knowledge_assistant.auth.deps import AdminUser, CurrentUser
 from knowledge_assistant.auth.tokens import file_token, read_file_token
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import documents
+from knowledge_assistant.clients.storage import Kind
 from knowledge_assistant.documents import spreadsheets
 from knowledge_assistant.documents.conversion import (
     check_format,
@@ -32,8 +33,8 @@ from knowledge_assistant.documents.conversion import (
     page_count,
     to_pdf,
 )
+from knowledge_assistant.documents.files import FILE_STATUSES, original_kind
 from knowledge_assistant.documents.service import (
-    PDF_STATUSES,
     actor,
     change_status,
     chosen_version,
@@ -205,6 +206,9 @@ async def upload(
         # A workbook past the reader's cell limit is refused here, before it is stored.
         sheets = await asyncio.to_thread(spreadsheets.read, data, file_format)
         document["page_count"] = len(sheets)
+    elif file_format == "pdf":
+        pdf = data
+        document["page_count"] = _pages(pdf)
     else:
         # The conversion is an activity, which the stored PDF it makes points to.
         async with recorded({"document": str(document_id)}, "convert") as ended:
@@ -212,7 +216,6 @@ async def upload(
             ended["agents"] = ["gotenberg"]
             document["pdf_activity"] = activity()
         document["page_count"] = _pages(pdf)
-    document["original_available"] = pdf is None
     # An upload that replaces a document, or whose name is being indexed, requires review.
     direct = (
         user["role"] == "admin"
@@ -229,9 +232,10 @@ async def upload(
     await documents.insert_one(
         {**document, "status": "uploading", "status_history": [], "upload_started_at": now()}
     )
-    if pdf is None:
+    # What was received is held as received, a PDF upload as its PDF and a made PDF beside it.
+    if file_format != "pdf":
         await storage.put_file(str(document_id), "source", data)
-    else:
+    if pdf is not None:
         await storage.put_file(str(document_id), "pdf", pdf)
     document = await _publish_upload(document)
     return await document_view(document, user)
@@ -415,7 +419,7 @@ async def file_link(
             "This document was replaced by a newer version.",
             {"replaced_by": str(document["replaced_by"])},
         )
-    if document["status"] not in PDF_STATUSES:
+    if document["status"] not in FILE_STATUSES:
         raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
     if document["source_format"] in FORMATS:
         raise ApiError(422, "NO_PDF", "A spreadsheet is kept as its original and has no PDF.")
@@ -428,22 +432,18 @@ async def file_link(
 
 class DocumentFileResponse(StreamingResponse):
     def __init__(
-        self, document_id: str, headers: dict[str, str], *, original: bool = False
+        self, document_id: str, headers: dict[str, str], kind: Kind, media_type: str
     ) -> None:
         self.document_id = document_id
-        self.original = original
-        super().__init__(
-            (),
-            media_type="application/octet-stream" if original else "application/pdf",
-            headers=headers,
-        )
+        self.kind = kind
+        super().__init__((), media_type=media_type, headers=headers)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Streams the stored file, or answers 410 when it was removed since the link was issued."""
         async with AsyncExitStack() as stack:
             try:
                 source = await stack.enter_async_context(
-                    storage.open_file(self.document_id, "source" if self.original else "pdf")
+                    storage.open_file(self.document_id, self.kind)
                 )
             except ClientError as error:
                 if error.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
@@ -460,15 +460,17 @@ class DocumentFileResponse(StreamingResponse):
 async def original_file(document_id: str, user: CurrentUser) -> Response:
     await rate_limit.hit("file_link", str(user["_id"]), 60, 60)
     document = await get_visible_document(document_id, user)
-    if document["status"] not in PDF_STATUSES or not document.get("original_available"):
-        raise ApiError(410, "SOURCE_UNAVAILABLE", "The original spreadsheet is unavailable.")
+    if document["status"] not in FILE_STATUSES:
+        raise ApiError(410, "SOURCE_UNAVAILABLE", "The original file is unavailable.")
     return DocumentFileResponse(
         str(document["_id"]),
         {
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(document['filename'])}",
             "Cache-Control": "private, no-store",
         },
-        original=True,
+        # The original is downloaded as the file it was, whatever its format.
+        kind=original_kind(document),
+        media_type="application/octet-stream",
     )
 
 
@@ -476,7 +478,7 @@ async def original_file(document_id: str, user: CurrentUser) -> Response:
 async def open_file(token: str, request: Request) -> Response:
     await rate_limit.hit("file_link", f"client:{rate_limit.client(request)}", 120, 60)
     document = await get_document(read_file_token(token))
-    if document["status"] not in PDF_STATUSES:
+    if document["status"] not in FILE_STATUSES:
         raise ApiError(410, "DOCUMENT_DELETED", "This document was deleted.")
     name = quote(f"{PurePath(document['filename']).stem}.pdf")
     return DocumentFileResponse(
@@ -485,4 +487,6 @@ async def open_file(token: str, request: Request) -> Response:
             "Content-Disposition": f"inline; filename*=UTF-8''{name}",
             "Cache-Control": "private, max-age=300",
         },
+        kind="pdf",
+        media_type="application/pdf",
     )

@@ -454,7 +454,7 @@ for (const width of [1280, 390]) {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("'Table 1'!E2677:F2678");
     await expect(page.getByText("Copied 'Table 1'!E2677:F2678")).toBeVisible();
     await expect(card).toBeVisible();
-    await expect(card.getByRole("button", { name: "Original spreadsheet" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Original file" })).toBeVisible();
     await expect(card.getByRole("button", { name: /Open the page/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     // A passage names its own range.
@@ -499,5 +499,5 @@ test("a spreadsheet's page counts its worksheets and offers the original instead
   await page.goto("/document/document");
   await expect(page.getByText("2 worksheets", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "View PDF" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Original spreadsheet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Original file" })).toBeVisible();
 });

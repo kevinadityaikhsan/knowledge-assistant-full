@@ -1,5 +1,6 @@
 """Document representations, whose cost fields go only to the uploader and admins."""
 
+from knowledge_assistant.documents.files import FILE_STATUSES
 from knowledge_assistant.shared.time import iso
 from knowledge_assistant.usage.pricing import usage_out
 
@@ -83,8 +84,8 @@ def document_out(
         "space_id": document["space_id"],
         "filename": document["filename"],
         "source_format": document["source_format"],
-        "original_available": document.get("original_available", False)
-        and document["status"] not in {"replaced", "rejected", "deleted"},
+        # The file as received is held for every upload while the document keeps its files.
+        "original_available": document["status"] in FILE_STATUSES,
         "size_bytes": document["size_bytes"],
         "page_count": document["page_count"],
         "summary": document["summary"],

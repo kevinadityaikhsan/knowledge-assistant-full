@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError
 
 from knowledge_assistant.clients import storage
 from knowledge_assistant.clients.mongo import activities, conflicts, decisions, documents
+from knowledge_assistant.documents.files import FILE_STATUSES
 from knowledge_assistant.documents.views import document_out, document_ref
 from knowledge_assistant.knowledge.graph_store import remove_document, set_searchable
 from knowledge_assistant.lineage import forgotten
@@ -21,7 +22,6 @@ from knowledge_assistant.shared.time import now
 logger = logging.getLogger(__name__)
 
 WORKER = {"user_id": None, "name": "worker"}
-PDF_STATUSES = ("pending_review", "queued", "processing", "indexed", "inactive", "failed")
 # Indexed documents, searchable or not, which a new version replaces.
 KNOWLEDGE_STATUSES = ("indexed", "inactive")
 # The statuses every user sees, while other stages are for the uploader and the admins.
@@ -132,7 +132,7 @@ async def confirmed_versions(document: dict) -> list[dict]:
 async def refuse_copy(space_id: str, sha256: str, user: dict) -> None:
     """Refuses an upload whose bytes a document of its space already holds."""
     copy = await documents.find_one(
-        {"space_id": space_id, "sha256": sha256, "status": {"$in": list(PDF_STATUSES)}}
+        {"space_id": space_id, "sha256": sha256, "status": {"$in": list(FILE_STATUSES)}}
     )
     if copy is not None:
         name = f' as "{copy["filename"]}"' if can_see(user, copy) else ""
@@ -294,7 +294,7 @@ async def clean_orphaned_uploads() -> None:
         found = documents.find(
             {
                 "_id": {"$in": [ObjectId(value) for value in ids]},
-                "status": {"$in": [*PDF_STATUSES, "uploading"]},
+                "status": {"$in": [*FILE_STATUSES, "uploading"]},
             },
             {"_id": 1},
         )

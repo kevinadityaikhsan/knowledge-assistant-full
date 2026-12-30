@@ -29,6 +29,6 @@ export function OriginalFile({ documentId, filename }: { documentId: string; fil
   }
   return <Button variant="outline" size="sm" disabled={busy} onClick={() => void download()}>
     {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : <Download aria-hidden />}
-    Original spreadsheet
+    Original file
   </Button>;
 }
