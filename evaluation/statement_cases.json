@@ -1,150 +1,206 @@
 [
- {
-  "id": "figure-tile",
-  "text": "**1.8 million**  \nWorkers suffering from work-related ill health in 2025/26.¹",
-  "statements": [
-   [
-    "",
-    "**1.8 million** Workers suffering from work-related ill health in 2025/26.¹"
-   ]
-  ]
- },
- {
-  "id": "indonesian-citation",
-  "text": "Pengurus atau pengusaha yang melanggar ketentuan Pasal 2, Pasal 4 ayat (1), diancam dengan hukuman sesuai dengan ketntuan Pasal 15 ayat (2) UU No. 1 Tahun 1970 tentang Keselamatan dan Kesehatan Kerja.",
-  "statements": [
-   [
-    "",
-    "Pengurus atau pengusaha yang melanggar ketentuan Pasal 2, Pasal 4 ayat (1), diancam dengan hukuman sesuai dengan ketntuan Pasal 15 ayat (2) UU No. 1 Tahun 1970 tentang Keselamatan dan Kesehatan Kerja."
-   ]
-  ]
- },
- {
-  "id": "hyphen-wrap",
-  "text": "For the purposes of RIDDOR, an accident is a separate, identifiable, unintended\nincident that causes physical injury. This specifically includes acts of non-\nconsensual violence to people at work.",
-  "statements": [
-   [
-    "",
-    "For the purposes of RIDDOR, an accident is a separate, identifiable, unintended incident that causes physical injury."
-   ],
-   [
-    "",
-    "This specifically includes acts of non- consensual violence to people at work."
-   ]
-  ]
- },
- {
-  "id": "printed-bullets",
-  "text": "■ In small businesses the responsibility of providing competent advice often rests with the owner/manager.  \n■ If you’re considering going to a specialist or adviser for competent advice read the HSE guidance at: www.hse.gov.uk/simple-health-safety/gettinghelp/index.htm",
-  "statements": [
-   [
-    "■",
-    "In small businesses the responsibility of providing competent advice often rests with the owner/manager."
-   ],
-   [
-    "■",
-    "If you’re considering going to a specialist or adviser for competent advice read the HSE guidance at: www.hse.gov.uk/simple-health-safety/gettinghelp/index.htm"
-   ]
-  ]
- },
- {
-  "id": "contact-entry",
-  "text": "Data Insight & Statistics Division, Level 1, Department for Education, Sanctuary Buildings, Great\nSmith Street, London, SW1P 3BT. Email: Schools.statistics@education.gov.uk",
-  "statements": [
-   [
-    "",
-    "Data Insight & Statistics Division, Level 1, Department for Education, Sanctuary Buildings, Great Smith Street, London, SW1P 3BT."
-   ],
-   [
-    "",
-    "Email: Schools.statistics@education.gov.uk"
-   ]
-  ]
- },
- {
-  "id": "eg-paragraph",
-  "text": "school, parents, and a relevant healthcare professional, e.g. school nurse, specialist or children’s community nurse or paediatrician, who can best advise on the particular needs of the child. Pupils should also be involved whenever appropriate. The aim should be to capture the steps which a school should take to help the child manage their condition and overcome any potential barriers to getting the most from their education and how they might work with other statutory services. Partners should agree who will take the lead in writing the plan, but responsibility for ensuring it is finalised and implemented rests with the school.",
-  "statements": [
-   [
-    "",
-    "school, parents, and a relevant healthcare professional, e.g. school nurse, specialist or children’s community nurse or paediatrician, who can best advise on the particular needs of the child."
-   ],
-   [
-    "",
-    "Pupils should also be involved whenever appropriate."
-   ],
-   [
-    "",
-    "The aim should be to capture the steps which a school should take to help the child manage their condition and overcome any potential barriers to getting the most from their education and how they might work with other statutory services."
-   ],
-   [
-    "",
-    "Partners should agree who will take the lead in writing the plan, but responsibility for ensuring it is finalised and implemented rests with the school."
-   ]
-  ]
- },
- {
-  "id": "questions",
-  "text": "- Consider workers’ individual capability before allocating work. Will they have the capacity to react safely to circumstances or changes? If they are unable to do this, what might the consequences be?",
-  "statements": [
-   [
-    "-",
-    "Consider workers’ individual capability before allocating work."
-   ],
-   [
-    "",
-    "Will they have the capacity to react safely to circumstances or changes?"
-   ],
-   [
-    "",
-    "If they are unable to do this, what might the consequences be?"
-   ]
-  ]
- },
- {
-  "id": "form-fields",
-  "text": "1. Waktu Kejadian  \n   Hari: ...............................  \n   Tanggal: ...............................  \n   Jam: ...............................",
-  "statements": [
-   [
-    "1.",
-    "Waktu Kejadian"
-   ],
-   [
-    "",
-    "Hari: ..............................."
-   ],
-   [
-    "",
-    "Tanggal: ..............................."
-   ],
-   [
-    "",
-    "Jam: ..............................."
-   ]
-  ]
- },
- {
-  "id": "lead-in-url",
-  "text": "HSE have created a basic template to help you develop your policy:  \nwww.hse.gov.uk/simple-health-safety/write.htm",
-  "statements": [
-   [
-    "",
-    "HSE have created a basic template to help you develop your policy:"
-   ],
-   [
-    "",
-    "www.hse.gov.uk/simple-health-safety/write.htm"
-   ]
-  ]
- },
- {
-  "id": "wrapped-quote",
-  "text": "> ‘I find it hard to imagine how one could ever put in place an effective  \n> workplace health and safety system that did not include real  \n> participation and engagement of the workforce.’",
-  "statements": [
-   [
-    "",
-    "‘I find it hard to imagine how one could ever put in place an effective workplace health and safety system that did not include real participation and engagement of the workforce.’"
-   ]
-  ]
- }
+  {
+    "id": "figure-tile",
+    "text": "<p><b>1.8 million</b><br>Workers suffering from work-related ill health in 2025/26.<sup>1</sup></p>",
+    "statements": [
+      [
+        "",
+        "<b>1.8 million</b><br>Workers suffering from work-related ill health in 2025/26.<sup>1</sup>"
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "indonesian-citation",
+    "text": "<p>Pengurus atau pengusaha yang melanggar ketentuan Pasal 2, Pasal 4 ayat (1), diancam dengan hukuman sesuai dengan ketntuan Pasal 15 ayat (2) UU No. 1 Tahun 1970 tentang Keselamatan dan Kesehatan Kerja.</p>",
+    "statements": [
+      [
+        "",
+        "Pengurus atau pengusaha yang melanggar ketentuan Pasal 2, Pasal 4 ayat (1), diancam dengan hukuman sesuai dengan ketntuan Pasal 15 ayat (2) UU No. 1 Tahun 1970 tentang Keselamatan dan Kesehatan Kerja."
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "hyphen-wrap",
+    "text": "<p>For the purposes of RIDDOR, an accident is a separate, identifiable, unintended\nincident that causes physical injury. This specifically includes acts of non-\nconsensual violence to people at work.</p>",
+    "statements": [
+      [
+        "",
+        "For the purposes of RIDDOR, an accident is a separate, identifiable, unintended incident that causes physical injury."
+      ],
+      [
+        "",
+        "This specifically includes acts of non- consensual violence to people at work."
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "printed-bullets",
+    "text": "<p>■ In small businesses the responsibility of providing competent advice often rests with the owner/manager.<br>■ If you’re considering going to a specialist or adviser for competent advice read the HSE guidance at: www.hse.gov.uk/simple-health-safety/gettinghelp/index.htm</p>",
+    "statements": [
+      [
+        "■",
+        "In small businesses the responsibility of providing competent advice often rests with the owner/manager."
+      ],
+      [
+        "■",
+        "If you’re considering going to a specialist or adviser for competent advice read the HSE guidance at: www.hse.gov.uk/simple-health-safety/gettinghelp/index.htm"
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "contact-entry",
+    "text": "<p>Data Insight &amp; Statistics Division, Level 1, Department for Education, Sanctuary Buildings, Great\nSmith Street, London, SW1P 3BT. Email: Schools.statistics@education.gov.uk</p>",
+    "statements": [
+      [
+        "",
+        "Data Insight &amp; Statistics Division, Level 1, Department for Education, Sanctuary Buildings, Great Smith Street, London, SW1P 3BT."
+      ],
+      [
+        "",
+        "Email: Schools.statistics@education.gov.uk"
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "eg-paragraph",
+    "text": "<p>school, parents, and a relevant healthcare professional, e.g. school nurse, specialist or children’s community nurse or paediatrician, who can best advise on the particular needs of the child. Pupils should also be involved whenever appropriate. The aim should be to capture the steps which a school should take to help the child manage their condition and overcome any potential barriers to getting the most from their education and how they might work with other statutory services. Partners should agree who will take the lead in writing the plan, but responsibility for ensuring it is finalised and implemented rests with the school.</p>",
+    "statements": [
+      [
+        "",
+        "school, parents, and a relevant healthcare professional, e.g. school nurse, specialist or children’s community nurse or paediatrician, who can best advise on the particular needs of the child."
+      ],
+      [
+        "",
+        "Pupils should also be involved whenever appropriate."
+      ],
+      [
+        "",
+        "The aim should be to capture the steps which a school should take to help the child manage their condition and overcome any potential barriers to getting the most from their education and how they might work with other statutory services."
+      ],
+      [
+        "",
+        "Partners should agree who will take the lead in writing the plan, but responsibility for ensuring it is finalised and implemented rests with the school."
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "questions",
+    "text": "<ul><li>Consider workers’ individual capability before allocating work. Will they have the capacity to react safely to circumstances or changes? If they are unable to do this, what might the consequences be?</li></ul>",
+    "statements": [
+      [
+        "",
+        "Consider workers’ individual capability before allocating work."
+      ],
+      [
+        "",
+        "Will they have the capacity to react safely to circumstances or changes?"
+      ],
+      [
+        "",
+        "If they are unable to do this, what might the consequences be?"
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "form-fields",
+    "text": "<ul><li>1. Waktu Kejadian<br>Hari: ...............................<br>Tanggal: ...............................<br>Jam: ...............................</li></ul>",
+    "statements": [
+      [
+        "1.",
+        "Waktu Kejadian"
+      ],
+      [
+        "",
+        "Hari: ..............................."
+      ],
+      [
+        "",
+        "Tanggal: ..............................."
+      ],
+      [
+        "",
+        "Jam: ..............................."
+      ]
+    ],
+    "leads": [
+      "Waktu Kejadian"
+    ]
+  },
+  {
+    "id": "lead-in-url",
+    "text": "<p>HSE have created a basic template to help you develop your policy:<br>www.hse.gov.uk/simple-health-safety/write.htm</p>",
+    "statements": [
+      [
+        "",
+        "HSE have created a basic template to help you develop your policy:"
+      ],
+      [
+        "",
+        "www.hse.gov.uk/simple-health-safety/write.htm"
+      ]
+    ],
+    "leads": [
+      "HSE have created a basic template to help you develop your policy:"
+    ]
+  },
+  {
+    "id": "wrapped-quote",
+    "text": "<p>‘I find it hard to imagine how one could ever put in place an effective<br>workplace health and safety system that did not include real<br>participation and engagement of the workforce.’</p>",
+    "statements": [
+      [
+        "",
+        "‘I find it hard to imagine how one could ever put in place an effective<br>workplace health and safety system that did not include real<br>participation and engagement of the workforce.’"
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "a-word-that-reads-as-a-label",
+    "text": "<ul><li>a written health and safety policy (if you employ five or more people);</li></ul>",
+    "statements": [
+      [
+        "",
+        "a written health and safety policy (if you employ five or more people);"
+      ]
+    ],
+    "leads": []
+  },
+  {
+    "id": "cell-of-bulleted-controls",
+    "text": "<table>\n<thead>\n<tr>\n<th>What are the hazards?</th>\n<th>Who might be harmed and how?</th>\n<th>What are you already doing to control the risks?</th>\n<th>What further action do you need to take to control the risks?</th>\n<th>Who needs to carry out the action?</th>\n<th>When is the action needed by?</th>\n<th>Done</th>\n</tr>\n</thead>\n<tbody>\n\n<tr>\n<td><b>Electrical equipment</b><br/><br/>Portable appliances, eg hand lamps</td>\n<td>Workers could get electrical shocks or burns from faulty electrical equipment or on installation.<br/><br/>Electrical faults can also lead to fires.</td>\n<td>• Low-voltage 24 V hand lamps used.<br/>• Residual current device (RCD) built into main switchboard.<br/>• A few 240 V tools are used. All have industrial plugs and leads.<br/>• Testing carried out annually on all portable 240 V tools and workers are trained to carry out pre-use visual checks and report defects.<br/>• Safety checks of the electrical equipment and installations are carried out to ensure that equipment continues to be safe. Where necessary, this is done by a competent electrician.</td>\n<td>Manager to assess suitability of replacing 240 V tools with air-powered or 110 V alternatives.</td>\n<td>Manager</td>\n<td>18/10/19</td>\n<td>17/10/19</td>\n</tr>\n</tbody>\n</table>",
+    "cell": [
+      1,
+      2
+    ],
+    "statements": [
+      [
+        "•",
+        "Low-voltage 24 V hand lamps used."
+      ],
+      [
+        "•",
+        "Residual current device (RCD) built into main switchboard."
+      ],
+      [
+        "•",
+        "A few 240 V tools are used. All have industrial plugs and leads."
+      ],
+      [
+        "•",
+        "Testing carried out annually on all portable 240 V tools and workers are trained to carry out pre-use visual checks and report defects."
+      ],
+      [
+        "•",
+        "Safety checks of the electrical equipment and installations are carried out to ensure that equipment continues to be safe. Where necessary, this is done by a competent electrician."
+      ]
+    ],
+    "leads": []
+  }
 ]
