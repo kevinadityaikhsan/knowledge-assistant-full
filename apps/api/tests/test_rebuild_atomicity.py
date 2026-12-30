@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from bson import ObjectId
+from held import with_statements
 
 from knowledge_assistant.indexing import extract as extracting
 from knowledge_assistant.indexing import pipeline, rebuild, suggest
@@ -11,14 +12,22 @@ from knowledge_assistant.usage.tracker import UsageTracker
 
 
 async def test_failed_rebuild_preparation_preserves_the_working_graph_and_records_usage(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
 ) -> None:
-    document = {"_id": ObjectId(), "filename": "Policy.pdf"}
+    document = {
+        "_id": ObjectId(),
+        "filename": "Policy.pdf",
+        "processing": {"round": 0, "attempts": 1},
+    }
     monkeypatch.setattr(rebuild, "document_chunks", AsyncMock(return_value=[{"text": "Old rule"}]))
+    rounded = {**document, "processing": {"round": 1, "attempts": 1}}
+    monkeypatch.setattr(
+        rebuild, "documents", SimpleNamespace(find_one_and_update=AsyncMock(return_value=rounded))
+    )
     publish = AsyncMock()
-    monkeypatch.setattr(rebuild, "replace_knowledge", publish)
+    monkeypatch.setattr("knowledge_assistant.indexing.knowledge.replace_knowledge", publish)
     writes = AsyncMock()
-    monkeypatch.setattr(rebuild, "documents", SimpleNamespace(update_one=writes))
+    monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=writes))
 
     async def fail(
         chunks: list[dict], context: dict, tracker: UsageTracker, progress: pipeline.Progress
@@ -30,13 +39,19 @@ async def test_failed_rebuild_preparation_preserves_the_working_graph_and_record
     with pytest.raises(RuntimeError, match="Provider failed"):
         await rebuild.rebuild_document(document)
     publish.assert_not_awaited()
-    assert writes.await_args.args[1] == {
-        "$inc": {"usage.input_tokens": 0, "usage.output_tokens": 0, "usage.cost_usd": 0.01}
-    }
+    # A rebuild is an attempt of its own, so its runs stand in the next round.
+    assert {run["round"] for run in lineage_records["activities"].rows.values()} == {1}
+    # The failed step is an activity of its own, with its code, its error and the usage it spent.
+    change = writes.await_args.args[1]
+    spent = {"usage.input_tokens": 0, "usage.output_tokens": 0, "usage.cost_usd": 0.01}
+    assert change["$inc"] == spent
+    [stage] = lineage_records["activities"].rows.values()
+    assert (stage["name"], stage["attempt"]) == ("extract", 1) and stage["_id"] and stage["code"]
+    assert stage["error"].startswith("Something went wrong")
 
 
-async def test_optional_suggestion_failure_is_recorded_without_stopping_indexing(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_suggestion_failure_stops_indexing_and_records_its_stage(
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
 ) -> None:
     updates = []
 
@@ -44,17 +59,20 @@ async def test_optional_suggestion_failure_is_recorded_without_stopping_indexing
         updates.append(change)
 
     monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=update))
+    stored = SimpleNamespace(find_one=AsyncMock(return_value={"filename": "Policy.pdf"}))
+    monkeypatch.setattr(suggest, "documents", stored)
     monkeypatch.setattr(suggest, "suggest", AsyncMock(side_effect=RuntimeError("Provider failed")))
-    document = {"_id": ObjectId(), "processing": {"attempts": 1}}
+    document = {"_id": ObjectId(), "processing": {"round": 0, "attempts": 1}}
 
-    async def optional(tracker: UsageTracker, progress: pipeline.Progress) -> None:
+    async def questions(tracker: UsageTracker, progress: pipeline.Progress) -> None:
         tracker.cost += 0.02
-        await suggest.write_questions(document["_id"], "Policy", [], tracker)
+        await suggest.write_questions(document["_id"], [], tracker)
 
-    await pipeline.run_optional_stage(document, "suggest", optional)
-    stage = updates[-1]["$push"]["processing.stages"]
+    with pytest.raises(RuntimeError, match="Provider failed"):
+        await pipeline.run_stage(document, "suggest", None, questions)
+    [stage] = lineage_records["activities"].rows.values()
     assert stage["name"] == "suggest"
-    assert stage["error"] == "RuntimeError: Provider failed"
+    assert stage["error"].startswith("Something went wrong in the app.")
     assert stage["cost_usd"] == 0.02
 
 
@@ -79,9 +97,9 @@ async def test_a_rebuild_skips_a_document_deleted_while_it_runs(
             raise ApiError(409, "INVALID_STATE", "The document is no longer available.")
         rebuilt.append(document)
 
-    checked = AsyncMock(return_value=0)
+    checked = AsyncMock(return_value=(0, 0.0))
     monkeypatch.setattr(rebuild, "rebuild_document", rebuild_document)
-    monkeypatch.setattr(rebuild, "find_conflicts", checked)
+    monkeypatch.setattr(rebuild, "swept", checked)
     monkeypatch.setattr(rebuild, "driver", SimpleNamespace(close=AsyncMock()))
     await rebuild.main(None)
     assert rebuilt == [kept]
@@ -89,9 +107,9 @@ async def test_a_rebuild_skips_a_document_deleted_while_it_runs(
 
 
 async def test_a_rebuild_keeps_each_extraction_when_a_later_step_fails(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, lineage_records: dict
 ) -> None:
-    chunks = [{"id": "c", "text": "Visitors sign in.", "section": None}]
+    chunks = with_statements([{"id": "c", "text": "<p>Visitors sign in.</p>", "section": None}])
     monkeypatch.setattr(rebuild, "document_chunks", AsyncMock(return_value=chunks))
 
     class Model:
@@ -103,11 +121,25 @@ async def test_a_rebuild_keeps_each_extraction_when_a_later_step_fails(
 
     monkeypatch.setattr(extracting, "chat_model", lambda *_, **__: Model())
     kept = AsyncMock()
-    monkeypatch.setattr(extracting, "keep_extraction", kept)
+    monkeypatch.setattr(extracting, "keep_extractions", kept)
     monkeypatch.setattr(
         rebuild, "build_knowledge", AsyncMock(side_effect=RuntimeError("Judge failed"))
     )
-    monkeypatch.setattr(rebuild, "documents", SimpleNamespace(update_one=AsyncMock()))
+    monkeypatch.setattr(pipeline, "documents", SimpleNamespace(update_one=AsyncMock()))
+    document = {
+        "_id": ObjectId(),
+        "filename": "Policy.pdf",
+        "processing": {"round": 0, "attempts": 1},
+    }
+    monkeypatch.setattr(
+        rebuild,
+        "documents",
+        SimpleNamespace(
+            find_one_and_update=AsyncMock(
+                return_value={**document, "processing": {"round": 1, "attempts": 1}}
+            )
+        ),
+    )
     with pytest.raises(RuntimeError, match="Judge failed"):
-        await rebuild.rebuild_document({"_id": ObjectId(), "filename": "Policy.pdf"})
-    assert kept.await_args.args[0]["extraction_key"] == chunks[0]["extraction_key"]
+        await rebuild.rebuild_document(document)
+    assert kept.await_args.args[0][0]["extraction_answer"] in lineage_records["answers"].rows

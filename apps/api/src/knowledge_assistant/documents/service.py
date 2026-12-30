@@ -10,9 +10,11 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from knowledge_assistant.clients import storage
-from knowledge_assistant.clients.mongo import conflicts, documents
+from knowledge_assistant.clients.mongo import activities, conflicts, decisions, documents
 from knowledge_assistant.documents.views import document_out, document_ref
 from knowledge_assistant.knowledge.graph_store import remove_document, set_searchable
+from knowledge_assistant.lineage import forgotten
+from knowledge_assistant.metrics import MAINTENANCE_FAILURES
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.shared.time import now
 
@@ -258,6 +260,7 @@ async def retire(
         await clean_up(document["_id"])
     except Exception:
         logger.exception("Removing what %s left failed; the worker retries it", document["_id"])
+        MAINTENANCE_FAILURES.labels("cleanup").inc()
     return updated
 
 
@@ -297,7 +300,9 @@ async def clean_up(document_id: ObjectId) -> None:
     await remove_document(str(document_id))
     await storage.delete_artifacts(str(document_id))
     await conflicts.delete_many({"document_ids": str(document_id)})
+    # A retired document's runs go with it, with the decisions about it and unheld answers.
+    await decisions.delete_many({"subject.documents": str(document_id)})
+    await forgotten(await activities.distinct("_id", {"subject.document": str(document_id)}))
     await documents.update_one(
-        {"_id": document_id},
-        {"$unset": {"cleanup_pending": "", "tables": ""}},
+        {"_id": document_id}, {"$unset": {"cleanup_pending": "", "tables": ""}}
     )

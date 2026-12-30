@@ -5,6 +5,7 @@ import logging
 import botocore.exceptions
 import httpx
 import neo4j.exceptions
+import openai
 import pymongo.errors
 import redis.exceptions
 from fastapi import FastAPI, Request
@@ -20,7 +21,10 @@ UNREACHABLE = (
     pymongo.errors.ConnectionFailure,
     neo4j.exceptions.ServiceUnavailable,
     botocore.exceptions.ConnectionError,
+    botocore.exceptions.HTTPClientError,
     httpx.TransportError,
+    openai.APIConnectionError,
+    TimeoutError,
 )
 
 HTTP_CODES = {

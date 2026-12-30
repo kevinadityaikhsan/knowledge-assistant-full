@@ -3,17 +3,28 @@
 import argparse
 import asyncio
 import hashlib
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 
-from pymongo import UpdateOne
+from pymongo import DeleteMany, UpdateOne
 
 from knowledge_assistant.clients.llm import gather_calls
-from knowledge_assistant.clients.mongo import conflicts, documents
+from knowledge_assistant.clients.mongo import activities, conflicts, documents
 from knowledge_assistant.clients.neo4j import driver, rows
-from knowledge_assistant.decisions import chances
+from knowledge_assistant.decisions import Judgment, chances
+from knowledge_assistant.lineage import (
+    Decision,
+    activity,
+    answer_of,
+    decided,
+    forgotten,
+    recorded,
+    tracked,
+)
 from knowledge_assistant.settings import settings
+from knowledge_assistant.shared.html import unbroken
 from knowledge_assistant.shared.logging import setup_logging
 from knowledge_assistant.shared.time import now
 from knowledge_assistant.spaces.catalog import space_catalog
@@ -63,11 +74,13 @@ CALL (a, others) {
   )
   MATCH (cb:Chunk)-[:STATES]->(b)
   RETURN collect({document_id: cb.document_id, filename: cb.filename, page: cb.page_start,
-                  statement: b.statement, quote: b.quote, chunk_id: cb.id}) AS near
+                  worksheet: cb.worksheet, statement: b.statement, quotes: b.quotes,
+                  chunk_id: cb.id}) AS near
 }
 RETURN {id: e.id, name: e.name} AS entity,
        {document_id: ca.document_id, filename: ca.filename, page: ca.page_start,
-        statement: a.statement, quote: a.quote, chunk_id: ca.id} AS rule, near
+        worksheet: ca.worksheet, statement: a.statement, quotes: a.quotes,
+        chunk_id: ca.id} AS rule, near
 ORDER BY ca.document_id, ca.seq, a.id"""
 
 PASSAGES = """MATCH (c:Chunk|InactiveChunk) WHERE c.id IN $ids
@@ -92,12 +105,16 @@ def pair_key(first: dict, second: dict) -> str:
 async def in_passages(rules: list[dict]) -> list[dict]:
     """The rules with the section and text of the passage each stands in."""
     found = await rows(PASSAGES, ids=[rule["chunk_id"] for rule in rules])
-    stands_in = {row["id"]: row["stands_in"] for row in found}
+    # Jev reads a passage as it prints, without the marks of where its page breaks fall.
+    stands_in = {
+        row["id"]: row["stands_in"] | {"passage": unbroken(row["stands_in"]["passage"] or "")}
+        for row in found
+    }
     # A passage removed meanwhile leaves its statement to be judged alone.
     return [rule | stands_in.get(rule["chunk_id"], {}) for rule in rules]
 
 
-async def _judged(rule: dict, others: list[dict], tracker: UsageTracker) -> list[float]:
+async def _judged(rule: dict, others: list[dict], tracker: UsageTracker) -> list[Judgment]:
     def shown(stated: dict) -> dict:
         around = {key: stated[key] for key in ("section", "passage") if key in stated}
         return {"document": stated["filename"], **around, "statement": stated["statement"]}
@@ -119,16 +136,19 @@ async def judge(
     others: list[dict],
     tracker: UsageTracker,
     read: Callable[[list[dict]], Awaitable[list[dict]]] = in_passages,
-) -> list[float]:
-    """The chance that each other document's rule contradicts `rule`."""
-    found = await _judged(rule, others, tracker)
+) -> list[tuple[float, list[dict]]]:
+    """The chance that each other document's rule contradicts `rule`, with the answers it reads."""
+    first = await _judged(rule, others, tracker)
+    found = [judgment.value for judgment in first]
+    rests_on = [[answer_of(judgment.answer, judgment.question)] for judgment in first]
     # Alone, statements show whether they clash, and in their passages whether of one thing.
     likely = [n for n, chance in enumerate(found) if (chance + 1) / 2 >= CONTRADICTS]
     if likely:
         placed, *beside = await read([rule, *(others[n] for n in likely)])
-        for n, chance in zip(likely, await _judged(placed, beside, tracker), strict=True):
-            found[n] = (found[n] + chance) / 2
-    return found
+        for n, judgment in zip(likely, await _judged(placed, beside, tracker), strict=True):
+            found[n] = (found[n] + judgment.value) / 2
+            rests_on[n].append(answer_of(judgment.answer, judgment.question))
+    return list(zip(found, rests_on, strict=True))
 
 
 def unasked(found: list[dict]) -> list[dict]:
@@ -159,12 +179,10 @@ def distinct(contradictions: list[dict]) -> list[dict]:
 
 def conflict_record(space_id: str, found: dict) -> dict:
     return {
+        "activity": activity(),
         "space_id": space_id,
         "entity": found["entity"],
-        "statements": [
-            {key: value for key, value in side.items() if key != "chunk_id"}
-            for side in found["sides"]
-        ],
+        "statements": [{**side, "quotes": json.loads(side["quotes"])} for side in found["sides"]],
         "document_ids": sorted(side["document_id"] for side in found["sides"]),
     }
 
@@ -192,38 +210,51 @@ async def find_conflicts(
     async def contradicted(row: dict) -> list[dict]:
         async with semaphore:
             judged = await judge(row["rule"], list(row["near"].values()), tracker)
+        pairs = list(zip(row["near"].items(), judged, strict=True))
+        between = {row["rule"]["document_id"]}
+        made = [
+            Decision(
+                {"pair": key, "documents": sorted(between | {other["document_id"]})},
+                rests_on,
+                chance,
+                CONTRADICTS,
+                chance >= CONTRADICTS,
+            )
+            for (key, other), (chance, rests_on) in pairs
+        ]
+        await decided(made)
         return [
             {"key": key, "chance": chance, "entity": row["entity"], "sides": [row["rule"], other]}
-            for (key, other), chance in zip(row["near"].items(), judged, strict=True)
+            for (key, other), (chance, _) in pairs
             if chance >= CONTRADICTS
         ]
 
     judged = await gather_calls(contradicted(row) for row in asked)
     found = distinct([pair for pairs in judged for pair in pairs])
-    if found:
-        await conflicts.bulk_write(
-            [
-                UpdateOne(
-                    {"key": pair["key"]},
-                    {
-                        "$set": conflict_record(space_id, pair),
-                        "$setOnInsert": {"status": "open", "found_at": now()},
-                    },
-                    upsert=True,
-                )
-                for pair in found
-            ]
-        )
-    if replace_open:
-        cleared = {key for row in asked for key in row["near"]} - {pair["key"] for pair in found}
-        await conflicts.delete_many(
+    written: list[UpdateOne | DeleteMany] = [
+        UpdateOne(
+            {"key": pair["key"]},
             {
-                "space_id": space_id,
-                "status": "open",
-                "found_at": {"$lt": started},
-                "key": {"$in": sorted(cleared | await _unstated(space_id, started))},
-            }
+                "$set": conflict_record(space_id, pair),
+                "$setOnInsert": {"status": "open", "found_at": now()},
+            },
+            upsert=True,
         )
+        for pair in found
+    ]
+    if document_id is not None:
+        # A document's check replaces what an earlier attempt of it found, so no pair outlives it.
+        kept = [pair["key"] for pair in found]
+        stale = {"document_ids": document_id, "status": "open", "key": {"$nin": kept}}
+        written.insert(0, DeleteMany(stale))
+    if replace_open:
+        # A sweep replaces the space's open conflicts in the same write as it records new ones.
+        cleared = {key for row in asked for key in row["near"]} - {pair["key"] for pair in found}
+        gone = sorted(cleared | await _unstated(space_id, started))
+        stale = {"space_id": space_id, "status": "open", "found_at": {"$lt": started}}
+        written.insert(0, DeleteMany(stale | {"key": {"$in": gone}}))
+    if written:
+        await conflicts.bulk_write(written)
     return len(found)
 
 
@@ -249,11 +280,24 @@ async def check_new_document(document: dict, older: list[dict], tracker: UsageTr
     await documents.update_one({"_id": document["_id"]}, {"$set": {"conflicts_checked_at": now()}})
 
 
+async def swept(space_id: str, *, replace_open: bool = False) -> tuple[int, float]:
+    """Checks a whole space as an activity of its own, and counts what it found and spent."""
+    tracker = UsageTracker()
+    async with recorded({"space": space_id}, "conflicts") as ended:
+        try:
+            count = await find_conflicts(space_id, None, tracker, replace_open=replace_open)
+            # An earlier sweep that no conflict names any more goes, with its decisions.
+            named = set(await conflicts.distinct("activity", {"space_id": space_id}))
+            ran = await activities.distinct("_id", {"subject.space": space_id, "name": "conflicts"})
+            await forgotten([run for run in ran if run != activity() and run not in named])
+        finally:
+            ended |= tracked(tracker)
+    return count, tracker.totals()["cost_usd"]
+
+
 async def main(space: str | None) -> None:
     for space_id in [space] if space else list(await space_catalog()):
-        tracker = UsageTracker()
-        count = await find_conflicts(space_id, None, tracker)
-        cost = tracker.totals()["cost_usd"]
+        count, cost = await swept(space_id)
         logger.info("%s: %d possible conflicts, USD %.4f", space_id, count, cost)
     await driver.close()
 

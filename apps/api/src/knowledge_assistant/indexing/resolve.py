@@ -1,16 +1,16 @@
 """Which new entities the space holds, by key or by a judge, as similar names can be opposites."""
 
 import asyncio
-import re
 from itertools import batched
 from typing import cast
 
 from knowledge_assistant import tracing
-from knowledge_assistant.clients.embedding import embed
 from knowledge_assistant.clients.llm import gather_calls
-from knowledge_assistant.clients.neo4j import rows, vector_score
+from knowledge_assistant.clients.neo4j import SEARCH_CANDIDATES, rows, vector_score
 from knowledge_assistant.decisions import NoulAnswer, decide
+from knowledge_assistant.knowledge.graph_store import PUBLISHED
 from knowledge_assistant.knowledge.identity import entity_id, identity_key
+from knowledge_assistant.lineage import Decision, answer_of, decided, embedded
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -38,30 +38,21 @@ SAME = {
     ),
 }
 
-KNOWN = """UNWIND $keys AS key
-MATCH (e:Entity {space_id: $space_id}) WHERE key IN e.keys
+KNOWN = f"""UNWIND $keys AS key
+MATCH (e:Entity {{space_id: $space_id}}) WHERE key IN e.keys AND {PUBLISHED}
 RETURN key, e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases, e.keys AS keys
 ORDER BY id"""
 
-NEAREST = """CYPHER 25
+NEAREST = f"""CYPHER 25
 MATCH (e:Entity)
-SEARCH e IN (VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $k)
+SEARCH e IN (
+  VECTOR INDEX entity_embedding FOR $vector WHERE e.space_id = $space_id LIMIT $candidates
+)
 SCORE AS score
-RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases, e.keys AS keys, score"""
-
-
-# A token with a digit: a code, version, year or number in a name.
-NUMBERED = re.compile(r"[\w./-]*\d[\w./-]*")
-
-
-def numbers(name: str) -> set[str]:
-    return set(NUMBERED.findall(name.casefold()))
-
-
-def comparable(a: dict, b: dict) -> bool:
-    """No differing codes or numbers: "PC-01" and "PC-02" are never one form."""
-    first, second = numbers(a["name"]), numbers(b["name"])
-    return not (first and second and first != second)
+WHERE {PUBLISHED}
+RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases, e.keys AS keys, score
+ORDER BY score DESC
+LIMIT $k"""
 
 
 def label(entity: dict) -> str:
@@ -73,18 +64,27 @@ def _shared(a: dict, b: dict) -> set[str]:
     return set(a.get("keys") or []) & set(b.get("keys") or [])
 
 
-def _cosine(a: list[float], b: list[float]) -> float:
+def cosine(a: list[float], b: list[float]) -> float:
+    """Two vectors' cosine, their dot product as the embedding service gives them unit length."""
     return sum(x * y for x, y in zip(a, b, strict=True))
 
 
 async def embed_groups(groups: list[dict]) -> None:
     texts = [", ".join([g["name"], *g["aliases"]]) for g in groups]
-    vectors = await embed("document", texts, [g["type"] for g in groups])
+    vectors = await embedded(texts, [g["type"] for g in groups])
     for item, vector in zip(groups, vectors, strict=True):
         item["embedding"] = vector
 
 
-async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) -> list[bool]:
+def _named(item: dict) -> str:
+    """What a judged name is by: its entity's id once stored, else its identity key."""
+    return item["id"] if item.get("existing") else item["key"]
+
+
+async def judge_merges(
+    pairs: list[tuple[dict, dict]], tracker: UsageTracker, of: str = "entity"
+) -> list[bool]:
+    """Whether each pair names one thing, each judgment recorded with the answer it rests on."""
     semaphore = asyncio.Semaphore(settings.llm_concurrency)
 
     async def one(batch: tuple[tuple[dict, dict], ...]) -> list[bool]:
@@ -113,18 +113,23 @@ async def judge_merges(pairs: list[tuple[dict, dict]], tracker: UsageTracker) ->
                 },
                 config={"callbacks": tracing.callbacks(tracker)},
             )
-        return [
-            cast(NoulAnswer, result.answers[f"pair_{n}"]).noul
-            >= (SHARED_NAME if _shared(a, b) else SIMILAR_NAME)
-            for n, (a, b) in enumerate(batch, 1)
-        ]
+        made = []
+        for n, (a, b) in enumerate(batch, 1):
+            chance = cast(NoulAnswer, result.answers[f"pair_{n}"]).noul
+            cutoff = SHARED_NAME if _shared(a, b) else SIMILAR_NAME
+            subject = {"of": of, "pair": [_named(a), _named(b)]}
+            rests_on = [answer_of(result.answer, f"pair_{n}")]
+            made.append(Decision(subject, rests_on, chance, cutoff, chance >= cutoff))
+        await decided(made)
+        return [decision.outcome for decision in made]
 
     batches = list(batched(pairs, PAIRS_PER_CALL, strict=False))
     answers = await gather_calls(one(batch) for batch in batches)
     return [same for batch in answers for same in batch]
 
 
-def _find(parent: dict[str, str], key: str) -> str:
+def root(parent: dict[str, str], key: str) -> str:
+    """The key a key's group goes by, each key on the way pointed nearer to it."""
     while parent[key] != key:
         parent[key] = parent[parent[key]]
         key = parent[key]
@@ -132,30 +137,33 @@ def _find(parent: dict[str, str], key: str) -> str:
 
 
 def _document_pairs(groups: list[dict], parent: dict[str, str]) -> list[tuple[dict, dict]]:
-    """Each group with those sharing one of its names and its nearest of its type, not joined."""
+    """Each group with those sharing one of its names and its nearest by meaning, not joined."""
     pairs: dict[tuple[str, str], tuple[dict, dict]] = {}
     for a in groups:
-        others = [b for b in groups if b is not a and comparable(a, b)]
-        scored = [
-            (_cosine(a["embedding"], b["embedding"]), b) for b in others if b["type"] == a["type"]
-        ]
+        others = [b for b in groups if b is not a]
+        # The judge sees both classes and every number, so neither keeps a pair from it.
+        scored = [(cosine(a["embedding"], b["embedding"]), b) for b in others]
         nearest = sorted(scored, key=lambda item: item[0], reverse=True)[:NEIGHBOURS]
         close = [b for score, b in nearest if score >= CANDIDATE_SIMILARITY]
-        # One thing can be given two types, so a name both use is evidence whatever their types.
         for b in [*close, *(b for b in others if _shared(a, b))]:
-            if _find(parent, a["key"]) != _find(parent, b["key"]):
+            if root(parent, a["key"]) != root(parent, b["key"]):
                 pairs.setdefault(tuple(sorted((a["key"], b["key"]))), (a, b))
     return list(pairs.values())
 
 
 async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, dict]]:
-    """Each group with those of the space's nearest entities that are of its type."""
+    """Each group with the space's entities nearest to it by meaning."""
     pairs = []
     for item in groups:
-        nearest = await rows(NEAREST, vector=item["embedding"], space_id=space_id, k=NEIGHBOURS)
+        nearest = await rows(
+            NEAREST,
+            vector=item["embedding"],
+            space_id=space_id,
+            candidates=SEARCH_CANDIDATES,
+            k=NEIGHBOURS,
+        )
         for row in nearest:
-            near = row["score"] >= vector_score(CANDIDATE_SIMILARITY)
-            if near and row["type"] == item["type"] and comparable(item, row):
+            if row["score"] >= vector_score(CANDIDATE_SIMILARITY):
                 pairs.append((item, {**row, "aliases": row["aliases"] or [], "existing": True}))
     return pairs
 
@@ -163,26 +171,20 @@ async def _space_pairs(groups: list[dict], space_id: str) -> list[tuple[dict, di
 def _attached(
     groups: list[dict], parent: dict[str, str], found: list[dict]
 ) -> tuple[dict[str, str], list[tuple[dict, dict]]]:
-    """Each root's existing entity with the same name or code, and the pairs sharing an alias."""
-    owner = {
-        entity["key"]: entity["id"]
-        for entity in found
-        if entity["key"].startswith("code:") or identity_key(entity["name"]) == entity["key"]
-    }
+    """Each root's existing entity of the same name, and the pairs sharing an alias to judge."""
+    owner = {e["key"]: e["id"] for e in found if identity_key(e["name"]) == e["key"]}
     existing: dict[str, str] = {}
     # The most mentioned name decides where several names meet in one root.
     ranked = sorted(groups, key=lambda item: -len(item["mentions"]))
     for item in ranked:
-        codes = [key for key in item["keys"] if key.startswith("code:")]
-        match = next((owner[key] for key in [item["key"], *codes] if key in owner), None)
-        if match:
-            existing.setdefault(_find(parent, item["key"]), match)
+        if match := owner.get(item["key"]):
+            existing.setdefault(root(parent, item["key"]), match)
     pairs = {
         (item["key"], entity["id"]): (item, {**entity, "existing": True})
         for item in ranked
-        if _find(parent, item["key"]) not in existing
+        if root(parent, item["key"]) not in existing
         for entity in found
-        if entity["key"] in item["keys"] and comparable(item, entity)
+        if entity["key"] in item["keys"]
     }
     return existing, list(pairs.values())
 
@@ -196,43 +198,30 @@ async def _known(
 
 
 def _join(parent: dict[str, str], existing: dict[str, str], a: dict, b: dict) -> None:
-    root = _find(parent, a["key"])
+    top = root(parent, a["key"])
     if b.get("existing"):
-        existing.setdefault(root, b["id"])
+        existing.setdefault(top, b["id"])
         return
-    other = _find(parent, b["key"])
+    other = root(parent, b["key"])
     # Two names that already have entities of their own stay apart.
-    if other != root and not (root in existing and other in existing):
-        parent[other] = root
+    if other != top and not (top in existing and other in existing):
+        parent[other] = top
         if other in existing:
-            existing.setdefault(root, existing[other])
-
-
-def _meet(groups: list[dict]) -> dict[str, str]:
-    """Union-find parents in which groups that share a form or document code are one entity."""
-    parent = {item["key"]: item["key"] for item in groups}
-    owner = dict(parent)
-    for item in groups:
-        for key in [key for key in item["keys"] if key.startswith("code:")]:
-            first = _find(parent, owner.setdefault(key, item["key"]))
-            mine = _find(parent, item["key"])
-            if first != mine:
-                parent[first] = mine
-    return parent
+            existing.setdefault(top, existing[other])
 
 
 async def resolve(space_id: str, groups: list[dict], tracker: UsageTracker) -> dict[str, str]:
     """Maps each embedded group's key to the id of the entity it joins."""
     by_key = {item["key"]: item for item in groups}
-    parent = _meet(groups)
+    parent = {item["key"]: item["key"] for item in groups}
     existing, aliased = await _known(groups, space_id, parent)
-    unsettled = [item for item in groups if _find(parent, item["key"]) not in existing]
+    unsettled = [item for item in groups if root(parent, item["key"]) not in existing]
     pairs = _document_pairs(groups, parent) + aliased + await _space_pairs(unsettled, space_id)
     verdicts = await judge_merges(pairs, tracker) if pairs else []
     for (a, b), same in zip(pairs, verdicts, strict=True):
         if same:
             _join(parent, existing, a, b)
     return {
-        key: existing.get(_find(parent, key), entity_id(space_id, _find(parent, key)))
+        key: existing.get(root(parent, key), entity_id(space_id, root(parent, key)))
         for key in by_key
     }

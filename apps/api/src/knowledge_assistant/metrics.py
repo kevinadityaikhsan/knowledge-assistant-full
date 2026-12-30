@@ -36,6 +36,10 @@ DOCUMENTS_QUEUED = Gauge("knowledge_documents_queued", "Documents waiting for in
 INDEXING_PROGRESS = Gauge(
     "knowledge_indexing_progress_timestamp_seconds", "When the worker last made progress"
 )
+# Housekeeping after a document is published or removed, which stays pending after a failure.
+MAINTENANCE_FAILURES = Counter(
+    "knowledge_maintenance_failures_total", "Maintenance of indexed knowledge that failed", ["task"]
+)
 DOCUMENTS_PROCESSED = Counter(
     "knowledge_documents_processed_total", "Documents finished by the worker", ["result"]
 )

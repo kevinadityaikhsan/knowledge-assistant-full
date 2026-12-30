@@ -8,17 +8,24 @@ from pathlib import Path
 
 from knowledge_assistant.indexing.changes import compare
 from knowledge_assistant.indexing.chunking import chunk_pages
+from knowledge_assistant.indexing.page_breaks import continued
 from knowledge_assistant.indexing.statements import divide, earlier_blocks
 from knowledge_assistant.settings import settings
 from knowledge_assistant.usage.tracker import UsageTracker
+from lineage_held import scored
 
 CASES = Path(__file__).with_name("change_cases.json")
 
 
 def _shows(item: dict, change: dict) -> bool:
-    """The item cites the change's words in each version that has them."""
+    """The item cites the change's words in each version that has them, and no words it excludes."""
+    # A side wider than its change, as a whole row for one of its cells, holds words of another.
+    wider = change.get("excludes")
     return all(
-        re.search(change[side], item[side] or "") for side in ("before", "after") if side in change
+        re.search(change[side], item[side] or "")
+        and not (wider and re.search(wider, item[side] or ""))
+        for side in ("before", "after")
+        if side in change
     )
 
 
@@ -53,18 +60,24 @@ def misses(case: dict, items: list[dict]) -> list[str]:
 
 async def _split(pages: list[str], tracker: UsageTracker, earlier: list[dict]) -> list[dict]:
     """The pages' passages with their statements, as indexing holds them."""
-    chunks = [{**chunk, "seq": n} for n, chunk in enumerate(chunk_pages(pages))]
+    cut = chunk_pages(*await continued(pages, tracker))
+    chunks = [{**chunk, "seq": n} for n, chunk in enumerate(cut)]
     known = earlier_blocks(earlier)
     held = await asyncio.gather(*(divide(chunk, tracker, known) for chunk in chunks))
-    return [{**c, "statements": json.dumps(s)} for c, s in zip(chunks, held, strict=True)]
+    return [{**c, "statements": json.dumps(s)} for c, (s, _) in zip(chunks, held, strict=True)]
 
 
 async def _compared(case: dict, tracker: UsageTracker) -> list[dict]:
     old = await _split(case["previous"], tracker, [])
-    return await compare(old, await _split(case["new"], tracker, old), tracker)
+    return (await compare(old, await _split(case["new"], tracker, old), tracker))[0]
 
 
 async def check_cases(cases: list[dict]) -> dict:
+    with scored("changes"):
+        return await _checked_cases(cases)
+
+
+async def _checked_cases(cases: list[dict]) -> dict:
     tracker = UsageTracker()
     items = await asyncio.gather(*(_compared(case, tracker) for case in cases))
     results = [
@@ -72,7 +85,9 @@ async def check_cases(cases: list[dict]) -> dict:
         for case, listed in zip(cases, items, strict=True)
     ]
     wrong = [result for result in results if result["misses"]]
-    return {"cases": len(cases), "errors": len(wrong), "results": wrong, "usage": tracker.totals()}
+    report = {"cases": len(cases), "errors": len(wrong), "results": wrong}
+    # Every answer refused on the way stays in the report, though a correction put it right.
+    return report | {"refusals": tracker.refused, "usage": tracker.totals()}
 
 
 def main() -> None:

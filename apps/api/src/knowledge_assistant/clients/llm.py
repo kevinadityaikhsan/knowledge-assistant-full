@@ -65,7 +65,8 @@ def corrected(
     """The refused answer and its faults for a retry to put right, or nothing on a first ask."""
     if refused is None or not answers:
         return []
-    asked = (REPAIR if parts else CORRECTION).format(faults=refused.detail)
+    # The refusal's words are its reason and its detail, as a retry needs both to put it right.
+    asked = (REPAIR if parts else CORRECTION).format(faults=refused)
     return [("ai", answers[-1].model_dump_json()), ("human", asked)]
 
 

@@ -44,28 +44,30 @@ UNDRAWN = (
     "filter or rank them in SQL before showing them."
 )
 
-TABLE_GUIDANCE = """## Tables (DescribeTable, RunSql)
-`available_tables` lists the tables this answer can query: workbook tables (`a1`, `a2`, ...) and
-tables read from the numbered passages (`p1`, `p2`, ...). Each lists its columns with their type,
-label, unit and period, and the first ones list their rows by label. Every table has:
+TABLE_COLUMNS = """Every table has:
 - `_row`, the row number; `row_kind`, `'data'`, `'subtotal'` or `'total'`, always `'data'` in a
   `p` table, whose totals only their labels name; `row_group`, the group
   label of sectioned rows; `row_hidden`, whether the sheet's author hid the row, which totals count
   and lists and charts leave out unless the question asks for it; `row_unit`, each row's unit
   (percent, count, amount or measure) in a table with a mixed column.
-- label columns, and value columns paired with `<name>_shown`, their displayed text.
-Call DescribeTable only when a brief leaves the rows or columns unclear. RunSql runs one
-read-only DuckDB SELECT to look up or compute a value, and returns `sources`, the number of each
-table's source by the table's alias, to cite as [N] for every table a stated value was read from:
-- Select `_row`, label columns and stored value columns directly, without expressions, so each
-  value keeps its cell and displayed text.
-- A table whose measures span periods holds a row per `period`.
+- label columns, and value columns paired with `<name>_shown`, their displayed text."""
+QUERY_RULES = """- A table whose measures span periods holds a row per `period`.
 - Match a label or period exactly as the brief writes it (`= 'ENGLAND'`), as a pattern can match
   other labels too. Use ILIKE only to find a label the brief does not list.
 - Compute aggregates, joins, ratios and every difference the answer states, as percentages or
   percentage points, in SQL. A subtotal or total row repeats the figures of the rows it holds, so
   leave it out (`row_kind = 'data'`) unless the question asks for it or those rows hold no value
-  in the column read, as it alone then gives the figure.
+  in the column read, as it alone then gives the figure."""
+TABLE_GUIDANCE = f"""## Tables (DescribeTable, RunSql)
+`available_tables` lists the tables this answer can query: workbook tables (`a1`, `a2`, ...) and
+tables read from the numbered passages (`p1`, `p2`, ...). Each lists its columns with their type,
+label, unit and period, and the first ones list their rows by label. {TABLE_COLUMNS}
+Call DescribeTable only when a brief leaves the rows or columns unclear. RunSql runs one
+read-only DuckDB SELECT to look up or compute a value, and returns `sources`, the number of each
+table's source by the table's alias, to cite as [N] for every table a stated value was read from:
+- Select `_row`, label columns and stored value columns directly, without expressions, so each
+  value keeps its cell and displayed text.
+{QUERY_RULES}
 - Never state a table number that no query or passage returned."""
 
 

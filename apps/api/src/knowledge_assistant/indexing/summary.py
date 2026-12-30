@@ -3,7 +3,10 @@
 import json
 
 from knowledge_assistant import tracing
-from knowledge_assistant.clients.llm import chat_model
+from knowledge_assistant.aliases import ALIASES
+from knowledge_assistant.clients.llm import Refused, ask_checked, chat_model, request_key
+from knowledge_assistant.lineage import answered, reused
+from knowledge_assistant.shared.html import seen
 from knowledge_assistant.usage.tracker import UsageTracker
 
 DESCRIBE_SYSTEM = """You describe source documents for a document catalog.
@@ -17,23 +20,25 @@ EXCERPT_CHARS = 8000
 MIN_PAGE_CHARS = 300
 
 
-def excerpt(page_texts: list[str]) -> str:
-    """The opening of every page, sharing EXCERPT_CHARS with at least MIN_PAGE_CHARS each."""
-    budget = max(MIN_PAGE_CHARS, EXCERPT_CHARS // max(1, len(page_texts)))
-    return "\n\n".join(text[:budget] for text in page_texts)
+def excerpt(pages: list[str]) -> str:
+    """The words opening every page, sharing EXCERPT_CHARS with at least MIN_PAGE_CHARS each."""
+    budget = max(MIN_PAGE_CHARS, EXCERPT_CHARS // max(1, len(pages)))
+    return "\n\n".join(seen(page)[:budget] for page in pages)
 
 
-async def describe(filename: str, page_texts: list[str], tracker: UsageTracker) -> str:
-    message = await chat_model("summarize").ainvoke(
-        [
-            ("system", DESCRIBE_SYSTEM),
-            (
-                "human",
-                json.dumps(
-                    {"filename": filename, "excerpt": excerpt(page_texts)}, ensure_ascii=False
-                ),
-            ),
-        ],
-        config={"callbacks": tracing.callbacks(tracker)},
-    )
-    return " ".join(message.text.split())
+async def describe(filename: str, pages: list[str], tracker: UsageTracker) -> tuple[str, str]:
+    """The document's description and the kept answer it was written from."""
+    content = json.dumps({"filename": filename, "excerpt": excerpt(pages)}, ensure_ascii=False)
+    key = request_key("summarize", DESCRIBE_SYSTEM, content)
+    # The model writes plain text from the excerpt's plain text, so its answer is read as such.
+    if found := await reused(key, lambda held: " ".join(held.split())):
+        return found
+    messages = [("system", DESCRIBE_SYSTEM), ("human", content)]
+    config = {"callbacks": tracing.callbacks(tracker)}
+
+    async def write(_: Refused | None) -> str:
+        return (await chat_model("summarize").ainvoke(messages, config=config)).text
+
+    given = await ask_checked("summarize", write, tracker.refused)
+    model = ALIASES["summarize"].model
+    return " ".join(given.split()), await answered(key, "summarize", model, content, [given])

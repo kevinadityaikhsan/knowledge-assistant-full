@@ -181,7 +181,7 @@ def test_a_correction_of_parts_asks_only_for_the_parts_its_faults_name() -> None
     refused = llm.Refused("Passage 1: 1 parts failed.", "Fact 2: word 9 is 'a', not 'b'.")
     assert llm.corrected([], refused) == [] and llm.corrected([answer], None) == []
     (_, whole), (_, asked) = llm.corrected([answer], refused, parts=True)
-    assert whole == '{"facts": []}' and "Fact 2: word 9" in asked
+    assert whole == '{"facts": []}' and "1 parts failed. Fact 2: word 9" in asked
     assert "Give only the parts these faults name" in asked
     assert "Give the whole answer again" in llm.corrected([answer], refused)[1][1]
 

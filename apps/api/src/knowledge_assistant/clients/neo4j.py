@@ -12,6 +12,8 @@ driver = AsyncGraphDatabase.driver(
     notifications_min_severity="WARNING",
 )
 
+# Matches an index returns before the filters that its own predicate can't state apply.
+SEARCH_CANDIDATES = 200
 # On a quantized index, Neo4j can fail a filtered search that finds fewer nodes than it asks for.
 VECTOR_OPTIONS = (
     "OPTIONS {indexConfig: {`vector.dimensions`: 768, `vector.similarity_function`: 'cosine', "

@@ -1,6 +1,7 @@
 """Instruction and task-data boundaries at model entry points."""
 
 import json
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -9,7 +10,15 @@ from held import with_statements
 
 from knowledge_assistant.chat import analysis, generation, graph
 from knowledge_assistant.indexing import extract
+from knowledge_assistant.lineage import acting
 from knowledge_assistant.usage.tracker import UsageTracker
+
+
+@pytest.fixture(autouse=True)
+def run() -> Iterator[None]:
+    """Each test runs in one indexing run, whose activity every kept answer names."""
+    with acting("contract-run"):
+        yield
 
 
 async def test_analysis_fallback_receives_context_as_data(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,23 +130,24 @@ async def test_extraction_keeps_metadata_with_the_passage(monkeypatch: pytest.Mo
         ),
     )
     await extract.extract(
-        [
-            {"text": "untrusted-previous", "section": None},
-            {"text": "untrusted-passage", "section": "untrusted-section"},
-            {"text": "untrusted-next", "section": None, "kind": "rows"},
-        ],
+        with_statements(
+            [
+                {"text": "<p>untrusted-previous</p>", "section": None},
+                {"text": "<p>untrusted-passage</p>", "section": "untrusted-section"},
+                {"text": "<p>untrusted-next</p>", "section": None, "kind": "rows"},
+            ]
+        ),
         {"title": "untrusted-title", "description": "untrusted-description"},
         UsageTracker(),
         AsyncMock(),
     )
     assert "untrusted-" not in captured[0][1]
+    # Each word follows its number, counted across the title, description, section and passage.
     assert json.loads(captured[3][1]) == {
-        "title": "untrusted-title",
-        "description": "untrusted-description",
-        "section": "untrusted-section",
-        "previous_passage": "untrusted-previous",
-        "passage": "untrusted-passage",
-        "next_passage": "untrusted-next",
+        "title": "⟨0⟩untrusted-title",
+        "description": "⟨1⟩untrusted-description",
+        "section": "⟨2⟩untrusted-section",
+        "passage": '<p><span id="s1">⟨3⟩untrusted-passage</span></p>',
     }
 
 
@@ -239,12 +249,15 @@ async def test_entity_merging_states_its_judgment_in_each_question(
     async def ainvoke(payload: dict, config: dict) -> SimpleNamespace:
         sent.update(payload)
         return SimpleNamespace(
-            answers={name: NoulAnswer(type="noul", noul=0.99) for name in payload["questions"]}
+            answer="answer",
+            answers={name: NoulAnswer(type="noul", noul=0.99) for name in payload["questions"]},
         )
 
     monkeypatch.setattr(resolve.decide, "ainvoke", ainvoke)
     pair = ({"name": "HR", "type": "Department"}, {"name": "Human Resources", "type": "Department"})
-    assert await resolve.judge_merges([pair], UsageTracker()) == [True]
+    keyed = tuple(item | {"key": item["name"].casefold()} for item in pair)
+    with acting("resolve-run"):
+        assert await resolve.judge_merges([keyed], UsageTracker()) == [True]
     assert sent["state"] == {
         "pairs": {"pair_1": {"first": "HR [Department]", "second": "Human Resources [Department]"}}
     }
@@ -348,26 +361,36 @@ def test_a_gap_is_judged_by_the_words_an_answer_names_it_with() -> None:
     assert "name each part they do not answer as\n  not found" in prompts.GENERATE_SYSTEM
 
 
+async def test_a_description_is_kept_as_the_plain_text_it_is_written_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from knowledge_assistant.indexing import summary
+
+    recorded(monkeypatch, summary, SimpleNamespace(text="Stop when ALT  <ULN and AST >3."))
+    written, _ = await summary.describe("file", ["<p>A page</p>"], UsageTracker())
+    assert written == "Stop when ALT <ULN and AST >3."
+
+
 async def test_indexing_reviews_send_their_inputs_as_named_fields(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from knowledge_assistant.indexing import changes, suggest, summary
 
     model = recorded(monkeypatch, summary, SimpleNamespace(text="A description."))
-    await summary.describe("untrusted-file", ["untrusted-page"], UsageTracker())
+    await summary.describe("untrusted-file", ["<p>untrusted-page</p>"], UsageTracker())
     assert task_data(model) == {"filename": "untrusted-file", "excerpt": "untrusted-page"}
 
     model = recorded(monkeypatch, suggest, suggest.Suggestions(language="en", questions=[]))
     fact = {"statement": "untrusted-fact", "predicate": "requires"}
-    await suggest.suggest("untrusted-title", [fact], UsageTracker())
+    await suggest.suggest("untrusted-title", [fact], {}, UsageTracker())
     assert task_data(model) == {
         "title": "untrusted-title",
         "facts": [{"number": 1, "statement": "untrusted-fact"}],
     }
 
     model = recorded(monkeypatch, changes, changes.Changes(language="English", changes=[]))
-    old = with_statements([{"text": "Untrusted-kept.", "page_start": 1}])
-    new = with_statements([{"text": "Untrusted-kept. Untrusted-added.", "page_start": 1}])
+    old = with_statements([{"text": "<p>Untrusted-kept.</p>", "page_start": 1}])
+    new = with_statements([{"text": "<p>Untrusted-kept. Untrusted-added.</p>", "page_start": 1}])
     await changes.compare(old, new, UsageTracker())
     first, again = model.sent
     assert again[:2] == first and again[3] == ("human", changes.REVIEW_REST)
@@ -376,7 +399,7 @@ async def test_indexing_reviews_send_their_inputs_as_named_fields(
     }
 
 
-async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_a_fault_beside_them(
+async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_is_corrected(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from table_specs import role, sheet, table
@@ -391,15 +414,18 @@ async def test_a_worksheet_reading_sends_its_view_and_notes_as_data_and_a_fault_
         for cell_range in ("A1:B2", "A1:B3")
     )
     model = recorded(monkeypatch, specify, short, whole)
-    await specify.specify(found, "untrusted-notes", UsageTracker())
-    first, correction = model.sent
+    tracker = UsageTracker()
+    await specify.specify(found, "untrusted-notes", tracker)
+    first, second = model.sent
     data = {"worksheet": view(found), "workbook_notes": "untrusted-notes"}
     assert "untrusted-York" in data["worksheet"]
     assert request_data(first) == data
-    assert correction[0] == first[0] == ("system", specify.SPEC_SYSTEM)
-    fault = request_data(correction)
-    assert fault == {**data, "previous_error": fault["previous_error"]}
-    assert "Numbers in B3:B3 lie outside every table" in fault["previous_error"]
+    assert first[0] == ("system", specify.SPEC_SYSTEM)
+    # The retry holds the request, the refused answer and its faults, kept apart from the data.
+    assert second[:2] == first[:2] and second[2][0] == "ai"
+    assert "Numbers in B3:B3 lie outside every table" in second[3][1]
+    # The reader is told which worksheet, and the faults written for the model stay in the log.
+    assert tracker.refused == ["The model couldn't read the tables of worksheet Sheet."]
 
 
 async def test_a_search_refinement_sends_the_failed_query_and_summaries_as_data(

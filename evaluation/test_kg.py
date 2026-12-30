@@ -2,7 +2,7 @@
 # requires-python = ">=3.13"
 # dependencies = [
 #     "neo4j==6.4.0", "httpx==0.28.1", "mlflow-skinny==3.18.0",
-#     "pandas==2.3.3", "pypdf==6.20.0",
+#     "pandas==2.3.3", "pypdf==6.20.0", "beautifulsoup4==4.15.0", "selectolax==1.0.2",
 # ]
 # ///
 """Offline graph structure checks and the judges' assembled requests."""
@@ -84,15 +84,15 @@ class StructureTests(unittest.TestCase):
 
 class IdentityTests(unittest.TestCase):
     ENTITIES = [
-        {"space": "school", "id": "p", "keys": ["parent", "carer"], "documents": ["Guide.pdf"]},
-        {"space": "school", "id": "s", "keys": ["school"], "documents": ["Guide.pdf"]},
+        {"space": "school", "id": "p", "keys": ["parents", "carers"], "documents": ["Guide.pdf"]},
+        {"space": "school", "id": "s", "keys": ["schools", "the school"], "documents": ["G.pdf"]},
     ]
 
     def test_golden_names_resolve_by_the_app_identity_key(self) -> None:
         golden = {
             "same": [{"space": "school", "names": ["Parents", "carers"]}],
             "distinct": [{"space": "school", "names": ["Parents", "Schools"]}],
-            "linked": [{"space": "school", "name": "The school", "documents": ["Guide.pdf"]}],
+            "linked": [{"space": "school", "name": "The school", "documents": ["G.pdf"]}],
         }
         result = kg_eval.identity(self.ENTITIES, golden)
         self.assertEqual((result["same_merged"], result["same_checked"]), (1, 1))

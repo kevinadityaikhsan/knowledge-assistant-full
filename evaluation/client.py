@@ -1,12 +1,18 @@
-"""Authenticated evaluation requests, token renewal and server-sent events."""
+"""Authenticated evaluation requests, token renewal, server-sent events and local settings."""
 
 import json
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
 import httpx
 
 API = "http://localhost:8000/api/v1"
+
+
+def read_env() -> dict[str, str]:
+    lines = (Path(__file__).resolve().parents[1] / ".env").read_text("utf-8-sig").splitlines()
+    return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
 def read_events(stream: str) -> list[tuple[str, dict]]:

@@ -1,8 +1,11 @@
 """Deterministic OpenAI and System One responses for local flow checks."""
 
 import json
+import re
 
 import httpx
+
+from knowledge_assistant.shared.html import printed
 
 STATEMENT = "Reimbursement claims are submitted within 30 days of the expense date."
 OCR = f"<h1>Mock page</h1><p>{STATEMENT}</p>"
@@ -18,28 +21,6 @@ RESPONSES: dict[str, str | dict] = {
         "unsafe": False,
     },
     "ocr": OCR,
-    "extract": {
-        "entities": [
-            {
-                "name": "Reimbursement claim",
-                "surface": "Reimbursement claims",
-                "type": "process",
-                "description": "Claims for business expenses.",
-                "aliases": [],
-            }
-        ],
-        "facts": [
-            {
-                "subject": "Reimbursement claim",
-                "predicate": "has_deadline",
-                "object": None,
-                "value": "within 30 days of the expense date",
-                "condition": None,
-                "statement": STATEMENT,
-                "quote": STATEMENT,
-            }
-        ],
-    },
     "suggest": {
         "language": "en",
         "questions": [
@@ -47,6 +28,7 @@ RESPONSES: dict[str, str | dict] = {
                 "en": "By when must a reimbursement claim be submitted?",
                 "id": "Kapan batas waktu pengajuan klaim penggantian biaya?",
                 "facts": [1],
+                "sql": "",
             }
         ],
     },
@@ -68,9 +50,10 @@ def respond(request: httpx.Request) -> httpx.Response:
     if request.url.path.endswith("/systemone"):
         return decision_response(payload)
     alias = payload["model"]
-    if alias not in RESPONSES and alias != "split":
+    built = {"split": split_response, "extract": extract_response}
+    if alias not in RESPONSES and alias not in built:
         return httpx.Response(400, json={"error": {"message": "Unknown mock endpoint."}})
-    content = split_response(payload) if alias == "split" else RESPONSES[alias]
+    content = built[alias](payload) if alias in built else RESPONSES[alias]
     schema = payload.get("response_format", {}).get("json_schema", {}).get("schema", {})
     if schema.get("properties", {}).get("question", {}).get("minLength"):
         content = {"question": "When are reimbursement claims due?"}
@@ -133,15 +116,49 @@ def respond(request: httpx.Request) -> httpx.Response:
     )
 
 
+def _words(numbered: str) -> list[tuple[int, str]]:
+    """Each numbered word of a text a model reads, with its number and its printed characters."""
+    parts = re.split(r"⟨(\d+)⟩", printed(numbered))
+    return [(int(n), text.split()[0]) for n, text in zip(parts[1::2], parts[2::2], strict=True)]
+
+
+def _stretch(words: list[tuple[int, str]], wanted: str) -> dict:
+    """The stretch of the numbered words that spell the wanted text."""
+    count = len(wanted.split())
+    for at in range(len(words) - count + 1):
+        if " ".join(word for _, word in words[at : at + count]) == wanted:
+            (first, first_word), (last, last_word) = words[at], words[at + count - 1]
+            return {"first": first, "first_word": first_word, "last": last, "last_word": last_word}
+    raise ValueError(f"The mock passage does not print {wanted!r}.")
+
+
 def split_response(payload: dict) -> dict:
-    """Each block of the passage as one statement, as no canned answer copies an unknown passage."""
+    """Each block of the passage as one statement, from its first word to its last."""
     passage = json.loads(payload["messages"][-1]["content"])
     return {
         "blocks": [
-            {"id": block["id"], "statements": [{"label": None, "text": block["text"]}]}
+            {
+                "id": block["id"],
+                "statements": [
+                    {"first": 0, "first_word": _words(block["words"])[0][1]}
+                    | {"label": 0, "leads": False}
+                ],
+            }
             for block in passage["blocks"]
         ]
     }
+
+
+def extract_response(payload: dict) -> dict:
+    """The mock page's one fact, pointing to the words of its second statement."""
+    words = _words(json.loads(payload["messages"][-1]["content"])["passage"])
+    claim = {"id": "e1", "name": "Reimbursement claim", "type": "activity", "kind": None}
+    claim |= {"surface": _stretch(words, "Reimbursement claims"), "aliases": []}
+    fact = {"subject": "e1", "force": "obligation", "action": "is submitted", "object": None}
+    fact |= {"value": [_stretch(words, "within 30 days of the expense date.")], "constraints": []}
+    # The mock page's second statement, after its heading, states the fact.
+    fact |= {"based_on": None, "statement": STATEMENT, "places": ["s2"]}
+    return {"entities": [claim], "facts": [fact]}
 
 
 def decision_response(payload: dict) -> httpx.Response:
@@ -155,7 +172,9 @@ def decision_response(payload: dict) -> httpx.Response:
         if question["type"] == "noul":
             answers[name] = {
                 "type": "noul",
-                "noul": 0.99 if name.startswith(("in_scope", "passage_", "table_")) else 0.01,
+                "noul": 0.99
+                if name.startswith(("in_scope", "passage_", "table_", "alike_", "open_"))
+                else 0.01,
             }
         elif question["type"] == "score":
             count = len(question["criteria"])
@@ -184,7 +203,7 @@ def decision_response(payload: dict) -> httpx.Response:
     return httpx.Response(
         200,
         json={
-            "model": "jev-1.14.0",
+            "model": "jev-1.16.0",
             "answers": answers,
             "usage": {"input_tokens": 50, "output_tokens": 20},
         },

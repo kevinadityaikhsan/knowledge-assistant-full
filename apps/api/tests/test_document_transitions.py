@@ -163,7 +163,7 @@ async def test_a_new_predecessor_requires_review_before_any_indexing_call(
         "filename_key": "policy",
         "space_id": "finance",
         "status": "processing",
-        "processing": {"attempts": 1},
+        "processing": {"round": 0, "attempts": 1},
         "replacement_ids": [],
     }
     monkeypatch.setattr(service, "current_versions", AsyncMock(return_value=[previous]))
@@ -177,9 +177,27 @@ async def test_a_new_predecessor_requires_review_before_any_indexing_call(
     monkeypatch.setattr("knowledge_assistant.worker.change_status", transition)
     await handle_failure(document, error.value)
     assert transition.await_args.args[2] == "pending_review"
-    assert transition.await_args.kwargs["extra"]["processing.attempts"] == 0
+    restarted = transition.await_args.kwargs["extra"]
+    # The review starts a new round, and the runs of the earlier one stay recorded.
+    assert restarted["processing.attempts"] == 0 and restarted["processing.round"] == 1
+    assert "processing.stages" not in restarted
     document["replacement_ids"] = [previous["_id"]]
     assert await service.confirmed_versions(document) == [previous]
+
+
+async def test_a_retry_is_a_new_round_whose_attempts_count_afresh_and_keeps_earlier_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transition = AsyncMock()
+    failed = {"_id": ObjectId(), "processing": {"round": 2, "attempts": 3}}
+    monkeypatch.setattr(router, "get_document", AsyncMock(return_value=failed))
+    monkeypatch.setattr(router, "change_status", transition)
+    monkeypatch.setattr(router, "document_view", AsyncMock())
+    await router.retry("id", {"_id": ObjectId(), "name": "Admin"})
+    restarted = transition.await_args.kwargs["extra"]
+    assert restarted["processing.attempts"] == 0 and restarted["processing.round"] == 3
+    assert "processing.stages" not in restarted
+    assert restarted["processing.stopped"] is False
 
 
 async def test_failed_status_write_does_not_touch_graph_state(

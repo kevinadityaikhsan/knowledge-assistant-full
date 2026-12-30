@@ -2,7 +2,7 @@
 # requires-python = ">=3.13"
 # dependencies = [
 #     "neo4j==6.4.0", "httpx==0.28.1", "mlflow-skinny==3.18.0",
-#     "pandas==2.3.3", "pypdf==6.20.0",
+#     "pandas==2.3.3", "pypdf==6.20.0", "beautifulsoup4==4.15.0", "selectolax==1.0.2",
 # ]
 # ///
 """Scores the corpus knowledge graph against kg_golden.json, run with `uv run` and the stack up."""
@@ -20,6 +20,7 @@ import mlflow
 from neo4j import GraphDatabase, Session
 from pypdf import PdfReader
 
+from client import read_env
 from corpus import MANIFEST, resolve_spaces, source_path
 from run import login
 
@@ -29,9 +30,6 @@ from knowledge_assistant.knowledge.identity import identity_key
 ROOT = Path(__file__).resolve().parent
 LITELLM = "http://localhost:4000/v1/chat/completions"
 PUNCT = re.compile(r"[^\w\s]")
-CODE = re.compile(r"\b[A-Za-z]+[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+\b")
-UNITS = {"idr", "usd", "rp", "day", "days", "night", "per", "px", "mm", "pt", "wib", "hari", "jam"}
-UNITS |= {"hour", "hours", "week", "weeks", "month", "months", "bulan", "minggu", "x", "th"}
 
 RECALL_SYSTEM = """You check whether a knowledge graph captured the facts of a source document.
 For each numbered gold fact, read the graph's statements about the same document and answer:
@@ -51,8 +49,9 @@ FACTS = """MATCH (c)-[:STATES]->(f)
 WHERE (c:Chunk OR c:InactiveChunk) AND c.filename IN $files AND c.space_id IN $spaces
 MATCH (f)-[:SUBJECT]->(s:Entity)
 OPTIONAL MATCH (f)-[:OBJECT]->(o:Entity)
-RETURN c.filename AS document, s.name AS subject, f.predicate AS predicate, o.name AS object,
-       f.value AS value, f.condition AS condition, f.statement AS statement"""
+RETURN c.filename AS document, s.name AS subject, f.force AS force, f.action AS action,
+       o.name AS object, f.value AS value, f.constraints AS constraints,
+       f.statement AS statement"""
 ENTITIES = """MATCH (c)-[m:MENTIONS]->(e:Entity) WHERE c:Chunk OR c:InactiveChunk
 RETURN e.space_id AS space, e.id AS id, e.name AS name, e.type AS type,
        e.keys AS keys,
@@ -63,27 +62,16 @@ FACT_COUNTS = "MATCH (f:Fact|InactiveFact) RETURN f.space_id AS space, count(*) 
 CHUNKS = "MATCH (c:Chunk|InactiveChunk) RETURN elementId(c) AS id, c.text AS text"
 
 
-def read_env() -> dict[str, str]:
-    lines = (ROOT.parent / ".env").read_text(encoding="utf-8-sig").splitlines()
-    return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
-
-
 def key(name: str) -> str:
     return " ".join(PUNCT.sub(" ", name.casefold()).split())
 
 
-def value_like(name: str) -> bool:
-    """A name that is a number with units, such as "350,000 IDR/day" or "09:00"."""
-    if CODE.search(name) or not re.search(r"\d", name):
-        return False
-    words = re.sub(r"[\d\W_]+", " ", name.casefold()).split()
-    return not [w for w in words if w not in UNITS]
-
-
 def render_fact(row: dict) -> str:
     target = row["object"] or row["value"] or "-"
-    when = f"; when: {row['condition']}" if row["condition"] else ""
-    return f"{row['statement']} [{row['subject']} → {row['predicate']} → {target}{when}]"
+    held = json.loads(row["constraints"] or "[]")
+    when = "; when: " + "; ".join(f"{c['operator']} {c['value']}" for c in held) if held else ""
+    said = f"{row['force']}: {row['subject']} → {row['action']} → {target}{when}"
+    return f"{row['statement']} [{said}]"
 
 
 def load_graph(session: Session, files: list[str], spaces: list[str]) -> dict:
@@ -242,9 +230,6 @@ def structure(entities: list[dict], facts: dict[str, int]) -> dict[str, float]:
         metrics |= {
             f"{space}_entities": len(items),
             f"{space}_facts": facts.get(space, 0),
-            f"{space}_value_entities": sum(
-                1 for e in items if e["type"] in ("amount", "deadline") or value_like(e["name"])
-            ),
             f"{space}_ungrounded_entities": ungrounded,
             f"{space}_duplicate_names": sum(n - 1 for n in keys.values() if n > 1),
             f"{space}_cross_document_entities": sum(1 for e in items if len(e["documents"]) > 1),

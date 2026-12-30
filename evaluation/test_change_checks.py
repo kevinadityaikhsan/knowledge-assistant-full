@@ -43,9 +43,18 @@ class Scorer(unittest.TestCase):
         spanish = GOOD | {"summary": "El plazo pasa a 14 días."}
         self.assertEqual(misses(CASE, [spanish]), [f"In another language: {spanish['summary']}"])
 
+    def test_a_side_holding_words_its_change_excludes_is_too_wide(self) -> None:
+        change = {"before": "500 mg Q24h", "excludes": "Q48h"}
+        case = {"changes": [change], "whole": False, "reads": "."}
+        cell = {"summary": "x", "before": "CRRT: 750 mg x 1 then 500 mg Q24h", "after": None}
+        row = cell | {"before": "750 mg Q48h CRRT: 750 mg x 1 then 500 mg Q24h"}
+        self.assertEqual(misses(case, [cell]), [])
+        self.assertEqual(misses(case, [row]), [f"Not found: {change}"])
+
     def test_every_case_expects_words_its_pages_hold(self) -> None:
         cases = json.loads(CASES.read_text(encoding="utf-8"))
-        self.assertEqual(len({case["id"] for case in cases}), 10)
+        # Ten cases and up to two free slots, swapped for what the ten do not ask.
+        self.assertIn(len({case["id"] for case in cases}), (10, 11, 12))
         for case in cases:
             pages = {"before": " ".join(case["previous"]), "after": " ".join(case["new"])}
             for change in case["changes"]:

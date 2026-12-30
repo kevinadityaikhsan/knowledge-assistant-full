@@ -53,6 +53,8 @@ from knowledge_assistant.documents.service import (
     visible_to,
 )
 from knowledge_assistant.documents.spreadsheets import FORMATS
+from knowledge_assistant.lineage import activity, recorded
+from knowledge_assistant.metrics import MAINTENANCE_FAILURES
 from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import ApiError, error_body
 from knowledge_assistant.shared.pagination import Page
@@ -143,6 +145,7 @@ def _new_document(
             "duration_ms": None,
             "error": None,
             "stages": [],
+            "round": 0,
         },
         "usage": zero_usage(),
         "deleted_at": None,
@@ -204,7 +207,11 @@ async def upload(
         sheets = await asyncio.to_thread(spreadsheets.read, data, file_format)
         document["page_count"] = len(sheets)
     else:
-        pdf = await to_pdf(filename, file_format, data)
+        # The conversion is an activity, which the stored PDF it makes points to.
+        async with recorded({"document": str(document_id)}, "convert") as ended:
+            pdf = await to_pdf(filename, file_format, data)
+            ended["agents"] = ["gotenberg"]
+            document["pdf_activity"] = activity()
         document["page_count"] = _pages(pdf)
     document["original_available"] = pdf is None
     # An upload that replaces a document, or whose name is being indexed, requires review.
@@ -329,8 +336,11 @@ async def retry(document_id: str, admin: AdminUser) -> dict:
         "queued",
         actor(admin),
         extra={
+            # A retry is a new round whose attempts count from 1, and earlier runs stay recorded.
             "processing.attempts": 0,
+            "processing.round": document["processing"]["round"] + 1,
             "processing.error": None,
+            "processing.stopped": False,
             "processing.queued_at": now(),
         },
     )
@@ -354,6 +364,7 @@ async def _set_active(document_id: str, admin: dict, active: bool) -> dict:
         await sync_search_state(updated["_id"])
     except Exception as error:
         logger.exception("Search synchronization for %s remains pending", document_id)
+        MAINTENANCE_FAILURES.labels("search_sync").inc()
         raise ApiError(
             503,
             "SEARCH_SYNC_PENDING",

@@ -1,30 +1,29 @@
-"""The entity types and fact predicates of the knowledge graph."""
+"""The knowledge graph's closed lists: entity classes, the forces of a fact and ODRL's operators."""
 
 from typing import Literal
 
-EntityType = Literal[
-    "role",
-    "department",
+# Upper classes any field shares, each a schema.org or gist class.
+EntityClass = Literal[
+    "person",
+    "group",
     "organization",
-    "process",
-    "policy",
-    "form",
-    "system",
-    "document",
+    "place",
+    "work",
+    "artifact",
+    "event",
+    "activity",
     "concept",
 ]
 
-
-Predicate = Literal[
-    "approves",
-    "requires",
-    "responsible_for",
-    "applies_to",
-    "uses",
-    "part_of",
-    "has_limit",
-    "has_deadline",
-    "has_value",
-    "defined_as",
-    "related_to",
+# A rule's deontic force, after ODRL and LegalRuleML, with the constitutive and plain statement.
+Force = Literal[
+    "obligation",
+    "prohibition",
+    "permission",
+    "recommendation",
+    "definition",
+    "statement",
 ]
+
+# The ODRL operators a constraint compares its operand with its value by.
+Operator = Literal["eq", "neq", "lt", "lteq", "gt", "gteq", "isA", "isPartOf", "isAnyOf"]

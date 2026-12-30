@@ -25,8 +25,9 @@ def test_titles_are_due_at_powers_of_two_and_cleaned() -> None:
 
 
 def test_a_description_reads_the_opening_of_every_page() -> None:
-    pages = [f"Page {n}. " + "x" * 2000 for n in range(1, 101)]
+    # A page's words count, and the marks around them neither count nor are cut.
+    pages = [f"<p>Page {n}. " + "x" * 2000 + "</p>" for n in range(1, 101)]
     text = excerpt(pages)
-    assert "Page 100. " in text
+    assert "Page 100. " in text and "<" not in text
     assert len(text) == 100 * MIN_PAGE_CHARS + 99 * len("\n\n")
     assert len(excerpt(pages[:4])) == 4 * 2000 + 3 * len("\n\n")

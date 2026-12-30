@@ -173,3 +173,47 @@ groups:
               type: threshold
               expression: A
               conditions: [{ evaluator: { type: gt, params: [1] } }]
+
+      - uid: knowledge-indexing-failed
+        title: Indexing failed
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: A document failed to index; its page in the app names the step and the error, and a failure from outside the document stops the queue until an admin retries or removes it.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'sum(increase(knowledge_documents_processed_total{result="failed"}[5m]))' }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+
+      - uid: knowledge-maintenance-failed
+        title: Knowledge maintenance failed
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: Housekeeping of indexed knowledge failed, such as removing a retired document's knowledge or making a document searchable or not; the worker's log names the document and the error, and the task stays pending.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: A, instant: true, expr: 'sum(increase(knowledge_maintenance_failures_total[5m]))' }
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]

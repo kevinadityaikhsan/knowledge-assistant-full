@@ -145,12 +145,22 @@ async def test_a_space_sweep_is_a_run_of_its_own(monkeypatch, lineage_records: d
     held.rows = {"c1": {"_id": "c1", "space_id": "finance", "activity": "named"}}
     monkeypatch.setattr(conflicts, "conflicts", held)
     monkeypatch.setattr(conflicts, "activities", lineage_records["activities"])
-    earlier = [("named", "finance"), ("unnamed", "finance"), ("elsewhere", "hr")]
+    earlier = [
+        ("named", "finance"),
+        ("unnamed", "finance"),
+        ("elsewhere", "hr"),
+        ("entities", "finance"),
+    ]
     for run, space in earlier:
-        lineage_records["activities"].rows[run] = {"_id": run, "subject": {"space": space}}
+        name = "entities" if run == "entities" else "conflicts"
+        lineage_records["activities"].rows[run] = {
+            "_id": run,
+            "subject": {"space": space},
+            "name": name,
+        }
     assert await conflicts.swept("finance", replace_open=True) == (2, 0.02)
-    # An earlier sweep no conflict names goes, while one a conflict names or another space's stays.
-    assert {"named", "elsewhere"} <= set(lineage_records["activities"].rows)
+    # An earlier sweep no conflict names goes, while a named one, another space's or step's stays.
+    assert {"named", "elsewhere", "entities"} <= set(lineage_records["activities"].rows)
     assert "unnamed" not in lineage_records["activities"].rows
     for run, _ in earlier:
         lineage_records["activities"].rows.pop(run, None)
@@ -293,3 +303,42 @@ async def test_a_query_is_compared_only_with_vectors_of_its_own_model(
     else:
         with pytest.raises(RuntimeError, match="indexed again with one model"):
             await lineage.queried("fire exits", ["s"])
+
+
+async def test_an_entity_refresh_outside_any_stage_is_a_run_its_entities_name(
+    monkeypatch, lineage_records: dict
+) -> None:
+    held = lineage_records["activities"]
+    await held.insert_one(
+        {"_id": "old", "subject": {"space": "s"}, "name": "entities", "duration_ms": 1}
+    )
+    await held.insert_one(
+        {"_id": "sweep", "subject": {"space": "s"}, "name": "conflicts", "duration_ms": 1}
+    )
+    mention = {
+        "name": "Acme",
+        "surface": "Acme",
+        "aliases": [],
+        "type": "organization",
+        "kind": None,
+    }
+    found = {"id": "ent_1", "space_id": "s", "mentions": [mention], "documents": ["d"]}
+    written: dict = {}
+
+    async def graph(query: str, **params: object) -> list[dict]:
+        if query == graph_store.MENTIONED:
+            return [{**found, "mention_ids": ["m1"]}]
+        if query == graph_store.UPDATE_ENTITIES:
+            written.update(params)
+            return [{"id": "ent_1"}]
+        if query == graph_store.SPACE_RUNS:
+            return [{"runs": [written["activity"]]}]
+        return []
+
+    monkeypatch.setattr(graph_store, "rows", graph)
+    monkeypatch.setattr(lineage, "embed_documents", AsyncMock(return_value=([[1.0]], "gemma")))
+    await graph_store.refresh_entities(["ent_1"])
+    run = held.rows[written["activity"]]
+    assert (run["subject"], run["name"], run["vectors"]) == ({"space": "s"}, "entities", ["gemma"])
+    # The earlier refresh no entity names goes, and the space's other runs stay.
+    assert set(held.rows) == {written["activity"], "sweep"}
