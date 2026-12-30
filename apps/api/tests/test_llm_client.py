@@ -1,6 +1,5 @@
 """LiteLLM wire format, retry boundaries, and deterministic local responses."""
 
-import base64
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -13,7 +12,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from knowledge_assistant.chat.graph import Analysis
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.mock_llm import respond
-from knowledge_assistant.indexing.ocr import OCR_PROMPT, _page_message
+from knowledge_assistant.indexing.ocr import OCR_PROMPT, _picture_part
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
@@ -29,7 +28,9 @@ def test_adapter_preserves_the_alias_and_effort_override() -> None:
     assert overridden.reasoning_effort == "high" and overridden.request_timeout == 12
 
 
-async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_schema_and_inline_picture_survive_the_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     requests = []
 
     def capture(request: httpx.Request) -> httpx.Response:
@@ -46,18 +47,20 @@ async def test_schema_and_inline_pdf_survive_the_client(monkeypatch: pytest.Monk
         assert result.language == "en" and result.in_scope
         tracker = UsageTracker()
         page = await llm.chat_model("ocr").ainvoke(
-            [SystemMessage(content=OCR_PROMPT), _page_message(b"%PDF-1.7 test", 1)],
+            [
+                SystemMessage(content=OCR_PROMPT),
+                HumanMessage(content=[_picture_part(b"PNG")]),
+            ],
             config={"callbacks": [tracker]},
         )
-        assert page.text.startswith("# Mock page")
+        assert page.text.startswith("<h1>Mock page</h1>")
         assert tracker.input_tokens == 50 and tracker.output_tokens == 20 and tracker.cost > 0
     assert requests[0]["response_format"]["type"] == "json_schema"
     assert requests[1]["input"][0]["role"] == "system"
     assert requests[1]["input"][0]["content"] == OCR_PROMPT
     assert requests[1]["input"][1]["content"][0] == {
-        "type": "input_file",
-        "filename": "page-1.pdf",
-        "file_data": "data:application/pdf;base64,JVBERi0xLjcgdGVzdA==",
+        "type": "input_image",
+        "image_url": "data:image/png;base64,UE5H",
         "detail": "high",
     }
 
@@ -71,8 +74,7 @@ async def test_every_live_call_waits_its_turn_sized_by_its_text_and_pictures(
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond), event_hooks=hooks) as c:
         monkeypatch.setattr(llm, "http_client", lambda _: c)
         await llm.chat_model("analyze").ainvoke([HumanMessage(content="When is it due?")])
-        data = base64.b64encode(b"P" * 300_000).decode()
-        picture = {"type": "input_image", "image_url": f"data:image/png;base64,{data}"}
+        picture = _picture_part(b"P" * 300_000)
         await llm.chat_model("ocr").ainvoke([HumanMessage(content=[picture])])
     asked, page = calls
     assert (asked.account, asked.background) == ("openai", False)

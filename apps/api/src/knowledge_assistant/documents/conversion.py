@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 ZIP = b"PK\x03\x04"
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+DAMAGED = "The PDF is damaged and can't be read. Save it again and upload that."
 
 # The leading bytes per extension, where a CSV has none and is checked when it is read.
 SIGNATURES = {
@@ -85,8 +86,7 @@ def page_count(pdf: bytes) -> int:
         raise ApiError(422, "CONVERSION_FAILED", message) from exc
     # A damaged PDF can break the parser anywhere.
     except Exception as exc:
-        message = "The PDF is damaged and can't be read. Save it again and upload that."
-        raise ApiError(422, "CONVERSION_FAILED", message) from exc
+        raise ApiError(422, "CONVERSION_FAILED", DAMAGED) from exc
     if pages == 0:
         raise ApiError(422, "EMPTY_DOCUMENT", "The document has no pages.")
     return pages

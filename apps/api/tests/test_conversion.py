@@ -1,8 +1,10 @@
 import io
 
+import httpx
 import pytest
 from pypdf import PdfWriter
 
+from knowledge_assistant.clients import gotenberg
 from knowledge_assistant.documents.conversion import (
     check_format,
     clean_filename,
@@ -82,3 +84,19 @@ def test_a_locked_pdf_and_an_empty_file_say_what_is_wrong() -> None:
         page_count(locked.getvalue())
     with pytest.raises(ApiError, match="file is empty"):
         check_format("Policy.pdf", b"")
+
+
+async def test_a_form_in_word_is_converted_with_its_answers_as_print(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[bytes] = []
+
+    async def convert(request: httpx.Request) -> httpx.Response:
+        asked.append(await request.aread())
+        return httpx.Response(200, content=b"%PDF")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(convert))
+    monkeypatch.setattr(gotenberg.httpx, "AsyncClient", lambda **_: client)
+    assert await gotenberg.convert_to_pdf("Form.docx", b"word") == b"%PDF"
+    # A field would cut an answer longer than its line, and hide it from the page's own text.
+    assert b'name="exportFormFields"\r\n\r\nfalse\r\n' in asked[0] and b"word" in asked[0]

@@ -28,8 +28,8 @@ s3 = boto3.client(
         retries={"mode": "standard", "max_attempts": 3},
     ),
 )
-# A document's files: its PDF, its original upload, and its spreadsheet tables.
-Kind = Literal["pdf", "source", "tables"]
+# A document's files: its PDF, its pages as read, its original upload and its spreadsheet tables.
+Kind = Literal["pdf", "html", "source", "tables"]
 KINDS: tuple[Kind, ...] = get_args(Kind)
 DOCUMENT_KEY = re.compile(rf"documents/([0-9a-f]{{24}})\.(?:{'|'.join(KINDS)})")
 CONTENT_TYPES = {"pdf": "application/pdf"}

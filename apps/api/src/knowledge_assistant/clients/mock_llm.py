@@ -5,7 +5,7 @@ import json
 import httpx
 
 STATEMENT = "Reimbursement claims are submitted within 30 days of the expense date."
-OCR = f"# Mock page\n\n{STATEMENT}"
+OCR = f"<h1>Mock page</h1><p>{STATEMENT}</p>"
 RESPONSES: dict[str, str | dict] = {
     "chat": "This is a canned answer about the document's reimbursement deadline [1].",
     "analyze": {

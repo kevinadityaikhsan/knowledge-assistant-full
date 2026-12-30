@@ -4,8 +4,12 @@ import pytest
 from bs4 import BeautifulSoup
 
 from knowledge_assistant.clients.llm import Refused
+from knowledge_assistant.indexing.ocr import OCR_PROMPT
 from knowledge_assistant.indexing.page_record import (
+    ATTRIBUTES,
+    ELEMENTS,
     GRID,
+    Page,
     document_record,
     record,
 )
@@ -16,6 +20,11 @@ RECORDED = (
     "<table><tbody><tr><th>Dose</th><th>Age</th></tr><tr><td>5 mg</td><td>Adult</td></tr>"
     "</tbody></table>"
 )
+
+
+def test_the_prompt_names_every_element_and_attribute_the_record_keeps() -> None:
+    for name in (*ELEMENTS, *ATTRIBUTES):
+        assert f"`{name}`" in OCR_PROMPT
 
 
 @pytest.mark.parametrize(
@@ -165,11 +174,11 @@ def test_a_table_whose_cells_dont_make_one_grid_is_refused(table: str) -> None:
         record(table)
 
 
-def test_a_documents_file_holds_its_pages_each_in_a_section_of_its_number() -> None:
-    held = document_record(["<p>One</p>", "<p>Two</p>"])
+def test_a_documents_file_holds_each_page_in_a_section_naming_its_number_and_answers() -> None:
+    held = document_record([Page("<p>One</p>", ["a"]), Page("<p>Two</p>", ["b", "c"])])
     assert held == (
-        '<section data-page="1">\n<p>One</p>\n</section>\n'
-        '<section data-page="2">\n<p>Two</p>\n</section>\n'
+        '<section data-page="1" data-answers="a">\n<p>One</p>\n</section>\n'
+        '<section data-page="2" data-answers="b c">\n<p>Two</p>\n</section>\n'
     )
 
 

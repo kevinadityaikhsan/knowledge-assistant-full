@@ -1,6 +1,7 @@
 """A page as the knowledge base stores it: HTML of the words, signs and structure it prints."""
 
 from collections.abc import Iterable
+from typing import NamedTuple
 
 from bs4 import BeautifulSoup
 from bs4.element import NavigableString, Tag
@@ -87,11 +88,19 @@ def record(reading: str) -> str:
     return str(soup).strip()
 
 
-def document_record(records: Iterable[str]) -> str:
-    """The document's pages as one HTML file, each in a section of its number."""
+class Page(NamedTuple):
+    """A page's record and the ids of the kept answers it was made from."""
+
+    record: str
+    answers: list[str]
+
+
+def document_record(pages: Iterable[Page]) -> str:
+    """The document's pages as one HTML file, each in a section naming its number and answers."""
     return "".join(
-        f'<section data-page="{number}">\n{held}\n</section>\n'
-        for number, held in enumerate(records, start=1)
+        f'<section data-page="{number}" data-answers="{" ".join(page.answers)}">\n'
+        f"{page.record}\n</section>\n"
+        for number, page in enumerate(pages, start=1)
     )
 
 

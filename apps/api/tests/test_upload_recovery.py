@@ -254,4 +254,4 @@ async def test_deleting_artifacts_propagates_a_partial_storage_failure(
     monkeypatch.setattr(storage, "s3", SimpleNamespace(delete_object=delete_object))
     with pytest.raises(RuntimeError, match="Source removal failed"):
         await storage.delete_artifacts("a" * 24)
-    assert deleted == [f"documents/{'a' * 24}.pdf", f"documents/{'a' * 24}.source"]
+    assert deleted == [f"documents/{'a' * 24}.{kind}" for kind in ("pdf", "html", "source")]

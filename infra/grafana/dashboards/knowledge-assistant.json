@@ -1862,7 +1862,7 @@
     },
     {
       "type": "timeseries",
-      "title": "OCR pages per minute",
+      "title": "Page readings an hour, by reason",
       "id": 23,
       "datasource": {
         "type": "prometheus",
@@ -1880,8 +1880,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(knowledge_ocr_pages_total[5m])) * 60",
-          "legendFormat": "pages",
+          "expr": "sum by (reason) (increase(knowledge_ocr_readings_total[1h]))",
+          "legendFormat": "{{reason}}",
           "refId": "A"
         }
       ],
@@ -1890,8 +1890,7 @@
           "unit": "short",
           "min": 0,
           "color": {
-            "mode": "fixed",
-            "fixedColor": "#3987e5"
+            "mode": "palette-classic"
           },
           "custom": {
             "lineWidth": 2,
@@ -1907,7 +1906,7 @@
         "legend": {
           "displayMode": "list",
           "placement": "bottom",
-          "showLegend": false
+          "showLegend": true
         },
         "tooltip": {
           "mode": "multi",

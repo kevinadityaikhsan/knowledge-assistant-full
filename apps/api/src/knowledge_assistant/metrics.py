@@ -45,7 +45,9 @@ INDEXING_STAGE = Histogram(
     ["stage"],
     buckets=(0.1, 0.5, 1, 5, 15, 30, 60, 120, 300, 600),
 )
-OCR_PAGES = Counter("knowledge_ocr_pages_total", "Pages transcribed by OCR")
+OCR_READINGS = Counter(
+    "knowledge_ocr_readings_total", "Readings of pages by what each was for", ["reason"]
+)
 
 RATE_LIMITED = Counter("knowledge_rate_limited_total", "Requests rejected by a limit", ["scope"])
 LOGIN_FAILURES = Counter("knowledge_login_failures_total", "Failed logins")

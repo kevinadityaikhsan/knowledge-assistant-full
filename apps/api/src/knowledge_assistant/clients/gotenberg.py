@@ -10,6 +10,8 @@ async def convert_to_pdf(filename: str, data: bytes) -> bytes:
         response = await client.post(
             f"{settings.gotenberg_url}/forms/libreoffice/convert",
             files={"files": (filename, data)},
+            # A form's answers become text of the page, as a field cuts one longer than its line.
+            data={"exportFormFields": "false"},
         )
     response.raise_for_status()
     return response.content
