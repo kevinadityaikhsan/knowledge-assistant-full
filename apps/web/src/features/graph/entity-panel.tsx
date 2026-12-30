@@ -5,23 +5,21 @@ import { MessageSquare, Network, Route, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { EntityChip, PageChip, SourceChip } from "@/features/graph/chips";
+import { EntityChip, FactSource, PageChip } from "@/features/graph/chips";
 import { askAbout, chatAbout } from "@/features/graph/entity-search";
-import { RELATIONS, relation } from "@/features/graph/relations";
+import { FactTerms, forceLabel, forceRank } from "@/features/graph/forces";
 import { TypeDot } from "@/features/graph/type-dot";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { useReaderLanguage } from "@/lib/language";
-import { plainWords } from "@/lib/format";
 import type { Entity, EntityRef, Fact, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
 
-const ORDER = Object.keys(RELATIONS);
 const GROUPINGS = [
-  { value: "relation", label: "By relation" },
+  { value: "force", label: "By force" },
   { value: "document", label: "By document" },
 ] as const;
 type Grouping = (typeof GROUPINGS)[number]["value"];
@@ -41,17 +39,9 @@ function FactItem({ fact, other, highlighted, onOpen }: {
       className={cn("grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border bg-card p-2.5 text-sm",
         highlighted && "border-primary/50 ring-3 ring-primary/15")}>
       <p className="leading-relaxed">{fact.statement}</p>
-      {(fact.value || fact.condition) && (
-        <div className="grid gap-0.5 text-xs">
-          {fact.value && <p className="font-medium">{fact.value}</p>}
-          {fact.condition && <p className="text-muted-foreground">{fact.condition}</p>}
-        </div>
-      )}
-      <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic wrap-anywhere">“{plainWords(fact.quote)}”</blockquote>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {other && <EntityChip entity={other} onOpen={onOpen} />}
-        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
-      </div>
+      <FactTerms fact={fact} />
+      <blockquote className="border-l-2 pl-2 text-xs text-muted-foreground italic wrap-anywhere">“{fact.quotes.map((quote) => quote.text).join(" … ")}”</blockquote>
+      <FactSource fact={fact}>{other && <EntityChip entity={other} onOpen={onOpen} />}</FactSource>
     </li>
   );
 }
@@ -63,15 +53,15 @@ interface Group {
   items: { fact: Fact; other: EntityRef | null }[];
 }
 
-/** Facts grouped by how they read from this entity ("Approves", "Approved by", …) or by document. */
+/** Facts grouped by force, those about this entity before those that name it, or by document. */
 function groupFacts(entity: Entity, facts: Fact[], grouping: Grouping): Group[] {
   const groups = new Map<string, Group>();
   for (const fact of facts) {
     const outgoing = fact.subject.id === entity.id;
-    const words = relation(fact.predicate);
-    const key = grouping === "document" ? fact.document_id : outgoing ? words.outgoing : words.incoming;
+    const force = outgoing ? forceLabel(fact.force) : `${forceLabel(fact.force)}, naming it`;
+    const key = grouping === "document" ? fact.document_id : force;
     const label = grouping === "document" ? fact.filename : key;
-    const rank = grouping === "document" ? 0 : ORDER.indexOf(fact.predicate) + (outgoing ? 0 : ORDER.length);
+    const rank = grouping === "document" ? 0 : forceRank(fact.force) + (outgoing ? 0 : 10);
     const group = groups.get(key) ?? { key, label, rank, items: [] };
     group.items.push({ fact, other: outgoing ? fact.object : fact.subject });
     groups.set(key, group);
@@ -144,7 +134,7 @@ export function EntityPanel({ spaceId, entityId, documentId, selected, selectedR
   onConnect: () => void;
 }) {
   const query = useEntity(spaceId, entityId, documentId);
-  const [grouping, setGrouping] = useState<Grouping>("relation");
+  const [grouping, setGrouping] = useState<Grouping>("force");
   const language = useReaderLanguage();
   if (query.error) return <p className="text-sm text-muted-foreground">{query.error.message}</p>;
   if (!query.data) return <Skeleton className="h-40 w-full" />;
@@ -194,8 +184,8 @@ export function EntityPanel({ spaceId, entityId, documentId, selected, selectedR
             <li key={doc.document_id} className="grid grid-cols-[minmax(0,1fr)] gap-1.5 rounded-lg border p-2.5">
               <Link href={`/document/${doc.document_id}`} className="font-medium wrap-anywhere hover:underline">{doc.filename}</Link>
               <div className="flex flex-wrap gap-1">
-                {doc.pages.map((page) => (
-                  <PageChip key={page} documentId={doc.document_id} filename={doc.filename} page={page} />
+                {doc.places.map((place) => (
+                  <PageChip key={place.page} documentId={doc.document_id} filename={doc.filename} place={place} />
                 ))}
               </div>
             </li>

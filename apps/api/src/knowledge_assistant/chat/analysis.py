@@ -375,7 +375,7 @@ async def analyze_question(state: dict) -> Analysis:
         ("human", json.dumps(context, ensure_ascii=False)),
     ]
     if analysis is None:
-        tracing.tag_trace({"analysis_provider": "luna_fallback"})
+        tracing.tag_trace({"analysis_provider": "luna"})
         form = reply_form(Analysis, result, state)
         model = chat_model("analyze").with_structured_output(form, method="json_schema")
         analysis = await model.ainvoke(prompt)

@@ -39,15 +39,19 @@ def _changes_out(changes: dict | None) -> dict | None:
     }
 
 
-def _processing_out(processing: dict, with_cost: bool, queue_position: int | None) -> dict:
+def _processing_out(
+    processing: dict, runs: list[dict], with_cost: bool, queue_position: int | None
+) -> dict:
     stages = []
-    for stage in processing["stages"]:
+    for stage in runs:
         entry = {
             "name": stage["name"],
             "attempt": stage["attempt"],
             "started_at": iso(stage["started_at"]),
             "duration_ms": stage["duration_ms"],
             "error": stage.get("error"),
+            # A stage stores the answers it refused only where it refused one.
+            "refused": stage.get("refused", []),
         }
         if with_cost:
             entry |= {field: stage[field] for field in COST_FIELDS}
@@ -67,7 +71,11 @@ def _processing_out(processing: dict, with_cost: bool, queue_position: int | Non
 
 
 def document_out(
-    document: dict, viewer: dict, would_replace: list[dict], queue_position: int | None
+    document: dict,
+    viewer: dict,
+    would_replace: list[dict],
+    queue_position: int | None,
+    runs: list[dict],
 ) -> dict:
     with_cost = can_see_cost(document, viewer)
     out = {
@@ -97,7 +105,7 @@ def document_out(
         "replaced_by": str(document["replaced_by"]) if document["replaced_by"] else None,
         "replaced_at": iso(document["replaced_at"]),
         "would_replace": would_replace,
-        "processing": _processing_out(document["processing"], with_cost, queue_position),
+        "processing": _processing_out(document["processing"], runs, with_cost, queue_position),
     }
     if with_cost:
         out["usage"] = usage_out(document["usage"])

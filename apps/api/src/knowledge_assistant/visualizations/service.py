@@ -109,7 +109,5 @@ async def representation(message: dict) -> dict:
         "activities": visual.get("activities", []) if eligible else [],
         "read_only": visual.get("read_only", False) or not eligible,
         "id": str(message["_id"]),
-        "citations": [
-            citation_out(c, statuses.get(c["document_id"], "deleted")) for c in visual["citations"]
-        ],
+        "citations": [citation_out(c, statuses) for c in visual["citations"]],
     }

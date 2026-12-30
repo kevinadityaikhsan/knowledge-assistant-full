@@ -22,6 +22,7 @@ from knowledge_assistant.settings import settings
 from knowledge_assistant.shared.errors import install_error_handlers
 from knowledge_assistant.shared.logging import RequestIdMiddleware, setup_logging
 from knowledge_assistant.spaces.facts import router as facts_router
+from knowledge_assistant.spaces.kinds import router as kinds_router
 from knowledge_assistant.spaces.router import router as spaces_router
 from knowledge_assistant.users.groups import router as groups_router
 from knowledge_assistant.users.router import router as users_router
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
         groups_router,
         spaces_router,
         facts_router,
+        kinds_router,
         chatrooms_router,
         chat_router,
         sections_router,

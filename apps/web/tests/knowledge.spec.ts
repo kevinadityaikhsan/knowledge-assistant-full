@@ -29,7 +29,7 @@ for (const width of [390, 1440]) {
     await mockApi(page);
     await mockPdf(page, ["Contents", "Claims have a limit of USD 100 a day."]);
     await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: [{
-      id: "fact", predicate: "has_value", value: "USD 100", condition: null, statement: "The limit is USD 100.", quote: "a limit of **USD 100**",
+      id: "fact", force: "statement", action: "is", value: "USD 100", constraints: [], based_on: null, statement: "The limit is USD 100.", quotes: [{ text: "a limit of USD 100" }], titles: [],
       document_id: "document", filename: "Policy.pdf", page: 2, subject: { id: "claim", name: "Claim", type: "concept" }, object: null,
     }] }));
     await page.goto("/explore/facts?space=finance");
@@ -81,24 +81,24 @@ test("a failed facts request is distinct from an empty result", async ({ page })
   await expect(page.getByText("No facts yet. They appear once documents in this space are indexed.", { exact: true })).toBeVisible();
 });
 
-test("facts are narrowed by the kinds the documents hold, and by words", async ({ page }) => {
+test("facts are narrowed by the forces the documents hold, and by words", async ({ page }) => {
   await mockApi(page);
   const asked: URLSearchParams[] = [];
   await page.route("**/api/v1/spaces/finance/facts?**", (route) => {
     const params = new URL(route.request().url()).searchParams;
     asked.push(params);
     return route.fulfill({ json: ["Report injuries.", "Keep the accident book."].map((statement, index) => ({
-      id: `fact-${index}`, predicate: "responsible_for", value: null, condition: null, statement, quote: statement,
-      document_id: "document", filename: "Policy.pdf", page: 1, subject: { id: "employer", name: "Employer", type: "role" }, object: null,
+      id: `fact-${index}`, force: "obligation", action: "reports", value: null, constraints: [], based_on: null, statement, quotes: [{ text: statement }], titles: [],
+      document_id: "document", filename: "Policy.pdf", page: 1, subject: { id: "employer", name: "Employer", type: "group" }, object: null,
     })) });
   });
   await page.goto("/explore/facts?space=finance");
   const kinds = page.getByRole("group", { name: "Kinds of fact" });
-  await expect(kinds.getByRole("button")).toHaveText(["All 3", "Who does what 2", "Figures 1"]);
+  await expect(kinds.getByRole("button")).toHaveText(["All 3", "Must do 2", "Statements 1"]);
   await expect(page.getByRole("region", { name: "Employer", exact: true }).getByRole("listitem")).toHaveCount(2);
-  await kinds.getByRole("button", { name: /^Who does what/ }).click();
-  await expect(page).toHaveURL(/kind=duties/);
-  await expect.poll(() => asked.at(-1)!.getAll("predicate")).toEqual(["responsible_for", "approves"]);
+  await kinds.getByRole("button", { name: /^Must do/ }).click();
+  await expect(page).toHaveURL(/force=obligation/);
+  await expect.poll(() => asked.at(-1)!.getAll("force")).toEqual(["obligation"]);
   await page.getByRole("searchbox", { name: "Search facts" }).fill("injuries");
   await expect.poll(() => asked.at(-1)!.get("q")).toBe("injuries");
 });
@@ -155,17 +155,85 @@ test("a changed predecessor requires fresh replacement confirmation", async ({ p
   ]);
 });
 
-test("fact quotes show the passage's words without its Markdown marks", async ({ page }) => {
+test("a spreadsheet's facts name their worksheet wherever they are shown", async ({ page }) => {
+  await mockApi(page);
+  const subject = { id: "entity-0", name: "Provisional figures", type: "concept" };
+  const place = { document_id: "book", filename: "Injuries.xlsx", page: 3, worksheet: "Notes" };
+  const fact = { id: "fact", force: "statement", action: "is", value: "2027", constraints: [], based_on: null, statement: "The figures are finalised in 2027.",
+    quotes: [{ text: "finalised in 2027" }], titles: [], ...place, subject, object: null, space_id: "finance" };
+  await page.route("**/api/v1/search?**", (route) => route.fulfill({ json: { documents: [], topics: [], facts: [fact] } }));
+  await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: [fact] }));
+  await page.route("**/api/v1/spaces/finance/entities/entity-0", (route) => route.fulfill({ json: {
+    ...subject, space_id: "finance", aliases: [], facts: [fact], questions: [],
+    documents: [{ document_id: "book", filename: "Injuries.xlsx", places: [{ page: 3, worksheet: "Notes" }, { page: 4, worksheet: "Table 1" }] }] } }));
+  const source = page.getByRole("main").getByRole("button", { name: "Injuries.xlsx, worksheet Notes", exact: true });
+  for (const [path, count] of [["search?q=figures", 1], ["facts?space=finance", 1], ["map?space=finance&entity=entity-0", 2]] as const) {
+    await page.goto(`/explore/${path}`);
+    await expect(source).toHaveCount(count);
+    await expect(source.last()).toContainText("Notes");
+    await expect(page.getByRole("main").getByText(/\bp\. \d/)).toHaveCount(0);
+  }
+  await expect(page.getByRole("button", { name: "Injuries.xlsx, worksheet Table 1", exact: true })).toHaveText("Table 1");
+});
+
+for (const width of [390, 1440]) test.describe(`${width}px a fact nothing confirmed`, () => {
+  test.use({ viewport: { width, height: 900 }, hasTouch: width === 390, isMobile: width === 390 });
+  test("a table fact shows its titles, names the words nothing confirmed and opens its page at its quotes", async ({ page }, testInfo) => {
+    await mockApi(page);
+    const subject = { id: "entity-0", name: "Linezolid", type: "concept" };
+    const fact = { id: "fact", force: "statement", action: "is", value: "600 mg Q12h", constraints: [{ operand: "", operator: "eq", value: "CRRT" }], based_on: null,
+      statement: "Linezolid is given at 600 mg every 12 hours on CRRT.",
+      quotes: [{ text: "600 mg Q12h", before: "Linezolid (PO/IV)", after: "", unconfirmed: true }], titles: ["Linezolid (PO/IV)", "CRRT"],
+      document_id: "guide", filename: "Dosing guide.pdf", page: 5, subject, object: null, space_id: "finance" };
+    const opened: number[] = [];
+    await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: [fact] }));
+    await page.route("**/api/v1/documents/guide/file-link?**", (route) => {
+      opened.push(Number(new URL(route.request().url()).searchParams.get("page")));
+      return route.fulfill({ json: { url: "/fixture.pdf" } });
+    });
+    await page.goto("/explore/facts?space=finance");
+    const notice = page.getByRole("button", {
+      name: "Check “600 mg Q12h” on page 5 of Dosing guide.pdf: it was read from the page's picture alone.", exact: true });
+    await expect(notice).toBeVisible();
+    await expect(page.getByRole("main").getByText("Table titles: Linezolid (PO/IV) · CRRT", { exact: true })).toBeVisible();
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.getByRole("main").screenshot({ path: testInfo.outputPath(`fact-unconfirmed-${scheme}.png`) });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (width === 390) await notice.tap();
+    else await notice.click();
+    await expect.poll(() => opened).toContain(5);
+  });
+});
+
+test("a fact's quote shows the words and signs its page prints", async ({ page }) => {
   await mockApi(page);
   const subject = { id: "entity-0", name: "Current assets", type: "concept" };
-  const fact = { id: "fact", predicate: "part_of", value: null, condition: null, statement: "Current assets are assets.",
-    quote: "## Balance\n| **AKTIVA** | | *Aktiva Lancar* |\n|:---|---|\n> see LAPORAN_KEUANGAN `p. 4` _note_",
+  const fact = { id: "fact", force: "statement", action: "is part of", value: null, constraints: [], based_on: null, statement: "Current assets are assets.",
+    quotes: [{ text: "> 5 mg per day Ada / Tidak *) |Z| <ULN LAPORAN_KEUANGAN 2*500" }], titles: [],
     document_id: "document", filename: "Policy.pdf", page: 4, subject, object: null };
   await page.route("**/api/v1/spaces/finance/entities/entity-0", (route) => route.fulfill({ json: {
     ...subject, space_id: "finance", aliases: [], facts: [fact], documents: [], questions: [] } }));
   await page.goto("/explore/map?space=finance&entity=entity-0");
   await expect(page.locator("main aside blockquote")).toHaveText(
-    "“Balance AKTIVA Aktiva Lancar see LAPORAN_KEUANGAN p. 4 note”");
+    "“> 5 mg per day Ada / Tidak *) |Z| <ULN LAPORAN_KEUANGAN 2*500”");
+});
+
+test("a fact reads its conditions as bounds, names what sets it and stands under its force", async ({ page }) => {
+  await mockApi(page);
+  const subject = { id: "entity-0", name: "First-aider", type: "group" };
+  const rules = { id: "rules", name: "First-Aid Regulations 1981", type: "work" };
+  const fact = { id: "fact", force: "recommendation", action: "be available", value: "At least one", statement: "At least one first-aider should be available for every 50 employed.",
+    constraints: [{ operand: "How many employees do you have?", operator: "gt", value: "50" }, { operand: "", operator: "eq", value: "Higher-hazard" }],
+    based_on: rules, quotes: [{ text: "At least one" }], titles: [], document_id: "document", filename: "Policy.pdf", page: 7, subject, object: null };
+  await page.route("**/api/v1/spaces/finance/entities/entity-0", (route) => route.fulfill({ json: {
+    ...subject, space_id: "finance", kind: "first-aid personnel", aliases: [], facts: [fact], documents: [], questions: [] } }));
+  await page.goto("/explore/map?space=finance&entity=entity-0");
+  const panel = page.locator("main aside");
+  await expect(panel.getByText("Advised", { exact: false }).first()).toBeVisible();
+  await expect(panel.getByText("Holds when: How many employees do you have?: more than 50 · Higher-hazard", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Set by First-Aid Regulations 1981", { exact: true })).toBeVisible();
 });
 
 for (const width of [390, 768, 1024, 1440]) {
@@ -271,7 +339,7 @@ for (const width of [390, 1440]) {
         { kind: "removed", summary: "Isolation rooms are no longer described.", before: "Schools can use isolation rooms.", after: null, page: 12 },
         { kind: "added", summary: "Removal from the classroom has its own rules.", before: null, after: long, page: 1 },
       ],
-      tables_compared: true, compared_at: "2026-10-27T00:00:00Z",
+      compared_at: "2026-10-27T00:00:00Z",
     } };
     await page.goto("/document/document");
     const changes = page.getByRole("region", { name: "What changed in this version" });

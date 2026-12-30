@@ -1,12 +1,11 @@
 import type Graph from "graphology";
 import forceAtlas2 from "graphology-layout-forceatlas2";
 
-import { relation } from "@/features/graph/relations";
 import type { FactPath } from "@/lib/types";
 
 export type Point = { x: number; y: number };
 
-/** A relation's name at the middle of a path edge, between the two entities it links. */
+/** A fact's action at the middle of a path edge, between the two entities it links. */
 export interface Caption extends Point {
   label: string;
   ends: [string, string];
@@ -49,7 +48,7 @@ export function pathColumns(paths: FactPath[]): { positions: Map<string, Point>;
       const key = `${path.entities[step].id}>${path.entities[step + 1].id}`;
       if (a && b && !captions.has(key)) {
         captions.set(key, {
-          x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, label: relation(fact.predicate).edge,
+          x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, label: fact.action,
           ends: [path.entities[step].id, path.entities[step + 1].id],
         });
       }

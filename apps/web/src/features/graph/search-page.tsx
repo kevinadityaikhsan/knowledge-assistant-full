@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { EntityChip, SourceChip } from "@/features/graph/chips";
+import { EntityChip, FactSource } from "@/features/graph/chips";
 import { chatAbout } from "@/features/graph/entity-search";
 import { ExploreBar } from "@/features/graph/explore-tabs";
 import { exploreHref, topicHref } from "@/features/graph/routes";
@@ -38,10 +38,9 @@ function FactRow({ fact }: { fact: Fact & { space_id: SpaceId } }) {
   return (
     <li className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-start gap-2 border-b py-3 last:border-0">
       <p className="leading-relaxed text-pretty">{fact.statement}</p>
-      <div className="flex max-w-full flex-wrap items-center gap-2">
-        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
+      <FactSource fact={fact}>
         <EntityChip entity={fact.subject} href={topicHref(fact.space_id, fact.subject.id)} />
-      </div>
+      </FactSource>
     </li>
   );
 }

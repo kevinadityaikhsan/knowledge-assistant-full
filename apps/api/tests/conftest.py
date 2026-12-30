@@ -140,6 +140,7 @@ def lineage_records(monkeypatch: pytest.MonkeyPatch) -> dict[str, Records]:
         monkeypatch.setattr(f"knowledge_assistant.lineage.{name}", records)
     monkeypatch.setattr("knowledge_assistant.documents.service.activities", held["activities"])
     monkeypatch.setattr("knowledge_assistant.documents.service.decisions", held["decisions"])
+    monkeypatch.setattr("knowledge_assistant.spaces.router.activities", held["activities"])
     monkeypatch.setattr("knowledge_assistant.knowledge.graph_store.activities", held["activities"])
     for name, records in held.items():
         monkeypatch.setattr(f"knowledge_assistant.indexing.lineage_check.{name}", records)

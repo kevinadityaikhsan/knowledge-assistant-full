@@ -8,7 +8,7 @@ import { MessageVisualization } from "@/features/chat/visualization";
 
 import { AnswerMarkdown, CitationList } from "@/features/chat/answer";
 import { AnswerContext } from "@/features/chat/citation-card";
-import type { EntityMatcher } from "@/features/chat/entity-links";
+import { ExploreTopics } from "@/features/chat/answer-topics";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
@@ -198,13 +198,12 @@ function plainText(message: Message, shown: Shown, visual?: Visualization): stri
   return sources.length ? `${content}\n\nSources:\n${sources.join("\n")}` : content;
 }
 
-export function AssistantMessage({ message, question, latest = false, entities = null, onAsk, onFocusView, earlierVersion, onOpenView }: {
+export function AssistantMessage({ message, question, latest = false, onAsk, onFocusView, earlierVersion, onOpenView }: {
   message: Message;
   /** The question this message answers. */
   question?: string;
   /** The newest answer, which offers questions to ask next. */
   latest?: boolean;
-  entities?: EntityMatcher | null;
   onAsk?: (question: string, effort?: ReasoningEffort, visualizationId?: string) => void;
   onFocusView?: (messageId: string, activityId: string) => void;
   earlierVersion?: boolean;
@@ -244,7 +243,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
   return (
     <AnswerContext.Provider value={cited}><CitationNumbers value={numbers}><div ref={row} id={`message-${message.id}`} data-answer tabIndex={-1} className="min-w-0 scroll-mt-4 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
       {visual ? <MessageVisualization message={message} onFocus={onFocusView} earlier={earlierVersion} onOpen={onOpenView} />
-        : <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} entities={completed ? entities : null} />}
+        : <AnswerMarkdown content={message.content || "_No answer._"} citations={citations} />}
       {!earlierVersion && <CitationList citations={citations} content={message.content} drawn={drawn} reserveSpace={!!message.visualization_id} />}
       {!earlierVersion && completed && (
         <div data-read-anchor role="group" aria-label="Answer actions" className="mt-2 -ml-2 flex items-center gap-0.5 text-muted-foreground">
@@ -252,6 +251,7 @@ export function AssistantMessage({ message, question, latest = false, entities =
           <Feedback message={message} />
           {question && onAsk && <Button variant="ghost" size="icon" aria-label="Answer again" onClick={() => onAsk(question, "high")}><RotateCcw /></Button>}
           <Details message={message} />
+          {(message.topics?.length ?? 0) > 0 && <ExploreTopics topics={message.topics ?? []} />}
           {suggestions.length > 0 && onAsk && <AskNext suggestions={suggestions} onAsk={onAsk} column={row} />}
         </div>
       )}

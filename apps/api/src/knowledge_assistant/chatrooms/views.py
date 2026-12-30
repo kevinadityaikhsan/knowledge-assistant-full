@@ -34,6 +34,7 @@ MESSAGE_FIELDS = (
     "reasoning_effort",
     "feedback",
     "suggestions",
+    "topics",
     "parts",
     "user_message_id",
     "visualization_parent_id",
@@ -44,7 +45,7 @@ MESSAGE_FIELDS = (
 )
 
 
-def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
+def message_out(message: dict, statuses: dict[str, str]) -> dict:
     out = {
         "id": str(message["_id"]),
         "chatroom_id": str(message["chatroom_id"]),
@@ -57,15 +58,13 @@ def message_out(message: dict, document_statuses: dict[str, str]) -> dict:
             "status": message["status"],
             "space_ids": message["space_ids"],
             "language": message["language"],
-            "citations": [
-                citation_out(c, document_statuses.get(c["document_id"], "deleted"))
-                for c in message["citations"]
-            ],
+            "citations": [citation_out(c, statuses) for c in message["citations"]],
             "usage": usage_out(message["usage"]),
             "latency": message["latency"],
             "reasoning_effort": message.get("reasoning_effort"),
             "feedback": message["feedback"],
             "suggestions": message.get("suggestions", []),
+            "topics": message.get("topics", []),
             "parts": message.get("parts", []),
             "proofs": message.get("proofs"),
             "user_message_id": message.get("user_message_id"),

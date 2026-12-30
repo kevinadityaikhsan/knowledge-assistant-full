@@ -94,10 +94,24 @@ async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
     cursor.__aiter__.side_effect = broken_history
     cursor.close = AsyncMock()
 
-    async def pick(citations: list, asked: AsyncIterator[str], language: str) -> list:
+    async def pick(
+        citations: list, mentioned: set[str], asked: AsyncIterator[str], language: str
+    ) -> list:
+        assert mentioned == {"e1", "e2"}
         return [question async for question in asked]
 
+    named = [
+        {
+            "id": f"e{n}",
+            "space_id": "finance",
+            "name": f"Topic {n}",
+            "type": "concept",
+        }
+        for n in (1, 2)
+    ]
     monkeypatch.setattr(stream, "next_questions", pick)
+    monkeypatch.setattr(stream, "cited_entities", AsyncMock(return_value=named))
+    monkeypatch.setattr(stream, "TOPICS", 1)
     monkeypatch.setattr(stream, "build_citations", lambda *_: [{"document_id": "document"}])
     monkeypatch.setattr(
         stream, "messages", SimpleNamespace(find=lambda *_: cursor, insert_one=insert)
@@ -111,6 +125,10 @@ async def test_suggestion_history_failure_does_not_lose_a_completed_answer(
     saved = insert.await_args.args[0]
     assert message_id == str(saved["_id"])
     assert saved["content"] == "Completed answer" and saved["suggestions"] == []
+    # The topics offered are the entities the cited passages name most, as readers see them.
+    assert saved["topics"] == [
+        {"id": "e1", "space_id": "finance", "name": "Topic 1", "type": "concept"}
+    ]
     assert saved["usage"]["cost_usd"] == 0.01
     assert update.await_args.args[1]["$inc"]["usage.cost_usd"] == 0.01
     cursor.close.assert_awaited_once()

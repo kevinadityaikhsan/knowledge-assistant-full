@@ -13,23 +13,22 @@ import { OriginalFile } from "@/features/documents/original-file";
 import { useDocument } from "@/lib/documents";
 import { DocumentFacts, FileIcon } from "@/features/documents/status-badge";
 import { Tag } from "@/components/tag";
-import { EntityChip, PageChip } from "@/features/graph/chips";
+import { EntityChip, FactSource, PageChip } from "@/features/graph/chips";
 import { exploreHref, topicHref } from "@/features/graph/routes";
 import { QueryError } from "@/components/query-error";
-import { RELATIONS, relation } from "@/features/graph/relations";
+import { FactTerms, forceLabel, forceRank } from "@/features/graph/forces";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { inLanguage, useReaderLanguage } from "@/lib/language";
-import { STATUS_LABELS, formatDate, isSpreadsheet } from "@/lib/format";
+import { STATUS_LABELS, formatDate, formatPlace, isSpreadsheet } from "@/lib/format";
 import type { DocumentChange, DocumentChanges, Fact, GraphResponse, KnowledgeDocument } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { graphQuery, queryKeys } from "@/lib/query-keys";
 
-const ORDER = Object.keys(RELATIONS);
-// Relations folded by default, so the ones that state rules open first.
-const FOLDED = ["has_value", "part_of", "uses", "related_to"];
+// What a document lets or makes a reader do opens first, and what it describes stays folded.
+const FOLDED: Fact["force"][] = ["definition", "statement"];
 const ENTITIES_SHOWN = 24;
 // Characters of a change's wording shown without folding it.
 const WORDING_SHOWN = 300;
@@ -70,9 +69,8 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
       <p className="text-xs text-muted-foreground">
         Compared with <span className="wrap-anywhere">{changes.previous.filename}</span>, indexed {formatDate(changes.previous.indexed_at)}.
       </p>
-      {!changes.tables_compared && <p className="text-sm text-destructive">The table values could not be compared.</p>}
       {changes.items.length === 0 ? (
-        changes.tables_compared && <p className="text-sm text-muted-foreground">This version says the same as the previous one.</p>
+        <p className="text-sm text-muted-foreground">This version says the same as the previous one.</p>
       ) : (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
           {changes.items.map((change, index) => (
@@ -83,9 +81,9 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
                 </span>
                 <span className="min-w-0 flex-1 font-medium">{change.summary}</span>
                 {change.kind === "removed" ? (
-                  <span className="text-xs text-muted-foreground">was on p. {change.page}</span>
+                  <span className="text-xs text-muted-foreground">was on {formatPlace(change)}</span>
                 ) : (
-                  <PageChip documentId={document.id} filename={document.filename} page={change.page} />
+                  <PageChip documentId={document.id} filename={document.filename} place={change} />
                 )}
               </p>
               {change.before && <Wording label="Before" text={change.before} />}
@@ -98,31 +96,26 @@ function Changes({ document, changes }: { document: KnowledgeDocument; changes: 
   );
 }
 
-/** The document's facts grouped by relation, with rules open and the long tail folded. */
-function Facts({ document, facts }: { document: KnowledgeDocument; facts: Fact[] }) {
-  const groups = new Map<string, Fact[]>();
-  for (const fact of facts) groups.set(fact.predicate, [...(groups.get(fact.predicate) ?? []), fact]);
-  const ordered = [...groups.entries()].sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
+/** The document's facts grouped by force, with rules open and descriptions folded. */
+function Facts({ facts }: { facts: Fact[] }) {
+  const groups = new Map<Fact["force"], Fact[]>();
+  for (const fact of facts) groups.set(fact.force, [...(groups.get(fact.force) ?? []), fact]);
+  const ordered = [...groups.entries()].sort(([a], [b]) => forceRank(a) - forceRank(b));
   return (
     <Section title="What it says">
       {ordered.length === 0 && <p className="text-sm text-muted-foreground">No facts in the graph for this document.</p>}
-      {ordered.map(([predicate, items]) => (
-        <details key={predicate} open={!FOLDED.includes(predicate)} className="group grid gap-2">
+      {ordered.map(([force, items]) => (
+        <details key={force} open={!FOLDED.includes(force)} className="group grid gap-2">
           <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted-foreground select-none">
             <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
-            {relation(predicate).outgoing} <span className="tabular-nums">{items.length}</span>
+            {forceLabel(force)} <span className="tabular-nums">{items.length}</span>
           </summary>
           <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
             {items.map((fact) => (
               <li key={fact.id} className="grid grid-cols-[minmax(0,1fr)] gap-1 rounded-lg border p-2.5 text-sm">
                 <p className="leading-relaxed">{fact.statement}</p>
-                {(fact.value || fact.condition) && (
-        <div className="grid gap-0.5 text-xs">
-          {fact.value && <p className="font-medium">{fact.value}</p>}
-          {fact.condition && <p className="text-muted-foreground">{fact.condition}</p>}
-        </div>
-                )}
-                <span><PageChip documentId={document.id} filename={document.filename} page={fact.page} quote={fact.quote} /></span>
+                <FactTerms fact={fact} />
+                <FactSource fact={fact} inDocument />
               </li>
             ))}
           </ul>
@@ -245,7 +238,7 @@ export function DocumentPage() {
               </Section>
             )}
             {active && facts.error && <QueryError error={facts.error} retry={() => void facts.refetch()} />}
-            {active && (facts.data ? <Facts document={document} facts={facts.data} /> : facts.error ? null : <Skeleton className="h-40 w-full" />)}
+            {active && (facts.data ? <Facts facts={facts.data} /> : facts.error ? null : <Skeleton className="h-40 w-full" />)}
           </div>
 
           <aside className="grid grid-cols-[minmax(0,1fr)] content-start gap-5">

@@ -75,6 +75,11 @@ export function StatusBadge({ status, className }: { status: DocumentStatus; cla
   );
 }
 
+/** Why a document's indexing failed, which also says when indexing waits for an admin to act on it. */
+function indexingNotes({ status, processing }: KnowledgeDocument): string[] {
+  return processing.error && status === "failed" ? [processing.error] : [];
+}
+
 /** State, scope and file properties share one compact metadata band. */
 export function DocumentFacts({ document, stateControl }: { document: KnowledgeDocument; stateControl?: React.ReactNode }) {
   const stage = stageText(document);
@@ -97,6 +102,13 @@ export function DocumentFacts({ document, stateControl }: { document: KnowledgeD
           </div>
         ))}
       </dl>
+      {indexingNotes(document).map((note) => (
+        <p key={note} className="flex basis-full items-start gap-1.5 text-xs text-foreground">
+          <CircleAlert aria-hidden className={cn("mt-px size-3.5 shrink-0",
+            document.status === "failed" ? "text-destructive" : "text-amber-700 dark:text-amber-300")} />
+          <span className="min-w-0 wrap-anywhere">{note}</span>
+        </p>
+      ))}
     </div>
   );
 }

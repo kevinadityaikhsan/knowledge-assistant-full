@@ -1,4 +1,4 @@
-import type { Citation, DocumentStatus, KnowledgeDocument } from "@/lib/types";
+import type { Citation, DocumentStatus, KnowledgeDocument, Place } from "@/lib/types";
 
 
 export const STATUS_LABELS: Record<DocumentStatus, string> = {
@@ -27,6 +27,7 @@ export const STAGE_LABELS: Record<string, string> = {
   suggest: "Writing its questions",
   compare: "Comparing versions",
   conflicts: "Checking for conflicts",
+  lineage: "Tracing every part to its source",
   finalize: "Finishing",
 };
 
@@ -121,6 +122,23 @@ export function citationLocation(citation: Pick<Citation, "worksheet" | "page_st
   return citation.worksheet ?? formatPages(citation.page_start, citation.page_end);
 }
 
+// The longest part of a quote a notice names before it stops at a word.
+const NOTICE_CHARS = 80;
+
+/** What a reader is told of words that only a page's picture shows and nothing confirmed. */
+export function unconfirmedNotice(page: number, filename: string, words: string[]): string {
+  if (!words.length) return `Check page ${page} of ${filename}: some of what this rests on was read from the page's picture alone.`;
+  // The page opens with every such place marked, so the line names the first and counts the rest.
+  const first = words[0].length > NOTICE_CHARS ? `${words[0].slice(0, NOTICE_CHARS).replace(/\s+\S*$/, "")}…` : words[0];
+  const more = words.length > 1 ? ` and ${words.length - 1} more` : "";
+  return `Check “${first}”${more} on page ${page} of ${filename}: it was read from the page's picture alone.`;
+}
+
+/** Where in its document a source stands: its worksheet, or its page. */
+export function formatPlace({ page, worksheet }: Place): string {
+  return citationLocation({ worksheet: worksheet ?? undefined, page_start: page, page_end: page });
+}
+
 function columnNumber(letters: string): number {
   return [...letters].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0);
 }
@@ -166,10 +184,14 @@ export function excelReference(worksheet: string, range: string): string {
   return `'${worksheet.replaceAll("'", "''")}'!${range}`;
 }
 
-// Markdown marks, leaving underscores inside words.
-const MARKUP = /^\s*(?:#+|>)\s*|[*|`]+|:?-{3,}:?|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gmu;
+// A quotation, which opens with a quote mark or its box's bold title, or else a printed > that opens a line or list item.
+const COMPARISON = /(`+)[\s\S]*?\1|^[ \t]*>[ \t]*(?:["'‘“„«].*|(\*{1,3})(?=\p{L})(?:(?!\2).)+\2[ \t]*(?=\n[ \t]*>))(?:\n[ \t]*>.*)*|(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)>/gmu;
+// A * inside a word, which multiplies, or the first of the two \ that open a network path.
+const PRODUCT_OR_PATH = /(`+)[\s\S]*?\1|(?<=\w)\*(?=\w)|(?<![\\\w])\\(?=\\\w)/g;
 
-/** A stored Markdown passage's words on one line, for quotes and previews. */
-export function plainWords(markdown: string): string {
-  return markdown.replace(MARKUP, " ").replace(/\s+/g, " ").trim();
+/** An answer's Markdown with the signs it prints escaped, so that none of them is read as a mark. */
+export function printedSigns(markdown: string): string {
+  // Code and quotations stay as they are, and are longer than a sign.
+  const escaped = (found: string) => (found.length > 1 ? found : `\\${found}`);
+  return markdown.replace(COMPARISON, escaped).replace(PRODUCT_OR_PATH, escaped);
 }

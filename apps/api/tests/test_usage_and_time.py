@@ -91,7 +91,7 @@ def test_every_returned_usage_total_rounds_away_the_error_of_adding_costs() -> N
     shown = [
         chatroom_out(room)["usage"],
         message_out(message, {})["usage"],
-        document_out(document, {"_id": ObjectId(), "role": "admin"}, [], None)["usage"],
+        document_out(document, {"_id": ObjectId(), "role": "admin"}, [], None, [])["usage"],
     ]
     assert shown == [{"input_tokens": 3, "output_tokens": 1, "cost_usd": 0.3}] * 3
 

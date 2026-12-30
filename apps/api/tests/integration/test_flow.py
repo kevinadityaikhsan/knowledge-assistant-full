@@ -7,22 +7,15 @@ import uuid
 import zipfile
 from collections.abc import Iterator
 from contextlib import closing
-from pathlib import Path
 
 import httpx
 import pytest
-from evaluation.client import ApiClient, read_events
+from evaluation.client import ApiClient, read_env, read_events
 from pypdf import PdfWriter
 
 pytestmark = pytest.mark.integration
 
 API = os.environ.get("INTEGRATION_API_URL", "http://localhost:8000/api/v1")
-ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
-
-
-def _env() -> dict[str, str]:
-    lines = ROOT_ENV.read_text(encoding="utf-8").splitlines()
-    return dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
 
 
 def _docx(*paragraphs: str) -> bytes:
@@ -126,7 +119,7 @@ def _disable_user(admin: httpx.Client, user_id: str) -> None:
 
 @pytest.fixture(scope="module")
 def admin() -> Iterator[httpx.Client]:
-    env = _env()
+    env = read_env()
     with closing(_client(env["FIRST_ADMIN_EMAIL"], env["FIRST_ADMIN_PASSWORD"])) as client:
         yield client
 

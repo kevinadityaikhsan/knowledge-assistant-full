@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -15,10 +14,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { api, post } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatPages } from "@/lib/format";
 import type { Proof, Quote } from "@/lib/types";
-import { queryKeys } from "@/lib/query-keys";
+import { useProofs } from "@/lib/proofs";
 
 export interface ViewerTarget {
   documentId: string;
@@ -65,20 +64,12 @@ function ownProofs(proofs: Proof[], source: number, marker?: number): Proof[] {
 /** A cited document where it is cited: a PDF at its page with its quotes marked. */
 export function SourceView({ target }: { target: ViewerTarget }) {
   const { documentId, filename, page = 1, proof } = target;
-  const found = useQuery({
-    queryKey: queryKeys.messages.proof(proof?.messageId ?? ""),
-    queryFn: () => post<{ proofs: Proof[] }>(`/messages/${proof!.messageId}/proof`),
-    enabled: !!proof && !proof.proofs && !target.quotes,
-    staleTime: Infinity,
-    gcTime: Infinity,
-    retry: false,
-  });
-  const proofs = proof?.proofs ?? found.data?.proofs;
+  const { proofs, waiting } = useProofs(proof?.messageId, proof?.proofs, !!proof && !target.quotes);
   const own = useMemo(() => (proof && proofs ? ownProofs(proofs, proof.source, proof.marker) : []), [proof, proofs]);
   const quotes = useMemo(() => target.quotes ?? own.flatMap((each) => each.quotes), [target.quotes, own]);
   // File links expire after five minutes, so a document not open yet asks for a fresh one.
   const link = useCallback(() => fileLink(documentId, page).then(({ url }) => url.split("#")[0]), [documentId, page]);
-  return <PdfView documentId={documentId} link={link} title={filename} page={page} quotes={quotes} waiting={found.isLoading} />;
+  return <PdfView documentId={documentId} link={link} title={filename} page={page} pageEnd={target.pageEnd} quotes={quotes} waiting={waiting} />;
 }
 
 export function DocumentViewerProvider({ children }: { children: React.ReactNode }) {

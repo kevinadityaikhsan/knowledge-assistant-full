@@ -88,7 +88,7 @@ def test_spans_without_an_alias_or_usage_are_left_to_mlflow(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for span, response in (
-        (Span(**{SpanAttributeKey.MODEL: "jev-1.14.0"}), answered("default", {})),
+        (Span(**{SpanAttributeKey.MODEL: "jev-1.16.0"}), answered("default", {})),
         (Span(**{SpanAttributeKey.MODEL: "chat"}), LLMResult(generations=[[]])),
         (Span(), answered("default", {})),
     ):

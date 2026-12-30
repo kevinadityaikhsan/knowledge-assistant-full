@@ -9,7 +9,6 @@ import { LoaderCircle, X } from "lucide-react";
 
 import { ChatRuntime } from "@/features/chat/chat-runtime";
 import { Composer, VisualizationToggle } from "@/features/chat/composer";
-import { useEntityMatcher } from "@/features/chat/entity-links";
 import { AssistantMessage, UserBubble } from "@/features/chat/message-item";
 import { VisualizationViewer } from "@/features/chat/visualization-viewer";
 import { useMessageHistory } from "@/features/chat/message-history";
@@ -127,7 +126,6 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
     const timer = window.setInterval(() => { setNow(Date.now()); void refreshRecent(); }, ANSWER_POLL_MS);
     return () => window.clearInterval(timer);
   }, [polling, refreshRecent]);
-  const entities = useEntityMatcher(chatroom.space_ids);
 
   useEffect(() => {
     if (!jumpTo) return;
@@ -317,7 +315,7 @@ function Conversation({ chatroom }: { chatroom: Chatroom }) {
             message.role === "user" ? (
               <UserBubble key={message.id} content={message.content} />
             ) : (
-              <AssistantMessage key={message.id} message={message} entities={entities}
+              <AssistantMessage key={message.id} message={message}
                 earlierVersion={!!message.visualization_id && !currentViews.has(message.id)}
                 onOpenView={message.visualization_id ? () => openView(message.visualization_id!) : undefined}
                 question={ordered[index - 1]?.role === "user" ? ordered[index - 1].content : undefined}

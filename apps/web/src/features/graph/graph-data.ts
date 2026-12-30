@@ -31,8 +31,9 @@ export function pathGraph(result: PathResult | undefined): GraphData {
     for (const fact of path.facts) {
       if (!fact.object) continue;
       const key = `${fact.subject.id}>${fact.object.id}`;
-      const edge = edges.get(key) ?? { source: fact.subject.id, target: fact.object.id, predicates: [], facts: 0 };
-      if (!edge.predicates.includes(fact.predicate)) edge.predicates.push(fact.predicate);
+      const edge = edges.get(key) ?? { source: fact.subject.id, target: fact.object.id, actions: [], forces: [], facts: 0 };
+      if (!edge.actions.includes(fact.action)) edge.actions.push(fact.action);
+      if (!edge.forces.includes(fact.force)) edge.forces.push(fact.force);
       edge.facts += 1;
       edges.set(key, edge);
     }

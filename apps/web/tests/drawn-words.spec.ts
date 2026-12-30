@@ -39,12 +39,12 @@ test("a misread letter still finds its sentence, and a different number never do
 
 test("words that stand more than once are marked where the words around them agree, also when some are misread", () => {
   const lines = [line("Advice helps to avoid deaths and injuries", 10), line("Types of reportabIe injury", 14), line("Deaths", 18), line("All deaths must be reported", 22)];
-  const heading = { text: "# Deaths", before: "Types of reportable injury", after: "All deaths must be reported" };
+  const heading = { text: "Deaths", before: "Types of reportable injury", after: "All deaths must be reported" };
   expect(marks(lines, heading)).toEqual([{ left: 0, top: 18, width: 9, height: 2 }]);
 });
 
 test("a reading that misses a heading where it stands gives way to one that holds it there", () => {
-  const heading = { text: "# Deaths", before: "Types of reportable injury", after: "Report each one at once" };
+  const heading = { text: "Deaths", before: "Types of reportable injury", after: "Report each one at once" };
   const under = [line("Types of reportable injury", 14), line("Report each one at once", 22)];
   const missed = wordBoxes([line("Advice helps to avoid deaths and injuries", 10), ...under], [heading])[0];
   const held = wordBoxes([under[0], line("Deaths", 18), under[1]], [heading])[0];
@@ -101,7 +101,7 @@ async function scan(page: Page, pdf: PDFDocument, lines: { text: string; y: numb
 
 async function openFact(page: Page, quote: string) {
   await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: [{
-    id: "fact", predicate: "has_value", value: "x", condition: null, statement: "A fact.", quote,
+    id: "fact", force: "statement", action: "is", value: "x", constraints: [], based_on: null, statement: "A fact.", quotes: [{ text: quote }], titles: [],
     document_id: "document", filename: "Policy.pdf", page: 2, subject: { id: "claim", name: "Claim", type: "concept" }, object: null,
   }] }));
   await page.goto("/explore/facts?space=finance");
@@ -139,6 +139,17 @@ test("a landscape scan in small print is read as sharply as an upright one", asy
     const sheet = await openFact(page, quote);
     await expect(sheet.locator("mark").first(), quote).toBeInViewport({ timeout: 10_000 });
   }
+});
+
+test("a marked line comes into view however soon the browser draws its next frame", async ({ page }) => {
+  // On a busy computer a frame can come before React has drawn the marks.
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = (callback) => { queueMicrotask(() => callback(performance.now())); return 0; };
+  });
+  await mockApi(page);
+  await mockPdf(page, ["Contents"], (pdf) => scan(page, pdf, [{ text: LANDSCAPE[0], y: 800 }]));
+  const sheet = await openFact(page, LANDSCAPE[0]);
+  await expect(sheet.locator("mark").first()).toBeInViewport({ timeout: 10_000 });
 });
 
 test("a page printed sideways marks its quoted line along the page", async ({ page }) => {
@@ -179,4 +190,20 @@ test("a page that can't be read shows its quotes above it", async ({ page }) => 
   await expect(page.getByText("On this page it says")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Leave is approved by the manager.", { exact: true })).toBeVisible();
   await expect(sheet.locator("mark")).toHaveCount(0);
+});
+
+test("a fact whose quote the next page prints is marked on each page", async ({ page }) => {
+  await mockApi(page);
+  await mockPdf(page, ["Contents", "An engineer must report a fitting that could cause:", "a leakage of gas."]);
+  await page.route("**/api/v1/spaces/finance/facts?**", (route) => route.fulfill({ json: [{
+    id: "fact", force: "obligation", action: "reports", value: null, constraints: [], based_on: null, statement: "An engineer reports a leaking fitting.",
+    quotes: [{ text: "An engineer must report a fitting that could cause:", page: 2 }, { text: "a leakage of gas.", page: 3 }], titles: [],
+    document_id: "document", filename: "Policy.pdf", page: 2, subject: { id: "engineer", name: "Engineer", type: "group" }, object: null,
+  }] }));
+  await page.goto("/explore/facts?space=finance");
+  await page.getByRole("button", { name: "Policy.pdf, page 2" }).click();
+  const viewer = page.getByRole("document", { name: "Policy.pdf", exact: true });
+  await expect(viewer.locator('[data-page="2"] mark')).toHaveCount(1, { timeout: 30_000 });
+  await expect(viewer.locator('[data-page="3"] mark')).toHaveCount(1);
+  await expect(page.getByText(/On th(is page|ese pages) it says/)).toHaveCount(0);
 });

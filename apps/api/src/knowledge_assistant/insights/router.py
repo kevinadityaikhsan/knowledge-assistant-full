@@ -114,10 +114,7 @@ async def rated_answers(
             "message_id": str(message["_id"]),
             "question": _question(message),
             "answer": message["content"],
-            "citations": [
-                citation_out(c, statuses.get(c["document_id"], "deleted"))
-                for c in message["citations"]
-            ],
+            "citations": [citation_out(c, statuses) for c in message["citations"]],
             "reason": message["feedback"].get("reason"),
             "comment": message["feedback"].get("comment"),
             "at": iso(message["feedback"]["at"]),

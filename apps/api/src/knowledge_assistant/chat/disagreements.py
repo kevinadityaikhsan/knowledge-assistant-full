@@ -1,14 +1,12 @@
 """What an answer's sources are known to disagree on, as indexing found and no admin dismissed."""
 
 from knowledge_assistant.clients.mongo import conflicts
-from knowledge_assistant.knowledge.identity import squash
 
 
 def _number(side: dict, sources: list[dict]) -> int | None:
-    """The number of the source that holds a statement's quote."""
-    quote = squash(side["quote"])
+    """The number of the source that is the passage a statement stands in."""
     for number, source in enumerate(sources, 1):
-        if source["document_id"] == side["document_id"] and quote in squash(source["text"]):
+        if source.get("chunk_id") == side["chunk_id"]:
             return number
     return None
 

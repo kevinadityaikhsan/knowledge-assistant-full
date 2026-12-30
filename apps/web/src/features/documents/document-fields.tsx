@@ -3,23 +3,12 @@
 import { formatDate, formatCount, formatUsd } from "@/lib/format";
 import type { KnowledgeDocument } from "@/lib/types";
 
-export const REJECTIONS: Record<string, string> = {
-  entity_not_in_text: "names not in the text",
-  quote_not_in_text: "quotes not in the text",
-  number_not_in_quote: "values not in the quote",
-  number_not_in_text: "conditions not in the text",
-  unknown_entity: "facts about unknown entities",
-};
-
 export function KnowledgeField({ knowledge }: { knowledge: NonNullable<KnowledgeDocument["knowledge"]> }) {
-  const rejected = Object.entries(knowledge.rejected);
-  const total = rejected.reduce((sum, [, count]) => sum + count, 0);
   return (
     <DocumentMetrics title="Knowledge graph" rows={[
       ["Facts", formatCount(knowledge.facts)],
       ["People, forms and topics", formatCount(knowledge.entities)],
       ["Of these, also in other documents", formatCount(knowledge.merged)],
-      ["Facts set aside by checks", formatCount(total), rejected.map(([reason, count]) => `${count} ${REJECTIONS[reason] ?? reason}`).join(", ") || undefined],
     ]} />
   );
 }

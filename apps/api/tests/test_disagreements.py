@@ -23,20 +23,22 @@ def _source(document: str, text: str) -> dict:
     }
 
 
-def _side(document: str, statement: str, quote: str) -> dict:
-    return {"document_id": document, "statement": statement, "quote": quote}
+def _side(source: dict, statement: str) -> dict:
+    return {
+        "document_id": source["document_id"],
+        "chunk_id": source["chunk_id"],
+        "statement": statement,
+    }
 
 
-REPORT = _source("report", "# Key facts\n**126**\nWorkers killed in 2025/26.")
-REPORT_END = _source("report", "Sources and methods.")
-GUIDE = _source("guide", "In 2025/26, 151 workers were killed.")
+REPORT = _source("report", "<h1>Key facts</h1><p><b>126</b><br>Workers killed in 2025/26.</p>")
+REPORT_END = _source("report", "<p>Sources and methods.</p>")
+GUIDE = _source("guide", "<p>In 2025/26, 151 workers were killed.</p>")
 FOUND = {
     "document_ids": ["guide", "report"],
     "statements": [
-        _side(
-            "guide", "151 workers were killed in 2025/26.", "In 2025/26, 151 workers were killed"
-        ),
-        _side("report", "126 workers were killed in 2025/26.", "126 Workers killed in 2025/26."),
+        _side(GUIDE, "151 workers were killed in 2025/26."),
+        _side(REPORT, "126 workers were killed in 2025/26."),
     ],
 }
 SAID = ["[3] 151 workers were killed in 2025/26.", "[2] 126 workers were killed in 2025/26."]
@@ -55,7 +57,7 @@ def stored(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     return queries
 
 
-async def test_each_statement_is_told_under_the_source_that_holds_its_quote(
+async def test_each_statement_is_told_under_the_source_of_the_passage_it_stands_in(
     stored: list[dict],
 ) -> None:
     assert await disagreements.told([REPORT_END, REPORT, GUIDE]) == [SAID]

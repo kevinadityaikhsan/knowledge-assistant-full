@@ -123,7 +123,7 @@ export function ConflictItem({ conflict, done }: { conflict: Conflict; done: boo
         {conflict.statements.map((statement) => (
           <div key={statement.document_id} className="grid grid-cols-[minmax(0,1fr)] content-start justify-items-start gap-2 border-l-2 pl-3">
             <p className="leading-relaxed">{statement.statement}</p>
-            <SourceChip documentId={statement.document_id} filename={statement.filename} page={statement.page} quote={statement.quote} />
+            <SourceChip documentId={statement.document_id} filename={statement.filename} place={statement} quotes={statement.quotes} />
           </div>
         ))}
       </div>

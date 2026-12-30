@@ -264,7 +264,7 @@ function SpaceGraph({ spaceId, view }: { spaceId: SpaceId; view: View }) {
           {view === "map" && failed && <div className="shrink-0 p-4"><QueryError error={failed}
             retry={() => void (mode === "path" ? paths.refetch() : graph.refetch())} /></div>}
           {view !== "map" ? (
-            <FactList spaceId={spaceId} documentId={documentId} kind={searchParams.get("kind")} words={words} onKind={(kind) => navigate({ kind })} onOpen={open} />
+            <FactList spaceId={spaceId} documentId={documentId} force={searchParams.get("force")} words={words} onForce={(force) => navigate({ force })} onOpen={open} />
           ) : !showMap ? null : shown.nodes.length > 0 || shown.documents.length > 0 ? (
             <>
               <Legend nodes={data.nodes} only={only} hubs={mode === "overview"} onPick={pick} />

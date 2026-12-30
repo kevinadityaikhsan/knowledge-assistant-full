@@ -105,3 +105,28 @@ test("empty spaces are left out of the space choices on documents and insights",
   await page.getByRole("combobox", { name: "Space", exact: true }).click();
   await expect(page.getByRole("option")).toHaveText(["All spaces", "Finance"]);
 });
+
+test("an admin sees a space's kinds and joins one to another by renaming it", async ({ page }) => {
+  await mockApi(page);
+  let kinds = [
+    { kind: "Hazard", entities: 2, examples: ["Falls from height", "Fire"] },
+    { kind: "Risk", entities: 1, examples: ["Slips"] },
+  ];
+  const renamed: unknown[] = [];
+  await page.route("**/api/v1/spaces/finance/kinds", async (route) => {
+    if (route.request().method() === "PUT") {
+      renamed.push(route.request().postDataJSON());
+      kinds = [{ kind: "Hazard", entities: 3, examples: ["Falls from height", "Fire", "Slips"] }];
+    }
+    return route.fulfill({ json: kinds });
+  });
+  await page.goto("/admin/settings");
+  await page.getByRole("button", { name: "Kinds in Finance", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Kinds in Finance" });
+  await expect(dialog.getByRole("listitem")).toHaveText([/Hazard\s*2Falls from height, Fire/, /Risk\s*1Slips/]);
+  await dialog.getByRole("button", { name: "Rename Risk", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "New name for Risk" }).fill("Hazard");
+  await dialog.getByRole("button", { name: "Save the name" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveText([/Hazard\s*3Falls from height, Fire, Slips/]);
+  expect(renamed).toEqual([{ kind: "Risk", name: "Hazard" }]);
+});

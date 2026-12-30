@@ -257,6 +257,7 @@ def test_history_reads_every_field_its_messages_show() -> None:
         "reasoning_effort": "low",
         "feedback": None,
         "suggestions": ["Why?"],
+        "topics": [{"id": "e", "space_id": "finance", "name": "Revenue", "type": "concept"}],
         "parts": [{"type": "text", "id": "t", "text": "Revenue rose [1]."}],
         "user_message_id": str(ObjectId()),
         "visualization_parent_id": str(ObjectId()),

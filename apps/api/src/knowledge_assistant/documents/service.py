@@ -161,6 +161,13 @@ async def pending_uploads(user_id: ObjectId) -> int:
     )
 
 
+async def current_runs(document: dict) -> list[dict]:
+    """The finished runs of the document's current round, which its indexing record shows."""
+    held = {"subject.document": str(document["_id"]), "round": document["processing"]["round"]}
+    found = activities.find(held | {"duration_ms": {"$exists": 1}})
+    return await found.sort("started_at", 1).to_list()
+
+
 async def document_view(document: dict, viewer: dict) -> dict:
     would_replace: list[dict] = []
     queue_position = None
@@ -174,7 +181,9 @@ async def document_view(document: dict, viewer: dict) -> dict:
             }
         )
         queue_position = ahead + 1
-    out = document_out(document, viewer, would_replace, queue_position)
+    out = document_out(
+        document, viewer, would_replace, queue_position, await current_runs(document)
+    )
     replaced = documents.find(
         {"replaced_by": document["_id"]},
         {"filename": 1, "status": 1, "uploaded_by": 1, "processing.finished_at": 1},

@@ -28,6 +28,8 @@ SOURCE = {
 
 @pytest.fixture
 def setup(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    # A saved answer names no topic, as its cited passages are no stored ones.
+    monkeypatch.setattr(stream, "cited_entities", AsyncMock(return_value=[]))
     user = {"_id": ObjectId()}
     room = {"_id": ObjectId(), "user_id": user["_id"], "space_ids": ["finance"], "documents": []}
     visual = service.stored(
@@ -77,7 +79,7 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         "document_statuses",
         AsyncMock(
             side_effect=lambda *_: {
-                SOURCE["document_id"]: "indexed" if state.active else "inactive"
+                SOURCE["document_id"]: {"status": "indexed" if state.active else "inactive"}
             }
         ),
     )

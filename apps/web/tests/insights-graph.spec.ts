@@ -54,7 +54,7 @@ test("a document scope excludes another document's spotlight and restores it on 
     ], facts: 41, entities: 41, shared: [], questions: [],
     fact: { id: "fact", document_id: "other", filename: "Other.pdf", page: 1,
       subject: { id: "entity", name: "Travel policy", type: "concept" }, object: null,
-      predicate: "has_limit", statement: "The allowance is USD 100.", quote: "USD 100" },
+      force: "statement", action: "is limited to", value: "USD 100", constraints: [], based_on: null, statement: "The allowance is USD 100.", quotes: [{ text: "USD 100" }], titles: [] },
   } }));
   await page.goto("/explore/map?space=finance&document=document");
   await expect(page.getByRole("button", { name: "Show every document instead of Policy.pdf", exact: true })).toBeVisible();

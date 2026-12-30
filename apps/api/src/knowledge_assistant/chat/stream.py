@@ -27,11 +27,12 @@ from knowledge_assistant.chat.sse import next_event, sse
 from knowledge_assistant.chat.titles import DEFAULT_TITLE, TITLE_CHARS, retitle
 from knowledge_assistant.clients.llm import is_budget_error
 from knowledge_assistant.clients.mongo import chatrooms, messages
-from knowledge_assistant.documents.citations import citation_out
+from knowledge_assistant.documents.citations import citation_out, document_statuses
 from knowledge_assistant.metrics import CHAT_ANSWER, CHAT_ANSWERS, CHAT_FIRST_TOKEN, CHAT_STREAMS
 from knowledge_assistant.personal_memory.service import personal_memory
 from knowledge_assistant.shared.tasks import finish
 from knowledge_assistant.shared.time import now
+from knowledge_assistant.spaces.evidence import cited_entities
 from knowledge_assistant.spaces.questions import next_questions
 from knowledge_assistant.usage.tracker import UsageTracker
 from knowledge_assistant.visualizations import service as visuals
@@ -40,6 +41,8 @@ from knowledge_assistant.visualizations.evidence import answer_for_review, evide
 logger = logging.getLogger(__name__)
 
 TITLE_WAIT_SECONDS = 5
+# Entities an answer offers to explore, those its cited passages name most first.
+TOPICS = 6
 UNSAVED = {"code": "UPSTREAM_ERROR", "message": "The answer could not be saved. Try again."}
 
 
@@ -95,7 +98,7 @@ async def _title(task: asyncio.Task | None) -> str | None:
     try:
         return await asyncio.wait_for(task, TITLE_WAIT_SECONDS)
     except Exception:
-        logger.warning("Titling the chat failed", exc_info=True)
+        logger.exception("Titling the chat failed")
         return None
 
 
@@ -235,7 +238,15 @@ class AnswerRun:
             self.memory_only = analysis.intent == "memory"
             self.learn_memory = analysis.learn_memory and analysis.memory_action == "none"
 
-    async def next_questions(self, citations: list[dict]) -> list[str]:
+    async def topics(self, citations: list[dict]) -> list[dict]:
+        """The entities the cited passages name, or none when finding them fails."""
+        try:
+            return await cited_entities(citations) if self.status == "completed" else []
+        except Exception:
+            logger.exception("Finding the answer's topics failed")
+            return []
+
+    async def next_questions(self, citations: list[dict], mentioned: set[str]) -> list[str]:
         """Questions to ask next from the cited documents, or none when picking them fails."""
         if self.status != "completed" or not citations:
             return []
@@ -246,13 +257,14 @@ class AnswerRun:
             try:
                 return await next_questions(
                     citations,
+                    mentioned,
                     (message["content"] async for message in found),
                     self.user["suggestion_language"],
                 )
             finally:
                 await found.close()
         except Exception:
-            logger.warning("Picking the next questions failed", exc_info=True)
+            logger.exception("Picking the next questions failed")
             return []
 
     async def check_visual(self) -> None:
@@ -296,6 +308,7 @@ class AnswerRun:
             self.visual = {}
         answer = drop_invalid_markers("".join(self.parts), len(self.sources))
         citations = self.citations()
+        topics = await self.topics(citations)
         usage = self.tracker.totals()
         finished = time.perf_counter()
         first_token = self.first_token_at or finished
@@ -331,7 +344,8 @@ class AnswerRun:
                 "space_ids": self.chatroom["space_ids"],
                 "language": self.language,
                 "citations": citations,
-                "suggestions": await self.next_questions(citations),
+                "topics": topics[:TOPICS],
+                "suggestions": await self.next_questions(citations, {e["id"] for e in topics}),
                 "usage": usage,
                 "latency": {
                     "first_token_ms": round((first_token - self.started) * 1000),
@@ -367,7 +381,7 @@ class AnswerRun:
                         {"$set": {"title": candidate}},
                     )
                 except Exception:
-                    logger.warning("Saving the chat title failed", exc_info=True)
+                    logger.exception("Saving the chat title failed")
         return str(message_id)
 
 
@@ -435,10 +449,9 @@ async def answer_data(
             await _while_locked(run.check_visual(), keeper)
             citations = run.citations()
             if citations:
-                yield {
-                    "event": "citations",
-                    "data": {"citations": [citation_out(c) for c in citations]},
-                }
+                statuses = await document_statuses([{"citations": citations}])
+                shown = [citation_out(c, statuses) for c in citations]
+                yield {"event": "citations", "data": {"citations": shown}}
         title = await _while_locked(_title(title_task), keeper)
     except asyncio.CancelledError:
         run.status = "failed"

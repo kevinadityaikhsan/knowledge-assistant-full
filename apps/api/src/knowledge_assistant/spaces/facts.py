@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from knowledge_assistant.auth.deps import CurrentUser, current_user
 from knowledge_assistant.clients.neo4j import rows
-from knowledge_assistant.knowledge.vocabulary import Predicate
+from knowledge_assistant.knowledge.vocabulary import Force
 from knowledge_assistant.shared.errors import ApiError, not_found
 from knowledge_assistant.spaces.catalog import SpaceId, require_space
 from knowledge_assistant.spaces.evidence import (
@@ -26,19 +26,19 @@ MAX_HOPS = 12
 
 
 LIST_QUERY = f"""MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f:Fact)
-WHERE (size($predicates) = 0 OR f.predicate IN $predicates)
+WHERE (size($forces) = 0 OR f.force IN $forces)
   AND c.document_id IN $published_ids
   AND ($document_id IS NULL OR c.document_id = $document_id)
 {ENDS}
 RETURN {FACT_FIELDS}
 ORDER BY COUNT {{ (s)<-[:SUBJECT]-(:Fact) }} DESC, s.name,
-  [n IN range(0, size($order) - 1) WHERE $order[n] = f.predicate], filename, page, f.id
+  [n IN range(0, size($order) - 1) WHERE $order[n] = f.force], filename, page, f.id
 SKIP $skip
 LIMIT $limit"""
 
 COUNTS_QUERY = """MATCH (c:Chunk {space_id: $space_id})-[:STATES]->(f:Fact)
 WHERE c.document_id IN $published_ids
-RETURN f.predicate AS predicate, count(*) AS facts"""
+RETURN f.force AS force, count(*) AS facts"""
 
 # A path alternates entity and fact, through Fact-labelled facts of active documents only.
 PATHS_QUERY = f"""CYPHER 25
@@ -61,7 +61,7 @@ async def list_facts(
     space_id: SpaceId,
     _: CurrentUser,
     q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
-    predicate: Annotated[list[Predicate] | None, Query()] = None,
+    force: Annotated[list[Force] | None, Query()] = None,
     document_id: Annotated[str | None, Query(max_length=40)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     skip: Annotated[int, Query(ge=0)] = 0,
@@ -69,16 +69,16 @@ async def list_facts(
     """Facts by text when `q` is given, otherwise by subject, the one with the most facts first."""
     published = await published_ids(space_id, document_id)
     if q is not None:
-        return await search_facts(space_id, q, min(limit, 100), published, predicate or [])
+        return await search_facts(space_id, q, min(limit, 100), published, force or [])
     found = await rows(
         LIST_QUERY,
         space_id=space_id,
-        predicates=predicate or [],
+        forces=force or [],
         document_id=document_id,
         published_ids=published,
         limit=limit,
         skip=skip,
-        order=get_args(Predicate),
+        order=get_args(Force),
     )
     return await public_facts(found, published)
 
@@ -89,10 +89,10 @@ async def count_facts(
     _: CurrentUser,
     document_id: Annotated[str | None, Query(max_length=40)] = None,
 ) -> dict[str, int]:
-    """How many facts the space, or one of its documents, states under each relation."""
+    """How many facts the space, or one of its documents, states with each force."""
     published = await published_ids(space_id, document_id)
     found = await rows(COUNTS_QUERY, space_id=space_id, published_ids=published)
-    return {row["predicate"]: row["facts"] for row in found}
+    return {row["force"]: row["facts"] for row in found}
 
 
 def assemble(found: list[dict], facts: dict[str, dict], entities: dict[str, dict]) -> list[dict]:

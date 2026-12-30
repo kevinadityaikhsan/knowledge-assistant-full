@@ -236,7 +236,9 @@ def reading(found: list[dict]) -> list[dict]:
             pages.setdefault((source["document_id"], source["page_start"]), source)
     first = list(pages.values())[:READING]
     markers = "".join(f"[{n}]" for n in range(1, len(first) + 1))
-    return [citation_out(citation) for citation in build_citations(markers, first)]
+    # Search reads only indexed documents, so each page read is of one.
+    indexed = {source["document_id"]: "indexed" for source in first}
+    return [citation_out(citation, indexed) for citation in build_citations(markers, first)]
 
 
 async def retrieve(state: ChatState) -> dict:

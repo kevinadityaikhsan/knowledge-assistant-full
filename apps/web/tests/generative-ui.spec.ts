@@ -10,6 +10,9 @@ test.afterEach(async ({ request }) => {
 // The server's first chat request loads CopilotKit's runtime, which takes seconds.
 test.beforeAll(({ request }) => request.post("/api/copilotkit"));
 
+// The history can still be read again when a test's last check passes.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test("native compaction progress precedes the answer without a separate saved turn", async ({ page, request }) => {
   await request.post("http://127.0.0.1:3180/fixture", { data: { threadId: roomId, owner: "admin", activity, compacting: true } });
   await mockApi(page);
@@ -28,8 +31,6 @@ test("native compaction progress precedes the answer without a separate saved tu
   await request.post(`http://127.0.0.1:3180/fixture/${roomId}`);
   await expect(page.getByText("Revenue by year", { exact: true })).toBeVisible();
   await expect(page.getByText("Compacting conversation", { exact: false })).toHaveCount(0);
-  // The history is still being read again when the last check passes.
-  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("the runtime offers CopilotKit's catalog and shows the visual between the answer and its details", async ({ page, request }) => {
@@ -106,8 +107,8 @@ test("an answer still at work after its first sentences says so under them until
 });
 
 const reading = [
-  { n: 1, document_id: "aaaaaaaaaaaaaaaaaaaaaaaa", filename: "Behaviour in schools - February 2024.pdf", page_start: 25, page_end: 25, snippet: "Suspension and permanent exclusion", document_status: "indexed" },
-  { n: 2, document_id: "bbbbbbbbbbbbbbbbbbbbbbbb", filename: "Pupil absence tables.xlsx", page_start: 2, page_end: 2, snippet: "Table 1", document_status: "indexed", worksheet: "Table 1", cell_range: "A1:C9" },
+  { n: 1, document_id: "aaaaaaaaaaaaaaaaaaaaaaaa", filename: "Behaviour in schools - February 2024.pdf", page_start: 25, page_end: 25, snippet: "Suspension and permanent exclusion", document_status: "indexed", unconfirmed: false },
+  { n: 2, document_id: "bbbbbbbbbbbbbbbbbbbbbbbb", filename: "Pupil absence tables.xlsx", page_start: 2, page_end: 2, snippet: "Table 1", document_status: "indexed", unconfirmed: false, worksheet: "Table 1", cell_range: "A1:C9" },
 ];
 
 for (const width of [1440, 390]) {

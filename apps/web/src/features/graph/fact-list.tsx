@@ -3,7 +3,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 
-import { EntityChip, SourceChip } from "@/features/graph/chips";
+import { EntityChip, FactSource } from "@/features/graph/chips";
+import { FORCES } from "@/features/graph/forces";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,14 +16,6 @@ import { queryKeys } from "@/lib/query-keys";
 
 const PAGE = 100;
 
-/** The kinds of fact a reader looks for, each made of the relations that state it. */
-const KINDS = [
-  { id: "duties", label: "Who does what", predicates: ["responsible_for", "approves"] },
-  { id: "requirements", label: "Requirements", predicates: ["requires", "has_deadline", "has_limit"] },
-  { id: "figures", label: "Figures", predicates: ["has_value"] },
-  { id: "definitions", label: "Definitions", predicates: ["defined_as"] },
-  { id: "links", label: "How things connect", predicates: ["applies_to", "uses", "part_of", "related_to"] },
-];
 
 export function FactSearch({ value, onChange, className }: { value: string; onChange: (value: string) => void; className?: string }) {
   return (
@@ -45,26 +38,26 @@ function bySubject(facts: Fact[]): { subject: EntityRef; facts: Fact[] }[] {
   return groups;
 }
 
-/** What the documents state, by what each fact is about, narrowed by kind, words or one document. */
-export function FactList({ spaceId, documentId, kind, words, onKind, onOpen }: {
+/** What the documents state, by what each fact is about, narrowed by force, words or one document. */
+export function FactList({ spaceId, documentId, force, words, onForce, onOpen }: {
   spaceId: SpaceId;
   documentId: string | null;
-  kind: string | null;
+  force: string | null;
   words: string;
-  onKind: (kind: string | null) => void;
+  onForce: (force: string | null) => void;
   onOpen: (entityId: string) => void;
 }) {
   const counts = useQuery({
     queryKey: queryKeys.knowledge.facts(spaceId, "counts", documentId),
     queryFn: () => api<Record<string, number>>(`/spaces/${spaceId}/facts/counts${documentId ? `?document_id=${documentId}` : ""}`),
   });
-  const kinds = KINDS.map((item) => ({ ...item, count: item.predicates.reduce((sum, name) => sum + (counts.data?.[name] ?? 0), 0) })).filter((item) => item.count > 0);
-  const chosen = kinds.find((item) => item.id === kind);
+  const forces = FORCES.map(({ force, label }) => ({ id: force, label, count: counts.data?.[force] ?? 0 })).filter((item) => item.count > 0);
+  const chosen = forces.find((item) => item.id === force);
   const search = words.trim();
   const query = useInfiniteQuery({
     queryKey: queryKeys.knowledge.facts(spaceId, `${chosen?.id ?? "all"}:${search}`, documentId),
     queryFn: ({ pageParam, signal }) => {
-      const params = new URLSearchParams([...(chosen?.predicates ?? []).map((name) => ["predicate", name]), ["limit", String(PAGE)]]);
+      const params = new URLSearchParams([...(chosen ? [["force", chosen.id]] : []), ["limit", String(PAGE)]]);
       if (documentId) params.set("document_id", documentId);
       if (search) params.set("q", search);
       else params.set("skip", String(pageParam));
@@ -82,10 +75,10 @@ export function FactList({ spaceId, documentId, kind, words, onKind, onOpen }: {
     <div className="absolute inset-0 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 pb-8 sm:px-6">
         <div role="group" aria-label="Kinds of fact" className="flex flex-wrap gap-1.5 py-4">
-          {[{ id: null, label: "All", count: kinds.reduce((sum, item) => sum + item.count, 0) }, ...kinds].map((item) => {
+          {[{ id: null, label: "All", count: forces.reduce((sum, item) => sum + item.count, 0) }, ...forces].map((item) => {
             const on = (chosen?.id ?? null) === item.id;
             return (
-              <button key={item.label} type="button" aria-pressed={on} onClick={() => onKind(item.id)}
+              <button key={item.label} type="button" aria-pressed={on} onClick={() => onForce(item.id)}
                 className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-2.5",
                   on && "border-primary bg-primary text-primary-foreground hover:bg-primary/90")}>
                 {item.label} <span className={cn("text-xs tabular-nums", on ? "opacity-80" : "text-muted-foreground")}>{item.count.toLocaleString("en-US")}</span>
@@ -105,7 +98,7 @@ export function FactList({ spaceId, documentId, kind, words, onKind, onOpen }: {
               {own.map((fact) => (
                 <li key={fact.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] justify-items-start gap-1.5">
                   <p className="leading-relaxed text-pretty">{fact.statement}</p>
-                  <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
+                  <FactSource fact={fact} />
                 </li>
               ))}
             </ul>

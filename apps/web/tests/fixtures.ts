@@ -9,7 +9,7 @@ export const document: KnowledgeDocument = {
   id: "document", space_id: "finance", filename: "Policy.pdf", source_format: "pdf",
   original_available: false, previous_versions: [],
   size_bytes: 100, page_count: 1, summary: "A sample policy.", language: "en", questions: [],
-  knowledge: { entities: 40, facts: 40, merged: 0, rejected: {} }, status: "indexed",
+  knowledge: { entities: 40, facts: 40, merged: 0 }, status: "indexed",
   status_history: [{ status: "indexed", at: date, by: actor, note: null }],
   uploaded_by: actor, uploaded_at: date, reviewed_by: actor, reviewed_at: date,
   review_note: null, replaced_by: null, replaced_at: null, would_replace: [], changes: null,
@@ -81,7 +81,7 @@ export async function mockApi(page: Page) {
     else if (path.endsWith("/overview")) result = overview;
     else if (path === "/insights/usage") result = usage;
     else if (path.startsWith("/insights/")) result = [];
-    else if (path.endsWith("/facts/counts")) result = { responsible_for: 2, has_value: 1 };
+    else if (path.endsWith("/facts/counts")) result = { obligation: 2, statement: 1 };
     else if (path.endsWith("/facts") || path.endsWith("/entities")) result = [];
     else return route.fulfill({ status: 404, json: { error: { code: "NOT_FOUND", message: "No fixture for this request." } } });
     return route.fulfill({ json: result });

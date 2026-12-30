@@ -7,7 +7,6 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import timedelta
 from functools import partial
 from typing import Any
 
@@ -66,8 +65,9 @@ class MemoryRuntime:
     async def start(self) -> None:
         logging.getLogger("mem0").setLevel(logging.WARNING)
         self.engine = await asyncio.get_running_loop().run_in_executor(self.writer, MemoryEngine)
+        # A job a stopped process left running ends as failed, as no job is run twice.
         await messages.update_many(
-            {"memory_job.status": "running"}, {"$set": {"memory_job.status": "pending"}}
+            {"memory_job.status": "running"}, {"$set": {"memory_job.status": "failed"}}
         )
         self.worker = asyncio.create_task(self.drain())
 
@@ -304,9 +304,6 @@ class MemoryRuntime:
 
     async def learn(self, source: dict) -> None:
         job = source["memory_job"]
-        if job["attempts"] >= 2:
-            await self._mark(source, "failed")
-            return
         user = await self._learnable(source["user_id"], job)
         if user is None:
             await self._mark(source, "skipped")
@@ -321,7 +318,7 @@ class MemoryRuntime:
             return
         await messages.update_one(
             {"_id": source["_id"]},
-            {"$set": {"memory_job.status": "running"}, "$inc": {"memory_job.attempts": 1}},
+            {"$set": {"memory_job.status": "running"}},
         )
         tracker, error = None, None
         try:
@@ -341,20 +338,20 @@ class MemoryRuntime:
                 if await self._learnable(source["user_id"], job) is None:
                     await self._written(self._discard, added)
         except asyncio.CancelledError as cancelled:
-            # Inference that ran is charged, and the job stays retryable.
+            # Inference that ran is charged, and the job ends as failed.
             if tracker is not None:
                 await asyncio.shield(self._record(source, job, tracker.totals(), cancelled))
             raise
         except Exception as failure:
             error = failure
-            logger.warning("Automatic saved-memory write failed", exc_info=True)
+            logger.exception("Automatic saved-memory write failed")
         await self._record(source, job, tracker.totals() if tracker else {}, error)
 
     async def _record(
         self, source: dict, job: dict, usage: dict, error: BaseException | None
     ) -> None:
         """Saves the job's outcome and charges its model usage to the answer and its chat."""
-        status = ("pending" if job["attempts"] < 1 else "failed") if error else "done"
+        status = "failed" if error else "done"
         updated = await messages.update_one(
             {"_id": source["_id"], "memory_job.status": "running"},
             {
@@ -362,7 +359,6 @@ class MemoryRuntime:
                 "$set": {
                     "memory_job.status": status,
                     "memory_job.finished_at": now(),
-                    "memory_job.next_attempt_at": now() + timedelta(seconds=30),
                 },
             },
         )

@@ -22,15 +22,3 @@ def test_a_query_that_read_too_many_rows_or_nothing_names_no_cells() -> None:
     assert cited_cells.query_cells(many[:-1], column)[-1] == f"A{cited_cells.REFERENCE_ROWS + 1}"
     assert cited_cells.query_cells(None, column) == []
     assert cited_cells.query_cells([(4, None)], []) == []
-
-
-def test_a_query_citation_carries_its_cells_and_a_passage_only_its_range() -> None:
-    queried = {"worksheet": "T", "cell_range": "A1:C9", "chunk_id": None, "cells": []}
-    assert cited_cells.sheet_fields(queried) == {
-        "worksheet": "T",
-        "cell_range": "A1:C9",
-        "cells": [],
-    }
-    passage = {"worksheet": "Notes", "cell_range": "A2:B2", "chunk_id": "c"}
-    assert cited_cells.sheet_fields(passage) == {"worksheet": "Notes", "cell_range": "A2:B2"}
-    assert cited_cells.sheet_fields({"chunk_id": "c", "text": "x", "cells": ["A1"]}) == {}

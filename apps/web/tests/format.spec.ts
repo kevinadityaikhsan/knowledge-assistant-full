@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { excelReference, formatDuration, formatUsd, sheetRanges } from "../src/lib/format";
+import { excelReference, formatDuration, formatUsd, printedSigns, sheetRanges } from "../src/lib/format";
 
 test("durations round cleanly across second and minute boundaries", () => {
   for (const [value, formatted] of [
@@ -39,4 +39,17 @@ test("worksheet cells read as Excel ranges, adjacent cells and rows joined, copi
   expect(sheetRanges({ cell_range: "A12:B24" })).toEqual(["A12:B24"]);
   expect(excelReference("Table 1", "E2677:F2678")).toBe("'Table 1'!E2677:F2678");
   expect(excelReference("Bob's sheet", "A1")).toBe("'Bob''s sheet'!A1");
+});
+
+test("a sign an answer prints is escaped, while quotations and code keep their marks", () => {
+  for (const [written, escaped] of [
+    [">5 mg per day\n\n>ULN: repeat", "\\>5 mg per day\n\n\\>ULN: repeat"],
+    ["> 5 mg per day\n> Rp 5.000", "\\> 5 mg per day\n\\> Rp 5.000"],
+    ["> ULN: repeat\n> three doses", "\\> ULN: repeat\n\\> three doses"],
+    ["> **ULN**: repeat the **test**\n> **Normal**", "\\> **ULN**: repeat the **test**\n\\> **Normal**"],
+    ["- >65 years\n  1. > ULN", "- \\>65 years\n  1. \\> ULN"],
+    ["2*500 mg or 4*250 mg, **=B2*C2*D2**", "2\\*500 mg or 4\\*250 mg, **=B2\\*C2\\*D2**"],
+    ["at \\\\fs01\\HR", "at \\\\\\fs01\\HR"],
+    ...["> **Keep it.**\n>\n> 15 years", "> “Keep it.”", "`2*3`", "```\n>5\n2*3\n```", "**a** *b*\n* c", "a > b", "C:\\HR", "\\\\\\\\fs01"].map((text) => [text, text]),
+  ]) expect(printedSigns(written)).toBe(escaped);
 });

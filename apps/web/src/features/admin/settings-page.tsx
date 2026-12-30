@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, Shapes } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { SpaceKinds } from "@/features/admin/space-kinds";
 import { patch, post } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { useGroups, useSpaces } from "@/lib/catalogs";
@@ -24,6 +25,7 @@ function CatalogPanel({ kind, title, description, entries, loading, error, retry
 }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState<CatalogEntry | "new" | null>(null);
+  const [kindsOf, setKindsOf] = useState<CatalogEntry | null>(null);
   const [name, setName] = useState("");
   const [detail, setDetail] = useState("");
   const save = useMutation({
@@ -60,6 +62,7 @@ function CatalogPanel({ kind, title, description, entries, loading, error, retry
                 <span className="text-sm font-medium wrap-anywhere">{entry.name}</span>
                 {entry.description && <p className="text-sm text-muted-foreground wrap-anywhere">{entry.description}</p>}
               </div>
+              {kind === "spaces" && <Button variant="ghost" size="icon" aria-label={`Kinds in ${entry.name}`} onClick={() => setKindsOf(entry)}><Shapes /></Button>}
               <Button variant="ghost" size="icon" aria-label={`Edit ${entry.name} ${singular}`} onClick={() => open(entry)}><Pencil /></Button>
             </li>
           ))}
@@ -81,6 +84,7 @@ function CatalogPanel({ kind, title, description, entries, loading, error, retry
           </form>
         </DialogContent>
       </Dialog>
+      <SpaceKinds space={kindsOf} onClose={() => setKindsOf(null)} />
     </section>
   );
 }

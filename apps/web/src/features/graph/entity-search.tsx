@@ -8,6 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { TypeDot } from "@/features/graph/type-dot";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { formatPlace } from "@/lib/format";
 import type { EntityMatch, Fact, Language, SpaceId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { queryKeys } from "@/lib/query-keys";
@@ -152,7 +153,7 @@ export function EntitySearch({ spaceId, onSelect, onFact, label = "Find an entit
                     <span className="line-clamp-2">{option.fact.statement}</span>
                     <span className="flex min-w-0 gap-3 text-xs text-muted-foreground">
                       <span className="min-w-0 flex-1 truncate">{option.fact.filename}</span>
-                      <span className="shrink-0 tabular-nums">p. {option.fact.page}</span>
+                      <span className="shrink-0 tabular-nums">{formatPlace(option.fact)}</span>
                     </span>
                   </span>
                 )}

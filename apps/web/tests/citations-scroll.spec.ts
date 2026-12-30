@@ -98,6 +98,57 @@ test("hovered source previews do not trap the conversation wheel", async ({ page
   await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
 });
 
+const UNCONFIRMED = "Check “600 mg Q12h” and 1 more on page 4 of Dosing guide.pdf: it was read from the page's picture alone.";
+
+for (const width of [390, 1440]) test.describe(`${width}px words nothing confirmed`, () => {
+  test.use({ viewport: { width, height: 900 }, hasTouch: width === 390, isMobile: width === 390 });
+  test("proven words that only a page's picture shows are named under the answer and open", async ({ page }, testInfo) => {
+    await mockApi(page);
+    const cited = visualization().citations[0];
+    const citations = [
+      { ...cited, n: 1, document_id: "guide", filename: "Dosing guide.pdf", page_start: 4, page_end: 4, unconfirmed: true },
+      { ...cited, n: 2, document_id: "policy", filename: "Policy.pdf", page_start: 2, page_end: 2, unconfirmed: true },
+    ];
+    const doubted = { ...answer(), visualization_id: null, content: "Dose [1] and rule [2].", parts: [{ type: "text", id: "text", text: "Dose [1] and rule [2]." }], citations, proofs: null };
+    const clean = { ...doubted, id: "clean", content: "Rule [2].", parts: [{ type: "text", id: "text", text: "Rule [2]." }],
+      citations: [{ ...citations[1], n: 2, unconfirmed: false }] };
+    // The policy's passage holds an unconfirmed part, but the words its claim rests on are confirmed.
+    const proofs = [
+      { source: 1, quotes: [{ text: "600 mg Q12h", unconfirmed: true }, { text: "Give with food", unconfirmed: false }, { text: "300 mg Q12h", unconfirmed: true }] },
+      { source: 2, quotes: [{ text: "Staff sign in", unconfirmed: false }] },
+    ];
+    const asked: string[] = [];
+    const opened: number[] = [];
+    await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+    await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [clean, doubted], has_more: false } }));
+    await page.route("**/api/v1/messages/*/proof", route => {
+      asked.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
+      return route.fulfill({ json: { proofs } });
+    });
+    await page.route("**/api/v1/documents/guide/file-link?**", route => {
+      opened.push(Number(new URL(route.request().url()).searchParams.get("page")));
+      return route.fulfill({ json: { url: "/fixture.pdf" } });
+    });
+    await page.goto(`/chat/${roomId}`);
+    const response = page.locator(`#message-${answerId}`);
+    const notice = response.getByRole("button", { name: UNCONFIRMED, exact: true });
+    await expect(notice).toBeVisible();
+    await expect(page.getByText(/read from the page's picture alone/)).toHaveCount(1);
+    expect(asked).toEqual([answerId]);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await response.screenshot({ path: testInfo.outputPath(`words-unconfirmed-${scheme}.png`) });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (width === 390) await notice.tap();
+    else await notice.click();
+    await expect(width > 768
+      ? page.getByRole("complementary", { name: "Source: Dosing guide.pdf", exact: true })
+      : page.getByRole("dialog", { name: "Dosing guide.pdf", exact: true })).toBeVisible();
+    await expect.poll(() => opened).toContain(4);
+  });
+});
+
 test("source previews retain full filenames and document status", async ({ page }, testInfo) => {
   await mockApi(page);
   await page.emulateMedia({ colorScheme: "dark" });
@@ -261,7 +312,7 @@ for (const stored of [true, false]) {
     await mockPdf(page, ["Contents", "Staff get 25 days of leave. Managers approve it."]);
     const content = "Leave is 25 days [1]. Your manager approves it [1].";
     const proofs = [{ source: 1, quotes: [{ text: "Staff get 25 days of leave.", before: "", after: "Managers approve it. Not on this" }] },
-      { source: 1, quotes: [{ text: "Managers approve it.", before: "Staff get 25 days of leave.", after: "Not on this page." }, { text: "**Not on this page.**", before: "", after: "" }] }];
+      { source: 1, quotes: [{ text: "Managers approve it.", before: "Staff get 25 days of leave.", after: "Not on this page." }, { text: "Not on this page.", before: "", after: "" }] }];
     const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
     await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
     await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
@@ -286,17 +337,37 @@ for (const stored of [true, false]) {
   });
 }
 
-test("a heading is marked where it stands, not in the sentence that holds its word", async ({ page }) => {
+test("a sentence a page break cuts is marked on both pages that print it, and quoted above neither", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page);
+  await mockPdf(page, ["Contents", "The report informs. This", "allows the authorities to act. Next rule."]);
+  const content = "The report lets the authorities act [1].";
+  const parts = [{ text: "This", page: 2 }, { text: "allows the authorities to act.", page: 3 }];
+  const quote = { text: "This allows the authorities to act.", before: "The report informs.", after: "Next rule.", page: 2, parts };
+  const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 3 };
+  await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
+  await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
+    { ...answer(), visualization_id: null, parts: [{ type: "text", id: "text", text: content }], content, citations: [citation], proofs: [{ source: 1, quotes: [quote] }] },
+  ], has_more: false } }));
+  await page.goto(`/chat/${roomId}`);
+  await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
+  const source = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true });
+  await expect(source.locator('[data-page="2"] mark')).toHaveCount(1);
+  await expect(source.locator('[data-page="3"] mark')).toHaveCount(1);
+  await expect(source.getByText("On these pages it says", { exact: true })).toHaveCount(0);
+});
+
+test("a heading is marked where it stands, not in the sentence that holds its word, and a limit with its sign", async ({ page }) => {
   await mockApi(page);
   await mockPdf(page, ["Contents"], async (pdf) => {
     const sheet = pdf.addPage([595, 842]);
-    ["Advice on how to avoid work-related deaths.", "Types of reportable injury", "Deaths", "All deaths to workers must be reported."]
+    ["Advice on how to avoid work-related deaths.", "Types of reportable injury", "Deaths", "All deaths to workers must be reported.", "> 3 x ULN: stop."]
       .forEach((text, index) => sheet.drawText(text, { x: 60, y: 700 - index * 100, size: 14 }));
   });
   const content = "Deaths are reported [1].";
-  const quote = { text: "# Deaths", before: "eaths. Types of reportable injury", after: "All deaths to workers must be re" };
+  const quote = { text: "Deaths", before: "eaths. Types of reportable injury", after: "All deaths to workers must be re" };
   // A heading standing twice in its passage under the same words is quoted twice and marked once.
-  const proofs = [{ source: 1, quotes: [quote, { ...quote }] }];
+  const proofs = [{ source: 1, quotes: [quote, { ...quote }, { text: "> 3 x ULN: stop.", before: "", after: "" }] }];
   const citation = { ...visualization().citations[0], n: 1, filename: "Policy.pdf", page_start: 2, page_end: 2 };
   await page.route(`**/api/v1/chatrooms/${roomId}`, route => route.fulfill({ json: room }));
   await page.route(`**/api/v1/chatrooms/${roomId}/messages?**`, route => route.fulfill({ json: { items: [
@@ -305,11 +376,13 @@ test("a heading is marked where it stands, not in the sentence that holds its wo
   await page.goto(`/chat/${roomId}`);
   await page.locator(`#message-${answerId}`).getByRole("button", { name: /^Source 1:/ }).first().click();
   const sheet = page.getByRole("complementary", { name: "Source: Policy.pdf", exact: true }).locator('[data-page="2"]');
-  const mark = sheet.locator("mark");
-  await expect(mark).toBeInViewport();
-  await expect(mark).toHaveCount(1);
-  const [marked, whole] = await Promise.all([mark.boundingBox(), sheet.boundingBox()]);
+  const marks = sheet.locator("mark");
+  await expect(marks.first()).toBeInViewport();
+  await expect(marks).toHaveCount(2);
+  const [marked, limit, whole] = await Promise.all([marks.first().boundingBox(), marks.last().boundingBox(), sheet.boundingBox()]);
   expect(Math.abs((marked!.y + marked!.height / 2 - whole!.y) / whole!.height - (842 - 505) / 842)).toBeLessThan(0.015);
+  // The sign opens its line at 60 points, and the first letter stands 12 points further.
+  expect(Math.abs((limit!.x - whole!.x) / whole!.width - 60 / 595)).toBeLessThan(0.005);
 });
 
 for (const width of [1280, 390]) {

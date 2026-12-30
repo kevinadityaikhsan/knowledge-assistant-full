@@ -1,9 +1,9 @@
 import { useTheme } from "next-themes";
 
-/** Entity types in two color families, with gray for concepts. */
+/** Entity classes in two color families, with gray for concepts. */
 export const FAMILIES = [
-  { id: "people", label: "People", types: ["role", "department", "organization"] },
-  { id: "procedures", label: "Procedures and documents", types: ["process", "policy", "form", "document", "system"] },
+  { id: "people", label: "People and organizations", types: ["person", "group", "organization"] },
+  { id: "procedures", label: "Works, activities and things", types: ["work", "activity", "artifact", "event", "place"] },
   { id: "other", label: "Concepts", types: ["concept"] },
 ] as const;
 

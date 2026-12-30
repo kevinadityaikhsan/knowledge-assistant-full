@@ -2,9 +2,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from bson import ObjectId
 
 from knowledge_assistant.clients.neo4j import lucene_words
-from knowledge_assistant.spaces import search
+from knowledge_assistant.spaces import evidence, search
 from knowledge_assistant.spaces.facts import assemble
 
 
@@ -100,3 +101,33 @@ async def test_a_search_across_spaces_takes_the_best_of_each_in_turn(
     assert query["$and"][0]["$or"][0]["filename"]["$regex"] == r"leave\ \(paid\)"
     # A regular user sees shared documents and their own, never another person's upload.
     assert "$or" in query["$and"][1]
+
+
+async def test_an_answers_topics_are_the_entities_its_cited_passages_name_in_published_documents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    indexed, retired = ObjectId(), ObjectId()
+    found = AsyncMock(return_value=[{"_id": indexed}])
+    monkeypatch.setattr(
+        evidence, "documents", SimpleNamespace(find=lambda *_: SimpleNamespace(to_list=found))
+    )
+    cited = AsyncMock(return_value=[{"id": "often", "passages": 2}, {"id": "gone", "passages": 1}])
+    monkeypatch.setattr(evidence, "rows", cited)
+    shown = {"often": {"id": "often", "space_id": "s", "name": "Expense claim", "type": "work"}}
+    monkeypatch.setattr(evidence, "entity_metadata", AsyncMock(return_value=shown))
+    citations = [
+        {"document_id": str(indexed), "chunk_id": "c1"},
+        {"document_id": str(retired), "chunk_id": "c2"},
+        {"document_id": str(indexed), "chunk_id": None},
+    ]
+    assert await evidence.cited_entities(citations) == [shown["often"]]
+    assert cited.await_args.kwargs == {"ids": ["c1", "c2"], "published_ids": [str(indexed)]}
+
+
+async def test_an_answer_without_cited_passages_has_no_topics_and_asks_no_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(evidence, "documents", None)
+    monkeypatch.setattr(evidence, "rows", None)
+    assert await evidence.cited_entities([]) == []
+    assert await evidence.cited_entities([{"document_id": "x" * 24, "chunk_id": None}]) == []

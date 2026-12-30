@@ -23,15 +23,13 @@ export interface Placed {
   agreed: number;
 }
 
-// Markdown around a quote's words: tags, link targets and emphasis.
-const MARKUP = /<[^>]*>|\]\([^)]*\)/g;
 const LETTER = /[\p{L}\p{N}]/u;
 // The share of a quote's letters that reading a drawn page may get wrong.
 const MISREAD = 0.05;
 
 /** A quote's letters and digits alone, which is how it is found across lines, hyphens and columns. */
 export function letters(text: string): string {
-  return [...text.replace(MARKUP, " ").normalize("NFKC").toLowerCase()].filter((char) => LETTER.test(char)).join("");
+  return [...text.normalize("NFKC").toLowerCase()].filter((char) => LETTER.test(char)).join("");
 }
 
 function digits(text: string): string {
@@ -43,7 +41,7 @@ function alike(text: string, wanted: string): number {
   return text ? 1 - search(text, wanted, wanted.length)[0].errors / wanted.length : 0;
 }
 
-/** Where a quote stands among a page's letters, words that stand more than once where most of the words around them agree. */
+/** Where the words stand, those that stand more than once where most of the words around them agree. */
 function places(page: string, quote: Quote, misread = 0): { matches: Match[]; agreed: number } {
   const wanted = letters(quote.text);
   const before = letters(quote.before ?? "");
@@ -90,9 +88,11 @@ export function quoteBoxes(layer: HTMLElement, quotes: Quote[]): Placed[] {
         const { node } = chars[at];
         let last = at;
         while (last + 1 < end && chars[last + 1].node === node) last++;
+        // A run without other words is marked whole, as its first sign can be the > of a limit.
+        const whole = chars[at - 1]?.node !== node && chars[last + 1]?.node !== node;
         const range = document.createRange();
-        range.setStart(node, chars[at].offset);
-        range.setEnd(node, chars[last].offset + 1);
+        range.setStart(node, whole ? node.data.search(/\S/) : chars[at].offset);
+        range.setEnd(node, whole ? node.data.trimEnd().length : chars[last].offset + 1);
         for (const rect of range.getClientRects()) {
           boxes.push({
             left: ((rect.left - bounds.left) / bounds.width) * 100, top: ((rect.top - bounds.top) / bounds.height) * 100,

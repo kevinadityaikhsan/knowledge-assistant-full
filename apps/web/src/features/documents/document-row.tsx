@@ -78,7 +78,7 @@ function RetryButton({ document }: { document: KnowledgeDocument }) {
   const retry = useMutation({
     mutationFn: () => post(`/documents/${document.id}/retry`),
     onSuccess: async () => {
-      toast.success(`${document.filename} is queued again.`);
+      toast.success(`${document.filename} is queued again and continues where it stopped.`);
       await invalidateKnowledge(queryClient);
     },
     onError: (error) => toast.error(error.message),

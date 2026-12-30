@@ -8,11 +8,18 @@ import httpx
 import openai
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel
 
+from knowledge_assistant.chat.coverage import Coverage
 from knowledge_assistant.chat.graph import Analysis
 from knowledge_assistant.clients import llm
-from knowledge_assistant.clients.mock_llm import respond
+from knowledge_assistant.clients.mock_llm import STATEMENT, respond
+from knowledge_assistant.indexing.changes import Changes
+from knowledge_assistant.indexing.extract import Extraction
 from knowledge_assistant.indexing.ocr import OCR_PROMPT, _picture_part
+from knowledge_assistant.indexing.statements import Split
+from knowledge_assistant.indexing.suggest import Suggestions
+from knowledge_assistant.tables.structure import SheetSpec
 from knowledge_assistant.usage.tracker import UsageTracker
 
 
@@ -90,6 +97,28 @@ async def test_both_live_clients_send_each_call_at_its_turn() -> None:
         assert client.event_hooks["request"] == [llm._turn]
     with llm._sync_http_client.__wrapped__("live") as client:
         assert client.event_hooks["request"] == [llm._turn_blocking]
+
+
+@pytest.mark.parametrize(
+    ("alias", "schema"),
+    [
+        ("analyze", Analysis),
+        ("coverage", Coverage),
+        ("extract", Extraction),
+        ("review", Changes),
+        ("specify", SheetSpec),
+        ("split", Split),
+        ("suggest", Suggestions),
+    ],
+)
+async def test_each_canned_reply_holds_what_its_alias_is_asked_for(
+    alias: str, schema: type[BaseModel]
+) -> None:
+    model = llm.chat_model(alias).with_structured_output(schema, method="json_schema")
+    # Extraction points to the words of the passage it is asked about, as numbered for it.
+    words = " ".join(f"⟨{n}⟩{word}" for n, word in enumerate(STATEMENT.split()))
+    request = json.dumps({"passage": words}) if alias == "extract" else '{"blocks": []}'
+    assert isinstance(await model.ainvoke(request), schema)
 
 
 async def test_stream_reports_usage_to_application_accounting() -> None:

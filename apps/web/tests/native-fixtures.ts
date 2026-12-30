@@ -17,7 +17,7 @@ export const activity: ActivityMessage = {
 };
 export function visualization(): Visualization {
   return { id: answerId, title: "Revenue", activities: [structuredClone(activity)], updated_at: date, read_only: false, sources: [1],
-    citations: [{ n: 1, document_id: "document", filename: "Report.pdf", page_start: 1, page_end: 1, snippet: "Revenue 2023: 1200 USD; 2024: 1400 USD.", document_status: "indexed" }] };
+    citations: [{ n: 1, document_id: "document", filename: "Report.pdf", page_start: 1, page_end: 1, snippet: "Revenue 2023: 1200 USD; 2024: 1400 USD.", document_status: "indexed", unconfirmed: false }] };
 }
 export function answer(): Message {
   return { id: answerId, chatroom_id: roomId, role: "assistant", content: "Revenue increased between the reported periods. [1]", created_at: date, status: "completed", visualization_id: answerId, visualization_root_id: answerId, user_message_id: "question", citations: visualization().citations,

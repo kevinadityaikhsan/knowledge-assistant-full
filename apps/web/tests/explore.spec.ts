@@ -4,11 +4,11 @@ import { document as policy, mockApi } from "./fixtures";
 
 const results = {
   documents: [{ id: policy.id, filename: policy.filename, summary: "Travel and expense rules.", space_id: "finance" }],
-  topics: [{ id: "claim", name: "Expense claim", type: "form", aliases: [], space_id: "finance" }],
+  topics: [{ id: "claim", name: "Expense claim", type: "work", aliases: [], space_id: "finance" }],
   facts: [{
-    id: "fact", predicate: "has_limit", value: "USD 100", condition: null, statement: "A claim may be up to USD 100 a day.",
-    quote: "up to USD 100 a day", document_id: policy.id, filename: policy.filename, page: 2,
-    subject: { id: "claim", name: "Expense claim", type: "form" }, object: null, space_id: "finance",
+    id: "fact", force: "statement", action: "is limited to", value: "USD 100", constraints: [], based_on: null, statement: "A claim may be up to USD 100 a day.",
+    quotes: [{ text: "up to USD 100 a day" }], titles: [], document_id: policy.id, filename: policy.filename, page: 2,
+    subject: { id: "claim", name: "Expense claim", type: "work" }, object: null, space_id: "finance",
   }],
 };
 

@@ -33,7 +33,7 @@ RESPONSES: dict[str, str | dict] = {
         ],
     },
     "review": {"language": "English", "changes": []},
-    "coverage": {"level": "full", "missing": ""},
+    "coverage": {"level": "full", "missing": "", "documents_lack_it": False},
     # A canned answer can't specify a worksheet, so mock indexing keeps its cells as passages.
     "specify": {
         "tables": [],

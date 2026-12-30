@@ -144,7 +144,6 @@ def _new_document(
             "finished_at": None,
             "duration_ms": None,
             "error": None,
-            "stages": [],
             "round": 0,
         },
         "usage": zero_usage(),

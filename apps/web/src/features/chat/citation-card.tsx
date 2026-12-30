@@ -10,7 +10,7 @@ import { OriginalFile } from "@/features/documents/original-file";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useShownNumber } from "@/lib/citation-numbers";
-import { citationLocation, excelReference, plainWords, sheetRanges } from "@/lib/format";
+import { citationLocation, excelReference, sheetRanges } from "@/lib/format";
 import type { Citation, Proof } from "@/lib/types";
 
 const STATUS_NOTES: Partial<Record<Citation["document_status"], string>> = {
@@ -106,7 +106,7 @@ export function CitationCard({ citation, marker, additional = [], previewOnClick
             {!source.worksheet && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{citationLocation(source)}</span>}
           </p>
           {source.worksheet && <SheetReference worksheet={source.worksheet} citation={source} />}
-          {source.document_status === "deleted" && <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{plainWords(source.snippet)}…</blockquote>}
+          {source.document_status === "deleted" && <blockquote className="line-clamp-4 border-l-2 pl-2 leading-relaxed text-muted-foreground">{source.snippet}…</blockquote>}
           {STATUS_NOTES[source.document_status] && (
             <p className="text-amber-700 dark:text-amber-300">{STATUS_NOTES[source.document_status]}</p>
           )}

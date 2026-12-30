@@ -1,5 +1,8 @@
+import pytest
+
 from knowledge_assistant.chat.citations import build_citations, cited_numbers, drop_invalid_markers
 from knowledge_assistant.chat.prompts import format_sources
+from knowledge_assistant.documents.citations import citation_out
 
 SOURCES = [
     {
@@ -41,8 +44,34 @@ def test_citations_point_to_the_numbered_sources() -> None:
             "page_end": 4,
             "chunk_id": "c2",
             "snippet": "Second source with spacing.",
+            "unconfirmed": False,
         }
     ]
+
+
+def test_a_citation_says_whether_its_passage_holds_what_nothing_confirmed() -> None:
+    [cited] = build_citations("Yes [1].", [{**SOURCES[0], "unconfirmed": True}])
+    assert cited["unconfirmed"] and citation_out(cited, {})["unconfirmed"]
+
+
+def test_a_query_citation_carries_its_cells_and_a_passage_only_its_range() -> None:
+    queried = {**SOURCES[0], "worksheet": "T", "cell_range": "A1:C9", "chunk_id": None, "cells": []}
+    [query] = build_citations("[1]", [queried])
+    assert (query["worksheet"], query["cell_range"], query["cells"]) == ("T", "A1:C9", [])
+    passage = {**SOURCES[0], "worksheet": "Notes", "cell_range": "A2:B2"}
+    [cited] = build_citations("[1]", [passage])
+    assert (cited["cell_range"], "cells" in cited) == ("A2:B2", False)
+    [plain] = build_citations("[1]", [{**SOURCES[0], "cells": ["A1"]}])
+    assert "worksheet" not in plain and "cells" not in plain
+
+
+def test_a_snippet_shows_the_signs_its_passage_prints_and_no_marks() -> None:
+    text = (
+        "<h2>Dose</h2><p>&gt;5 mg: call <b>a doctor</b>.</p>"
+        "<table><tr><td>|Z|</td><td>2*500 mg<br>daily</td></tr></table>"
+    )
+    [citation] = build_citations("Yes [1].", [{**SOURCES[0], "text": text}])
+    assert citation["snippet"] == "Dose >5 mg: call a doctor. |Z| 2*500 mg daily"
 
 
 def test_passages_stand_under_their_document_in_page_order_with_their_own_numbers() -> None:
@@ -74,3 +103,22 @@ def test_what_a_document_is_stands_once_under_its_name() -> None:
         "# Document: b.pdf",
         "[2] p. 1\ntext b1",
     ]
+
+
+CITED = {
+    "n": 1,
+    "document_id": "d",
+    "filename": "Guide.pdf",
+    "snippet": "Dose",
+    "page_start": 4,
+    "page_end": 5,
+    "unconfirmed": False,
+}
+
+
+@pytest.mark.parametrize(
+    ("statuses", "status"), [({"d": "inactive"}, "inactive"), ({}, "deleted")], ids=["kept", "gone"]
+)
+def test_a_citation_names_its_documents_state(statuses: dict[str, str], status: str) -> None:
+    # A document no longer stored was deleted since the answer cited it.
+    assert citation_out(CITED, statuses)["document_status"] == status

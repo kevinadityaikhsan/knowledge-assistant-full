@@ -22,11 +22,3 @@ def together(held: list[str] | None, cells: list[str] | None) -> list[str] | Non
         return cells if held is None else held
     # Cells one query names are no reference for what another worked out from the table.
     return list(dict.fromkeys([*held, *cells])) if held and cells else []
-
-
-def sheet_fields(source: dict) -> dict:
-    """The worksheet and cell range a citation names, and the cells its query or passage reads."""
-    found = {key: source[key] for key in ("worksheet", "cell_range") if source.get(key)}
-    if found and source.get("cells") is not None:
-        found["cells"] = source["cells"]
-    return found

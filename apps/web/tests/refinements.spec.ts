@@ -12,16 +12,43 @@ const recorded: KnowledgeDocument = {
   processing: {
     ...documentFixture.processing, duration_ms: 62000,
     stages: [
-      { name: "extract", attempt: 1, duration_ms: 90000, cost_usd: 1 },
-      { name: "chunk", attempt: 2, duration_ms: 10, cost_usd: 0.0001 },
-      { name: "extract", attempt: 2, duration_ms: 60000, cost_usd: 0.02 },
-      { name: "merge", attempt: 2, duration_ms: 1900, cost_usd: 0.000001 },
-      { name: "finalize", attempt: 2, duration_ms: 90, cost_usd: 0 },
+      { name: "extract", refused: [], attempt: 1, duration_ms: 90000, cost_usd: 1 },
+      { name: "chunk", refused: [], attempt: 2, duration_ms: 10, cost_usd: 0.0001 },
+      { name: "extract", refused: [], attempt: 2, duration_ms: 60000, cost_usd: 0.02 },
+      { name: "merge", refused: [], attempt: 2, duration_ms: 1900, cost_usd: 0.000001 },
+      { name: "finalize", refused: [], attempt: 2, duration_ms: 90, cost_usd: 0 },
     ].map((stage) => ({ ...stage, started_at: "2026-10-27T00:00:00Z", error: null })),
   },
 };
 
 for (const location of ["popup", "page"]) {
+  test(`the ${location} says why indexing failed and whether indexing waits for an admin`, async ({ page }) => {
+    const reason = "The model service failed to answer.";
+    const stopped = `${reason} Indexing is stopped until this document is retried or removed.`;
+    const tried = [{ name: "conflicts", refused: [], attempt: 1, started_at: "2026-10-27T00:00:00Z", duration_ms: 9, error: reason }];
+    const { processing } = documentFixture;
+    const cases: [Partial<KnowledgeDocument>, string | null][] = [
+      [{ status: "failed", processing: { ...processing, error: reason } }, reason],
+      [{ status: "failed", processing: { ...processing, error: stopped } }, stopped],
+      // A published document's every step succeeded, so a try that failed before tells its reader nothing.
+      [{ processing: { ...processing, stages: tried } }, null],
+    ];
+    const state = await mockApi(page);
+    for (const [overrides, told] of cases) {
+      state.document = { ...documentFixture, ...overrides };
+      if (location === "popup") {
+        await page.goto("/documents/all");
+        await page.getByRole("button", { name: "Policy.pdf", exact: true }).click();
+      } else await page.goto("/document/document");
+      const container = location === "popup" ? page.getByRole("dialog") : page.locator("main");
+      await expect(container.getByText("Document activity")).toBeVisible();
+      if (told) await expect(container.getByText(told, { exact: true })).toBeVisible();
+      // The note stands with its alert sign, apart from the activity list that keeps each try's error.
+      const note = container.locator("p").filter({ has: page.locator("svg") }).filter({ hasText: /failed|stopped/ });
+      await expect(note).toHaveCount(told ? 1 : 0);
+    }
+  });
+
   test(`the ${location} uses one history toggle and labelled statistics`, async ({ page }) => {
     const state = await mockApi(page);
     state.document = recorded;
@@ -52,7 +79,7 @@ for (const location of ["popup", "page"]) {
     await expect(usage.locator("dt")).toHaveText(["Reading and indexing"]);
     await expect(usage.locator("dd")).toHaveText(["$0.04"]);
     const graph = container.getByRole("region", { name: "Knowledge graph", exact: true });
-    await expect(graph.locator("dt")).toHaveText(["Facts", "People, forms and topics", "Of these, also in other documents", "Facts set aside by checks"]);
+    await expect(graph.locator("dt")).toHaveText(["Facts", "People, forms and topics", "Of these, also in other documents"]);
   });
 }
 
@@ -83,18 +110,48 @@ test("indexing keeps complete totals in its summary without duplicating them in 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
-test("a failed brief stage remains visible", async ({ page }) => {
+test("a failed brief stage remains visible with its reason", async ({ page }) => {
   const state = await mockApi(page);
   state.document = {
     ...recorded, status: "failed", processing: { ...recorded.processing, stages: [
-      { name: "finalize", attempt: 3, started_at: "2026-10-27T00:00:00Z", duration_ms: 120, error: "Saving failed" },
+      { name: "finalize", refused: [], attempt: 3, started_at: "2026-10-27T00:00:00Z", duration_ms: 120, error: "Saving failed." },
     ] },
   };
   await page.goto("/document/document");
   const details = page.locator("details").filter({ has: page.locator("summary").getByText("Indexing", { exact: true }) });
   await details.locator("summary").click();
   await expect(details.getByRole("listitem")).toContainText("FinishingFailed");
-  await expect(details.getByRole("listitem")).toHaveAttribute("title", "Saving failed");
+  await expect(details.getByText("Saving failed.", { exact: true })).toBeVisible();
+});
+
+test("an answer a step refused before one passed is shown under the step", async ({ page }) => {
+  const state = await mockApi(page);
+  const read = { name: "ocr", attempt: 1, started_at: "2026-10-28T00:00:00Z", duration_ms: 3000, cost_usd: 0.01, error: null,
+    refused: ["Page 3: The table's cells do not make one grid of rows and columns."] };
+  state.document = { ...recorded, processing: { ...recorded.processing, stages: [read] } };
+  await page.goto("/document/document");
+  const details = page.locator("details").filter({ has: page.locator("summary").getByText("Indexing", { exact: true }) });
+  await details.locator("summary").click();
+  await expect(details.getByText("Asked again: Page 3: The table's cells do not make one grid of rows and columns.")).toBeVisible();
+  await expect(details.getByText("Failed", { exact: true })).toHaveCount(0);
+});
+
+test("a step tried again later is one row with how its last try went and what all of them cost", async ({ page }) => {
+  const state = await mockApi(page);
+  const tried = (cost_usd: number, error: string | null) => (
+    { name: "suggest", refused: [], attempt: 2, started_at: "2026-10-28T00:00:00Z", duration_ms: 3000, cost_usd, error });
+  for (const [last, failed] of [[tried(0.02, "The model service failed to answer."), 1], [tried(0.02, null), 0]] as const) {
+    state.document = { ...recorded, processing: { ...recorded.processing,
+      stages: [...recorded.processing.stages, tried(0.01, "The LLM budget is used up."), tried(0.01, "The LLM budget is used up."), last] } };
+    await page.goto("/document/document");
+    const details = page.locator("details").filter({ has: page.locator("summary").getByText("Indexing", { exact: true }) });
+    await details.locator("summary").click();
+    const step = details.getByRole("listitem").filter({ hasText: "Writing its questions" });
+    await expect(step).toHaveCount(1);
+    await expect(step).toContainText("$0.0400");
+    await expect(step.getByText("Failed", { exact: true })).toHaveCount(failed);
+    await expect(details.getByText("The LLM budget is used up.")).toHaveCount(0);
+  }
 });
 
 for (const width of [360, 1024, 1440]) {
@@ -136,6 +193,7 @@ async function mockConversation(page: Parameters<typeof mockApi>[0], overrides: 
     status: "completed", created_at: date, citations: [], reasoning_effort: "medium",
     latency: { total_ms: 21500, first_token_ms: 1000 }, usage: chatroom.usage,
     suggestions: ["Who approves the request?"],
+    topics: [{ id: "approval", space_id: "finance", name: "Approval request", type: "activity" }],
     ...overrides,
   };
   await mockRooms(page, [chatroom]);
@@ -177,6 +235,12 @@ for (const width of [360, 1024, 1440]) {
     await expect(next).toHaveCount(0);
     await actions.getByRole("button", { name: "Ask next", exact: true }).hover();
     await expect(next).toBeVisible();
+    await page.keyboard.press("Escape");
+    // The topics are the entities the server read from the cited passages, never words matched in the answer.
+    await expect(page.locator("#message-answer").getByRole("link")).toHaveCount(0);
+    await actions.getByRole("button", { name: "Explore", exact: true }).click();
+    const topic = page.getByRole("link", { name: /Approval request/ });
+    await expect(topic).toHaveAttribute("href", /entity=approval/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
 }

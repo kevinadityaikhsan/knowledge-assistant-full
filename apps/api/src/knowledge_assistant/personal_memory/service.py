@@ -120,7 +120,6 @@ class PersonalMemory:
                     "$set": {
                         "memory_job": {
                             "status": "pending",
-                            "attempts": 0,
                             "revision": user.get("memory_revision", 0),
                             "question": question,
                             "room_id": room_id,

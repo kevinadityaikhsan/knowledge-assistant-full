@@ -1,12 +1,14 @@
 """Knowledge spaces with their overview, entity graph, entity search and entity facts."""
 
-from typing import Annotated
+from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, Query
 
 from knowledge_assistant.auth.deps import AdminUser, CurrentUser, current_user
-from knowledge_assistant.clients.mongo import chatrooms, documents, spaces
+from knowledge_assistant.clients.mongo import activities, chatrooms, documents, spaces
 from knowledge_assistant.clients.neo4j import rows
+from knowledge_assistant.knowledge.vocabulary import Force
+from knowledge_assistant.lineage import forgotten
 from knowledge_assistant.shared.catalog import (
     CatalogCreate,
     CatalogUpdate,
@@ -32,8 +34,8 @@ router = APIRouter(tags=["spaces"], dependencies=[Depends(current_user)])
 NEIGHBOURS = 40
 # Matches the indexes return before the space and document filters apply.
 SHARED = 8
-# Facts that make a useful "did you know": who decides, what is required, by when and how much.
-NOTABLE = ["approves", "requires", "responsible_for", "has_deadline", "has_limit"]
+# A useful "did you know": a rule that binds or allows, with a value or a condition.
+NOTABLE = ["obligation", "prohibition", "permission", "recommendation"]
 
 # The graph shows active documents through their Chunk and Fact labels.
 DEGREE = """COUNT { (e)<-[:SUBJECT|OBJECT]-(f:Fact)
@@ -64,8 +66,11 @@ RETURN {NODE_FIELDS}"""
 
 EDGES_QUERY = """MATCH (s:Entity)<-[:SUBJECT]-(f:Fact)-[:OBJECT]->(o:Entity)
 WHERE s.id IN $ids AND o.id IN $ids AND f.document_id IN $published_ids
-RETURN s.id AS source, o.id AS target, collect(DISTINCT f.predicate) AS predicates,
-       count(f) AS facts"""
+// An edge reads as the documents' own actions between the two, the commonest first.
+WITH s, o, f.action AS action, f.force AS force, count(*) AS times
+ORDER BY times DESC
+RETURN s.id AS source, o.id AS target, collect(DISTINCT action)[..3] AS actions,
+       collect(DISTINCT force) AS forces, sum(times) AS facts"""
 
 DOCUMENT_NAMES_QUERY = """MATCH (c:Chunk)
 WHERE c.document_id IN $ids AND c.document_id IN $published_ids
@@ -87,16 +92,20 @@ RETURN e.id AS id, e.name AS name, e.type AS type, e.aliases AS aliases,
 ORDER BY degree DESC, name
 LIMIT $limit"""
 
-FACTS_QUERY = f"""MATCH (:Entity {{id: $entity_id}})<-[:SUBJECT|OBJECT]-(f:Fact)
+FACTS_QUERY = f"""MATCH (e:Entity {{id: $entity_id}})<-[:SUBJECT|OBJECT|NAMES]-(f:Fact)
+WITH DISTINCT e, f
 MATCH (c:Chunk)-[:STATES]->(f)
 WHERE c.document_id IN $published_ids
 {ENDS}
+// A fact that only names the entity in its sentence comes after the facts about it.
+WITH *, EXISTS {{ (f)-[:SUBJECT|OBJECT]->(e) }} AS own
 RETURN {FACT_FIELDS}
-ORDER BY predicate, filename, page"""
+ORDER BY own DESC, [n IN range(0, size($order) - 1) WHERE $order[n] = force], filename, page"""
 
 MENTIONS_QUERY = """MATCH (c:Chunk)-[:MENTIONS]->(:Entity {id: $entity_id})
 WHERE c.document_id IN $published_ids
-RETURN c.document_id AS document_id, c.filename AS filename, c.page_start AS page
+RETURN DISTINCT c.document_id AS document_id, c.filename AS filename, c.page_start AS page,
+       c.worksheet AS worksheet
 ORDER BY filename, page"""
 
 COUNTS_QUERY = """MATCH (c:Chunk {space_id: $space_id})
@@ -122,7 +131,7 @@ ORDER BY degree DESC, name
 LIMIT $limit"""
 
 NOTABLE_QUERY = f"""MATCH (c:Chunk {{space_id: $space_id}})-[:STATES]->(f:Fact)
-WHERE f.predicate IN $predicates AND (f.value IS NOT NULL OR f.condition IS NOT NULL)
+WHERE f.force IN $forces AND (f.value IS NOT NULL OR f.constraints <> '[]')
   AND c.document_id IN $published_ids
   AND (size($document_ids) = 0 OR c.document_id IN $document_ids)
 WITH c, f
@@ -171,13 +180,15 @@ async def delete_space(space_id: SpaceId, _: AdminUser) -> None:
         else None
     )
     await remove_entry(spaces, space_id, reason)
+    # The space's own runs, its conflict checks and entity refreshes, go with it as nothing is left.
+    await forgotten(await activities.distinct("_id", {"subject.space": space_id}))
 
 
 async def _notable_fact(
     space_id: str, document_ids: list[str], published: list[str]
 ) -> dict | None:
     """A random notable fact, from `document_ids` when one of them has one."""
-    params = {"space_id": space_id, "predicates": NOTABLE, "published_ids": published}
+    params = {"space_id": space_id, "forces": NOTABLE, "published_ids": published}
     found = await rows(NOTABLE_QUERY, document_ids=document_ids, **params)
     if not found and document_ids:
         found = await rows(NOTABLE_QUERY, document_ids=[], **params)
@@ -295,7 +306,7 @@ async def search_entities(
 
 
 def _by_document(mentions: list[dict]) -> list[dict]:
-    """The documents that mention an entity, with their pages."""
+    """The documents that mention an entity, with the pages or worksheets that do."""
     by_document: dict[str, dict] = {}
     for mention in mentions:
         item = by_document.setdefault(
@@ -303,11 +314,10 @@ def _by_document(mentions: list[dict]) -> list[dict]:
             {
                 "document_id": mention["document_id"],
                 "filename": mention["filename"],
-                "pages": [],
+                "places": [],
             },
         )
-        if mention["page"] not in item["pages"]:
-            item["pages"].append(mention["page"])
+        item["places"].append({"page": mention["page"], "worksheet": mention["worksheet"]})
     return list(by_document.values())
 
 
@@ -323,8 +333,8 @@ async def space_entity(
     entities = await entity_metadata([entity_id], published)
     if entity_id not in entities:
         raise not_found()
-    entity = {**entities[entity_id], "space_id": space_id}
-    params = {"entity_id": entity_id, "published_ids": published}
+    entity = entities[entity_id]
+    params = {"entity_id": entity_id, "published_ids": published, "order": get_args(Force)}
     language = user["suggestion_language"]
     return {
         **entity,

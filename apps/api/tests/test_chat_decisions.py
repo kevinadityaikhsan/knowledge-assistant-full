@@ -16,6 +16,7 @@ from knowledge_assistant.chat.analysis import ASKED, EFFORT_LEVELS, QUESTIONS, P
 from knowledge_assistant.clients import llm
 from knowledge_assistant.clients.llm import REASKS
 from knowledge_assistant.clients.mock_llm import RESPONSES, decision_response, respond
+from knowledge_assistant.indexing.page_breaks import TABLE_GOES_ON
 from knowledge_assistant.tables import discovery
 from knowledge_assistant.usage.tracker import UsageTracker
 
@@ -476,7 +477,8 @@ def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
     sets = json.loads(
         (Path(__file__).parents[3] / "evaluation/decision_cases.json").read_text("utf-8")
     )
-    assert set(sets) == set(ASKED) | {"merge", "conflicts", "tables", "proof"}
+    named = {"merge", "conflicts", "tables", "proof", "page_breaks", "open_questions"}
+    assert set(sets) == set(ASKED) | named
     ids = [case["id"] for name in ASKED for case in sets[name]]
     assert len(ids) == len(set(ids))
     for name, question in ASKED.items():
@@ -492,12 +494,18 @@ def test_each_decision_set_has_its_size_and_labels_from_its_answers() -> None:
     assert len(sets["merge"]) == 5
     assert len(sets["conflicts"]) == 5
     assert len(sets["tables"]) == 5
+    assert len(sets["page_breaks"]) == 5
+    assert len(sets["open_questions"]) == 5
+    assert {case["kept"] for case in sets["open_questions"]} == {True, False}
+    hows = {"text", "apart", *TABLE_GOES_ON["criteria"]}
+    assert {case["expected"] for case in sets["page_breaks"]} <= hows
     for case in sets["tables"]:
         titles = [table["title"] for table in case["tables"]]
         assert titles.count(case["expected"]) == 1 and len(titles) == 3
     labels = [{other["contradicts"] for other in case["others"]} for case in sets["conflicts"]]
     assert sorted(labels, key=len) == [{False}, *[{True, False}] * 4]
-    assert len(sets["proof"]) == 5
+    # Five cases and up to two free slots, swapped for what the five do not ask.
+    assert 5 <= len(sets["proof"]) <= 7
     for case in sets["proof"]:
         assert all(phrase in case["passage"] for phrase in case["proves"] + case["allowed"])
     assert sum(not case["proves"] for case in sets["proof"]) == 1

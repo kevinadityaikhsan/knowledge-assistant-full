@@ -3,7 +3,7 @@
 import { ExternalLink, FileText, Lightbulb, MessageSquare } from "lucide-react";
 import Link from "next/link";
 
-import { EntityChip, SourceChip } from "@/features/graph/chips";
+import { EntityChip, FactSource } from "@/features/graph/chips";
 import { askAbout, chatAbout } from "@/features/graph/entity-search";
 import { TypeDot } from "@/features/graph/type-dot";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,13 +85,12 @@ export function StartHere({ spaceId, overview, nodes, documentId, onDocument, on
             <Lightbulb aria-hidden className="size-3.5" /> Did you know?
           </h2>
           <p className="text-sm leading-relaxed">{fact.statement}</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
+          <FactSource fact={fact}>
             <Link href={chatAbout(spaceId, askAbout(fact.subject.name, overview.language))}
               className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground pointer-coarse:py-1.5">
               <MessageSquare aria-hidden className="size-3" /> Ask about this
             </Link>
-          </div>
+          </FactSource>
         </section>
       )}
 

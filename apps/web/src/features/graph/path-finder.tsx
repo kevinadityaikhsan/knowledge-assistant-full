@@ -1,12 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, Route, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Route, X } from "lucide-react";
 import { useState } from "react";
 
-import { EntityChip, SourceChip } from "@/features/graph/chips";
+import { EntityChip, FactSource } from "@/features/graph/chips";
 import { EntitySearch } from "@/features/graph/entity-search";
-import { relation } from "@/features/graph/relations";
 import { TypeDot } from "@/features/graph/type-dot";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -94,19 +93,17 @@ export function ConnectButton({ spaceId, from, open, onOpenChange, onFind, class
   );
 }
 
-/** How a fact reads walking from `from` to the next entity along the path. */
+/** A fact's action between `from` and the next entity, its arrow pointing from its subject. */
 function Step({ fact, from, next, onOpen }: { fact: Fact; from: EntityRef; next: EntityRef; onOpen: (id: string) => void }) {
   const forward = fact.subject.id === from.id;
-  const words = relation(fact.predicate);
   return (
     <li className="ml-3 grid grid-cols-[minmax(0,1fr)] gap-1.5 border-l-2 border-dashed py-1 pl-4">
       <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-        <ArrowDown aria-hidden className="size-3" /> {forward ? words.outgoing : words.incoming}
+        {forward ? <ArrowDown aria-hidden className="size-3" /> : <ArrowUp aria-hidden className="size-3" />} {fact.action}
+        {!forward && <span className="sr-only">, said of the next one</span>}
       </span>
       <p className="text-sm leading-relaxed">{fact.statement}</p>
-      <span className="flex flex-wrap gap-1">
-        <SourceChip documentId={fact.document_id} filename={fact.filename} page={fact.page} quote={fact.quote} />
-      </span>
+      <FactSource fact={fact} />
       <span className="sr-only">Next: </span>
       <span className="-ml-6 pt-1"><EntityChip entity={next} onOpen={onOpen} /></span>
     </li>

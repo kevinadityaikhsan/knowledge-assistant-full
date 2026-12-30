@@ -3,7 +3,6 @@ import Graph from "graphology";
 import { type GraphPalette, familyOf } from "@/features/graph/colors";
 import type { NodeIcons } from "@/features/graph/icons";
 import { type Caption, type Point, hubMap, pathColumns, spiral } from "@/features/graph/layouts";
-import { relation } from "@/features/graph/relations";
 import type { FactPath, GraphData } from "@/lib/types";
 
 export type GraphMode = "overview" | "focus" | "path";
@@ -94,7 +93,7 @@ export function buildScene(
       graph.addEdge(edge.source, edge.target, {
         size: 1 + Math.log1p(edge.facts),
         weight: 2,
-        label: edge.predicates.map((predicate) => relation(predicate).edge).join(", "),
+        label: edge.actions.join(", "),
       });
     }
   }
@@ -102,7 +101,7 @@ export function buildScene(
   let positions: Map<string, Point> | null = null;
   if (mode === "path") {
     ({ positions, captions } = pathColumns(paths));
-    // Entities hidden by the legend take their relation names with them.
+    // Entities hidden by the legend take their actions with them.
     captions = captions.filter((caption) => caption.ends.every((id) => graph.hasNode(id)));
   } else if (mode === "focus") {
     hubMap(graph);

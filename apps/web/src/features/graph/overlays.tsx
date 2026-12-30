@@ -34,7 +34,7 @@ export function useViewport<T extends Point>(points: T[]): (T & { left: number; 
   return placed;
 }
 
-/** Relation names on a path's edges. */
+/** The facts' actions on a path's edges. */
 export function Captions({ captions }: { captions: Caption[] }) {
   const placed = useViewport(captions);
   return (

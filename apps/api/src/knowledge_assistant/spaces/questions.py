@@ -8,15 +8,10 @@ from itertools import chain, zip_longest
 from bson import ObjectId
 
 from knowledge_assistant.clients.mongo import documents
-from knowledge_assistant.clients.neo4j import rows
 
 STARTERS = 4
 RELATED = 3
 WORD = re.compile(r"\w+")
-
-CHUNK_ENTITIES = """MATCH (c:Chunk)-[:MENTIONS]->(e:Entity)
-WHERE c.id IN $ids AND c.document_id IN $published_ids
-RETURN DISTINCT e.id AS id"""
 
 
 def text(question: dict, language: str) -> str:
@@ -74,9 +69,9 @@ def rank_next(
 
 
 async def next_questions(
-    citations: list[dict], asked: AsyncIterator[str], language: str
+    citations: list[dict], mentioned: set[str], asked: AsyncIterator[str], language: str
 ) -> list[str]:
-    """What to ask next after an answer with these citations."""
+    """What to ask next after an answer with these citations, whose passages name `mentioned`."""
     cited = list(dict.fromkeys(citation["document_id"] for citation in citations))
     if not cited:
         return []
@@ -84,13 +79,6 @@ async def next_questions(
         {"_id": {"$in": [ObjectId(document_id) for document_id in cited]}, "status": "indexed"},
         {"questions": 1},
     ).to_list()
-    chunk_ids = [citation["chunk_id"] for citation in citations]
-    mentioned = {
-        row["id"]
-        for row in await rows(
-            CHUNK_ENTITIES, ids=chunk_ids, published_ids=[str(d["_id"]) for d in found]
-        )
-    }
     pairs = [
         (normalise(question["en"]), normalise(question["id"]))
         for document in found

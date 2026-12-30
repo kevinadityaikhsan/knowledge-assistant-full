@@ -102,6 +102,12 @@ export interface Quote {
   text: string;
   before?: string;
   after?: string;
+  /** Whether only the page's picture shows these words and no other reading or text confirmed them. */
+  unconfirmed?: boolean;
+  /** The page that prints these words, where a passage a page break carried spans two. */
+  page?: number | null;
+  /** The words on each page where a page break cuts the quote, each marked on its own page. */
+  parts?: { text: string; page: number }[];
 }
 
 /** A citation marker's source and the sentences of it that state what the answer says there. */
@@ -118,6 +124,8 @@ export interface Citation {
   page_end: number;
   snippet: string;
   document_status: DocumentStatus;
+  /** Whether the cited passage holds words that only its page's picture shows, which its proof names. */
+  unconfirmed: boolean;
   worksheet?: string;
   cell_range?: string;
   /** The cells a query on one worksheet table read or a table's passage quotes, such as E2677, empty when a query read too many to name and absent on a row passage. */
@@ -147,6 +155,8 @@ export interface Message {
   feedback?: { rating: "up" | "down"; reason: FeedbackReason | null; comment: string | null; at: string } | null;
   /** Questions to ask next, from the cited documents. */
   suggestions?: string[];
+  /** The entities the cited passages name, those named in most of them first. */
+  topics?: Topic[];
   visualization_id?: string | null;
   visualization_error?: string | null;
   parts?: ({ type: "text"; id: string; text: string } | { type: "activity"; id: string })[];
@@ -179,6 +189,8 @@ export interface Stage {
   duration_ms: number;
   /** Why the stage failed, or null for a stage that finished. */
   error: string | null;
+  /** Why each model answer the stage refused was refused, before one passed or the stage failed. */
+  refused: string[];
   input_tokens?: number;
   output_tokens?: number;
   cost_usd?: number;
@@ -198,12 +210,11 @@ export interface KnowledgeDocument {
   language: Language | "other" | null;
   /** Questions the document answers, in both languages. */
   questions: { en: string; id: string; entities: string[] }[] | null;
-  /** What indexing put into the knowledge graph, and what its checks rejected. */
+  /** What indexing put into the knowledge graph. */
   knowledge: {
     entities: number;
     facts: number;
     merged: number;
-    rejected: Record<string, number>;
   } | null;
   status: DocumentStatus;
   status_history: { status: DocumentStatus; at: string; by: Actor; note: string | null }[];
@@ -234,18 +245,22 @@ export interface KnowledgeDocument {
   usage?: Usage;
 }
 
-export interface DocumentChange {
+/** Where in its document a source stands, a spreadsheet's by its worksheet. */
+export interface Place {
+  page: number;
+  worksheet?: string | null;
+}
+
+export interface DocumentChange extends Place {
   kind: "added" | "removed" | "changed";
   summary: string;
   before: string | null;
   after: string | null;
-  page: number;
 }
 
 export interface DocumentChanges {
   previous: { id: string; filename: string; indexed_at: string | null };
   items: DocumentChange[];
-  tables_compared: boolean;
   compared_at: string;
 }
 
@@ -297,7 +312,7 @@ export interface Conflict {
   id: string;
   space_id: SpaceId;
   entity: { id: string; name: string };
-  statements: { statement: string; quote: string; document_id: string; filename: string; page: number }[];
+  statements: (Place & { statement: string; quotes: Quote[]; document_id: string; filename: string })[];
   status: "open" | "dismissed";
   found_at: string;
 }
@@ -340,14 +355,31 @@ export interface GraphResponse extends GraphData {
 export interface GraphEdge {
   source: string;
   target: string;
-  predicates: string[];
+  /** The documents' own actions from the source to the target, commonest first. */
+  actions: string[];
+  forces: Force[];
   facts: number;
+}
+
+/** How a fact binds its subject, after ODRL and LegalRuleML. */
+export type Force = "obligation" | "prohibition" | "permission" | "recommendation" | "definition" | "statement";
+
+/** A condition a fact holds under: what it is about, an ODRL operator and the condition's words. */
+export interface Constraint {
+  operand: string;
+  operator: "eq" | "neq" | "lt" | "lteq" | "gt" | "gteq" | "isA" | "isPartOf" | "isAnyOf";
+  value: string;
 }
 
 export interface EntityRef {
   id: string;
   name: string;
   type: string;
+}
+
+/** An entity an answer's cited passages name, which opens in Explore. */
+export interface Topic extends EntityRef {
+  space_id: SpaceId;
 }
 
 export interface EntityMatch extends EntityRef {
@@ -367,18 +399,24 @@ export interface EntityListItem extends EntityMatch {
   degree: number;
 }
 
-export interface Fact {
+export interface Fact extends Place {
   id: string;
-  predicate: string;
+  force: Force;
+  /** What the fact says of its subject, in the document's own words. */
+  action: string;
   value: string | null;
-  condition: string | null;
+  constraints: Constraint[];
   statement: string;
-  quote: string;
+  /** The places of its page that state it, in reading order, each with the words around it. */
+  quotes: Quote[];
+  /** The titles its page prints over the table cells it comes from. */
+  titles: string[];
   document_id: string;
   filename: string;
-  page: number;
   subject: EntityRef;
   object: EntityRef | null;
+  /** The law, policy or document the passage names as setting the fact. */
+  based_on: EntityRef | null;
 }
 
 export interface FactPath {
@@ -407,9 +445,18 @@ export interface SpaceOverview {
 
 export interface Entity extends EntityRef {
   space_id: SpaceId;
+  /** What its documents call this sort of thing, or what the space's owner renamed it. */
+  kind: string | null;
   aliases: string[];
   facts: Fact[];
-  documents: { document_id: string; filename: string; pages: number[] }[];
+  documents: { document_id: string; filename: string; places: Place[] }[];
   /** Questions the documents answer about it, in the user's chat language. */
   questions: string[];
+}
+
+/** One of a space's kinds of things, with how many entities it names and a few of them. */
+export interface SpaceKind {
+  kind: string;
+  entities: number;
+  examples: string[];
 }

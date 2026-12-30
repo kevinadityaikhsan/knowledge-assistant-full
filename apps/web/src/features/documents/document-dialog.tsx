@@ -34,7 +34,6 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
   const admin = me.data?.user.role === "admin";
   const own = document.uploaded_by.user_id === me.data?.user.id;
   const usage = document.usage;
-  const { processing } = document;
 
   return (
     <>
@@ -84,7 +83,7 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
           key={`${document.id}:${document.would_replace.map((version) => version.id).join(",")}`} document={document} />}
         {admin && document.status === "failed" && (
           <Button variant="outline" disabled={run.isPending}
-            onClick={() => run.mutate({ action: () => post(`/documents/${document.id}/retry`), success: `${document.filename} is queued again.` })}>
+            onClick={() => run.mutate({ action: () => post(`/documents/${document.id}/retry`), success: `${document.filename} is queued again and continues where it stopped.` })}>
             <RotateCcw /> Retry
           </Button>
         )}
@@ -111,12 +110,6 @@ function DocumentBody({ document, onClose }: { document: KnowledgeDocument; onCl
         <Alert className="border-orange-200 bg-orange-50 text-orange-950 dark:border-orange-400/25 dark:bg-orange-400/10 dark:text-orange-200">
           <AlertTitle>Rejected by {document.reviewed_by?.name}</AlertTitle>
           <AlertDescription className="text-orange-900 dark:text-orange-200/90">{document.review_note}</AlertDescription>
-        </Alert>
-      )}
-      {processing.error && document.status === "failed" && (
-        <Alert variant="destructive">
-          <AlertTitle>Last error</AlertTitle>
-          <AlertDescription>{processing.error}</AlertDescription>
         </Alert>
       )}
 

@@ -5,7 +5,7 @@ import threading
 import uuid
 from collections.abc import Iterator
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from bson import ObjectId
@@ -246,7 +246,6 @@ def mock_jobs(monkeypatch: pytest.MonkeyPatch, user: dict) -> tuple[dict, list[d
         "user_id": user["_id"],
         "memory_job": {
             "revision": 0,
-            "attempts": 0,
             "question": "Concise answers",
             "room_id": room["_id"],
         },
@@ -263,14 +262,15 @@ async def test_stale_job_is_skipped_without_inference(
     assert updates[-1]["$set"]["memory_job.status"] == "skipped"
 
 
-async def test_interrupted_job_cannot_exceed_two_attempts(
+async def test_a_failed_extraction_ends_its_job_as_failed_with_its_usage_charged(
     memory: runtime.MemoryRuntime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source, updates = mock_jobs(monkeypatch, {"_id": ObjectId()})
-    source["memory_job"]["attempts"] = 2
+    monkeypatch.setattr(memory.engine, "remember", Mock(side_effect=RuntimeError("refused")))
     await memory.learn(source)
-    assert memory.engine.records == {}
-    assert updates[-1]["$set"]["memory_job.status"] == "failed"
+    ended = updates[-1]
+    assert ended["$set"]["memory_job.status"] == "failed"
+    assert ended["$inc"]["usage.cost_usd"] == 0.001 and memory.engine.records == {}
 
 
 async def test_clear_during_extraction_cannot_resurrect_memory_and_records_usage(

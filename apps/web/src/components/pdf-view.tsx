@@ -1,11 +1,11 @@
 "use client";
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { drawnBoxes } from "@/lib/drawn-words";
-import { plainWords } from "@/lib/format";
 import { type Box, type Placed, quoteBoxes } from "@/lib/pdf-quotes";
 import type { Quote } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -51,7 +51,7 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
   width: number;
   ratio: number;
   quotes: Quote[];
-  onDrawn?: (first: HTMLElement | null, missing: Quote[]) => void;
+  onDrawn?: (number: number, first: HTMLElement | null, missing: Quote[]) => void;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -104,10 +104,13 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
     const missing = placed.filter((each) => !each.boxes.length).map(({ quote }) => quote);
     const show = (marked: Placed[], unmarked: Quote[], move: boolean) => {
       if (left) return;
-      // Claims proved by the same words mark them once.
-      setBoxes([...new Map(marked.flatMap((each) => each.boxes).map((box) => [`${box.left} ${box.top}`, box])).values()]);
-      setReading(false);
-      requestAnimationFrame(() => { if (!left) onDrawn?.(move ? marks.current?.querySelector("mark") ?? null : null, unmarked); });
+      // The marks are on the page before it scrolls to the first of them.
+      flushSync(() => {
+        // Claims proved by the same words mark them once.
+        setBoxes([...new Map(marked.flatMap((each) => each.boxes).map((box) => [`${box.left} ${box.top}`, box])).values()]);
+        setReading(false);
+      });
+      onDrawn?.(number, move ? marks.current?.querySelector("mark") ?? null : null, unmarked);
     };
     queueMicrotask(() => {
       show(written, [], true);
@@ -137,13 +140,30 @@ function PdfSheet({ pdf, number, width, ratio: given, quotes, onDrawn }: {
   );
 }
 
-/** A PDF opened at a page with the quotes on that page marked, shown once it is in place. */
-export function PdfView({ documentId, link, title, page, quotes = NO_QUOTES, waiting = false, className }: {
+/** A quote as the quotes each page marks: its parts where a page break cuts it, each told apart by the words around it. */
+function onItsPages(quote: Quote): Quote[] {
+  const parts = quote.parts ?? [];
+  if (parts.length < 2) return [quote];
+  return parts.map((part, at) => ({
+    ...quote,
+    text: part.text,
+    page: part.page,
+    before: at ? "" : quote.before,
+    after: at === parts.length - 1 ? quote.after : "",
+    parts: undefined,
+  }));
+}
+
+/** A PDF opened at a page with the quotes of its cited pages marked, shown once they are in place. */
+export function PdfView({ documentId, link, title, page, pageEnd = page, quotes = NO_QUOTES, waiting = false, className }: {
   documentId: string;
   /** A fresh address of the file, asked for only when the document is not open yet. */
   link: () => Promise<string>;
   title: string;
   page: number;
+  /** The last page of the cited passage, which a page break can carry onto the next page. */
+  pageEnd?: number;
+  /** The quotes to mark, each on the page that prints it, or on the cited page where none is named. */
   quotes?: Quote[];
   /** The quotes are still being found, so the page waits for them before it shows. */
   waiting?: boolean;
@@ -193,18 +213,29 @@ export function PdfView({ documentId, link, title, page, quotes = NO_QUOTES, wai
     return () => window.clearTimeout(timer);
   }, [ready, page]);
 
-  const showMarked = useCallback((first: HTMLElement | null, unmarked: Quote[]) => {
+  // A quote a page break cuts is marked as the words each of its pages prints.
+  const marked = useMemo(() => quotes.flatMap(onItsPages), [quotes]);
+  // The cited pages run on to the last page a quote names, as a page break can carry one onto it.
+  const last = Math.max(pageEnd, page, ...marked.map((quote) => quote.page ?? page));
+  const cited = useMemo(() => Array.from({ length: last - page + 1 }, (_, n) => page + n), [page, last]);
+  const onPage = useMemo(() => new Map(cited.map((number) => [number, marked.filter((quote) => (quote.page ?? page) === number)])), [cited, marked, page]);
+  // Each cited page reports what it marked, and the view settles once every one has.
+  const reports = useRef(new Map<number, { first: HTMLElement | null; unmarked: Quote[] }>());
+  useEffect(() => { reports.current = new Map(); }, [onPage]);
+  const report = useCallback((number: number, first: HTMLElement | null, unmarked: Quote[]) => {
     if (waiting) return;
-    first?.scrollIntoView({ block: "center" });
-    setMissing([...new Set(unmarked.map(({ text }) => plainWords(text)))]);
+    reports.current.set(number, { first, unmarked });
+    if (cited.some((each) => !reports.current.has(each))) return;
+    cited.map((each) => reports.current.get(each)?.first).find(Boolean)?.scrollIntoView({ block: "center" });
+    setMissing([...new Set(cited.flatMap((each) => reports.current.get(each)?.unmarked ?? []).map(({ text }) => text))]);
     setPlaced(true);
-  }, [waiting]);
+  }, [waiting, cited]);
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-2", className)}>
       {missing.length > 0 && (
         <div className="max-h-32 shrink-0 overflow-y-auto rounded-md border bg-card px-3 py-2 text-sm">
-          <p className="text-xs text-muted-foreground">On this page it says</p>
+          <p className="text-xs text-muted-foreground">{cited.length > 1 ? "On these pages it says" : "On this page it says"}</p>
           {missing.map((quote) => <p key={quote} className="mt-1"><mark className="rounded-xs bg-mark box-decoration-clone px-0.5 text-mark-foreground">{quote}</mark></p>)}
         </div>
       )}
@@ -219,7 +250,7 @@ export function PdfView({ documentId, link, title, page, quotes = NO_QUOTES, wai
           <div className={cn("grid gap-2 transition-opacity duration-150 motion-reduce:transition-none", !placed && "opacity-0")}>
             {Array.from({ length: pdf.doc.numPages }, (_, index) => index + 1).map((number) => (
               <PdfSheet key={number} pdf={pdf.doc} number={number} width={width} ratio={pdf.ratio}
-                quotes={number === page ? quotes : NO_QUOTES} onDrawn={number === page ? showMarked : undefined} />
+                quotes={onPage.get(number) ?? NO_QUOTES} onDrawn={cited.includes(number) ? report : undefined} />
             ))}
           </div>
         )}
